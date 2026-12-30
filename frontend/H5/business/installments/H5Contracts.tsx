@@ -1,5 +1,5 @@
 import { periodLabel } from "@/business/installments/logic/schedule";
-import { Drawer } from "antd";
+import { ConfigProvider, Drawer } from "antd";
 import type { ColumnsType, ColumnType } from "antd/es/table";
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import type { ContractAction } from "@/business/installments/components/ContractRowActions";
@@ -120,23 +120,25 @@ export function H5Contracts({ rows, columns, showProgress, contractActions: getC
         {showProgress && <ContractProgress contract={row} emptyText={null} />}
       </H5CardButton>}
     </H5CardList>
-    <Drawer title={<H5DrawerHeader title="合约详情" titleId={titleId} parentLabel="分期与回款" onBack={close} />}
-      aria-labelledby={titleId} closable={false} open={selectedId !== null} onClose={close} width="100%" zIndex={950}
-      rootClassName="h5-contract-drawer" destroyOnHidden>
-      {selectedId === recoveryNotice?.contractId && recoveryNotice?.content}
-      <H5DetailContent loading={loading} loadingLabel="正在加载合约详情" emptyText="当前列表中未找到该合约"
-        error={!details && error ? { message: "合约详情加载失败" } : null} onRetry={onReload}>
-        {details && <div className="h5-detail-flow">
-          {actions.length > 0 && <div className="h5-drilldown-page__header h5-drilldown-page__actions">
-            <H5ActionMenu actions={actions} />
+    <ConfigProvider theme={{ token: { motion: false } }}>
+      <Drawer title={<H5DrawerHeader title="合约详情" titleId={titleId} parentLabel="分期与回款" onBack={close} />}
+        aria-labelledby={titleId} closable={false} open={selectedId !== null} onClose={close} width="100%" zIndex={950}
+        rootClassName="h5-contract-drawer" destroyOnHidden>
+        {selectedId === recoveryNotice?.contractId && recoveryNotice?.content}
+        <H5DetailContent loading={loading} loadingLabel="正在加载合约详情" emptyText="当前列表中未找到该合约"
+          error={!details && error ? { message: "合约详情加载失败" } : null} onRetry={onReload}>
+          {details && <div className="h5-detail-flow">
+            {actions.length > 0 && <div className="h5-drilldown-page__header h5-drilldown-page__actions">
+              <H5ActionMenu actions={actions} />
+            </div>}
+            <H5LedgerSummary columns={detailFields} row={details} />
+            {otherFields.length > 0 && <H5Disclosure className="h5-detail-group" summary="金额与合约资料">
+              <RecordFields className="h5-detail-fields" fields={otherFields} row={details} index={0} />
+            </H5Disclosure>}
+            {renderDetails(details)}
           </div>}
-          <H5LedgerSummary columns={detailFields} row={details} />
-          {otherFields.length > 0 && <H5Disclosure className="h5-detail-group" summary="金额与合约资料">
-            <RecordFields className="h5-detail-fields" fields={otherFields} row={details} index={0} />
-          </H5Disclosure>}
-          {renderDetails(details)}
-        </div>}
-      </H5DetailContent>
-    </Drawer>
+        </H5DetailContent>
+      </Drawer>
+    </ConfigProvider>
   </>;
 }

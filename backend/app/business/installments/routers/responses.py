@@ -17,6 +17,7 @@ from app.core.security import CurrentUser
 from app.domain.foundation import AuditLog, BusinessOperationOperator
 from app.domain.trade_models.installment import Installment, InstallmentSchedule
 from app.domain.trade_models.order import Order
+from app.domain.trade_models.account import Account
 from app.shared.operation_operators import list_operation_operators_bulk
 from app.shared.orders.installment_amounts import period_unpaid, total_receivable
 from app.shared.orders.installment_overdue import FOLLOWUP_STATUSES, period_is_overdue
@@ -68,6 +69,7 @@ def installment_outputs(
     *,
     user: CurrentUser | None = None,
     audits: dict[str, list[AuditLog]] | None = None,
+    related: dict[int, tuple[Order, Account | None]] | None = None,
     for_export: bool = False,
     as_of: date | None = None,
 ) -> list[InstallmentOut]:
@@ -78,12 +80,14 @@ def installment_outputs(
         actors.update(log.actor for logs in audits.values() for log in logs
                       if log.action in AUDIT_ONLY or log.action == "INSTALLMENT_EARLY_SETTLE")
     names = actor_display_names(db, list(actors))
-    order_ids = {item.order_id for item in items}
-    orders = {
-        order.id: order
-        for order in db.scalars(select(Order).where(Order.id == any_(cast(list(order_ids), ARRAY(Integer))))).all()
-    }
-    order_context = installment_order_context(db, list(orders.values()), items, user=user, audits=audits)
+    accounts = None
+    if related is None:
+        order_ids = list({item.order_id for item in items})
+        orders = list(db.scalars(select(Order).where(Order.id == any_(cast(order_ids, ARRAY(Integer))))))
+    else:
+        orders = [order for order, _ in related.values()]
+        accounts = {account.id: account for _, account in related.values() if account is not None}
+    order_context = installment_order_context(db, orders, items, accounts=accounts, user=user, audits=audits)
     today = as_of or date.today()
     item_ids = [item.id for item in items]
     schedule_rows, dispositions_by_installment = list_installment_details(db, item_ids)
@@ -126,10 +130,11 @@ def installment_outputs(
 
 def installment_details(db: Session, items: Sequence[Installment], user: CurrentUser, *,
                         audits: dict[str, list[AuditLog]] | None = None,
+                        related: dict[int, tuple[Order, Account | None]] | None = None,
                         for_export: bool = False, as_of: date | None = None) -> list[InstallmentOut]:
     if items and audits is None:
         audits = load_operation_audits(db, [item.inst_no for item in items], user)
-    return installment_outputs(db, items, user=user, audits=audits, for_export=for_export, as_of=as_of)
+    return installment_outputs(db, items, user=user, audits=audits, related=related, for_export=for_export, as_of=as_of)
 
 
 def installment_output(db: Session, item: Installment, user: CurrentUser, *,

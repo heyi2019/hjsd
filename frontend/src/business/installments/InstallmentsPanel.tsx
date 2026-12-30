@@ -23,7 +23,7 @@ import { TimeOrderControl } from "../../shared/ui/TimeOrderControl";
 import { Dropdown, Space, Typography } from "antd";
 import { BusinessPeriodPicker } from "../../shared/ui/BusinessPeriodPicker";
 import { indexEmployeeNames } from "../../shared/lib/operatorDisplay";
-import { createContext, useCallback, useContext, useRef, useMemo, useState, type ReactNode } from "react";
+import { createContext, useContext, useRef, useMemo, useState, type ReactNode } from "react";
 import type { Installment } from "../../shared/api/types/installments";
 import { INSTALLMENT_STATUS_LABEL } from "../../shared/lib/labels";
 import { configurableLabel } from "@/shared/lib/options/optionSets";
@@ -87,7 +87,7 @@ function ContractTable({
     pageTotal,
     rows,
     setPage,
-    setPageSize,
+    onPageChange,
     setSortDesc,
     sortDesc,
     totalPaid,
@@ -135,10 +135,6 @@ function ContractTable({
     }
     return desktopColumns.map(column => ({ ...column, width: column.width ?? desktopWidths[columnKey(column)] }));
   }, [columns, mobile, can, showContractNo, showProgress]);
-  const onPageChange = useCallback((nextPage: number, nextSize: number) => {
-    setPage(nextPage);
-    setPageSize(nextSize);
-  }, [setPage, setPageSize]);
   const pendingSearch = searchText.trim() !== keyword.trim();
   const search = <SearchInput aria-label="搜索分期合约" placeholder="合约编号或订单编号" title="支持合约编号、订单编号，以及客户和合作方的名称或编号" value={searchText}
     onChange={(event) => {
@@ -232,6 +228,7 @@ function ContractTable({
 
       {!mobile && <FeatureModal
         presentation="detail"
+        transitionName="" maskTransitionName=""
         wrapClassName="contract-detail-design"
         title={showContractNo ? `合约详情 · ${detail?.inst_no ?? ""}` : "合约详情"}
         open={Boolean(detail)}

@@ -2,10 +2,11 @@
 from __future__ import annotations
 
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, load_only
 
 from app.domain.trade_models.installment import Installment
 from app.domain.trade_models.order import Order
+from app.domain.trade_models.account import Account
 
 from .filters import apply_installment_filters
 
@@ -28,19 +29,28 @@ def list_installments(
 
 def installment_page(
     session: Session, *, limit: int, offset: int, sort_desc: bool, **filters,
-) -> tuple[list[Installment], int]:
+) -> tuple[list[Installment], int, dict[int, tuple[Order, Account | None]]]:
     stmt, ordering = _contract_query(session, sort_desc, **filters)
     # 只对合约 ID 做窗口计数和排序，避免把整批备注、扩展字段放入窗口。
     page = stmt.with_only_columns(
         Installment.id, func.count().over().label("total"), maintain_column_froms=True,
     ).order_by(ordering).limit(limit).offset(offset).subquery()
     rows = session.execute(
-        select(Installment, page.c.total).join(page, page.c.id == Installment.id).order_by(ordering)
+        # 先分页，再按主键补齐本页订单和账号。无账号的历史合约仍使用订单快照。
+        select(Installment, page.c.total, Order, Account)
+        .select_from(Installment).join(page, page.c.id == Installment.id)
+        .join(Order, Order.id == Installment.order_id).outerjoin(Account, Account.id == Order.account_id)
+        .options(
+            load_only(Order.id, Order.order_no, Order.order_type, Order.trade_date, Order.account_id,
+                      Order.account_snapshot, Order.form_extra),
+            load_only(Account.id, Account.game_type, Account.game_account, Account.business_mode, Account.bound_phone),
+        ).order_by(ordering)
     ).all()
     if rows:
-        return [item for item, _ in rows], rows[0].total
+        related = {order.id: (order, account) for _, _, order, account in rows}
+        return [item for item, *_ in rows], rows[0].total, related
     # 仅越界空页缺失总数，前端需要真实笔数才能退回最后一页。
     if not offset:
-        return [], 0
+        return [], 0, {}
     count = stmt.with_only_columns(func.count(Installment.id), maintain_column_froms=True)
-    return [], int(session.scalar(count) or 0)
+    return [], int(session.scalar(count) or 0), {}

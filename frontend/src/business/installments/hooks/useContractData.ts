@@ -5,7 +5,7 @@ import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { readContractPage, readContractTotals } from "../installmentEntry";
 import type { Installment, InstallmentTotals } from "../../../shared/api/types/installments";
-import { normalizeError } from "../../../shared/api/client";
+import { captureReadScope, normalizeError } from "../../../shared/api/client";
 import { useMountedRef } from "../../../shared/hooks/useMountedRef";
 import { isMoneyString } from "../../../shared/lib/money";
 import { assertPageResponse } from "@/shared/lib/lists/pageResponse";
@@ -66,12 +66,37 @@ export function useContractData(params: ContractDataParams) {
     trade_date_to: dateTo || undefined,
   }), [contractType, status, keyword, instNo, dateFrom, dateTo]);
   const beginDisplay = useListResume(active);
+  const pageQuery = useCallback((next: number, size: number) => ({
+    ...rangeParams, limit: size, offset: (next - 1) * size, sort_desc: sortDesc,
+  }), [rangeParams, sortDesc]);
+  // 点击时就发起列表读取。只向同一天、同版本、同权限的目标页交接一次，合计不跟随翻页。
+  const pendingPage = useRef<{
+    key: string; current: () => boolean; result: ReturnType<typeof readContractPage>;
+  } | null>(null);
+  useEffect(() => () => { pendingPage.current = null; }, [active]);
+  const onPageChange = useCallback((next: number, size: number) => {
+    if (!active || !ready || (next === page && size === pageSize)) return;
+    const request = pageQuery(next, size);
+    const key = JSON.stringify({ request, day, reloadKey });
+    const current = captureReadScope();
+    const result = readContractPage(request);
+    void result.catch(() => undefined);
+    pendingPage.current = { key, current, result };
+    setLoading(true);
+    setPage(next);
+    setPageSize(size);
+  }, [active, ready, page, pageSize, pageQuery, day, reloadKey, setLoading, setPageSize]);
   const loadList = useCallback(() => {
-    const request = { ...rangeParams, limit: pageSize, offset: (page - 1) * pageSize, sort_desc: sortDesc };
+    const request = pageQuery(page, pageSize);
     // 同日、同一刷新版本的近期结果可在返回时保留，仍重新核对合约。
     const display = beginDisplay({ request, day, reloadKey });
     return readList(
-      () => readContractPage(request),
+      () => {
+        const pending = pendingPage.current;
+        pendingPage.current = null;
+        return pending?.current() && pending.key === JSON.stringify({ request, day, reloadKey })
+          ? pending.result : readContractPage(request);
+      },
       result => {
         assertPageResponse(result, "分期列表数据不完整，请重新加载");
         const lastPage = Math.max(1, Math.ceil(result.total / pageSize));
@@ -93,7 +118,7 @@ export function useContractData(params: ContractDataParams) {
       },
       undefined, display.resume,
     );
-  }, [beginDisplay, day, reloadKey, readList, rangeParams, page, pageSize, sortDesc]);
+  }, [beginDisplay, day, reloadKey, readList, pageQuery, page, pageSize]);
 
   const beginTotals = useListResume(active);
   const loadTotals = useCallback(() => {
@@ -156,7 +181,7 @@ export function useContractData(params: ContractDataParams) {
 
   return {
     rangeParams, reloadAfterAction,
-    rows, setRows, sortDesc, setSortDesc, page, setPage, pageSize, setPageSize, pageTotal,
+    rows, setRows, sortDesc, setSortDesc, page, setPage, pageSize, onPageChange, pageTotal,
     error, listError, setError, loading, totalsLoading, totalsError, setLoading,
     load, loadList, loadTotals, totalReceivable, totalPaid,
     totalRemaining: totals?.total_remaining ?? null,

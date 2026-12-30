@@ -188,11 +188,15 @@ def test_collection_windows_count_contracts_and_only_unpaid_periods(seeded_clien
     periods[1].received_amount = Decimal("50.10")
     periods[2].waived_amount = Decimal("10.20")
     seeded_db.commit()
+    combined = seeded_client.get("/api/installments/totals", headers=headers).json()
+    assert combined["total_count"] == combined["overdue_count"] == 1
+    assert combined["total_receivable"] == "1200.00"
     for status, amount in (("OVERDUE", "200.00"), ("DUE_TODAY", "149.90"), ("DUE_SOON", "389.80")):
         params = {"status": status}
         rows = seeded_client.get("/api/installments", params=params, headers=headers).json()
         assert [row["id"] for row in rows["items"]] == [contract.id]
         result = seeded_client.get("/api/installments/totals", params=params, headers=headers).json()
+        assert combined["reminders"] == result["reminders"]
         assert result["reminders"][status] == {"count": 1, "amount": amount}
     periods[1].received_amount = Decimal("200.00")
     periods[2].due_on = periods[3].due_on = today + timedelta(days=6)

@@ -198,8 +198,13 @@ describe("InstallmentsPanel：分期合约", () => {
     renderLight(<MemoryRouter><InstallmentsPanel /></MemoryRouter>, { user: "admin" });
     const search = screen.getByPlaceholderText("合约编号或订单编号");
     await userEvent.type(search, "HS0001{enter}");
-    await userEvent.click(await screen.findByTitle("2"));
+    const secondPage = await screen.findByTitle("2");
+    const pageCalls = vi.mocked(installmentsApi.page).mock.calls.length;
+    const totalsCalls = vi.mocked(installmentsApi.totals).mock.calls.length;
+    await userEvent.click(secondPage);
     const number = await screen.findByRole("button", { name: "HS0001-INS01" });
+    expect(installmentsApi.page).toHaveBeenCalledTimes(pageCalls + 1);
+    expect(installmentsApi.totals).toHaveBeenCalledTimes(totalsCalls);
     expect(screen.queryByRole("columnheader", { name: "详情" })).toBeNull();
     await userEvent.click(number);
     const contract = await screen.findByRole("dialog", { name: /合约详情/ });

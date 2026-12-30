@@ -41,21 +41,23 @@ def installment_order_context(
     session: Session,
     orders: list[Order],
     items: Sequence[Installment] | None = None,
-    *, user: CurrentUser | None = None, audits: dict[str, list[AuditLog]] | None = None,
+    *, accounts: dict[int, Account] | None = None,
+    user: CurrentUser | None = None, audits: dict[str, list[AuditLog]] | None = None,
 ) -> dict[int, dict[str, object]]:
     """传入合约时按合约 ID 组装；未建约时仅按订单 ID 组装。"""
     if not orders:
         return {}
 
     order_ids = [order.id for order in orders]
-    account_ids = [order.account_id for order in orders if order.account_id is not None]
-    accounts = {
-        account.id: account
-        for account in session.execute(
-            select(Account.id, Account.game_type, Account.game_account, Account.business_mode, Account.bound_phone)
-            .where(Account.id == any_(cast(account_ids, ARRAY(Integer))))
-        ).all()
-    } if account_ids else {}
+    if accounts is None:
+        account_ids = [order.account_id for order in orders if order.account_id is not None]
+        accounts = {
+            account.id: account
+            for account in session.execute(
+                select(Account.id, Account.game_type, Account.game_account, Account.business_mode, Account.bound_phone)
+                .where(Account.id == any_(cast(account_ids, ARRAY(Integer))))
+            ).all()
+        } if account_ids else {}
 
     party_names: dict[int, dict[str, list[dict[str, object]]]] = defaultdict(lambda: defaultdict(list))
     if items is not None:

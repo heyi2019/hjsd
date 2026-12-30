@@ -31,7 +31,7 @@ from app.business.installments.creation import create as inst_create
 from app.business.installments.creation.stock_sale import execute_stock_sale
 from app.business.installments.creation.plan import sale_installment_plan
 from app.business.installments.queries.contracts import installment_page
-from app.business.installments.queries.totals import collection_reminders, installment_totals as query_installment_totals
+from app.business.installments.queries.totals import installment_totals as query_installment_totals
 from app.core.actor import actor_name as _actor
 
 from ._access import read_access
@@ -55,8 +55,8 @@ def list_installments_page(
     _user: CurrentUser = read_access,
 ) -> PageOut[InstallmentOut]:
     today = date.today()
-    items, total = installment_page(db, as_of=today, **filters, user=_user, limit=limit, offset=offset, sort_desc=sort_desc)
-    rows = installment_details(db, items, _user, as_of=today)
+    items, total, related = installment_page(db, as_of=today, **filters, user=_user, limit=limit, offset=offset, sort_desc=sort_desc)
+    rows = installment_details(db, items, _user, related=related, as_of=today)
     return PageOut(items=rows, total=total, limit=limit, offset=offset)
 
 
@@ -68,10 +68,9 @@ def installment_totals(
 ) -> InstallmentTotalsOut:
     """分期台合计：与 `/installments` 同一套筛选条件（含 contract_type），Decimal 聚合，前端不再 reduce。"""
     today = date.today()
-    return InstallmentTotalsOut.model_validate({
-        **query_installment_totals(db, as_of=today, **filters, user=_user),
-        "reminders": collection_reminders(db, as_of=today, **filters, user=_user),
-    })
+    return InstallmentTotalsOut.model_validate(
+        query_installment_totals(db, as_of=today, **filters, user=_user, include_reminders=True)
+    )
 
 
 @router.post("/installments/plan", response_model=SaleInstallmentPlanOut)

@@ -54,7 +54,7 @@ export function Notifications(props: Parameters<typeof useNotifications>[0] & { 
     ? selected.message.match(/合约\s+([^·\s]+)/)?.[1] : undefined;
   const pendingIds = useMemo(() => new Set(pendingDetails), [pendingDetails]);
   // 切分类时只保留上一屏的高度，旧消息仍立即清空，空分类加载完后自然收起。
-  const reserveHeight = props.mobile && notificationLoading && !ordered.length;
+  const reserveHeight = props.mobile && notificationLoading && !refreshing && !ordered.length;
   const inbox = expanded && (
       <ListCard headingLevel={3} title={props.mobile ? undefined : inboxTitle}>
         <Tabs activeKey={category} onChange={(value) => {
@@ -94,14 +94,14 @@ export function Notifications(props: Parameters<typeof useNotifications>[0] & { 
             }}
           />
         ) : (
-          notificationError || notificationLoading || hasMore ? null : <Typography.Text type="secondary" className={props.mobile ? undefined : "notification-empty"}>
+          notificationError || (!refreshing && (notificationLoading || hasMore)) ? null : <Typography.Text type="secondary" className={props.mobile ? undefined : "notification-empty"}>
             {!props.mobile && <InboxOutlined aria-hidden />}{display.get("inbox_empty") || "暂无消息"}
           </Typography.Text>
         )}
         {hasMore && !notificationError && !!ordered.length &&
           <LocalActionButton type="link" disabled={notificationLoading || refreshing}
             onView={() => void loadMore()}>加载更多消息</LocalActionButton>}
-        {notificationLoading && (ordered.length ? <Spin size="small" aria-label="正在更新消息" /> :
+        {notificationLoading && (refreshing || ordered.length ? <Spin size="small" aria-label="正在更新消息" /> :
           <div role="status" aria-label="正在加载消息"><Skeleton active title={false} paragraph={{ rows: 3 }} /></div>)}
         </div>
       </ListCard>

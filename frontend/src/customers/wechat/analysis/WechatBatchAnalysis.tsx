@@ -1,6 +1,6 @@
 import { ListPagination } from "@/shared/ui/lists/ListPagination";
 import { CompactPanelHeading } from "@/shared/ui/CompactPanelHeading";
-import { DataTable, HelpHint, PermissionButton, PermissionGate } from "@/shared/ui";
+import { DataTable, ErrorBanner, HelpHint, PermissionButton, PermissionGate } from "@/shared/ui";
 import { Alert, Skeleton, Space, Spin, Typography } from "antd";
 import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { normalizeError } from "../../../shared/api/client";
@@ -20,12 +20,20 @@ function batchStatus(task: WechatBatch) {
   return task.items.some((item) => item.status === "STALE") ? "部分未完成" : "部分失败";
 }
 
+function validateHistory(data: Awaited<ReturnType<typeof wechatApi.batchList>>) {
+  if (!Array.isArray(data?.items) || data.items.some(task => !Array.isArray(task?.items))) {
+    throw new Error("任务记录数据不完整，请重新加载");
+  }
+}
+
 export function WechatBatchAnalysis({ conversationIds, selectionPending = false, enabled, onComplete, view = "all", onStarted }: { view?: "selection" | "tasks" | "all"; onStarted?: () => void; conversationIds: number[]; selectionPending?: boolean; enabled: boolean; onComplete?: () => void }) {
   const [tasks, setTasks] = useState<WechatBatch[]>([]); const [error, setError] = useState("");
   const [historyLoaded, setHistoryLoaded] = useState(false);
-  const [historyLoading, setHistoryLoading] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [detailPage, setDetailPage] = useState(1);
   const showHistory = view !== "selection";
+  // 首次进入任务记录时，接口返回前不能先闪出“暂无任务”。
+  const historyLoading = showHistory && !historyLoaded && !error;
   const [nextBeforeId, setNextBeforeId] = useState<number | null>(null);
   const session = useLatestRequest(); const action = useAsyncAction();
   const pageAction = useAsyncAction();
@@ -36,30 +44,28 @@ export function WechatBatchAnalysis({ conversationIds, selectionPending = false,
   useEffect(() => {
     if (!showHistory || historyLoaded) return;
     let active = true;
-    setHistoryLoading(true);
     setError("");
     void wechatApi.batchList().then(data => {
       if (!active) return;
+      validateHistory(data);
       setTasks(current => {
         const ids = new Set(current.map(task => task.id));
         return [...current, ...data.items.filter(task => !ids.has(task.id))];
       });
       setNextBeforeId(data.next_before_id ?? null);
-      setHistoryLoading(false);
       setHistoryLoaded(true);
     }).catch((err: unknown) => {
       if (active) setError(normalizeError(err).message);
-    }).finally(() => {
-      if (active) setHistoryLoading(false);
     });
     return () => { active = false; };
-  }, [showHistory, historyLoaded]);
+  }, [showHistory, historyLoaded, attempt]);
   const loadMore = async () => {
     if (nextBeforeId === null) return;
     const token = session.current();
     await pageAction.run(async () => {
       const data = await wechatApi.batchList({ before_id: nextBeforeId });
       if (session.isCurrent(token)) {
+        validateHistory(data);
         setTasks((current) => { const existing = new Set(current.map((task) => task.id)); return [...current, ...data.items.filter((task) => !existing.has(task.id))]; });
         setNextBeforeId(data.next_before_id ?? null);
       }
@@ -150,7 +156,11 @@ export function WechatBatchAnalysis({ conversationIds, selectionPending = false,
   return <section className="ui-stack wechat-task-history" aria-label="批量分析任务">
     {view === "tasks" ? <CompactPanelHeading>批量分析任务</CompactPanelHeading> : <Space wrap>{view === "all" && <Typography.Text>已选 {conversationIds.length} 个会话</Typography.Text>}<PermissionGate permission="wechat.manage"><HelpHint label="批量分析" text={<PermissionButton permission="wechat.manage" disabled={selectionPending || !conversationIds.length || conversationIds.length > 1000} loading={action.pending} onClick={() => void start()}>批量分析所选会话</PermissionButton>}>将所选会话内容发送 DeepSeek，可能产生费用；任务可中断后继续。关闭自动分析时仍可手动发起或继续批量分析。</HelpHint></PermissionGate></Space>}
     {!enabled && <Typography.Text type="secondary">自动分析已关闭</Typography.Text>}
-    {error && <Alert type="error" showIcon message={error} />}{action.error && <Alert type="error" showIcon message={action.error.message} />}{pageAction.error && <Alert type="error" showIcon message={pageAction.error.message} />}
+    {showHistory && error && <ErrorBanner error={{ message: error }} onRetry={() => {
+      setError("");
+      setAttempt(value => value + 1);
+    }} />}
+    {action.error && <Alert type="error" showIcon message={action.error.message} />}{pageAction.error && <Alert type="error" showIcon message={pageAction.error.message} />}
     {view !== "selection" && <>
     {historyLoading && (rows.length > 0
       ? <Spin size="small" aria-label="正在刷新任务" />

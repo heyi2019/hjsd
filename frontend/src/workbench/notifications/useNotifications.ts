@@ -58,7 +58,7 @@ export function useNotifications({
     items: NotificationItem[];
     details: Record<number, ProfitNotificationDetail>;
   } | null>(null);
-  const previousView = useRef({ dataOwnerKey, category, preview, reload });
+  const previousView = useRef({ dataOwnerKey, category, preview });
   const [hasMore, setHasMore] = useState(true);
   const cursor = useRef<{ next?: string; seen: Set<string>; messageIds: Set<number>; done: boolean; generation: number; loading: boolean }>({ seen: new Set(), messageIds: new Set(), done: false, generation: 0, loading: false });
   const detailState = useNotificationDetails((generation) => cursor.current.generation === generation);
@@ -123,9 +123,10 @@ export function useNotifications({
     cursor.current = { seen: new Set(), messageIds: new Set(), done: false, generation: cursor.current.generation + 1, loading: true };
     // 只在原视图重新读取首屏时保留展示，快照不参与新一轮游标、去重或已读操作。
     const previous = previousView.current;
-    const retaining = (preview || previous.reload !== reload) && previous.dataOwnerKey === dataOwnerKey
-      && previous.category === category && previous.preview === preview && notifications.length > 0;
-    previousView.current = { dataOwnerKey, category, preview, reload };
+    // 同一视图回访时，已确认的空列表也保留。切分类、切账号和首次请求仍显示骨架。
+    const retaining = previous.dataOwnerKey === dataOwnerKey && previous.category === category
+      && previous.preview === preview && (notifications.length > 0 || (!hasMore && !notificationError));
+    previousView.current = { dataOwnerKey, category, preview };
     setSnapshot(retaining ? { items: notifications, details: detailState.details } : null);
     setDataOwner(dataOwnerKey);
     setNotifications([]);

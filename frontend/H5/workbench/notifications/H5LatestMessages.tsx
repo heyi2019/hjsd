@@ -39,7 +39,7 @@ function highlightOrderNumbers(message: string) {
 export function H5LatestMessages({ inboxTitle, expanded, onToggle, items, displayMessage, onOpen, loading, refreshing, error, onRetry, children }: Props) {
   return <div className="h5-latest-messages">
     <header>
-      <h3><BellFilled aria-hidden />{expanded ? inboxTitle : "最新消息"}{!expanded && loading && items.length > 0 && <Spin size="small" aria-label="正在更新消息" />}</h3>
+      <h3><BellFilled aria-hidden />{expanded ? inboxTitle : "最新消息"}{!expanded && loading && (refreshing || items.length > 0) && <Spin size="small" aria-label="正在更新消息" />}</h3>
       <H5DisclosureButton expanded={expanded} label={expanded ? "收起消息" : "查看全部消息"} onClick={onToggle}>
         {expanded ? "收起消息" : "全部消息"}
       </H5DisclosureButton>
@@ -53,7 +53,7 @@ export function H5LatestMessages({ inboxTitle, expanded, onToggle, items, displa
         </span>
         {item.created_at && <time dateTime={item.created_at}>{formatDateTimeMinute(item.created_at)}</time>}
       </button>)}
-      <DataState className="h5-latest-messages__notice" loading={loading && !items.length}
+      <DataState className="h5-latest-messages__notice" loading={loading && !refreshing && !items.length}
         loadingLabel="正在加载消息" loadingContent={<Skeleton active title={false} paragraph={{ rows: LATEST_PREVIEW_SIZE }} />} errorText={error} onRetry={onRetry} retryText="点击重试"
         emptyText={items.length ? null : "暂无最新消息"} />
     </section>}

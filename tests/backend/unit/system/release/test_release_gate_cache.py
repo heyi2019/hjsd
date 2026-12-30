@@ -1472,7 +1472,9 @@ def test_failed_selection_retries_only_unproven_files(tmp_path, monkeypatch, ful
 def test_backend_dependency_proofs_follow_imports_and_fixtures(tmp_path):
     import runpy
 
-    proofs = runpy.run_path(str(_repo.REPO_ROOT / 'scripts/ops/release/backend_evidence.py'))['proofs']
+    evidence = runpy.run_path(str(_repo.REPO_ROOT / 'scripts/ops/release/backend_evidence.py'))
+    proofs = evidence['proofs']
+    digest = evidence['digest']
     one, two = 'tests/backend/unit/test_one.py', 'tests/backend/unit/test_two.py'
     helper, source = 'tests/backend/unit/helper.py', 'backend/app/source.py'
     fixture = 'tests/backend/conftest.py'
@@ -1505,6 +1507,45 @@ def test_backend_dependency_proofs_follow_imports_and_fixtures(tmp_path):
     assert full({})[one] != full({'VERSION': '2'})[one]
     assert full({})[two] == full({one: 'edited'})[two]
     assert full({})[one] != full({'backend/requirements.lock.txt': 'edited'})[one]
+
+    # 从真实 Git 对象核对公共函数改动。覆盖别名、间接调用、装饰器和模块初始化。
+    import subprocess
+    subprocess.run(['git', 'init', '-q'], cwd=tmp_path, check=True)
+    def blob(text):
+        sha = subprocess.check_output(['git', 'hash-object', '-w', '--stdin'], cwd=tmp_path,
+                                      input=text, text=True).strip()
+        return '100644 blob ' + sha
+
+    common = 'backend/app/shared/choices.py'
+    (tmp_path / common).parent.mkdir(exist_ok=True)
+    first = 'def stable(): return 1\ndef changed(): return 2\n'
+    (tmp_path / common).write_text(first)
+    (tmp_path / helper).write_text('from app.shared.choices import changed as pick\ndef indirect(): return pick()')
+    (tmp_path / one).write_text('from helper import indirect\ndef test_use(): assert indirect()')
+    (tmp_path / two).write_text('from app.shared.choices import stable\ndef test_other(): assert stable()')
+    prior_tree = {**tree, common: blob(first)}
+    prior_keys = proofs(tmp_path, prior_tree, {one, two}, ['后端全量', 'env'])
+    for name, inputs in prior_keys.items():
+        (tmp_path / (digest(name) + '.json')).write_text(json.dumps({
+            'inputs': inputs, 'digest': digest([name, inputs])}))
+
+    def changed_hits(text):
+        (tmp_path / common).write_text(text)
+        candidates = {}
+        current = proofs(tmp_path, {**prior_tree, common: blob(text)}, {one, two},
+                         ['后端全量', 'env'], parent=prior_tree, migrations=candidates)
+        return set(evidence['lookup'](tmp_path, current, migrations=candidates))
+
+    assert changed_hits(first.replace('return 2', 'return 3')) == {two}
+    assert changed_hits(first.replace('return 1', 'return 3')) == {one}
+    assert changed_hits(first + 'def unused(): return 3\n') == {one, two}
+    assert not changed_hits(first.replace('changed()', 'changed(flag=register())'))
+    assert not changed_hits('LIMIT = 5\n' + first)
+    assert not changed_hits(first.replace('def changed', '@register\ndef changed'))
+    for selector in ("'changed'", 'input()'):
+        (tmp_path / two).write_text(
+            f'from app.shared import choices\ndef test_other(): getattr(choices, {selector})()')
+        assert not changed_hits(first.replace('return 2', 'return 3'))
 
 
 def test_warm_queue_yields_only_between_stages_to_newer_dev(tmp_path, monkeypatch):

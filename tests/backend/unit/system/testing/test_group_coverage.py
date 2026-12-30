@@ -728,6 +728,34 @@ def test_changed_backend_test_runs_only_its_file_locally(monkeypatch, capsys, ta
     assert [path for path in selected if path.startswith("tests/backend/")] == [target]
 
 
+def test_changed_docs_keep_direct_tests_and_one_document_contract(monkeypatch, capsys):
+    """混改文档和后端测试时必须保留直接用例，文档契约只运行一次。"""
+    target = "tests/backend/unit/system/contracts/test_api_contract.py"
+    contract = "tests/backend/unit/system/contracts/test_document_contract.py"
+    docs = ["docs/数据字典.md", "docs/代码审查规范.md"]
+    assert _list_changed_tests(monkeypatch, capsys, [*docs, target])[1:] == [target, contract]
+    assert _list_changed_tests(monkeypatch, capsys, [*docs, contract, contract])[1:] == [contract]
+    assert _list_changed_tests(monkeypatch, capsys, docs)[1:] == rr.GROUPS["smoke"]
+
+
+def test_changed_pr_template_selects_document_contract(monkeypatch, capsys):
+    """单改 PR 模板仅检查文档契约，混改时保留其他测试和业务组。"""
+    template = ".github/pull_request_template.md"
+    contract = "tests/backend/unit/system/contracts/test_document_contract.py"
+    target = "tests/backend/unit/system/testing/test_db_channel.py"
+    assert _list_changed_tests(monkeypatch, capsys, [template])[1:] == [contract]
+    assert _list_changed_tests(monkeypatch, capsys, [template, target])[1:] == [target, contract]
+    source = "backend/app/customers/shared/list_filters.py"
+    assert _list_changed_tests(monkeypatch, capsys, [template, source])[1:] == rr.unique_paths(["smoke", "parties"])
+
+
+def test_changed_pr_template_does_not_hide_structural_changes(monkeypatch, capsys):
+    """PR 模板与工作流、迁移或未知文件同时改动时必须全量回归。"""
+    for path in (".github/workflows/backend-gate.yml", "backend/alembic/env.py", ".github/other.md"):
+        paths = [".github/pull_request_template.md", path]
+        assert _list_changed_tests(monkeypatch, capsys, paths)[1:] == rr.all_paths(), path
+
+
 def test_changed_paths_file_selects_tail_of_large_list_without_splitting_paths(tmp_path, monkeypatch, capsys):
     monkeypatch.delenv("CI", raising=False)
     monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
@@ -742,7 +770,7 @@ def test_changed_paths_file_selects_tail_of_large_list_without_splitting_paths(t
     ])
     assert rr.main() == 0
     selected = capsys.readouterr().out.splitlines()
-    assert [path for path in selected if path.startswith("tests/backend/")] == [target]
+    assert selected[1:] == [target, "tests/backend/unit/system/contracts/test_document_contract.py"]
 
     listing.write_text(json.dumps([target, "backend/app/finance/"]), encoding="utf-8")
     assert rr.main() == 0

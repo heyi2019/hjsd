@@ -665,8 +665,12 @@ STRUCTURAL_PREFIXES = (
     "frontend/H5/business/shared/forms/", "frontend/H5/finance/shared/",
 )
 FRONTEND_PATHS = ("frontend/src/", "frontend/H5/", "tests/frontend/", "tests/e2e/", "tests/fixtures/")
-# 自动发版只改版本常量，不影响测试范围；本地 changed 遇到它也不该触发全量。
-NON_STRUCTURAL_FILES = {"VERSION"}
+PR_TEMPLATE = ".github/pull_request_template.md"
+DOCUMENT_CONTRACT = "tests/backend/unit/system/contracts/test_document_contract.py"
+
+
+def _is_document(path: str) -> bool:
+    return path.startswith("docs/") or path in {"AGENTS.md", "README.md", "tests/README.md", PR_TEMPLATE}
 
 
 def is_structural_change(paths: list[str]) -> bool:
@@ -690,7 +694,7 @@ def is_structural_change(paths: list[str]) -> bool:
             if not (REPO / path).is_file() or not Path(path).match("test_*.py"):
                 return True
             continue
-        if path in NON_STRUCTURAL_FILES or path.startswith("docs/") or path in {"AGENTS.md", "README.md", "tests/README.md"}:
+        if path == "VERSION" or _is_document(path):
             continue
         # 发布计划可传入依赖目录。实际资金写入源码始终按高风险处理。
         if path.startswith("backend/app/finance/cashflow/writes/") and not path.endswith("/"):
@@ -919,9 +923,11 @@ def main() -> int:
             paths = all_paths()
             label = f"ci（结构性变更降级全量；来源={source}）"
         else:
-            changed_tests = list(dict.fromkeys(
-                path for path in paths_changed if path.startswith("tests/backend/")
-            ))
+            direct = [path for path in paths_changed if path.startswith("tests/backend/")]
+            # 按文件选测不经过 smoke，混改文档时需补回契约检查。单改 PR 模板也只查该契约。
+            if set(paths_changed) == {PR_TEMPLATE} or (direct and any(map(_is_document, paths_changed))):
+                direct.append(DOCUMENT_CONTRACT)
+            changed_tests = list(dict.fromkeys(direct))
             # 保留测试文件必须登记分组的守卫，但文件自身变化不再扩展整组。
             groups_for_changes(changed_tests)
             selected = groups_for_changes([
@@ -929,7 +935,7 @@ def main() -> int:
             ])
             if changed_tests and not selected:
                 paths = changed_tests
-                label = f"changed（仅变更测试文件；来源={source}）"
+                label = f"changed（按文件选测；来源={source}）"
             elif paths_changed and all(path.startswith(FRONTEND_PATHS) for path in paths_changed):
                 paths = []
                 label = f"changed（纯前端，跳过后端；来源={source}）"

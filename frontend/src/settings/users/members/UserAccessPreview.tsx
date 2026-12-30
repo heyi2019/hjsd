@@ -5,10 +5,11 @@ import { groupPermissions } from "../../shared/permissionGroups";
 import type { UserOptions } from "./useUserOptions";
 
 export function UserAccessPreview({ loaded, active = true }: Pick<UserOptions, "loaded"> & { active?: boolean }) {
-  const code = Form.useWatch("role");
-  const scope = Form.useWatch("owner_scope") ?? "SELF";
-  const pools: number[] = Form.useWatch("pool_ids") ?? [];
-  const teams: number[] = Form.useWatch("team_ids") ?? [];
+  const form = Form.useFormInstance();
+  const code = Form.useWatch("role") ?? form.getFieldValue("role");
+  const scope = Form.useWatch("owner_scope") ?? form.getFieldValue("owner_scope") ?? "SELF";
+  const pools: number[] = Form.useWatch("pool_ids") ?? form.getFieldValue("pool_ids") ?? [];
+  const teams: number[] = Form.useWatch("team_ids") ?? form.getFieldValue("team_ids") ?? [];
   const role = loaded?.roleByCode.get(code);
   if (!loaded || !code) return null;
   if (!role?.permissions) return <div className="user-access-preview">当前角色权限无法预览，请核对角色配置。</div>;

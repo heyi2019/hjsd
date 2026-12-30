@@ -13,13 +13,14 @@
   & > .ant-card-body { flex: none; padding: 0 !important; }
 }
 
-/* 消息少时随内容收起，高度上限只作用于列表，换页签时仍可直接滚动。 */
+/* 首次展开随内容定高，换分类后保留已展示的高度，收起消息时随列表卸载。 */
 .h5-latest-messages .notifications__scroll {
   flex: none;
   --message-list-limit: 21rem;
-  --message-list-height: var(--message-list-limit);
+  --message-list-height: 0px;
+  min-height: min(var(--message-list-height), var(--message-list-limit));
   max-height: var(--message-list-limit);
-  &[data-reserve-height] { min-height: min(var(--message-list-height), var(--message-list-limit)); }
+  &[data-reserve-height] { --message-list-height: var(--message-list-limit); }
   & .notifications__items > li:not(:last-child) {
     border-color: var(--h5-line);
   }

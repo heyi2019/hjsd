@@ -922,6 +922,77 @@ def test_document_warmup_reuses_only_complete_passes(tmp_path, monkeypatch):
         assert not warm.documents_only([*plan['paths'], path])
 
 
+def test_mixed_document_warmup_keeps_pc_h5_gates_and_invalidates_cache(tmp_path, monkeypatch):
+    """PC、H5 混改应保留原门禁，失败不得签发凭据，同一候选可复用，换提交须重测。"""
+    import subprocess
+    monkeypatch.syspath_prepend(str(_repo.REPO_ROOT / 'scripts/ops'))
+    import release_warmup as warm
+
+    base, commit = 'b' * 40, 'c' * 40
+    doc = 'docs/数据字典.md'
+    plan = dict(base=base, mode='selected', severity='P1', e2e_mode='none')
+    monkeypatch.setattr(warm.release, 'git', lambda *args: commit if args[0] == 'rev-parse'
+                        else '' if args[0] == 'status' else '1.2.3')
+    monkeypatch.setattr(warm.release, 'warm_test_plan', lambda *args, **kwargs: plan)
+    reports, gates, published = [], [], []
+
+    def document_gate(cwd, args, env):
+        reports.append(_document_report(args))
+        if len(reports) == 1:
+            raise subprocess.CalledProcessError(1, args)
+
+    def original_gates(sha, version, selected, **kwargs):
+        gates.append(warm.release.required_gates(selected))
+        return gates[-1], None
+
+    monkeypatch.setattr(warm.release, 'run_serial_gate', document_gate)
+    monkeypatch.setattr(warm.release, 'run_gates', original_gates)
+    monkeypatch.setattr(warm.CACHE.GateCache, 'publish_warmup', lambda self, commands: published.append(commit))
+    pc = 'frontend/src/workbench/WorkbenchPage.tsx'
+    h5 = 'frontend/H5/workbench/notifications/H5LatestMessages.tsx'
+    for commit, page in [('c' * 40, pc), ('d' * 40, h5)]:
+        plan.update(paths=[doc, page], backend_paths=[page], frontend_paths=[page])
+        expected = warm.release.required_gates(plan)
+        if not reports:
+            with pytest.raises(ValueError, match='文档契约'):
+                warm.snapshot(base, commit, tmp_path)
+            assert not published and not (tmp_path / 'passed.json').exists()
+            assert gates == [expected]
+        before = len(reports)
+        warm.snapshot(base, commit, tmp_path)
+        warm.snapshot(base, commit, tmp_path)
+        assert len(reports) == before + 1
+        assert gates[-2:] == [expected, expected] and published[-2:] == [commit, commit]
+    commit = 'e' * 40
+    warm.snapshot(base, commit, tmp_path)
+    assert len(reports) == 4
+    plan.update(warm_paths=[h5], warm_previous={'commit': commit})
+    commit = 'f' * 40
+    warm.snapshot(base, commit, tmp_path)
+    assert len(reports) == 4 and published[-1] == commit
+
+
+def test_mixed_document_warmup_checks_actual_backend_selection(monkeypatch):
+    """只有实际覆盖文档契约的全量、单元、冒烟、目录或文件选测才能免除补测。"""
+    monkeypatch.syspath_prepend(str(_repo.REPO_ROOT / 'scripts/ops'))
+    import release_warmup as warm
+
+    doc = 'docs/接口与权限契约.md'
+    contract = 'tests/backend/unit/system/contracts/test_document_contract.py'
+    other = 'tests/backend/unit/system/contracts/test_api_contract.py'
+    plan = dict(mode='selected', paths=[doc, other], e2e_mode='none')
+    for mode in ('full', 'unit'):
+        assert warm.backend_covers_documents(dict(plan, mode=mode))
+    assert not warm.backend_covers_documents(dict(plan, mode='full', frontend_only=True))
+    for target, covered in [(contract, True), ('tests/backend/unit/system/contracts', True), (other, False)]:
+        assert warm.backend_covers_documents(dict(plan, backend_special=True, backend_paths=[target])) == covered
+    assert warm.backend_covers_documents(dict(plan, backend_paths=['backend/app/customers/shared/list_filters.py']))
+    assert not warm.backend_covers_documents(dict(plan, backend_paths=[other]))
+    assert warm.backend_covers_documents(dict(plan, backend_paths=[doc, other]))
+    monkeypatch.setattr(warm.release, 'PY313', '/missing/python')
+    assert not warm.backend_covers_documents(dict(plan, backend_paths=[doc, other]))
+
+
 def test_incremental_warmup_covers_skipped_commits_and_replays_release_chain(tmp_path, monkeypatch):
     """增量预热按最近有效祖先补测，保留完整发布差异；中途失败、升版及证据失效不可漏测。"""
     import subprocess
@@ -976,6 +1047,7 @@ def test_incremental_warmup_covers_skipped_commits_and_replays_release_chain(tmp
     assert plan['base'] == base and plan['paths'] == sorted([critical, a, b])
     assert plan['warm_previous']['commit'] == anchor
     assert any(a in args and b in args for args in calls)
+
     def document_gate(cwd, args, env):
         calls.append(args)
         _document_report(args)
@@ -993,7 +1065,18 @@ def test_incremental_warmup_covers_skipped_commits_and_replays_release_chain(tmp
             assert release.warm_test_plan(doc, state)['mode'] == 'full'
         change(template, '原清单')
     later = change(b, 'def test_second(): assert True')
-    plan = snapshot(later)['plan']
+    with monkeypatch.context() as patch:
+        original = release.run_serial_gate
+
+        def mixed_gate(cwd, args, env):
+            if 'not db' in args:
+                return document_gate(cwd, args, env)
+            return original(cwd, args, env)
+
+        patch.setattr(release, 'run_serial_gate', mixed_gate)
+        plan = snapshot(later)['plan']
+        assert sum('not db' in args for args in calls) == 1
+        assert any(b in args for args in calls)
     assert plan['warm_previous']['commit'] == step and plan['backend_tests'] == [b]
     assert plan['warm_paths'] == ['docs/说明.md', b]
     target = change('VERSION', '1.2.4')

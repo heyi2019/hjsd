@@ -74,10 +74,36 @@ def checked_batch(commit, version, plan):
 
 scheduler = runpy.run_path(str(ENTRY.parent / 'release/warm_scheduler.py'))
 queued_descendant = scheduler['queued_descendant']
+DOCUMENT_CONTRACT = 'tests/backend/unit/system/contracts/test_document_contract.py'
 
 
 def documents_only(paths):
     return bool(paths) and all(map(scheduler['is_document'], paths))
+
+
+def backend_covers_documents(plan):
+    """核对最终门禁命令。选测按运行器展开，无法确认时保留离线专项。"""
+    with tempfile.TemporaryDirectory(prefix='heijin-doc-selection-') as directory:
+        folder = Path(directory)
+        for title, cwd, args in release.gate_commands(plan, selection_dir=folder):
+            if title in {'后端全量', '后端单元测试'}:
+                return True
+            if title != '后端选测':
+                continue
+            if args[:2] == ['bash', 'scripts/ops/test-local.sh']:
+                return any(Path(DOCUMENT_CONTRACT).is_relative_to(p) for p in args[2:] if p.startswith('tests/'))
+            if 'run_regression.py' in args and '--changed-paths-file' in args:
+                paths = plan.get('backend_paths', plan['paths'])
+                try:
+                    selection = Path(args[args.index('--changed-paths-file') + 1])
+                    selection.write_text(json.dumps(paths, ensure_ascii=False), encoding='utf-8')
+                    listing = subprocess.check_output([*args, '--list'], cwd=cwd, env=release.gate_environment(CACHE),
+                                                      text=True, timeout=45)
+                except (OSError, subprocess.SubprocessError, UnicodeError):
+                    print('文档契约：后端选测清单无法展开，保留离线专项', flush=True)
+                    return False
+                return DOCUMENT_CONTRACT in listing.splitlines()
+    return False
 
 
 def check_documents(commit, version, plan):
@@ -85,8 +111,7 @@ def check_documents(commit, version, plan):
     env = release.gate_environment(CACHE)
     for key in ('PYTEST_ADDOPTS', 'PYTEST_XDIST_WORKER'):
         env.pop(key, None)
-    args = ['bash', 'scripts/ops/test-local.sh', '-m', 'not db', '-q',
-            'tests/backend/unit/system/contracts/test_document_contract.py']
+    args = ['bash', 'scripts/ops/test-local.sh', '-m', 'not db', '-q', DOCUMENT_CONTRACT]
     context = cache_for(commit, version, plan).context
     folder = CACHE.shared_directory() / 'warm-documents'
     folder.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -100,7 +125,7 @@ def check_documents(commit, version, plan):
         pass
     marker.unlink(missing_ok=True)
     report.unlink(missing_ok=True)
-    print('文档契约：执行离线专项，跳过构建', flush=True)
+    print('文档契约：执行离线专项', flush=True)
     try:
         release.run_serial_gate(ROOT, [*args, f'--junitxml={report}'], env)
     except subprocess.CalledProcessError as exc:
@@ -190,10 +215,22 @@ def snapshot(base, commit, output):
     print(f"{commit} {plan['severity']} {plan['mode']}，静态增量：{static}", flush=True)
     CACHE.warm_receipt(commit).unlink(missing_ok=True)
     context = cache_for(commit, version, plan).context
+    document_failure = None
+    if any(map(scheduler['is_document'], changes)):
+        if backend_covers_documents(plan):
+            print('文档契约：后端门禁已包含，免重复执行', flush=True)
+        else:
+            try:
+                check_documents(commit, version, plan)
+            except ValueError as exc:
+                document_failure = exc
+                print(f'{exc}，继续独立检查', flush=True)
     if plan.get('reason'):
         print('范围判定 ' + plan['reason'], flush=True)
     progress = WarmProgress(output.parent, commit, plan)
     gates, _ = release.run_gates(commit, version, plan, production_version=previous, warm=True, checkpoint=progress)
+    if document_failure:
+        raise document_failure
     if progress.handed_off:
         return
     if '前端生产构建' not in gates or context != cache_for(commit, version, plan).context:

@@ -422,6 +422,35 @@ describe("useSession 边界", () => {
     }
   });
 
+  it("同一岗位撤回编辑授权时清空旧草稿，迟到的身份响应不能恢复权限", async () => {
+    vi.stubEnv("DEV", false);
+    localStorage.setItem(ACCESS_TOKEN_KEY, "local-session");
+    const profile: client.SessionUser = {
+      id: 5, username: "operator", role: "OPERATOR", display_name: "运营",
+      owner_scope: "TEAM", team_ids: [1], permissions: ["order.read", "order.update"],
+    };
+    let finishOldRead!: (data: client.SessionUser) => void;
+    const oldRead = new Promise<client.SessionUser>(resolve => { finishOldRead = resolve; });
+    vi.mocked(client.currentUser).mockResolvedValueOnce(profile).mockReturnValueOnce(oldRead)
+      .mockResolvedValueOnce({ ...profile, permissions: ["order.read"] });
+    try {
+      renderLight(<><Probe /><input aria-label="订单草稿" /></>, { syncDevUser: true });
+      await waitFor(() => expect(screen.getByTestId("can-update")).toHaveTextContent("true"));
+      await ui.type(screen.getByLabelText("订单草稿"), "待修改");
+      vi.mocked(client.clearApiCache).mockClear();
+      act(() => { window.dispatchEvent(new Event("focus")); });
+      await act(async () => { window.dispatchEvent(new Event("focus")); });
+      expect(screen.getByTestId("can-update")).toHaveTextContent("false");
+      expect(screen.getByLabelText("订单草稿")).toHaveValue("");
+      await act(async () => { finishOldRead(profile); });
+      expect(screen.getByTestId("perm-list")).toHaveTextContent('["order.read"]');
+      expect(client.clearApiCache).toHaveBeenCalledTimes(1);
+    } finally {
+      localStorage.removeItem(ACCESS_TOKEN_KEY);
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("只撤回资金账户也清空常驻明细，账户顺序改变时保留原页面", async () => {
     vi.stubEnv("DEV", false);
     localStorage.setItem(ACCESS_TOKEN_KEY, "pool-token");

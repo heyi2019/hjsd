@@ -120,3 +120,34 @@ test("PC 和 H5 工资管理同时要求本人和全员查看，查看全员不�
     await expect(page.getByRole("dialog")).toContainText("新增工资项目");
   }
 });
+
+test("PC 和 H5 切换工作室后返回工作台并按新工作室重新读取汇总", { tag: "@mock-ui" }, async ({ page }) => {
+  const profile = uiResponse("auth/me", new URLSearchParams()) as object;
+  const teams = [{ id: 11, name: "工作室甲" }, { id: 22, name: "工作室乙" }];
+  const summary = uiResponse("workbench/summary", new URLSearchParams()) as object;
+  const personalOrders = page.getByTestId("workbench-personal-orders");
+  await page.route("**/api/workbench/summary*", route => {
+    const team = route.request().headers()["x-team-id"];
+    return route.fulfill({ json: { ...summary, personal_orders: team === "11" ? 137 : team === "22" ? 284 : 0 } });
+  });
+  for (const width of [1366, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto("about:blank");
+    await page.unroute("**/api/auth/me*");
+    await page.route("**/api/auth/me*", route => route.fulfill({
+      json: { ...profile, role: "CUSTOM_SUPER_ADMIN", id: width, team_ids: [], team_choices: teams },
+    }));
+    await page.goto("/#/workbench");
+    await expect(personalOrders).toContainText("137");
+    const me = page.locator('[data-nav-key="me"]');
+    if (width === 390) await me.click();
+    await page.getByRole("button", { name: "切换工作室，当前工作室甲" }).click();
+    await page.getByRole("menuitem", { name: "工作室乙" }).click();
+    await page.getByRole("button", { name: "确认切换" }).click();
+    await expect(page).toHaveURL(/#\/workbench$/);
+    await expect(personalOrders).toContainText("284");
+    await expect(personalOrders).not.toContainText("137");
+    if (width === 390) await me.click();
+    await expect(page.getByRole("button", { name: "切换工作室，当前工作室乙" })).toBeVisible();
+  }
+});

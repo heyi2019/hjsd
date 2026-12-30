@@ -75,7 +75,13 @@ def test_http_permission_index_matches_registered_dependencies():
     documented = {}
     for line in (DOCS / "接口授权索引.md").read_text(encoding="utf-8").splitlines():
         if line.startswith("| `"):
-            gate, endpoints = (cell.strip() for cell in line.strip("|").split("|"))
+            gate, endpoints, *conditions = (cell.strip() for cell in line.strip("|").split("|"))
+            if gate == "`会话`":
+                assert len(conditions) == 1 and conditions[0], f"缺少会话接口的业务条件 {endpoints}"
+                for code in re.findall(r"`([a-z][a-z0-9.-]*\.[a-z0-9.-]+)`", conditions[0]):
+                    assert code in ALL_PERMISSIONS, f"业务条件引用未知权限 {code}"
+            else:
+                assert not conditions, line
             for endpoint in endpoints.split("、"):
                 key = endpoint.strip("`")
                 assert key not in documented, key

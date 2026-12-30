@@ -154,6 +154,42 @@ def local_finance(path: str) -> bool:
     return path.startswith(LOCAL_FINANCE_PREFIXES) and not path.startswith(CROSS_FINANCE_PREFIXES)
 
 
+LOADING_MODAL = 'frontend/src/shared/ui/modals/ModalLoading.tsx'
+LOADING_STYLE = 'frontend/src/shared/ui/PageLoading.css'
+_LOADING_PROPS = {
+    'frontend/src/finance/FinancePage.tsx': ('<ModalLoading immediate ', '<ModalLoading '),
+    'frontend/src/finance/shared/FundsActionModal.tsx': (
+        '<OpeningStatus immediate={scope === "FUNDTRANSFER" || scope === "FUNDRECON"} ', '<OpeningStatus '),
+}
+# 只允许提示动画的局部规则，不能放行同一文件中的全局样式和其他加载组件。
+_STATUS = r'\.opening-status(?:\[data-immediate\])?(?:\s+\.page-loading__detail)?'
+_ANIMATION = re.compile(
+    rf'(?m)^{_STATUS}(?:,\s*{_STATUS})*\s*\{{\s*animation:\s*'
+    r'(?:none|detail-loading-delay \d+ms step-end);\s*\}[ \t]*(?:\n|$)'
+)
+
+
+def loading_feedback(root: Path, base: str, commit: str | None, paths: list[str]) -> set[str]:
+    """用两版源码确认资金页面只切换加载提示，调用关系再由共享组件引用图验证。"""
+    changes = {p for p in paths if p not in {'VERSION', 'frontend/VERSION', 'frontend/H5/VERSION'}
+               and not p.startswith('docs/')}
+    if not commit or not changes or changes - {LOADING_MODAL, LOADING_STYLE, *_LOADING_PROPS}:
+        return set()
+    try:
+        for path in changes - {LOADING_MODAL}:
+            before, after = (_source(root, rev, path) for rev in (base, commit))
+            if path == LOADING_STYLE:
+                if _ANIMATION.sub('', before).rstrip('\n') != _ANIMATION.sub('', after).rstrip('\n'):
+                    return set()
+            else:
+                prop, plain = _LOADING_PROPS[path]
+                if before.replace(prop, plain) != after.replace(prop, plain):
+                    return set()
+    except (OSError, UnicodeError, subprocess.SubprocessError):
+        return set()
+    return changes
+
+
 def financial_ui(root: Path, path: str) -> bool:
     return (path.startswith(('frontend/src/finance/', 'frontend/H5/finance/'))
             and not path.startswith(('frontend/src/finance/shared/', 'frontend/H5/finance/shared/'))
@@ -175,14 +211,15 @@ def resource_api_scope(root: Path, paths: list[str]) -> dict | None:
         return None
 
 
-def shared_ui_scope(root: Path, paths: list[str]) -> dict | None:
+def shared_ui_scope(root: Path, paths: list[str], base: str | None = None) -> dict | None:
     """组件测试与浏览器规格使用同一份 TypeScript 引用图。任一文件缺少证据均不选测。"""
     if not paths:
         return {'consumers': [], 'tests': []}
     try:
+        originals = {p: _source(root, base, p) for p in paths if base and p.endswith('.css') and '/shared/ui/' in p}
         result = subprocess.run(
-            ['node', str(root / 'frontend/scripts/testing/shared-ui-impact.mjs'), str(root), *paths],
-            cwd=root, capture_output=True, text=True, check=True, timeout=30,
+            ['node', str(root / 'frontend/scripts/testing/shared-ui-impact.mjs'), str(root), '--originals', *paths],
+            input=json.dumps(originals), cwd=root, capture_output=True, text=True, check=True, timeout=30,
         )
         scope = json.loads(result.stdout)
         if not isinstance(scope, dict):

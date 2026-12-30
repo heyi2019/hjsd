@@ -313,7 +313,8 @@ def test_full_stage_reuse_tracks_ui_contracts_scripts_and_base(tmp_path):
     api = 'frontend/src/shared/api/orders.ts'
     backend = 'backend/app/business/orders.py'
     server_tests = 'tests/backend/unit/business/test_orders.py'
-    for path in (panel, view, runner, api, backend, server_tests, module._PANEL_TEST):
+    loading = ('frontend/src/shared/ui/PageLoading.css', 'frontend/src/shared/ui/modals/ModalLoading.tsx')
+    for path in (panel, view, runner, api, backend, server_tests, module._PANEL_TEST, *loading):
         target = tmp_path / path
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text('PANEL_SOURCES = {"ORDER": "business/columns.tsx"}' if path == module._PANEL_TEST else 'initial')
@@ -337,6 +338,9 @@ def test_full_stage_reuse_tracks_ui_contracts_scripts_and_base(tmp_path):
 
     second = candidate(view, 'b')
     assert hits(second) == {'后端全量'}
+    for source in loading:
+        assert hits(candidate(source, 'changed')) == {'后端全量'}
+        candidate(source, 'initial')
     assert hits(candidate(panel, 'changed')) == set()
     candidate(panel, 'initial')
     assert hits(candidate(api, 'changed')) == set()
@@ -883,6 +887,9 @@ def test_incremental_warmup_covers_skipped_commits_and_replays_release_chain(tmp
 
     git('init', '-q')
     change('.gitignore', 'outputs/\nshared-evidence/\n')
+    style = 'frontend/src/shared/ui/Example.css'
+    change(style, '.example { color: red; }')
+    change(warm.CACHE._PANEL_TEST, 'PANEL_SOURCES = {}')
     base = change('VERSION', '1.2.3')
     state = {'commit': base, 'version': '1.2.3'}
     monkeypatch.setattr(warm, 'ROOT', tmp_path)
@@ -933,6 +940,13 @@ def test_incremental_warmup_covers_skipped_commits_and_replays_release_chain(tmp
     with monkeypatch.context() as altered:
         altered.setenv('WARMUP_CHANGED_ENV', '1')
         assert release.warm_test_plan(later, state)['mode'] == 'full'
+    ui = change(style, '.example { color: blue; }')
+    bounded = release.warm_test_plan(ui, state)
+    assert bounded.get('frontend_only') and bounded['warm_previous']['commit'] == later
+    gates = release.required_gates(bounded)
+    assert '后端全量' not in gates and {'前端全量', '浏览器 E2E', '迁移基线'} <= set(gates)
+    release.validate_test_plan(bounded, ui, state, '1.2.3')
+    git('checkout', '--detach', '-q', later)
     import runpy
     scope = runpy.run_path(str(_repo.REPO_ROOT / 'scripts/ops/e2e_test_scope.py'))
     for spec in (*scope['TRADE_SPECS'], scope['SMOKE_SPEC']):

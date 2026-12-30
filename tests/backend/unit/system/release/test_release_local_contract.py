@@ -2164,6 +2164,24 @@ def test_shared_ui_import_graph_requires_coverage_for_each_consumer(tmp_path):
     write(page, 'export const load = () => import("@h5/shared/ui/bridge");')
     write(suite, 'import "@/customers/WidgetPage";')
     assert scope() == {'consumers': [page], 'tests': [suite]}
+    widget = entry
+    entry = 'frontend/H5/shared/ui/Widget.css'
+    write(entry, '.widget-item:hover { color: red; }')
+    write(widget, 'import "./wrapper.css"; export const Widget = 1;')
+    write('frontend/H5/shared/ui/wrapper.css', '@import "./Widget.css";')
+    other = 'frontend/H5/finance/PaymentPage.tsx'
+    write(other, 'export const Payment = () => <div className="widget-item" />;')
+    assert scope() is None  # 间接引用的页面缺少测试
+    other_suite = 'tests/frontend/module/finance/PaymentPage.test.tsx'
+    write(other_suite, 'import "@h5/finance/PaymentPage";')
+    assert scope() == {'consumers': sorted([page, other]), 'tests': sorted([suite, other_suite])}
+    write(entry, '.renamed { color: blue; }')
+    old = json.dumps({entry: '.widget-item { color: red; }'})
+    result = subprocess.check_output(['node', str(script), str(tmp_path), '--originals', entry], input=old, text=True)
+    assert sorted([page, other]) == json.loads(result)['consumers']
+    write(entry, 'body { color: blue; }')
+    assert scope() is None
+    entry = widget
     write('frontend/H5/settings/Other.tsx', 'import "../shared/ui/Widget";')
     assert scope() is None
 
@@ -2714,3 +2732,37 @@ def test_browser_full_run_requires_exact_manifest_and_final_pass():
     for results in ([], [{'status': 'skipped'}], [{'status': 'failed'}], [{'status': 'interrupted'}]):
         with pytest.raises(ValueError, match='未通过'):
             verify(expected, {'a': (location, dict(passed, results=results))})
+
+
+def test_loading_feedback_release_requires_presentation_diff_and_consumer_coverage(monkeypatch):
+    """加载动画和弹窗提示按引用选测，资金写入、全局样式和权限变化保留全量。"""
+    import runpy
+    release = runpy.run_path(str(PROJECT_ROOT / 'scripts/ops/local_release.py'))
+    classify = release['classify_test_paths']
+    impact = release['release_impact_module']()
+    monkeypatch.setitem(classify.__globals__, 'release_impact_module', lambda: impact)
+    monkeypatch.setitem(classify.__globals__, 'git', lambda *args: 'c' * 40 if args[0] == 'rev-parse' else '')
+    css = 'frontend/src/shared/ui/PageLoading.css'
+    modal = 'frontend/src/shared/ui/modals/ModalLoading.tsx'
+    page = 'frontend/src/finance/FinancePage.tsx'
+    funds = 'frontend/src/finance/shared/FundsActionModal.tsx'
+    old = {css: '.opening-status { animation: wait 150ms; }', page: '<ModalLoading title="划转" />',
+           funds: 'if (waiting) return <OpeningStatus title={title} />;'}
+    new = {css: old[css] + '\n.opening-status[data-immediate] { animation: none; }',
+           page: '<ModalLoading immediate title="划转" />',
+           funds: 'if (waiting) return <OpeningStatus immediate={scope === "FUNDTRANSFER" || scope === "FUNDRECON"} title={title} />;'}
+    monkeypatch.setattr(impact, '_source', lambda root, rev, path: (old if rev == 'b' * 40 else new)[path])
+
+    def plan(*paths):
+        return classify('b' * 40, 'c' * 40, list(paths), browser_only=False)
+
+    selected = plan(css, modal, page, funds)
+    assert selected['mode'] == 'selected' and selected['e2e_core']
+    assert funds in selected['ui_consumers'] and page in selected['ui_consumers']
+    assert not {'后端全量', '后端选测'}.intersection(release['required_gates'](selected))
+    assert plan(css)['e2e_core'] is False
+    assert plan(css, 'frontend/src/shared/api/auth.ts')['mode'] == 'full'
+    new[funds] += ' submit();'
+    assert plan(css, modal, page, funds)['mode'] == 'full'
+    new[css] += '\nbody { display: none; }'
+    assert plan(css)['mode'] == 'full'

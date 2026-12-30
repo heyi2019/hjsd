@@ -471,8 +471,16 @@ def warm_test_plan(commit: str, production: dict, *, pinned=None) -> dict:
         if not delta or any(path in module.VERSION_FILES for path in delta):
             return full
         current = classify_test_paths(previous, commit, delta, browser_only=False)
-        if current['mode'] == 'full' or current.get('tooling_only'):
+        if current.get('tooling_only'):
             return full
+        if current['mode'] == 'full':
+            # 共享界面无法定位页面时扩大前端覆盖；后端须有完整历史及相同输入。
+            if not all(module.independent_ui(path) for path in delta):
+                return full
+            server = module.full_inputs(ROOT, previous).get('后端全量')
+            if not server or server != module.full_inputs(ROOT, source).get('后端全量'):
+                return full
+            current['frontend_only'] = True
         # 后续选测读取实际依赖路径；发布记录和验包始终使用生产基准与完整路径。
         return dict(current, base=base, paths=full['paths'], severity=full['severity'],
                     warm_previous=link, warm_paths=delta, warm_severity=current['severity'])
@@ -488,6 +496,8 @@ def classify_test_paths(base: str, commit: str | None, paths: list[str], *, brow
         return fallback('变更路径含换行符')
     if migration := next((path for path in paths if path.startswith('backend/alembic/')), None):
         return fallback(f'P0 全站或关键基础设施变更：数据库迁移 {migration}')
+    impact = release_impact_module()
+    loading = impact.loading_feedback(ROOT, base, commit, paths)
     proof_ui = {path for path in paths if path in {
         stem + ext for stem in ('frontend/src/business/shared/forms/EvidenceImagesField',
                                 'frontend/src/finance/shared/ProofGallery') for ext in ('.tsx', '.css')
@@ -498,9 +508,8 @@ def classify_test_paths(base: str, commit: str | None, paths: list[str], *, brow
                             'frontend/src/shared/api/loginBackground.', 'frontend/src/business/shared/forms/',
                             'frontend/H5/business/shared/forms/', 'frontend/src/finance/shared/', 'frontend/H5/finance/shared/'))
            or re.search(r'/(?:permissions?|roles?)(?:[./_]|$)', path, re.I)
-           for path in paths if path not in proof_ui):
+           for path in paths if path not in proof_ui | loading):
         return fallback('登录、权限或公共组件变更')
-    impact = release_impact_module()
     if impact.tooling_only(ROOT, base, commit, paths):
         browser = [path for path in paths if path.startswith('tests/e2e/')]
         specs = set()
@@ -532,7 +541,7 @@ def classify_test_paths(base: str, commit: str | None, paths: list[str], *, brow
     if api_scope is None:
         return fallback('资源 API 的实际消费者无法证明')
     api_paths = set(api_scope['paths'])
-    finance_paths = {path for path in paths if impact.local_finance(path) or impact.financial_ui(ROOT, path)}
+    finance_paths = {path for path in paths if path not in loading and (impact.local_finance(path) or impact.financial_ui(ROOT, path))}
     registries = {path for path in paths if path in {'backend/app/finance/router.py', 'tests/config/catalog.py'}
                   and commit is not None and impact.registry_only(ROOT, base, commit, path)}
     if impact.REVIEWS in paths and commit and impact.review_digest_only(ROOT, base, commit, paths):
@@ -552,8 +561,8 @@ def classify_test_paths(base: str, commit: str | None, paths: list[str], *, brow
                 'tests/backend/unit/system/', 'tests/frontend/module/system/', 'tests/frontend/module/shared/', 'tests/frontend/unit/system/')
     critical_files = {'frontend/index.html', 'frontend/nginx.conf', 'frontend/public/manifest.json',
                       'frontend/public/sw.js', 'package.json', 'package-lock.json', 'frontend/package.json'}
-    shared_ui = layout_paths | proof_ui | {path for path in paths if path.startswith(('frontend/src/shared/ui/', 'frontend/H5/shared/ui/'))
-                 and path.endswith(('.ts', '.tsx'))}
+    shared_ui = layout_paths | proof_ui | loading | {path for path in paths if path.startswith(('frontend/src/shared/ui/', 'frontend/H5/shared/ui/'))
+                 and path.endswith(('.ts', '.tsx', '.css'))}
     versions = {'VERSION', 'frontend/VERSION', 'frontend/H5/VERSION'}
     for path in paths:
         if path in scoped or path in registries or path in shared_ui:
@@ -580,15 +589,18 @@ def classify_test_paths(base: str, commit: str | None, paths: list[str], *, brow
         if (git('rev-parse', 'HEAD') != commit or
                 git('status', '--porcelain', '--untracked-files=all', '--', *inputs)):
             return fallback('共享 UI 引用图与候选提交不一致')
-    ui_scope = impact.shared_ui_scope(ROOT, sorted(shared_ui - layout_paths))
+    entries = [impact.LOADING_MODAL] if loading else sorted(shared_ui - layout_paths)
+    ui_scope = impact.shared_ui_scope(ROOT, entries, base)
     if ui_scope is None:
         return fallback('共享 UI 消费者或组件测试无法完整确认')
+    if loading and not (loading - {impact.LOADING_STYLE, impact.LOADING_MODAL}).issubset(ui_scope['consumers']):
+        return fallback('加载提示的资金页面引用无法确认')
     if layout:
         ui_scope['consumers'].extend(layout['consumers'])
         ui_scope['tests'].extend(layout['tests'])
     ordinary = [path for path in paths if path not in versions
                 and not (path.startswith('docs/') and path.endswith(('.md', '.txt')))]
-    cosmetic = all(presentation_only(base, commit, path) for path in ordinary)
+    cosmetic = loading == {impact.LOADING_STYLE} or all(presentation_only(base, commit, path) for path in ordinary)
     if cosmetic and all(path.startswith('backend/app/') for path in ordinary):
         return {'mode': 'static', 'severity': 'P3', 'base': base, 'paths': paths}
     unit_only = all(path in versions | {'AGENTS.md'} or path.startswith(('docs/', 'tests/backend/unit/', 'tests/frontend/unit/')) for path in paths)
@@ -678,7 +690,7 @@ def classify_test_paths(base: str, commit: str | None, paths: list[str], *, brow
     if cosmetic:
         severity = 'P3'
         extra = (module.SMOKE_SPEC,)
-    elif any(path not in proof_ui and path not in finance_paths and path.startswith(('frontend/src/finance/', 'frontend/H5/finance/',
+    elif any(path not in shared_ui and path not in finance_paths and path.startswith(('frontend/src/finance/', 'frontend/H5/finance/',
                               'frontend/src/business/shared/operations/', 'frontend/H5/business/shared/operations/',
                               'frontend/src/business/shared/sale/', 'frontend/src/business/shared/rebate/',
                               'frontend/src/business/shared/cancellation/', 'frontend/src/business/installments/',
@@ -692,6 +704,8 @@ def classify_test_paths(base: str, commit: str | None, paths: list[str], *, brow
         severity = 'P0' if scoped else 'P1'
         extra = ()
     styles_only = bool(material) and all(path.endswith('.css') for path in material)
+    if styles_only and shared_ui:
+        severity = 'P3'
     if styles_only and not e2e_paths:
         return fallback('样式缺少页面映射')
     if not all((ROOT / spec).is_file() for spec in (*extra, *e2e_paths)):
@@ -1145,6 +1159,8 @@ def gate_commands(plan: dict | None = None, *, selection_dir: Path = Path('.')) 
     if plan and plan.get('mode') == 'static':
         commands.remove(backend_test)
         commands.remove(frontend_test)
+    elif plan and plan.get('frontend_only'):
+        commands.remove(backend_test)
     elif selected and not plan.get('test_only'):
         # 使用发布计划已核对的完整消费者范围，不能只看原始 diff。
         backend_paths = plan.get('backend_paths', plan['paths'])
@@ -2191,7 +2207,7 @@ def main() -> int:
         if not args.resume_report or not args.resume_log or plan['mode'] != 'full':
             raise ValueError("复用需要完整报告、日志和全量发布计划")
         plan['resume'] = resume_evidence(args.resume_report, args.resume_log, commit, version, production)
-    elif plan['mode'] == 'full' and not args.no_resume:
+    elif plan['mode'] == 'full' and not plan.get('warm_previous') and not args.no_resume:
         evidence = find_resume_evidence(commit, version, production)
         if evidence is not None:
             plan['resume'] = evidence

@@ -16,7 +16,52 @@ const listSources = new Set([
   "src/shared/ui/toolbar/DesktopToolbar.tsx",
   "H5/shared/ui/H5PeriodFilterBar.tsx",
 ]);
-// H5 库存台账也直接使用 ui-list-card--h5 等类名，公共 CSS 不能按组件导入关系收窄。
+// CSS 可由 A 组件导入，B 页面直接使用类名。保留导入链并补齐这些隐式消费者。
+function styleClasses(text) {
+  const names = new Set();
+  const sheet = postcss.parse(text);
+  sheet.walkAtRules(rule => {
+    if (!["media", "container", "supports"].includes(rule.name)) throw new Error("全局样式依赖");
+  });
+  sheet.walkRules(rule => {
+    for (const selector of rule.selectors) {
+      const anchor = /^\.([a-zA-Z_][\w-]*)(?=[.\s:#\[>]|$)/.exec(selector.trim());
+      if (!anchor || /[+~]|:global\(/.test(selector)) throw new Error("无法限定样式范围");
+      names.add(anchor[1]);
+    }
+  });
+  return names;
+}
+
+function addStyleConsumers(root, paths, parents, originals) {
+  const styles = paths.filter(path => /^frontend\/(src|H5)\/shared\/ui\/.+\.css$/.test(path));
+  const classes = new Map();
+  // 打开提示与全站加载器共用样式表，局部动画选测仍须覆盖直接使用类名的页面。
+  const modal = "frontend/src/shared/ui/modals/ModalLoading.tsx";
+  if (paths.includes(modal)) classes.set("opening-status", new Set([resolve(root, modal)]));
+  if (!styles.length && !classes.size) return;
+  for (const path of styles) {
+    const file = resolve(root, path);
+    if (!parents.has(file)) throw new Error("未找到样式导入");
+    for (const text of [readFileSync(file, "utf8"), originals[path] ?? ""]) {
+      for (const name of styleClasses(text)) {
+        if (!classes.has(name)) classes.set(name, new Set());
+        classes.get(name).add(file);
+      }
+    }
+  }
+  if (!classes.size) throw new Error("找不到局部选择器");
+  const frontend = resolve(root, "frontend") + sep;
+  for (const file of parents.keys()) {
+    if (!/\.tsx?$/.test(file) || !file.startsWith(frontend)) continue;
+    const text = readFileSync(file, "utf8");
+    for (const [name, entries] of classes) {
+      if (text.includes(name) || text.includes(name.split("--")[0] + "--${")) {
+        for (const entry of entries) if (entry !== file) parents.get(entry).add(file);
+      }
+    }
+  }
+}
 
 function reverseImports(root) {
   const frontend = resolve(root, "frontend");
@@ -28,6 +73,7 @@ function reverseImports(root) {
   const parents = new Map();
   for (const file of fileNames) {
     if (!/\.tsx?$/.test(file) || file.endsWith(".d.ts")) continue;
+    if (!parents.has(file)) parents.set(file, new Set());
     const source = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.Latest);
     if (source.parseDiagnostics.length) throw new Error("源码语法错误：" + file);
     function visit(node) {
@@ -79,11 +125,12 @@ const businessFile = /^frontend\/(src|H5)\/(business|customers|finance|operation
 const sensitive = /\/(auth|users|roles?|permissions?|security|PermissionButton|MoneyInput|TeamSwitcher)(?:[./_]|$)/i;
 
 // 导航容器是所有板块的共同上游。继续向上收集组件测试，但不把路由表中的兄弟页面算作消费者。
-export function sharedConsumers(root, paths, parents = reverseImports(root)) {
+export function sharedConsumers(root, paths, parents = reverseImports(root), originals = {}) {
+  try { addStyleConsumers(root, paths, parents, originals); } catch { return null; }
   const files = new Set(), tests = new Set();
   for (const path of paths) {
     const proof = /^frontend\/src\/(business\/shared\/forms\/EvidenceImagesField|finance\/shared\/ProofGallery)\.(css|tsx)$/.test(path);
-    if ((!proof && !/^frontend\/(src|H5)\/shared\/ui\/[\w/-]+\.tsx?$/.test(path)) || path.endsWith(".d.ts")) return null;
+    if ((!proof && !/^frontend\/(src|H5)\/shared\/ui\/[\w/-]+\.(tsx?|css)$/.test(path)) || path.endsWith(".d.ts")) return null;
     const entry = resolve(root, path);
     if (!existsSync(entry) || !lstatSync(entry).isFile()) return null;
     const owner = entry.replace(/\.css$/, ".tsx");
@@ -155,12 +202,14 @@ export function sharedConsumers(root, paths, parents = reverseImports(root)) {
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  process.stdout.write(JSON.stringify(sharedConsumers(process.argv[2], process.argv.slice(3))));
+  const args = process.argv.slice(3);
+  const originals = args[0] === "--originals" ? JSON.parse(readFileSync(0, "utf8")) : {};
+  process.stdout.write(JSON.stringify(sharedConsumers(process.argv[2], args.filter(arg => arg !== "--originals"), undefined, originals)));
 }
 
 export function sharedUiImpact(root, changes, sources = new Set(), strict = false) {
   const entries = new Set();
-  if ([...changes].some(rel => !/^(src|H5)\/shared\/ui\/[\w/-]+\.tsx?$/.test(rel) || !existsSync(resolve(root, "frontend", rel)))) return null;
+  if ([...changes].some(rel => !/^(src|H5)\/shared\/ui\/[\w/-]+\.(tsx?|css)$/.test(rel) || !existsSync(resolve(root, "frontend", rel)))) return null;
   const traced = [...changes].filter(rel => strict || !listSources.has(rel));
   const parents = reverseImports(root);
   const scope = traced.length ? sharedConsumers(root, traced.map(rel => "frontend/" + rel), parents) : null;

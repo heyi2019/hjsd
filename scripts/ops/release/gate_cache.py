@@ -113,6 +113,13 @@ _RUNNERS = {
 _PANEL_TEST = 'tests/backend/unit/settings/lists/test_list_scope_ui_parity.py'
 
 
+def independent_ui(path: str) -> bool:
+    if not path.startswith(('frontend/src/shared/ui/', 'frontend/H5/shared/ui/')):
+        return False
+    return path.endswith(('.tsx', '.css')) and not re.search(
+        r'auth|login|permission|role|security|user|team|money|password|token', path, re.I)
+
+
 @lru_cache(maxsize=8)
 def full_inputs(root: Path, commit: str) -> dict[str, str]:
     """只缓存不可变 Git 对象的计算结果，不缓存通过状态、环境或报告校验。"""
@@ -145,7 +152,8 @@ def full_inputs(root: Path, commit: str) -> dict[str, str]:
             unit = path.startswith('tests/frontend/unit/') and path.endswith(('.test.ts', '.test.tsx'))
             view = path.startswith(('frontend/src/', 'frontend/H5/')) and path.endswith(('.tsx', '.css'))
             independent = (view and panels and "PANEL_SOURCES" in panels and path.removeprefix('frontend/src/') not in panels
-                           and not path.startswith(('frontend/src/shared/', 'frontend/src/settings/imports/')))
+                           and (independent_ui(path) or not path.startswith((
+                               'frontend/src/shared/', 'frontend/H5/shared/', 'frontend/src/settings/imports/'))))
             if path == 'docs/testing/测试用例库.csv':
                 # 后端记录器依赖后端编号，不能忽略后端行或列结构。
                 data = io.StringIO(read('show', f'{commit}:{path}').decode('utf-8-sig'), newline='')

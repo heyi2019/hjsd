@@ -82,6 +82,8 @@ def snapshot(base, commit, output):
     if all(path.startswith('docs/') and path.endswith(('.md', '.txt')) and path != 'docs/版本管理.md' for path in changes):
         print('仅文档变化，跳过后台测试和构建，不签发新测试凭据', flush=True)
         return
+    if plan.get('frontend_only'):
+        print('共享界面范围不明，前端全量及核心 E2E，后端输入一致，沿用已验证结果', flush=True)
     static = version == previous and static_scope(plan)
     print(f"{commit} {plan['severity']} {plan['mode']}，静态增量：{static}", flush=True)
     CACHE.warm_receipt(commit).unlink(missing_ok=True)

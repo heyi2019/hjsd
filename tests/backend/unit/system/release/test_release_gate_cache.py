@@ -1741,6 +1741,14 @@ def test_warm_queue_yields_only_between_stages_to_newer_dev(tmp_path, monkeypatc
     assert not (tmp_path / (current + '.json')).exists()
     assert warm.WarmProgress(tmp_path, later, plan).estimate(['后端选测']) == 3
     assert progress.estimate(['未采样阶段']) is None
+    monkeypatch.setenv('HEIJIN_RELEASE_PARALLEL', '1')
+    batch = warm.WarmProgress(tmp_path, current, dict(plan, e2e_mode="all"))
+    times = {'后端选测': 9, '前端选测': 5, '浏览器 E2E': 7, '前端生产构建': 4}
+    assert not batch('前端选测', times, ['后端选测', '浏览器 E2E', '前端生产构建'])
+    assert not batch('浏览器 E2E', times, ['后端选测', '前端生产构建'])
+    assert batch('后端选测', times, ['前端生产构建'])
+    batch('前端生产构建', times, [])
+    assert batch.estimate(list(times)) == 13
 
 
 def test_warm_handoff_keeps_passed_stages_without_publishing_receipt(tmp_path, monkeypatch):
@@ -1892,8 +1900,20 @@ def test_warm_failure_finishes_independent_gates_and_blocks_receipt(tmp_path, mo
     plan = dict(mode='full', severity='P0', base='b' * 40, paths=['backend/app/api.py'])
     calls = []
 
+    import threading
+    monkeypatch.setenv('HEIJIN_RELEASE_PARALLEL', '1')
+    together = threading.Barrier(3, timeout=5)
+
     def run(cwd, args, env):
         calls.append(args)
+        if '--backend-only' in args or {'test:full:all', 'test:e2e:parallel'}.intersection(args):
+            assert env['HEIJIN_COMMIT_WARMUP'] == '1'
+            assert env['GOMAXPROCS'] == env['RAYON_NUM_THREADS'] == '1'
+            if 'test:e2e:parallel' in args:
+                assert env['HEIJIN_E2E_CONCURRENCY'] == '1'
+            if '--backend-only' in args:
+                assert '--parallel' not in args and env['PYTEST_ADDOPTS'].endswith('-n 1 --dist=loadfile')
+            together.wait()
         if 'run_regression.py' in args or 'test:e2e:parallel' in args:
             raise subprocess.CalledProcessError(1, args)
         return []

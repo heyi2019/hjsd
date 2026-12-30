@@ -148,8 +148,9 @@ def check_documents(commit, version, plan):
 class WarmProgress:
     def __init__(self, state, commit, plan):
         self.state, self.commit = state, commit
+        self.parallel = release.parallel_gates_enabled(plan)
         self.history = state / 'durations.json'
-        self.scope = CACHE.digest([plan['mode'], plan.get('backend_special', False),
+        self.scope = CACHE.digest([self.parallel, plan['mode'], plan.get('backend_special', False),
                                    plan.get('tooling_only', False), plan.get('e2e_mode'),
                                    *[len(plan.get(k, [])) for k in ('backend_paths', 'frontend_paths', 'e2e_paths')]])
         self.handed_off = False
@@ -163,7 +164,11 @@ class WarmProgress:
 
     def estimate(self, remaining):
         values = [self.samples.get(self.scope + title) for title in remaining]
-        return round(sum(median(v) for v in values)) if all(values) else None
+        if not all(values):
+            return None
+        durations = dict(zip(remaining, map(median, values)))
+        tests = [durations.pop(t) for t in release.WARM_TESTS.intersection(remaining)] if self.parallel else []
+        return round(sum(durations.values()) + max(tests, default=0))
 
     def __call__(self, title, durations, remaining):
         try:
@@ -176,7 +181,8 @@ class WarmProgress:
             CACHE.atomic_json(self.state / 'progress.json', dict(commit=self.commit, finished=title,
                               remaining=remaining, seconds=eta, updated=time.time()))
             self.finish_web = bool({'前端全量', '前端选测', '浏览器 E2E'}.intersection(remaining))
-            if not remaining or self.finish_web:
+            in_batch = self.parallel and title.removesuffix('（失败）') in release.WARM_TESTS
+            if not remaining or self.finish_web or (in_batch and release.WARM_TESTS.intersection(remaining)):
                 # 先收齐在途文件和用例证据，再让最新候选重新核验。旧候选不继续构建。
                 return False
             latest = json.loads((self.state / 'pending.json').read_text())['commit']

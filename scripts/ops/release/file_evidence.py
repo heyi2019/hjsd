@@ -149,7 +149,7 @@ def run_selected(cache, module, title, cwd, args, env, runner, check, *, verifie
     report = cache.run_dir / ('backend-files.xml' if backend else 'frontend-files.json')
     independent = backend
     if independent:
-        evidence = runpy.run_path(str(Path(__file__).with_name('backend_evidence.py')))
+        evidence = runpy.run_path(str(Path(__file__).with_name('backend_evidence.py')), run_name='warm_backend_evidence')
         options = [arg for arg in args if not arg.startswith('tests/backend/')]
         identity = [title, context['environment'], context['version'],
                     module.command_descriptor(root, cache.run_dir, cwd, options)]
@@ -233,7 +233,7 @@ def run_selected(cache, module, title, cwd, args, env, runner, check, *, verifie
             env = dict(env, PYTHONPATH=os.pathsep.join(filter(None, (
                 env.get('PYTHONPATH'), str(Path(__file__).resolve().parent)))))
         if env.get('HEIJIN_COMMIT_WARMUP') == '1':
-            cases = runpy.run_path(str(Path(__file__).with_name('backend_cases.py')))
+            cases = runpy.run_path(str(Path(__file__).with_name('backend_cases.py')), run_name='warm_backend_cases')
             case_plan = cases['prepare'](root, folder.with_name(folder.name + '-cases-v1'),
                                          {p: keys[p] for p in files - hits.keys()}, cache.run_dir, case_migrations)
             env = dict(env, HEIJIN_CASE_PLAN=str(case_plan['work']),

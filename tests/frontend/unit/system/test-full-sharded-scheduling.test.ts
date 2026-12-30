@@ -98,6 +98,8 @@ describe("全量回归层调度", () => {
         });
         expect(warm.status).toBe(1);
         const continued = readFileSync(warmLog, "utf8");
+        expect(warm.stdout).toContain("预热各层串行");
+        expect(continued.indexOf("test:fast")).toBeLessThan(continued.indexOf("test:quick"));
         expect(continued).toContain("test:react ");
         expect(continued).toContain("test:react-deep");
         expect(warm.stderr).not.toContain("跳过");

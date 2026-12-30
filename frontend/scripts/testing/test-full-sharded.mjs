@@ -244,14 +244,14 @@ const layerDesc = mode === "deep-only"
   : mode === "all"
     ? `全量（含 deep）：fast ${fastFiles.length} / quick ${quickFiles.length} / react ${reactFiles.length} / react-deep ${deepFiles.length}`
     : `日常（不含 deep）：fast ${fastFiles.length} / quick ${quickFiles.length} / react ${reactFiles.length}（react-deep ${deepFiles.length} 移出，由 test:full:deep 承担）`;
-console.log(`${layerDesc}，fast + quick 并行，react${mode === "all" ? " + react-deep" : ""} 串行`);
 const continueWarmup = mode === "all" && process.env.HEIJIN_COMMIT_WARMUP === "1";
+console.log(continueWarmup ? `${layerDesc}，预热各层串行` : `${layerDesc}，fast + quick 并行，react${mode === "all" ? " + react-deep" : ""} 串行`);
 if (continueWarmup && process.env.HEIJIN_WEB_PLAN && verified.size) {
   const { directory } = JSON.parse(readFileSync(process.env.HEIJIN_WEB_PLAN, "utf8"));
   writeFileSync(join(directory, "layers.json"), JSON.stringify([...verified].flatMap(id => layerFiles.get(id))));
 }
 const failures = [];
-const parallelJobs = mode === "deep-only" ? [] : jobs.splice(0, 2);
+const parallelJobs = continueWarmup || mode === "deep-only" ? [] : jobs.splice(0, 2);
 if (parallelJobs.length > 0) {
   failures.push(...await runParallelJobs(parallelJobs, run));
   if (failures.length === 0) console.log("✓ fast + quick 并行完成");

@@ -240,7 +240,7 @@ def run_web(cache, module, title, cwd, args, env, runner, check):
         tree = {p: meta for entry in listing.decode().split('\0') if entry
                 for meta, p in [entry.split('\t', 1)]}
         if browser:
-            evidence = runpy.run_path(str(Path(__file__).with_name('browser_evidence.py')))
+            evidence = runpy.run_path(str(Path(__file__).with_name('browser_evidence.py')), run_name='warm_browser_evidence')
             targets = args[3:] if '--selected-cases' in args else args[args.index('--') + 1:] if '--' in args else []
             expected = evidence['collect'](targets, directory / 'list.json', env)
             keys = browser_keys(root, tree, identity, expected)
@@ -248,7 +248,7 @@ def run_web(cache, module, title, cwd, args, env, runner, check):
             if full:
                 files = {p for p in tree if re.fullmatch(r'tests/frontend/.*\.(test|spec)\.tsx?', p)}
             else:
-                select = runpy.run_path(str(Path(__file__).with_name('file_evidence.py')))['_targets']
+                select = runpy.run_path(str(Path(__file__).with_name('file_evidence.py')), run_name='warm_file_evidence')['_targets']
                 files = select(title, cwd, args, env, tree)
             if not files:
                 raise ValueError('未能展开文件清单')

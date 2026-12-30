@@ -1,4 +1,4 @@
-import { api } from "./client";
+import { api, peekFreshGet } from "./client";
 import type { OptionItem, OptionSet, OptionSetList } from "./types/common";
 import { notifyReferenceDataChanged } from "../state/referenceDataEvents";
 
@@ -15,6 +15,10 @@ function optionSetsChanged<T>(value: T): T {
 export const optionSetsApi = {
   list: (params?: { group?: string; editable?: boolean }) =>
     api.get<OptionSetList>("/option-sets", { params }).then((r) => r.data),
+  peekOptions: (code: string) => {
+    const cached = peekFreshGet(`/option-sets/${code}`) as OptionSet | undefined;
+    return Array.isArray(cached?.options) ? cached.options : undefined;
+  },
   get: (code: string) =>
     api.get<OptionSet>(`/option-sets/${code}`).then((r) => r.data),
   addItem: (code: string, label: string, isDefault = false) =>

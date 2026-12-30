@@ -1,4 +1,4 @@
-import { api } from "./client";
+import { api, peekFreshGet } from "./client";
 import type { CacheAwareRequestConfig } from "./getCache";
 import { notifyReferenceDataChanged } from "../state/referenceDataEvents";
 import type { DocumentSequence } from "./types/common";
@@ -29,5 +29,9 @@ export const gameTypesApi = {
 };
 
 export const sequencesApi = {
+  peek: () => {
+    const cached = peekFreshGet("/sequences");
+    return Array.isArray(cached) ? cached as DocumentSequence[] : undefined;
+  },
   list: () => api.get<DocumentSequence[]>("/sequences").then(r => r.data),
 };

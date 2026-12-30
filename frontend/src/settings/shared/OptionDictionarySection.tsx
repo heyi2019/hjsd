@@ -58,7 +58,12 @@ export function OptionDictionarySection({ onDraftChange, code, title, descriptio
   }, [editingValue, reload]);
   useReferenceRefresh("optionSets", refreshFromOtherPage, true);
   useReferenceRefresh("formFields", refreshFromOtherPage, true);
-  const rows: OptionItem[] = loaded?.rows ?? [];
+  // 仅预览同一词典或关联字段，写操作继续等待本次读取及使用情况校验。
+  const preview = loading && !loaded && !loadError
+    ? linkedFieldId === undefined ? optionSetsApi.peekOptions(code)
+      : linkedScope ? orderFormFieldsApi.peekList(linkedScope)?.find(field => field.id === linkedFieldId)?.options : undefined
+    : undefined;
+  const rows: OptionItem[] = loaded?.rows ?? preview ?? [];
   const usageRequired = code === "STUDIO_EXPENSE_ITEM" || code === "STUDIO_INCOME_ITEM" || code === "COUNTERPARTY_TYPE";
   const error = mutationError ?? loadError;
   const canEdit = writable && !loading && !saving && !error && loaded !== null;
@@ -180,7 +185,7 @@ export function OptionDictionarySection({ onDraftChange, code, title, descriptio
           onClick={() => { setEditingValue(null); setEditorStale(false); form.resetFields(); setEditorOpen(true); }}>新增</PermissionButton>
       </PermissionGate>}>
     <ErrorBanner error={error} onRetry={() => void reloadSection()} />
-    <DataTable<OptionItem> loadFailed={Boolean(loadError)} className="master-data-records" h5Summary={allowDisable ? ["label", "sort_order", "status"] : ["label", "sort_order"]} columns={arrange(columns.filter(column => column.key !== "actions" || writable))} rows={rows} loading={loading} emptyText={loadError ? `${title}数据不可用，请点击重新加载` : `暂无${title}`} pagination={false} rowKey="value" />
+    <DataTable<OptionItem> loadFailed={Boolean(loadError)} className="master-data-records" h5Summary={allowDisable ? ["label", "sort_order", "status"] : ["label", "sort_order"]} columns={arrange(columns.filter(column => column.key !== "actions" || writable))} rows={rows} loading={loading} retainResult={preview != null} emptyText={loadError ? `${title}数据不可用，请点击重新加载` : `暂无${title}`} pagination={false} rowKey="value" />
     {writable && <div ref={editorRef} hidden={!editorOpen}>{editorStale && <Alert type="warning" showIcon message="选项已刷新，请重新选择要编辑的选项；当前输入已保留。" />}<FieldConfigScope scope="SYSDICT" active={true}><BusinessRegistrationForm className="dictionary-editor" form={form} layout="inline" onFinish={save} onValuesChange={() => mark(true)} disabled={!canEdit}>
       <CfgItem name="option" label={title} rules={[{ required: true, whitespace: true, message: `请输入${title}` }]}><Input placeholder="请输入名称" /></CfgItem>
       {allowDefault && editingValue === null && <Form.Item name="is_default" label="默认" valuePropName="checked"><Switch checkedChildren="是" unCheckedChildren="否" /></Form.Item>}

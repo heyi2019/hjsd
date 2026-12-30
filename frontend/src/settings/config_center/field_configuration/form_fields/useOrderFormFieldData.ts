@@ -31,7 +31,10 @@ export function useOrderFormFieldData(initialScope = "HS") {
       (sectionFilter === "ALL" || (row.section ?? "EXTRA") === sectionFilter) &&
       (activeFilter === "ALL" || (activeFilter === "ACTIVE" ? row.is_active : !row.is_active)),
     [keyword, sectionFilter, activeFilter]);
-  const visibleRows = useMemo(() => filtered ? rows.filter(matches) : rows, [rows, filtered, matches]);
+  // 缓存仅用于首帧展示。编辑和保存仍等当前类型的请求完成。
+  const preview = rowsLoading && !rowsError ? orderFormFieldsApi.peekList(activeType) : undefined;
+  const displayed = preview ?? rows;
+  const visibleRows = useMemo(() => filtered ? displayed.filter(matches) : displayed, [displayed, filtered, matches]);
   // 切换业务类型会重新触发 load / loadSectionLabels；各自用独立请求序号丢弃过期
   // 响应，避免旧类型的数据后到覆盖新类型的字段与板块标题。
   const loadSeqRef = useLatestRequest();
@@ -70,7 +73,7 @@ export function useOrderFormFieldData(initialScope = "HS") {
     resetFilters();
   };
 
-  return { matches, query, setQuery, filtered, resetFilters, activeType, activeTypeRef, mountedRef, rows, setRows, visibleRows, rowsLoading, rowsReady,
+  return { matches, query, setQuery, filtered, resetFilters, activeType, activeTypeRef, mountedRef, rows, setRows, visibleRows, hasPreview: preview !== undefined, rowsLoading, rowsReady,
     rowsReadyRef, rowsError, error, setError, load, switchScope, sectionFilter, setSectionFilter,
     activeFilter, setActiveFilter };
 }

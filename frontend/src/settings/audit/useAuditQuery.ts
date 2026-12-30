@@ -64,6 +64,23 @@ export function useAuditQuery(resume: AuditNavigation["resume"]) {
   const [error, setError] = useState<{ message: string; code?: string } | null>(null);
   const invalidDateRange = Boolean(fromDate && toDate && fromDate > toDate);
   const hasFilters = Boolean(configItem || entityType || entityId || action || actor || fromDate || toDate);
+  const params = useMemo(() => {
+    const selectedConfig = AUDIT_CONFIG_ITEMS.find((item) => item.key === configItem);
+    return {
+      entity_type: configItem === "__all_option_sets__" ? "option_set" : entityType === "pool" ? undefined : entityType || undefined,
+      entity_types: selectedConfig?.entityTypes.join(",") || (entityType === "pool" ? POOL_AUDIT_ENTITY_TYPES.join(",") : undefined),
+      option_set_codes: selectedConfig?.optionSetCodes?.join(",") || undefined,
+      option_field_scopes: selectedConfig?.optionFieldScopes?.join(",") || undefined,
+      entity_id: entityId || undefined,
+      action: action || undefined,
+      actor: actor || undefined,
+      from: fromDate || undefined,
+      to: toDate || undefined,
+      limit: pageSize,
+      offset: (page - 1) * pageSize,
+    };
+  }, [configItem, entityType, entityId, action, actor, fromDate, toDate, page, pageSize]);
+  const preview = loading && !invalidDateRange && !error ? auditApi.peek(params) : undefined;
   const load = useCallback(async () => {
     const request = requestRef.start();
     if (invalidDateRange) {
@@ -73,20 +90,7 @@ export function useAuditQuery(resume: AuditNavigation["resume"]) {
     }
     setLoading(true);
     try {
-      const selectedConfig = AUDIT_CONFIG_ITEMS.find((item) => item.key === configItem);
-      const result = await auditApi.list({
-        entity_type: configItem === "__all_option_sets__" ? "option_set" : entityType === "pool" ? undefined : entityType || undefined,
-        entity_types: selectedConfig?.entityTypes.join(",") || (entityType === "pool" ? POOL_AUDIT_ENTITY_TYPES.join(",") : undefined),
-        option_set_codes: selectedConfig?.optionSetCodes?.join(",") || undefined,
-        option_field_scopes: selectedConfig?.optionFieldScopes?.join(",") || undefined,
-        entity_id: entityId || undefined,
-        action: action || undefined,
-        actor: actor || undefined,
-        from: fromDate || undefined,
-        to: toDate || undefined,
-        limit: pageSize,
-        offset: (page - 1) * pageSize,
-      });
+      const result = await auditApi.list(params);
       if (!requestRef.isCurrent(request)) return;
       setRows(result.items);
       setTotal(result.total);
@@ -97,7 +101,7 @@ export function useAuditQuery(resume: AuditNavigation["resume"]) {
     } finally {
       if (requestRef.isCurrent(request)) setLoading(false);
     }
-  }, [configItem, entityType, entityId, action, actor, fromDate, toDate, page, pageSize, invalidDateRange]);
+  }, [params, invalidDateRange]);
   useEffect(() => { void load(); return () => { requestRef.invalidate(); }; }, [load]);
   useEffect(() => {
     let active = true;
@@ -150,7 +154,8 @@ export function useAuditQuery(resume: AuditNavigation["resume"]) {
     .filter(isSelectableAuditEntityType)
     .map((value) => ({ value, label: entityTypeLabel(value) }));
   return {
-    rows, page, setPage, pageSize, setPageSize, total, loading, ...filters, update, clear, setEntityKeyword,
+    rows: preview?.items ?? rows, page, setPage, pageSize, setPageSize, total: preview?.total ?? total,
+    loading: loading && !preview, ...filters, update, clear, setEntityKeyword,
     entityIds, entityIdsLoading, entityIdsError, setEntityIdsAttempt, actions, types, actors, actionOptions,
     objectNames, actorOptions: actors.data ?? [], error, invalidDateRange, hasFilters, load, display, entityTypeLabel,
     entityNumberPlaceholder, entityTypeOptions

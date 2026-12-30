@@ -1,4 +1,4 @@
-import { api, capturePrefetch } from "../client";
+import { api, capturePrefetch, peekFreshGet } from "../client";
 import type { CacheAwareRequestConfig } from "../getCache";
 import { notifyReferenceDataChanged } from "../../state/referenceDataEvents";
 import type { DeviceLayout, DeviceLayouts, FormScope, OrderFormField, SectionLayout } from "../types/forms";
@@ -35,6 +35,10 @@ export const orderFormFieldsApi = {
   },
   /** 表单作用域注册表（后端单一事实源）。 */
   scopes: () => api.get<FormScope[]>("/order-form-fields/scopes").then((r) => r.data),
+  peekList: (orderTypeCode: string, includeInactive = true) => {
+    const cached = peekFreshGet("/order-form-fields", { order_type_code: orderTypeCode, include_inactive: includeInactive });
+    return Array.isArray(cached) ? cached as OrderFormField[] : undefined;
+  },
   list: (orderTypeCode: string, includeInactive = true) =>
     api
       .get<OrderFormField[]>("/order-form-fields", {

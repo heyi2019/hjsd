@@ -71,7 +71,7 @@ export function OrderFormFieldsPanel({
   useEffect(() => {
     if (!rowsLoading) setOpened(true);
   }, [rowsLoading]);
-  if (mobile && rowsLoading && !opened) return <div role="status" aria-label="正在加载数据"><H5ListSkeleton rows={3} /></div>;
+  if (mobile && rowsLoading && !opened && !controller.hasPreview) return <div role="status" aria-label="正在加载数据"><H5ListSkeleton rows={3} /></div>;
   return (
     <section className="order-form-fields-panel">
       <ConfirmDialog {...controller.confirm} title="放弃未保存的字段修改？" danger
@@ -161,6 +161,7 @@ export function OrderFormFieldsPanel({
           columns={showFieldKeys ? columns : columns.filter((column) => column.key !== "field_key")}
           rows={visibleRows}
           loading={rowsLoading}
+          retainResult={controller.hasPreview}
           pagination={mobile ? undefined : false}
           pageSize={Math.max(visibleRows.length, 10)}
           emptyText={controller.filtered ? <FilteredListEmpty

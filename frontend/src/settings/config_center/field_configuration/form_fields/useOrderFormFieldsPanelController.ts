@@ -58,7 +58,7 @@ export function useOrderFormFieldsPanelController({ initialScope, ...actions }: 
     resetFilters: data.resetFilters, total: rows.length,
     ...sections, sectionReady, createOpen, setCreateOpen, triggerId, addPreset, configuredKeys,
     groupedScopeOptions, activeType, changeScope, editingId, editorRef, load, columns, editorForm, saving,
-    rowsLoading: data.rowsLoading, rowsError: data.rowsError, visibleRows: data.visibleRows, error: data.error,
+    hasPreview: data.hasPreview, rowsLoading: data.rowsLoading, rowsError: data.rowsError, visibleRows: data.visibleRows, error: data.error,
     sectionFilter: data.sectionFilter, setSectionFilter: data.setSectionFilter,
     activeFilter: data.activeFilter, setActiveFilter: data.setActiveFilter,
   };

@@ -85,21 +85,27 @@ export const reportsApi = {
     getFreshReport<OrderProfitReport>(reportPaths.orderProfit, params),
 };
 
+type AuditListParams = {
+  entity_type?: string;
+  entity_types?: string;
+  option_set_codes?: string;
+  option_field_scopes?: string;
+  entity_id?: string;
+  action?: string;
+  actor?: string;
+  from?: string;
+  to?: string;
+  limit?: number;
+  offset?: number;
+};
+
+type AuditPage = { items: AuditLogRow[]; total: number };
 export const auditApi = {
-  list: (params?: {
-    entity_type?: string;
-    entity_types?: string;
-    option_set_codes?: string;
-    option_field_scopes?: string;
-    entity_id?: string;
-    action?: string;
-    actor?: string;
-    from?: string;
-    to?: string;
-    limit?: number;
-    offset?: number;
-  }) =>
-    api.get<{ items: AuditLogRow[]; total: number }>("/audit-logs", { params }).then((r) => r.data),
+  peek: (params: AuditListParams) => {
+    const cached = peekFreshGet("/audit-logs", params) as AuditPage | undefined;
+    return Array.isArray(cached?.items) && Number.isSafeInteger(cached.total) && cached.total >= 0 ? cached : undefined;
+  },
+  list: (params?: AuditListParams) => api.get<AuditPage>("/audit-logs", { params }).then((r) => r.data),
   actions: () => api.get<{ items: string[] }>("/audit-logs/actions").then((r) => r.data.items),
   entityTypes: () => api.get<{ items: string[] }>("/audit-logs/entity-types").then((r) => r.data.items),
   actors: () => api.get<{ items: Array<{ username: string; display_name: string }> }>("/audit-logs/actors").then((r) => r.data.items),

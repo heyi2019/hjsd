@@ -84,7 +84,8 @@ export function SequencesPanel() {
   const [query, setQuery] = useState("");
   const mobile = useH5Viewport();
   const load = useCallback(() => sequencesApi.list(), []);
-  const { data: loadedRows, loading, error, reload } = useSettingsResource(load);
+  const { data, loading, error, reload } = useSettingsResource(load);
+  const loadedRows = data ?? (loading && !error ? sequencesApi.peek() : undefined);
   const rows = (loadedRows ?? []).filter((row) => row.display_prefix !== "pool_type_");
   const notificationSequence = rows.find((row) => row.sequence_key === "NOTIFICATION" && row.near_exhaustion && row.remaining != null);
   const byKey = new Map(rows.map((row) => [row.sequence_key, row]));
@@ -137,7 +138,7 @@ export function SequencesPanel() {
             columns={columns}
             rows={matches}
             rowKey="sequence_key"
-            loading={loading}
+            loading={loading && loadedRows == null}
             pagination={false}
             emptyText={term ? "没有匹配的编号序列" : "暂无编号序列"}
           />

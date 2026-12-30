@@ -17,7 +17,7 @@ const listSources = new Set([
   "H5/shared/ui/H5PeriodFilterBar.tsx",
 ]);
 // CSS 可由 A 组件导入，B 页面直接使用类名。保留导入链并补齐这些隐式消费者。
-function styleClasses(text) {
+function styleClasses(text, business) {
   const names = new Set();
   const sheet = postcss.parse(text);
   sheet.walkAtRules(rule => {
@@ -25,7 +25,10 @@ function styleClasses(text) {
   });
   sheet.walkRules(rule => {
     for (const selector of rule.selectors) {
-      const anchor = /^\.([a-zA-Z_][\w-]*)(?=[.\s:#\[>]|$)/.exec(selector.trim());
+      // 嵌套直接子节点仍受父规则约束，父选择器会单独校验。
+      if (business && rule.parent.type === "rule" && /^&\s*>\s*[^&+~]+$/.test(selector) && !selector.includes(":global(")) continue;
+      const scoped = business ? selector.trim().replace(/^(?:\.[\w-]+\s+)+(?=\.[\w-]+(?:$|[\s:>]))/, "") : selector.trim();
+      const anchor = /^\.([a-zA-Z_][\w-]*)(?=[.\s:#\[>]|$)/.exec(scoped);
       if (!anchor || /[+~]|:global\(/.test(selector)) throw new Error("无法限定样式范围");
       names.add(anchor[1]);
     }
@@ -33,8 +36,12 @@ function styleClasses(text) {
   return names;
 }
 
+const businessShared = /^frontend\/(src|H5)\/(finance\/shared|business\/shared\/forms)\/[\w/-]+\.(tsx?|css)$/;
+const proofComponent = /^frontend\/src\/(business\/shared\/forms\/EvidenceImagesField|finance\/shared\/ProofGallery)\.(css|tsx)$/;
+
 function addStyleConsumers(root, paths, parents, originals) {
-  const styles = paths.filter(path => /^frontend\/(src|H5)\/shared\/ui\/.+\.css$/.test(path));
+  const styles = paths.filter(path =>
+    (businessShared.test(path) && path.endsWith(".css") && !proofComponent.test(path)) || /^frontend\/(src|H5)\/shared\/ui\/.+\.css$/.test(path));
   const classes = new Map();
   // 打开提示与全站加载器共用样式表，局部动画选测仍须覆盖直接使用类名的页面。
   const modal = "frontend/src/shared/ui/modals/ModalLoading.tsx";
@@ -44,7 +51,7 @@ function addStyleConsumers(root, paths, parents, originals) {
     const file = resolve(root, path);
     if (!parents.has(file)) throw new Error("未找到样式导入");
     for (const text of [readFileSync(file, "utf8"), originals[path] ?? ""]) {
-      for (const name of styleClasses(text)) {
+      for (const name of styleClasses(text, businessShared.test(path))) {
         if (!classes.has(name)) classes.set(name, new Set());
         classes.get(name).add(file);
       }
@@ -129,8 +136,8 @@ export function sharedConsumers(root, paths, parents = reverseImports(root), ori
   try { addStyleConsumers(root, paths, parents, originals); } catch { return null; }
   const files = new Set(), tests = new Set();
   for (const path of paths) {
-    const proof = /^frontend\/src\/(business\/shared\/forms\/EvidenceImagesField|finance\/shared\/ProofGallery)\.(css|tsx)$/.test(path);
-    if ((!proof && !/^frontend\/(src|H5)\/shared\/ui\/[\w/-]+\.(tsx?|css)$/.test(path)) || path.endsWith(".d.ts")) return null;
+    const proof = proofComponent.test(path);
+    if ((!businessShared.test(path) && !/^frontend\/(src|H5)\/shared\/ui\/[\w/-]+\.(tsx?|css)$/.test(path)) || path.endsWith(".d.ts")) return null;
     const entry = resolve(root, path);
     if (!existsSync(entry) || !lstatSync(entry).isFile()) return null;
     const owner = entry.replace(/\.css$/, ".tsx");
@@ -154,6 +161,10 @@ export function sharedConsumers(root, paths, parents = reverseImports(root), ori
     for (const file of queue) {
       const name = relative(root, file).split(sep).join("/");
       if (name.startsWith("tests/")) continue;
+      if (businessShared.test(path) && name !== path && proofComponent.test(name)) {
+        for (const parent of parents.get(file) ?? []) queue.add(parent);
+        continue;
+      }
       if (sensitive.test(name)) return null;
       if (name !== path && !(proof && file === owner) && !/^frontend\/(src|H5)\/shared\/ui\//.test(name)) {
         if (name !== "frontend/H5/app/MyPage.tsx" && !businessFile.test(name)) return null;
@@ -174,7 +185,7 @@ export function sharedConsumers(root, paths, parents = reverseImports(root), ori
         const name = relative(root, file).split(sep).join("/");
         if (name.startsWith("tests/frontend/module/" + domain + "/") && /\.(test|spec)\.tsx?$/.test(name)) covered = true;
         // 资金收支弹窗由订单和库存调用，其直接交互测试归属订单模块。
-        if (proof && consumer === resolve(root, "frontend/src/finance/cashflow/CashflowModal.tsx")
+        if (businessShared.test(path) && consumer === resolve(root, "frontend/src/finance/cashflow/CashflowModal.tsx")
             && name === "tests/frontend/module/business/orders/OrdersPage.cashflow.test.tsx") covered = true;
         // 追踪跨板块复用及二次封装，遇到应用外壳后只沿另一路收集测试。
         if (area !== "app" && file !== consumer && (/^frontend\/(src|H5)\/app\//.test(name) || name === "frontend/src/main.tsx")) continue;

@@ -702,18 +702,35 @@ def classify_test_paths(base: str, commit: str | None, paths: list[str], *, brow
             specs = sorted(set(moved['e2e_paths']).union(page['e2e_paths']))
             return dict(moved, frontend_paths=page['frontend_paths'], e2e_paths=specs,
                         e2e_grep=browser_filter(specs, True))
+    chain = impact.critical_chain(ROOT, base, commit, paths)
+    if chain:
+        browser = runpy.run_path(str(Path(__file__).with_name('e2e_test_scope.py')))
+        # 涉及写账或授权时，浏览器保留整套核心流程，包括权限切换后的导入与写入。
+        specs = sorted(browser['CORE_SPECS'])
+        if not all((ROOT / p).is_file() for p in browser['CORE_SPECS']):
+            return fallback('P0 业务链缺少核心规格')
+        return dict(mode='selected', severity='P0', base=base, paths=paths, backend_special=True,
+                    e2e_mode='selected', e2e_paths=specs,
+                    e2e_core=True, e2e_grep=browser_filter(specs, True), **chain)
     loading = impact.loading_feedback(ROOT, base, commit, paths)
     proof_ui = {path for path in paths if path in {
         stem + ext for stem in ('frontend/src/business/shared/forms/EvidenceImagesField',
                                 'frontend/src/finance/shared/ProofGallery') for ext in ('.tsx', '.css')
     }}
+    # 只对已提交且边界明确的业务共享组件开放引用选测，加载反馈混合变更沿用原校验。
+    business_ui = {p for p in paths if impact.business_shared(p)} - proof_ui - loading
+    pages = {p for p in paths if p.startswith('frontend/') and p not in business_ui | proof_ui}
+    if not commit or not business_ui or any(not re.fullmatch(
+            r'frontend/(src|H5)/(business/installments|customers/leads|finance/(deposits|reconciliation))/[\w/-]+\.tsx', p)
+            for p in pages):
+        business_ui, pages = set(), set()
     if any(path.startswith(('frontend/src/settings/users/', 'frontend/H5/settings/users/',
                             'frontend/H5/settings/auth/', 'frontend/src/shared/api/auth.',
                             'frontend/src/shared/api/users.', 'frontend/src/shared/api/roles.',
                             'frontend/src/shared/api/loginBackground.', 'frontend/src/business/shared/forms/',
                             'frontend/H5/business/shared/forms/', 'frontend/src/finance/shared/', 'frontend/H5/finance/shared/'))
            or re.search(r'/(?:permissions?|roles?)(?:[./_]|$)', path, re.I)
-           for path in paths if path not in proof_ui | loading):
+           for path in paths if path not in proof_ui | loading | business_ui):
         return fallback('登录、权限或公共组件变更')
     if impact.tooling_only(ROOT, base, commit, paths):
         browser = [path for path in paths if path.startswith('tests/e2e/')]
@@ -766,7 +783,7 @@ def classify_test_paths(base: str, commit: str | None, paths: list[str], *, brow
                 'tests/backend/unit/system/', 'tests/frontend/module/system/', 'tests/frontend/module/shared/', 'tests/frontend/unit/system/')
     critical_files = {'frontend/index.html', 'frontend/nginx.conf', 'frontend/public/manifest.json',
                       'frontend/public/sw.js', 'package.json', 'package-lock.json', 'frontend/package.json'}
-    shared_ui = layout_paths | proof_ui | loading | {path for path in paths if path.startswith(('frontend/src/shared/ui/', 'frontend/H5/shared/ui/'))
+    shared_ui = layout_paths | proof_ui | loading | business_ui | pages | {path for path in paths if path.startswith(('frontend/src/shared/ui/', 'frontend/H5/shared/ui/'))
                  and path.endswith(('.ts', '.tsx', '.css'))}
     versions = {'VERSION', 'frontend/VERSION', 'frontend/H5/VERSION'}
     for path in paths:
@@ -794,10 +811,16 @@ def classify_test_paths(base: str, commit: str | None, paths: list[str], *, brow
         if (git('rev-parse', 'HEAD') != commit or
                 git('status', '--porcelain', '--untracked-files=all', '--', *inputs)):
             return fallback('共享 UI 引用图与候选提交不一致')
-    entries = [impact.LOADING_MODAL] if loading else sorted(shared_ui - layout_paths)
+    entries = [impact.LOADING_MODAL] if loading else sorted(shared_ui - layout_paths - pages)
     ui_scope = impact.shared_ui_scope(ROOT, entries, base)
     if ui_scope is None:
         return fallback('共享 UI 消费者或组件测试无法完整确认')
+    if pages:
+        page_tests = impact.frontend_suites(ROOT, base, commit, sorted(pages))
+        if not page_tests:
+            return fallback('与共享组件一同修改的页面缺少关联测试')
+        ui_scope['tests'].extend(page_tests)
+        ui_scope['consumers'].extend(sorted(pages))
     if loading and not (loading - {impact.LOADING_STYLE, impact.LOADING_MODAL}).issubset(ui_scope['consumers']):
         return fallback('加载提示的资金页面引用无法确认')
     if layout:
@@ -906,7 +929,7 @@ def classify_test_paths(base: str, commit: str | None, paths: list[str], *, brow
         severity = 'P2'
         extra = ()
     else:
-        severity = 'P0' if scoped else 'P1'
+        severity = 'P0' if scoped or business_ui else 'P1'
         extra = ()
     styles_only = bool(material) and all(path.endswith('.css') for path in material)
     if styles_only and shared_ui:
@@ -924,7 +947,7 @@ def classify_test_paths(base: str, commit: str | None, paths: list[str], *, brow
         return fallback('浏览器测试范围为空')
     e2e_mode = 'selected'
     return {'mode': 'selected', 'severity': severity, 'base': base, 'paths': paths,
-            'impact_scope': 'module',
+            'impact_scope': '业务组件引用链' if business_ui else 'module',
             **({'ui_consumers': ui_scope['consumers']} if shared_ui else {}),
             'backend_paths': sorted(set(backend_paths)), 'frontend_paths': sorted(set(frontend_paths)),
             'e2e_mode': e2e_mode, 'e2e_paths': e2e_paths, 'e2e_core': core,
@@ -1352,7 +1375,8 @@ def gate_commands(plan: dict | None = None, *, selection_dir: Path = Path('.')) 
         "后端选测" if selected else "后端全量", backend, backend_args,
     )
     if plan and plan.get('backend_special'):
-        backend_test = ('后端选测', ROOT, ['bash', 'scripts/ops/test-local.sh', *plan['backend_paths'], '-q'])
+        parallel = ['-n', '4', '--dist=loadfile'] if plan.get('scoped_sources') and len(plan['backend_paths']) >= 32 else []
+        backend_test = ('后端选测', ROOT, ['bash', 'scripts/ops/test-local.sh', *plan['backend_paths'], *parallel, '-q'])
     frontend_test = ("前端单元测试", frontend, ['npm', 'run', 'test:unit']) if unit else (
         "前端选测" if selected else "前端全量", frontend, frontend_args,
     )

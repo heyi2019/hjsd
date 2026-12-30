@@ -211,12 +211,17 @@ def resource_api_scope(root: Path, paths: list[str]) -> dict | None:
         return None
 
 
+def business_shared(path):
+    return bool(re.fullmatch(r'frontend/(src|H5)/(finance/shared|business/shared/forms)/[\w/-]+\.(tsx?|css)', path)
+                and not path.endswith(('/ProofGallery.css', '/EvidenceImagesField.css', '.d.ts')))
+
+
 def shared_ui_scope(root: Path, paths: list[str], base: str | None = None) -> dict | None:
     """组件测试与浏览器规格使用同一份 TypeScript 引用图。任一文件缺少证据均不选测。"""
     if not paths:
         return {'consumers': [], 'tests': []}
     try:
-        originals = {p: _source(root, base, p) for p in paths if base and p.endswith('.css') and '/shared/ui/' in p}
+        originals = {p: _source(root, base, p) for p in paths if base and p.endswith('.css') and ('/shared/ui/' in p or business_shared(p))}
         result = subprocess.run(
             ['node', str(root / 'frontend/scripts/testing/shared-ui-impact.mjs'), str(root), '--originals', *paths],
             input=json.dumps(originals), cwd=root, capture_output=True, text=True, check=True, timeout=30,
@@ -454,7 +459,7 @@ def frontend_suites(root: Path, base: str, commit: str, paths: list[str]) -> lis
             continue
         if not path.startswith(('frontend/src/', 'frontend/H5/')) or path == 'frontend/H5/VERSION':
             continue
-        if path.startswith(('frontend/src/shared/ui/', 'frontend/H5/shared/ui/')):
+        if business_shared(path) or path.startswith(('frontend/src/shared/ui/', 'frontend/H5/shared/ui/')):
             shared.add(path)
             continue
         if not re.match(r'frontend/(src|H5)/(finance|settings|business|customers|operations|workbench)/', path):
@@ -727,4 +732,85 @@ def profit_expression_scope(root, base, commit):
             return None
         return {'tests': sorted(tests), 'callers': sorted(callers)}
     except (OSError, ValueError, KeyError, TypeError, SyntaxError, StopIteration, IndexError, subprocess.SubprocessError):
+        return None
+
+
+# 只登记已知业务入口。会话、授权中间件、跨域金额原语、路由和模型仍由全量规则处理。
+MONEY_CHAIN = {
+    'backend/app/operations/reports/' + name + '.py'
+    for name in ('profit', 'analysis', 'monthly_pnl', 'daily_pnl', 'business_pnl', 'commission', 'monthly_details')
+} | {
+    'backend/app/business/profit_allocation/calculation.py',
+    'backend/app/business/profit_allocation/listing.py',
+    'backend/app/finance/cashflow/writes/create.py',
+    'backend/app/finance/cashflow/writes/studio_validation.py',
+}
+ACCESS_CHAIN = {
+    'frontend/src/settings/auth/LoginPage.tsx', 'frontend/src/settings/auth/ChangePasswordPage.tsx',
+    'frontend/src/settings/users/roles/RolesPanel.tsx', 'frontend/src/settings/users/members/UsersPanel.tsx',
+    'backend/app/settings/auth/account_validation.py', 'backend/app/settings/users/roles/reads.py',
+}
+
+
+def _module_contract(source):
+    tree = ast.parse(source)
+    for node in tree.body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            node.body = []
+    return ast.dump(tree)
+
+
+def critical_chain(root, base, commit, paths):
+    """已登记的局部实现变更保留 P0，按业务链合并双端、跨模块及权限回归。"""
+    sources = set(paths) & (MONEY_CHAIN | ACCESS_CHAIN)
+    if not commit or not sources:
+        return None
+    money, access = bool(sources & MONEY_CHAIN), bool(sources & ACCESS_CHAIN)
+    try:
+        tracked = set(subprocess.check_output(
+            ['git', 'ls-tree', '-rz', '--name-only', commit, '--', 'tests', 'backend/app', 'frontend'],
+            cwd=root, timeout=15).decode().split('\0'))
+        if not sources <= tracked or not all((root / p).is_file() for p in sources):
+            return None
+        for path in sources:
+            before, after = (_source(root, rev, path) for rev in (base, commit))
+            if (root / path).read_text(encoding='utf-8-sig') != after:
+                return None
+            if path.endswith('.py') and _module_contract(before) != _module_contract(after):
+                return None
+        runner = ast.parse(_source(root, commit, 'backend/run_regression.py'))
+        groups = next(ast.literal_eval(n.value) for n in runner.body if isinstance(n, ast.Assign)
+                      and ast.unparse(n.targets[0]) == 'GROUPS')
+        names = {'smoke', 'auth'}
+        domains = set()
+        if money:
+            names.update(('orders', 'installments', 'finance', 'reporting', 'profit-allocation'))
+            domains.update(('finance', 'business', 'operations'))
+        if access:
+            domains.add('settings')
+        if not all(groups[name] for name in names):
+            return None
+        server = {p for name in names for p in groups[name]}
+        web = set()
+        for path in tracked:
+            parts = path.split('/')
+            if len(parts) < 5:
+                continue
+            related = parts[3] in domains or bool(re.search(r'permission|roles?|auth|session|profit|payroll', path, re.I))
+            if parts[1] == 'backend' and related and re.fullmatch(r'tests/backend/(unit|integration)/.+/test_\w+\.py', path):
+                server.add(path)
+            if (related or parts[3] == 'system') and re.fullmatch(r'tests/frontend/(unit|module)/.+\.test\.tsx?', path):
+                web.add(path)
+        if (not web or not server <= tracked or not all(any('/' + area + '/' in p for p in web) for area in domains)
+                or not all((root / p).is_file() and not (root / p).is_symlink() for p in server | web | sources)):
+            return None
+        for path in set(paths) - sources - server - web:
+            if path in {'VERSION', 'frontend/VERSION', 'frontend/H5/VERSION', 'docs/testing/测试用例库.csv'}:
+                continue
+            if not path.startswith('docs/') or not path.endswith(('.md', '.txt')):
+                return None
+        return dict(backend_paths=sorted(server), frontend_paths=sorted(web), scoped_sources=sorted(sources),
+                    impact_scope='P0 ' + '、'.join(label for label, enabled in (
+                        ('资金利润与分润', money), ('登录与权限', access)) if enabled) + '业务链')
+    except (OSError, subprocess.SubprocessError, ValueError, SyntaxError, KeyError, TypeError, StopIteration):
         return None

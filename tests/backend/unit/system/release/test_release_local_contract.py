@@ -2813,3 +2813,60 @@ def test_incremental_browser_scope_limits_pages_and_keeps_unknown_or_critical_fu
     for changed in ('frontend/src/shared/api/auth.ts', 'frontend/src/settings/auth/LoginPage.tsx',
                     'frontend/src/app/session.ts', 'backend/alembic/versions/new.py', 'frontend/src/unknown/Page.tsx'):
         assert plan(roles, changed)['e2e_mode'] == 'all'
+
+
+def test_p0_chain_scope_keeps_risk_and_independent_fallbacks(tmp_path, monkeypatch):
+    """P0 业务链按已提交候选选测，验证公共组件、权限链、跨域资金与未知输入。"""
+    import runpy
+    release = runpy.run_path(str(PROJECT_ROOT / 'scripts/ops/local_release.py'))
+    head = release['git']('rev-parse', 'HEAD')
+    # 与其他开发中的未提交页面隔离，始终使用真正的 HEAD 引用图。
+    root = tmp_path / 'candidate'
+    subprocess.run(['git', 'clone', '-q', '--shared', '--no-checkout', str(PROJECT_ROOT), str(root)], check=True)
+    subprocess.run(['git', 'checkout', '-q', '--detach', head], cwd=root, check=True)
+    (root / 'node_modules').symlink_to(PROJECT_ROOT / 'node_modules', target_is_directory=True)
+    monkeypatch.setitem(release['classify_test_paths'].__globals__, 'ROOT', root)
+    monkeypatch.setitem(release['classify_test_paths'].__globals__, 'git',
+                        lambda *args: release['call'](['git', *args], cwd=root, capture=True))
+    script = 'frontend/scripts/testing/shared-ui-impact.mjs'
+    (root / script).write_bytes((PROJECT_ROOT / script).read_bytes())
+
+    def plan(*paths):
+        return release['classify_test_paths'](head, head, list(paths), browser_only=False)
+
+    funds = 'frontend/src/finance/shared/prepareFundsForm.ts'
+    chart = 'frontend/src/finance/shared/FinanceAgingChart.css'
+    login = 'frontend/src/settings/auth/LoginPage.tsx'
+    profit = 'backend/app/business/profit_allocation/calculation.py'
+    impact = release['release_impact_module']()
+    assert impact._module_contract('def profit(a): return a') != impact._module_contract('def profit(b): return b')
+    assert impact._module_contract('def profit(a): return a') == impact._module_contract('def profit(a): return a + 1')
+    for path in (profit, 'backend/app/operations/reports/analysis.py', 'backend/app/finance/cashflow/writes/create.py'):
+        selected = plan(path)
+        assert (selected['severity'], selected['mode']) == ('P0', 'selected'), selected
+        for area in ('business/profit_allocation/', 'operations/reports/', 'finance/'):
+            assert any(area in p for p in selected['backend_paths'])
+        assert selected['e2e_core'] and 'tests/e2e/cross/finance-write-ui.spec.ts' in selected['e2e_paths']
+        args = next(args for title, _, args in release['gate_commands'](selected) if title == '后端选测')
+        assert args[-4:] == ['-n', '4', '--dist=loadfile', '-q']
+        files = runpy.run_path(str(PROJECT_ROOT / 'scripts/ops/release/file_evidence.py'))
+        assert files['_targets']('后端选测', PROJECT_ROOT, args, {}, set(selected['backend_paths'])) == set(selected['backend_paths'])
+    role = plan(login, 'frontend/src/settings/users/roles/RolesPanel.tsx')
+    assert role['mode'] == 'selected' and role['severity'] == 'P0'
+    assert any('/settings/auth/' in p for p in role['backend_paths'])
+    assert any('/settings/users/' in p for p in role['frontend_paths'])
+    assert 'tests/e2e/settings/auth/role-switch.spec.ts' in role['e2e_paths']
+    for path in (funds, chart):
+        shared = plan(path)
+        assert shared['mode'] == 'selected' and shared['ui_consumers'], shared
+        assert shared['e2e_core'] == (path == funds)
+        assert shared['severity'] == ('P0' if path == funds else 'P3')
+    mixed = plan(chart, 'frontend/src/business/installments/InstallmentsPanel.tsx',
+                 'frontend/src/customers/leads/CustomerLeadPanel.tsx')
+    assert mixed['mode'] == 'selected' and mixed['severity'] == 'P0' and mixed['e2e_core']
+    assert set(shared['frontend_paths']) <= set(mixed['frontend_paths'])
+    (root / chart).write_text('body { display: none; }')
+    assert plan(chart)['mode'] == 'full'
+    for unsafe in ('backend/app/settings/auth/session.py', 'backend/app/shared/orders/order_amounts.py',
+                   'backend/alembic/versions/new.py', 'frontend/src/finance/shared/Missing.tsx'):
+        assert plan(profit, unsafe)['mode'] == 'full'

@@ -58,6 +58,8 @@ def _targets(title, cwd, args, env, tree):
         targets = lines[1:]
     elif title == '后端选测' and args[:2] == ['bash', 'scripts/ops/test-local.sh']:
         targets = [a for a in args[2:] if a != '-q']
+        if targets[-3:] == ['-n', '4', '--dist=loadfile']:
+            targets = targets[:-3]
     elif title == '前端选测' and 'test:changed' in args:
         lines = subprocess.check_output([*args, '--', '--list'], cwd=cwd, env=env, timeout=60, text=True).splitlines()
         selected = [line.split('：', 1)[1] for line in lines if line.startswith('按变更选中测试：')]

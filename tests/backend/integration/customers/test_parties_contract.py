@@ -75,6 +75,13 @@ def test_customer_list_supports_limit_and_offset(seeded_client, seeded_db):
     assert len(response.json()["items"]) == 1
     assert response.json()["items"][0]["display_name"] == "客户二"
 
+    for params, expected in [({"offset": 5}, 3), ({"keyword": "不存在的客户"}, 0)]:
+        empty = seeded_client.get(CUSTOMERS, params={**params, "limit": 1}, headers={"X-Dev-User": "admin"})
+        assert empty.status_code == 200, empty.text
+        assert empty.json()["items"] == []
+        assert empty.json()["total"] == expected
+
+
 def test_customer_keyword_search_escapes_like_wildcards(seeded_client, seeded_db):
     """客户昵称/微信含 `_` `%` 时按字面匹配，不触发 LIKE 通配误命中。"""
     hit = _customer(seeded_db, "王者_001", wechat="wx_50%")
@@ -117,7 +124,11 @@ def test_customer_list_summary_and_export_use_same_filters(seeded_client, header
 
     seen = []
     from app.customers.profiles import customer_export
-    original_list = customers_router.parties_list_customers
+    original_page = customers_router.customer_page
+    original_list = customer_export.parties_list_customers
+    def page_spy(db, **kwargs):
+        seen.append(kwargs.copy())
+        return original_page(db, **kwargs)
     original_summary = customers_router.parties_summarize_customers
     def list_spy(db, **kwargs):
         seen.append(kwargs.copy())
@@ -125,7 +136,7 @@ def test_customer_list_summary_and_export_use_same_filters(seeded_client, header
     def summary_spy(db, **kwargs):
         seen.append(kwargs.copy())
         return original_summary(db, **kwargs)
-    monkeypatch.setattr(customers_router, "parties_list_customers", list_spy)
+    monkeypatch.setattr(customers_router, "customer_page", page_spy)
     monkeypatch.setattr(customer_export, "parties_list_customers", list_spy)
     monkeypatch.setattr(customers_router, "parties_summarize_customers", summary_spy)
     params = {

@@ -15,7 +15,7 @@ from app.core.security import CurrentUser, DEV_USERS
 from app.domain.enums import (
     AccountStatus,
     OrderStatus)
-from app.customers.profiles.customer_ops.queries import list_customers, count_customers
+from app.customers.profiles.customer_ops.queries import list_customers, customer_page
 from app.customers.profiles.customer_ops.writes import create_customer
 from app.domain.parties import OrderCustomerRole
 from app.domain.trade_models.account import Account
@@ -1002,8 +1002,8 @@ class TestGetAndListOrders:
         assert workbench_order_counts(seeded_db, user=operator) == (2, 2, 2)
         filtered = list_customers(seeded_db, user=operator, mine_orders=True, trade_date_from=D, trade_date_to=D)
         assert {customer.id for customer in filtered} == {customer_a.id, customer_b.id}
-        assert count_customers(seeded_db, user=operator, mine_orders=True, trade_date_from=D, trade_date_to=D) == 2
-        assert count_customers(seeded_db, user=operator, mine_orders=True, trade_date_from=D + timedelta(days=1), trade_date_to=D + timedelta(days=1)) == 0
+        assert customer_page(seeded_db, limit=1, user=operator, mine_orders=True, trade_date_from=D, trade_date_to=D)[1] == 2
+        assert customer_page(seeded_db, limit=1, user=operator, mine_orders=True, trade_date_from=D + timedelta(days=1), trade_date_to=D + timedelta(days=1))[1] == 0
         other = users[1]
         visible = create_customer(seeded_db, display_name="可见客户", actor=other.username, owner_id=other.id)
         hidden = create_customer(seeded_db, display_name="不可见客户", actor=other.username, owner_id=users[0].id)

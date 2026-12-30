@@ -77,6 +77,10 @@ def _customer_list_stmt(
     return stmt
 
 
+def _customer_order(descending: bool):
+    return (Customer.created_at.desc(), Customer.id.desc()) if descending else (Customer.created_at.asc(), Customer.id.asc())
+
+
 def list_customers(
     session: Session, *, keyword: str | None = None, status: str | None = None,
     exact_name: str | None = None,
@@ -94,21 +98,29 @@ def list_customers(
         stmt = stmt.where(Customer.display_name == exact_name)
     if limit is not None:
         stmt = stmt.limit(limit).offset(offset)
-    return list(session.scalars(stmt.order_by(Customer.created_at.desc() if sort_desc else Customer.created_at.asc(), Customer.id.desc() if sort_desc else Customer.id.asc())).all())
+    return list(session.scalars(stmt.order_by(*_customer_order(sort_desc))).all())
 
 
-def count_customers(
-    session: Session, *, keyword: str | None = None, status: str | None = None,
+def customer_page(
+    session: Session, *, limit: int, offset: int = 0, sort_desc: bool = True,
+    keyword: str | None = None, status: str | None = None,
     created_by: Sequence[str] | None = None, user: CurrentUser | None = None, mine_orders: bool = False,
     trade_date_from: date | None = None, trade_date_to: date | None = None,
     created_from: date | None = None, created_to: date | None = None,
-) -> int:
+) -> tuple[list[Customer], int]:
     stmt = _customer_list_stmt(
         keyword=keyword, status=status, created_by=created_by, user=user, session=session,
         mine_orders=mine_orders, trade_date_from=trade_date_from, trade_date_to=trade_date_to,
         created_from=created_from, created_to=created_to,
     )
-    return int(session.scalar(select(func.count()).select_from(stmt.subquery())) or 0)
+    # 本人订单和模糊搜索只执行一次筛选。普通列表保留分页索引和独立计数路径。
+    count = select(func.count()).select_from(stmt.subquery())
+    total = func.count().over() if mine_orders or keyword else count.scalar_subquery()
+    page = stmt.add_columns(total).order_by(*_customer_order(sort_desc))
+    rows = session.execute(page.limit(limit).offset(offset)).all()
+    if not rows:
+        return [], int(session.scalar(count) or 0) if offset else 0
+    return [customer for customer, _ in rows], rows[0][1]
 
 
 def summarize_customers(

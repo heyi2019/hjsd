@@ -33,7 +33,7 @@ from app.customers.shared.list_filters import customer_filters
 from app.customers.profiles.customer_merge import merge_customers as parties_merge_customers
 from app.customers.profiles.customer_ops.queries import (
     visible_customers,
-    count_customers,
+    customer_page,
     get_customer as parties_get_customer,
     get_customer_wechat_uids,
     list_customers as parties_list_customers,
@@ -64,9 +64,11 @@ def list_customers(
     user: CurrentUser = read_customers,
 ) -> PageOut[CustomerListOut]:
     limit_customer_access(user, "read", 300)
-    customers = parties_list_customers(
+    customers, total = customer_page(
         db, **filters, user=user, limit=limit, offset=offset, sort_desc=sort_desc
     )
+    if not customers:
+        return PageOut(items=[], total=total, limit=limit, offset=offset)
     customer_ids = [item.id for item in customers]
     uids = get_customer_wechat_uids(db, customer_ids, user)
     return PageOut(
@@ -74,7 +76,7 @@ def list_customers(
             {**row, "wechat_uids": uids.get(row["id"], [])}
             for row in customer_list_rows(db, customers, user)
         ],
-        total=count_customers(db, **filters, user=user),
+        total=total,
         limit=limit,
         offset=offset,
     )

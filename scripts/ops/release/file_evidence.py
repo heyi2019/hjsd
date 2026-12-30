@@ -1,4 +1,6 @@
 """预热失败后按原运行器的完整文件结果续跑。正式门禁与强制检查不读取此缓存。"""
+from collections import Counter, defaultdict
+from functools import lru_cache
 import hashlib
 import json
 import os
@@ -8,6 +10,73 @@ import runpy
 import shlex
 import subprocess
 import xml.etree.ElementTree as ET
+
+
+# 预热展示按运行入口分板块，历史功能编号和跨模块关联仍由 catalog 管理。
+AREAS = {'workbench': '工作台', 'business': '业务中心', 'customers': '客户中心', 'finance': '资金中心',
+         'operations': '经营中心', 'settings': '系统设置'}
+FLOW_AREAS = {'A': '工作台', 'B': '业务中心', 'C': '客户中心', 'D': '资金中心', 'E': '经营中心', 'F': '系统设置', 'SYS': '系统'}
+SPECIAL = {
+    'test-full-sharded-scheduling.test.ts': '预热调度', 'test-changed.test.ts': '增量选测',
+    'versionHistory.test.ts': '版本记录', 'release-workflow.test.ts': '发布流程', 'playwright.config.test.ts': '浏览器配置',
+    'vite.config.test.ts': '前端构建', 'pageLoadTiming.test.ts': '加载性能',
+    'ui-guards.test.ts': '界面规范', 'fixtures.test.ts': '测试夹具',
+    'manifest-parity.test.ts': '测试清单', 'mock-specifier.test.ts': '测试模拟',
+    'test_ratelimit.py': '认证与限流', 'test_settings.py': '运行环境配置', 'test_money.py': '金额精度',
+    'test_numbering.py': '编号生成', 'test_state_machine.py': '状态机',
+    'customers-all.test.ts': '客户中心', 'catalog.orders.test.ts': '业务中心',
+    'test_openai_network_transport.py': '共享网络', 'ServiceWorker.test.ts': '离线缓存',
+    'h5-mobileNavigation.test.tsx': '手机导航', 'test_attachments_ocr.py': '附件识别',
+    'auth-login.spec.ts': '登录认证', 'role-switch.spec.ts': '角色权限', 'smoke.spec.ts': '全站导航',
+    'order-import.spec.ts': '跨板块·订单导入', 'business-write.spec.ts': '跨板块·业务写入',
+    'finance-write-ui.spec.ts': '跨板块·资金写入', 'orders-lifecycle.spec.ts': '跨板块·订单生命周期',
+    'transfer-and-installment.spec.ts': '跨板块·划转与分期',
+}
+
+
+@lru_cache(None)
+def flow_files():
+    return runpy.run_path(str(Path(__file__).resolve().parents[3] / 'tests/config/catalog.py'))['CROSS_MODULE_FILES']
+
+
+@lru_cache(None)
+def section(path):
+    parts = Path(path).parts
+    name = parts[-1] if parts else ''
+    if name in SPECIAL and path.startswith(('tests/frontend/', 'tests/backend/', 'tests/e2e/')):
+        return SPECIAL[name]
+    if path.startswith('tests/backend/') and name in flow_files():
+        return '跨板块·' + '与'.join(FLOW_AREAS[code] for code in sorted(flow_files()[name]))
+    if len(parts) < 5 or parts[0] != 'tests' or parts[1] not in ('frontend', 'backend'):
+        return '待归属'
+    domain, group = parts[3:5]
+    if domain == 'settings' and group in ('auth', 'users'):
+        return '账号与权限'
+    if domain in AREAS:
+        return AREAS[domain]
+    if domain == 'shared':
+        return {'api': '共享接口', 'state': '共享状态', 'hooks': '共享交互', 'lib': '共享工具',
+                'forms': '共享表单', 'ui': '共享界面'}.get(group, '待归属')
+    if domain == 'system':
+        if name.startswith(('AppShell.', 'AppProviders.', 'ConnectionNotice.')):
+            return '应用框架'
+        return {'migrations': '数据库迁移', 'contracts': '接口与文档契约', 'version_update': '版本更新',
+                'release': '发布工具', 'testing': '测试基础设施'}.get(group, '待归属')
+    return '待归属'
+
+
+def report_sections(layer, paths, hits, reasons=None):
+    groups = defaultdict(Counter)
+    for key, path in paths.items():
+        area = section(path.partition('::')[0])
+        if area == '待归属':
+            print(f'待归属测试 {layer} {path}', flush=True)
+        groups[area]['复用' if key in hits else (reasons or {}).get(key, '待测')] += 1
+    for area, counts in sorted(groups.items()):
+        total = sum(counts.values())
+        detail = '，'.join(f'{k} {v}' for k, v in sorted(counts.items()) if k not in ('复用', '待测'))
+        print(f'板块 {layer} {area}：共 {total}，复用 {counts["复用"]}，补测 {total-counts["复用"]}'
+              + ('，' + detail if detail else ''), flush=True)
 
 
 def _subtests_match(report, offset, suite, cases):
@@ -181,8 +250,10 @@ def run_selected(cache, module, title, cwd, args, env, runner, check, *, verifie
         except (SyntaxError, ValueError, OSError, IndexError, RecursionError):
             print('后端补测原因 无法解析依赖，执行原清单', flush=True)
             return runner(cwd, args, env)
+        misses = {}
         hits = evidence['lookup'](folder, keys, legacy_runtimes, neutral_runtime=neutral_runtime,
-                                  past=past, day_reasons=day_reasons, migrations=migrations)
+                                  past=past, day_reasons=day_reasons, migrations=migrations, misses=misses)
+        report_sections('后端文件', {p: p for p in files}, hits, misses)
         if (legacy_runtimes or past) and hits:
             # 已完整校验旧键，转存为稳定键，后续调用无需同一工具进程。
             migrated = {p for p in hits if hits[p] != keys[p]}

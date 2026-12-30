@@ -286,6 +286,31 @@ def check_ocr(source):
     return True
 
 
+def report_handoff(folder, plan):
+    """只展示已验证的阶段来源。日志计数不参与选测，也不抵扣本轮专项。"""
+    link = plan.get('warm_previous', {})
+    complete = bool(link and plan.get('tooling_only') and not (link.get('backend_only') or link.get('web_only')))
+    for key, label, unit in (('backend', '后端全量文件', '文件'), ('frontend', '前端全量文件', '文件'),
+                             ('browser', 'E2E 用例', '用例')):
+        if key == 'backend':
+            if not (plan.get('backend_special') or complete) or link.get('web_only'):
+                continue
+        elif not (complete or link.get(key + '_digest')) or (key == 'browser' and plan.get('e2e_mode') != 'none'):
+            continue
+        origin = link.get(key + '_commit', link.get('commit', ''))
+        if not re.fullmatch('[0-9a-f]{40}', origin):
+            continue
+        try:
+            log = (folder / (origin + '.log')).read_text(errors='replace')
+        except OSError:
+            continue
+        rows = re.findall(rf'^{label}：复用 (\d+)，执行 (\d+)，共 (\d+)$', log, re.M)
+        if len(rows) == 1:
+            reused, executed, total = map(int, rows[0])
+            if reused + executed == total:
+                print(f'阶段交接 {label}：来源 {origin[:9]} 覆盖 {total} 个{unit}，本轮专项另计', flush=True)
+
+
 def snapshot(base, commit, output, *, ocr_source=None):
     if release.git('rev-parse', 'HEAD') != commit or release.git('status', '--porcelain'):
         raise ValueError('预检快照不一致')
@@ -297,6 +322,7 @@ def snapshot(base, commit, output, *, ocr_source=None):
     changes = plan.get('warm_paths', plan['paths'])
     if plan.get('warm_previous'):
         print(f"增量预热 {plan['warm_previous']['commit']} → {commit}，新增 {len(changes)} 个文件，累计 {len(plan['paths'])} 个", flush=True)
+    report_handoff(output.parent, plan)
     ocr_failure = None
     try:
         verified_ocr = check_ocr(ocr_source)
@@ -510,7 +536,7 @@ def main():
         print(log)
         lines = log.read_text(errors='replace').splitlines() if log.exists() else []
         for line in lines:
-            if '失败，继续独立检查' in line or line.startswith(('前端 增量基准', '前端 未找到', 'E2E 未找到', '后端补测原因', '前端补测原因', '前端全量文件', '前端交接', 'E2E 用例', '后端全量文件', '增量预热', '范围判定', '复用后端', '前端增量', 'E2E 增量', '后端选测文件', '前端选测文件', '文件迁移按引用')):
+            if '失败，继续独立检查' in line or line.startswith(('前端 增量基准', '前端 未找到', 'E2E 未找到', '后端补测原因', '前端补测原因', '前端全量文件', '阶段交接', '板块 ', '待归属测试 ', '前端交接', '后端交接', 'E2E交接', 'E2E 补测原因', 'E2E 用例', '后端全量文件', '增量预热', '范围判定', '复用后端', '前端增量', 'E2E 增量', '后端选测文件', '前端选测文件', '文件迁移按引用')):
                 print(line)
         print('\n'.join(lines[-6:])[-1200:] if lines else '等待后台任务启动')
     elif args.action == 'enqueue':

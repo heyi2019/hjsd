@@ -404,8 +404,47 @@ def independent_inspection(path: str) -> bool:
     return bool(re.fullmatch(r'tests/ui/(?:[\w-]+/)*[\w.-]+\.spec\.ts', path))
 
 
+VITEST = 'frontend/vitest.config.ts'
+SCHEDULING = {VITEST, *('frontend/scripts/testing/test-full-sharded-scheduling.' + ext
+                        for ext in ('mjs', 'd.mts'))}
+
+
+def scheduling_source(path, text):
+    # 仅消除预热并发数字、看门狗倍数和局部参数改名。项目、收集、报告和失败语义仍逐字比较。
+    if path == VITEST:
+        text = re.sub(r"(?m)^// 提交预热各层依次执行，[^\n]*$", "", text)
+        return re.sub(r'(?m)^(\s*maxWorkers: warmup \? )[1-9]\d*( : [^\n]+,)$', r'\g<1>#\2', text)
+    if path not in SCHEDULING:
+        return text
+    text = re.sub(r'\bsingleWorkerFast\b', 'warmupFast', text)
+    text = re.sub(r'(?m)^  // 预热 fast [^\n]*\n(?=  const limitMs = )', '', text)
+    return re.sub(r'(?m)^  const limitMs = idleMs \* \(warmupFast \? [1-9]\d* : 3\);$',
+                  '  const limitMs = idleMs * (warmupFast ? # : 3);', text)
+
+
+def verified_scheduling(root, base, commit, paths):
+    touched = SCHEDULING.intersection(paths)
+    if not touched or not base or not commit:
+        return False
+    try:
+        modes = [subprocess.check_output(['git', 'ls-tree', '-z', rev, '--', *sorted(touched)],
+                                         cwd=root, stderr=subprocess.DEVNULL, timeout=10).split(b'\0')[:-1]
+                 for rev in (base, commit)]
+        if any(len(rows) != len(touched) or any(not row.startswith(b'100644 blob ') for row in rows)
+               for rows in modes):
+            return False
+        return all(scheduling_source(p, _source(root, base, p)) ==
+                   scheduling_source(p, _source(root, commit, p)) for p in touched)
+    except (OSError, UnicodeError, subprocess.SubprocessError):
+        return False
+
+
 def verified_specialties(root, base, commit, paths):
     """选测分支可复用原业务证明，实际 ci 运行器变化必须重新验证。"""
+    if SCHEDULING.intersection(paths):
+        if not verified_scheduling(root, base, commit, paths):
+            return None
+        paths = [RELEASE_ENTRY, *(p for p in paths if p not in SCHEDULING)]
     coverage = backend_specialties(paths)
     runner = 'backend/run_regression.py'
     if coverage and runner in paths:
@@ -449,7 +488,9 @@ def backend_specialties(paths: list[str]) -> dict | None:
 
 def release_specialty_plan(base: str, paths: list[str], coverage: dict) -> dict:
     suites = [FRONTEND_RULE_TEST]
-    if WEB_SCHEDULER.intersection(paths):
+    if SCHEDULING.intersection(paths):
+        suites.append('tests/frontend/unit/system/release-workflow.test.ts')
+    if (WEB_SCHEDULER | SCHEDULING).intersection(paths):
         suites.append('tests/frontend/unit/system/test-full-sharded-scheduling.test.ts')
     return dict(mode='selected', severity='P2', base=base, paths=paths, tooling_only=True,
                 backend_paths=coverage['tests'], frontend_paths=suites,

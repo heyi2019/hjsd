@@ -1189,6 +1189,27 @@ def test_backend_business_reuse_checks_stage_without_frontend_success(tmp_path, 
     monkeypatch.setattr(release, 'ROOT', tmp_path)
     monkeypatch.setattr(release, 'git', git)
     monkeypatch.setenv('HEIJIN_RELEASE_PARALLEL', '0')
+    config_path = 'frontend/vitest.config.ts'
+    old = change(config_path, '    maxWorkers: warmup ? 1 : 4,')
+    new = change(config_path, '    maxWorkers: warmup ? 2 : 4,')
+    special = release.release_test_plan(new, {'commit': old})
+    assert special['tooling_only'] and special['e2e_mode'] == 'none'
+    assert 'tests/frontend/unit/system/test-full-sharded-scheduling.test.ts' in special['frontend_paths']
+    import runpy
+    web = runpy.run_path(str(_repo.REPO_ROOT / 'scripts/ops/release/web_evidence.py'))
+    source = 'frontend/src/business/example.ts'
+    case = 'tests/frontend/example.test.ts'
+    graph = dict(local=[case, source], externalTests=[], imports={case: [source]}, deps={case: [source]})
+    def inputs(rev):
+        return {case: 'test', source: 'business', config_path: git('ls-tree', rev, '--', config_path).split('\t')[0]}
+    prior = web['frontend_keys'](inputs(old), graph, 'env')[0]
+    recovered = web['scheduling_keys'](tmp_path, new, inputs(new), 'env', graph, None)
+    assert prior == recovered
+    mixed = {**inputs(new), source: 'changed'}
+    assert web['scheduling_keys'](tmp_path, new, mixed, 'env', graph, None) != prior
+    unsafe = change(config_path, '    maxWorkers: warmup ? 2 : 4,\n    exclude: ["**/*"],')
+    assert not web['scheduling_keys'](tmp_path, unsafe, inputs(unsafe), 'env', graph, None)
+    assert not release.release_test_plan(unsafe, {'commit': new}).get('tooling_only')
     anchor = change('backend/app/core/security.py', 'active = True')
     module = release.gate_cache_module()
     original = release.release_test_plan(anchor, state)
@@ -1381,9 +1402,21 @@ def test_ui_inspection_does_not_expand_release_or_hide_unknown_changes(monkeypat
     assert critical['mode'] == 'full'
 
 
-def test_warm_file_evidence_requires_complete_results_and_identical_inputs(tmp_path):
+def test_warm_file_evidence_requires_complete_results_and_identical_inputs(tmp_path, capsys):
     import runpy
     scope = runpy.run_path(str(_repo.REPO_ROOT / 'scripts/ops/release/file_evidence.py'))
+    section = scope['section']
+    assert section('tests/backend/integration/business/test_flow_sale.py') == '跨板块·业务中心与资金中心'
+    assert section('tests/frontend/unit/shared/api/customers-all.test.ts') == '客户中心'
+    assert section('tests/frontend/unit/system/test-full-sharded-scheduling.test.ts') == '预热调度'
+    assert section('tests/backend/unit/system/testing/test_db_channel.py') == '测试基础设施'
+    assert section('tests/e2e/settings/auth/role-switch.spec.ts') == '角色权限'
+    unknown = 'tests/backend/unit/new_domain/test_unassigned.py'
+    scope['report_sections']('后端文件', {'a': unknown, 'b': 'tests/backend/unit/finance/test_amount.py'},
+                             {'b'}, {'a': '无通过记录'})
+    output = capsys.readouterr().out
+    assert unknown in output and '资金中心：共 1，复用 1，补测 0' in output
+    assert '待归属：共 1，复用 0，补测 1，无通过记录 1' in output
     backend = tmp_path / 'backend.xml'
     backend.write_text('<testsuites><testsuite tests="4"><testcase file="a.py"/>'
                        '<testcase file="b.py"/><testcase file="b.py"><failure/></testcase>'
@@ -1718,6 +1751,40 @@ def period(id): return date.today()
     (tmp_path / one).write_text('def test_dynamic(): open(input())')
     assert scoped({unrelated: 'other2'})[one] != scoped({})[one]
     for name in (one, two, source):
+        (tmp_path / name).write_text(tree[name])
+    # 只变更未调用夹具的正文时，间接消费者补测，其他文件继承。自动夹具不可绕过。
+    before_fixture = b'import pytest\n@pytest.fixture()\ndef shared(): return 1\n@pytest.fixture()\ndef chained(shared): return shared'
+    updated_fixture = before_fixture.replace(b'return 1', b'return 2')
+    (tmp_path / fixture).write_bytes(updated_fixture)
+    (tmp_path / one).write_text('def test_consumer(chained): pass')
+    (tmp_path / two).write_text('def test_other(): pass')
+    old_tree = {**tree, fixture: blob(before_fixture.decode())}
+    new_tree = {**tree, fixture: blob(updated_fixture.decode())}
+    upgrades = {}
+    old_keys = proofs(tmp_path, old_tree, {one, two}, identity, calendar['neutral'])
+    for name, inputs in old_keys.items():
+        (tmp_path / (digest(name) + '.json')).write_text(json.dumps({
+            'inputs': inputs, 'digest': digest([name, inputs])}))
+    new_keys = proofs(tmp_path, new_tree, {one, two}, identity, calendar['neutral'],
+                      parent=old_tree, migrations=upgrades)
+    assert set(evidence['lookup'](tmp_path, new_keys, migrations=upgrades)) == {two}
+    assert evidence['fixture_delta'](before_fixture, updated_fixture.replace(b'fixture()', b'fixture(autouse=True)')) is None
+    (tmp_path / one).write_text("def test_load(): import_module('app.source')")
+    assert scoped({unrelated: 'other2'})[one] == scoped({})[one]
+    assert scoped({source: 'route2'})[one] != scoped({})[one]
+    (tmp_path / one).write_text("def test_load(): import_module(input())")
+    assert scoped({unrelated: 'other2'})[one] != scoped({})[one]
+    artwork = 'tests/backend/integration/workbench/artwork/test_artwork.py'
+    sample = 'tests/fixtures/artwork/accounts/shot.jpg'
+    (tmp_path / artwork).parent.mkdir(parents=True)
+    (tmp_path / artwork).write_text('def test_render(client, path): client.get(path); sample.read_bytes()')
+    def artwork_key(**changes):
+        data = {**tree, artwork: 'render', sample: 'sample', **changes}
+        return proofs(tmp_path, data, {artwork}, identity, calendar['neutral'])[artwork]
+    assert artwork_key() == artwork_key(**{'frontend/vitest.config.ts': 'workers'})
+    assert artwork_key() != artwork_key(**{sample: 'edited'})
+    assert artwork_key() != artwork_key(**{source: 'endpoint'})
+    for name in (one, two, fixture):
         (tmp_path / name).write_text(tree[name])
     runner = tmp_path / 'backend/run_regression.py'
     def full_key(branch, command):
@@ -2057,7 +2124,12 @@ def test_web_warm_dependencies_and_case_identity(tmp_path, capsys):
     scope['save'](cache_module(), receipt, before, inputs)
     revised, current = scope['frontend_keys']({**tree, 'docs/testing/测试规范.md': 'v2'}, graph, 'env')
     assert scope['consume'](receipt, revised, current) == {a: before[a]}
-    assert '工具或文档' in capsys.readouterr().out
+    output = capsys.readouterr().out
+    assert '工具或文档' in output and '范围内有记录 2，复用 1，失效 1' in output
+    browser = tmp_path / 'browser.json'
+    scope['save'](cache_module(), browser, {a: 'old'}, {a: ['same', 'before']})
+    assert not scope['consume'](browser, {a: 'new'}, {a: ['same', 'after']}, browser=True)
+    assert '业务依赖' in capsys.readouterr().out
     scope['save'](cache_module(), receipt, before)
     assert scope['consume'](receipt, changed) == {b: before[b]}
     assert not scope['consume'](receipt, before)

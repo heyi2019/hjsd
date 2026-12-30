@@ -33,7 +33,35 @@ RUNTIME = ('backend/requirements', 'backend/alembic', 'backend/migrations/', 'ba
            'backend/run_regression.py', 'scripts/ops/test-local', 'scripts/ops/release/backend_evidence.py',
            'scripts/ops/release/file_evidence.py', 'tests/manifest.json')
 # 已审查的非 import 输入。仅限下列入口，其他动态读盘、导入及脚本仍保留整树校验。
+ATTACHMENTS = ('backend/app/settings/attachments/', 'backend/app/finance/reconciliation/')
+AI_TRANSPORT = ('backend/app/shared/ai/', 'backend/app/workbench/ai_finder/', 'backend/app/settings/ai_configuration/')
 DYNAMIC_INPUTS = {
+    # 只登记已检查过的读盘、外部命令与动态导入。静态引用仍由 imports 展开。
+    **{f'{kind}/customers/wechat/test_{name}.py': ('desktop/customers/', 'backend/app/customers/wechat/')
+       for kind, names in [('unit', ('auto_sync', 'collector', 'ensure_wechat_followups', 'login_session',
+                                     'sync_checkpoint', 'web_controller')),
+                           ('integration', ('wechat_collector_bridge', 'wechat_followups'))] for name in names},
+    **{f'integration/workbench/weibo_publisher/test_weibo_{name}.py':
+       ('backend/app/workbench/weibo_publisher/', 'desktop/workbench/weibo_publisher/')
+       for name in ('assistant', 'commands', 'state')},
+    **{f'integration/workbench/ai_finder/test_ai_finder_{name}.py': AI_TRANSPORT
+       for name in ('evaluation', 'glossary', 'training')},
+    'integration/shared/test_openai_network_transport.py': AI_TRANSPORT,
+    'integration/settings/ai_configuration/test_ai_configuration.py': AI_TRANSPORT,
+    'integration/workbench/artwork/test_artwork.py': ('backend/app/workbench/artwork/', 'tests/fixtures/artwork/', 'docs/AI作图/'),
+    'integration/business/shared/order_detail/test_order_execution_cashflows.py':
+        ('backend/scripts/maintenance/backfill_event_cashflow_order_id.py',),
+    'integration/settings/attachments/test_attachments_contract.py': (*ATTACHMENTS, 'backend/alembic/'),
+    'integration/settings/attachments/test_attachments_service.py': ATTACHMENTS,
+    'integration/settings/field_definitions/test_game_types.py': ('backend/alembic/',),
+    'integration/settings/options/test_business_dictionary_contract.py': ('frontend/src/shared/lib/labels.ts',),
+    'integration/settings/users/test_auth_teams.py': ('backend/app/settings/users/', 'desktop/'),
+    'integration/finance/cashflow/test_cashflow_proof_attachments.py': ATTACHMENTS,
+    'integration/finance/cashflow/test_cashflow_totals.py': ATTACHMENTS,
+    'integration/finance/shared/test_finance_router_contract.py': ATTACHMENTS,
+    'unit/finance/shared/test_finance_boundaries.py': ATTACHMENTS,
+    'integration/system/migrations/test_migration.py': ('backend/', 'scripts/ops/production_drill_remote.sh'),
+    'integration/system/migrations/test_migration_finance_profit.py': ('backend/',),
     'integration/system/test_ratelimit.py': ('backend/app/core/', 'backend/app/settings/auth/'),
     'integration/settings/field_definitions/test_foundation_order_types_service.py': ('frontend/src/shared/lib/labels.ts',),
     'unit/settings/lists/test_list_scope_ui_parity.py': ('frontend/src/', 'frontend/H5/'),
@@ -167,7 +195,13 @@ def calendar_calls(parsed, path):
             continue
         owner = stmt.name if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) else ''
         refs = calls.setdefault(owner, set())
-        if owner and any('autouse=True' in ast.unparse(dec) for dec in stmt.decorator_list):
+        if owner and any('autouse' in ast.unparse(dec) for dec in stmt.decorator_list):
+            calls[''].add(owner)
+        for dec in getattr(stmt, 'decorator_list', ()):
+            if isinstance(dec, ast.Call) and ast.unparse(dec.func) in ('fixture', 'pytest.fixture'):
+                if any(k.arg in ('name', 'autouse', None) for k in dec.keywords):
+                    calls[''].add(owner)
+        if owner.startswith('pytest_'):
             calls[''].add(owner)
         for n in ast.walk(stmt):
             if n in ignored:
@@ -191,6 +225,13 @@ def calendar_calls(parsed, path):
                     continue
                 if name == 'eval' and ast.unparse(n.func) == 'self._redis.eval':
                     continue
+                if name in ('getfixturevalue', 'usefixtures'):
+                    if not n.args or n.keywords:
+                        refs.add('<dynamic>')
+                    for arg in n.args:
+                        refs.add(arg.value if isinstance(arg, ast.Constant) and isinstance(arg.value, str) else '<dynamic>')
+                if name == 'parametrize' and any(k.arg == 'indirect' for k in n.keywords):
+                    refs.add('<dynamic>')
                 if name in ('globals', 'eval', 'exec', '__import__', 'import_module'):
                     refs.add('<dynamic>')
                 if name in ('getattr', 'setattr', 'hasattr', 'delattr') and len(n.args) >= 2:
@@ -282,6 +323,31 @@ def changed_functions(before, after):
     return changed, bindings
 
 
+def fixture_delta(before, after):
+    """只允许具名的普通 pytest 夹具正文变化。签名、注册、钩子及模块代码必须一致。"""
+    def split(source):
+        parsed = ast.parse(source)
+        bodies = {}
+        for node in parsed.body:
+            if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) or len(node.decorator_list) != 1:
+                continue
+            dec = node.decorator_list[0]
+            if isinstance(dec, ast.Call):
+                if dec.args or any(k.arg != 'scope' or not isinstance(k.value, ast.Constant) for k in dec.keywords):
+                    continue
+                dec = dec.func
+            if ast.unparse(dec) != 'pytest.fixture' or node.name in bodies:
+                continue
+            bodies[node.name] = [ast.dump(stmt) for stmt in node.body]
+            node.body = []
+        return ast.dump(parsed), bodies
+    old, left = split(before)
+    new, right = split(after)
+    if old != new or left.keys() != right.keys():
+        return None
+    return {name for name in left if left[name] != right[name]}, set()
+
+
 def proofs(root, tree, files, identity, neutral=None, reasons=None, *, parent=None, migrations=None, case_migrations=None):
     full = identity[0] == '后端全量'
     runtime = runtime_digest(root, tree, identity)
@@ -289,6 +355,7 @@ def proofs(root, tree, files, identity, neutral=None, reasons=None, *, parent=No
     calls = {}
     clients, routes, links = {}, {}, {}
     reexports = {}
+    resolved_dynamic = set()
 
     foundation = {p for p in tree if p.startswith(('backend/app/core/', 'backend/app/domain/'))}
     server = {p for p in tree if p.startswith(('backend/', 'tests/backend/integration/shared/'))}
@@ -324,7 +391,9 @@ def proofs(root, tree, files, identity, neutral=None, reasons=None, *, parent=No
             calls[path] = calendar_calls(parsed, path)
             if path.startswith('tests/') and Path(path).name != 'conftest.py':
                 if any(isinstance(n, ast.arg) and n.arg in ('client', 'seeded_client', 'app')
-                       for n in ast.walk(parsed)):
+                       or isinstance(n, ast.Call) and getattr(n.func, 'attr', '') == 'getfixturevalue'
+                       and any(isinstance(a, ast.Constant) and a.value in ('app', 'client', 'seeded_client')
+                               for a in n.args) for n in ast.walk(parsed)):
                     clients[path] = requests_in(parsed)
             if path.startswith('backend/app/'):
                 prefixes = {}
@@ -368,6 +437,43 @@ def proofs(root, tree, files, identity, neutral=None, reasons=None, *, parent=No
                 method = getattr(node.func, 'attr', getattr(node.func, 'id', ''))
                 if method not in DYNAMIC:
                     continue
+                # 区分协程、内存流和仓库读盘。只接受能静态定位的模块与文件。
+                func = ast.unparse(node.func)
+                resolved_dynamic.add(path)
+                if func == 'asyncio.run' or (func == 'wave.open' and len(node.args) > 1
+                                             and isinstance(node.args[1], ast.Constant) and node.args[1].value == 'wb'):
+                    continue
+                if method in ('import_module', '__import__') and node.args and isinstance(node.args[0], ast.Constant):
+                    name = node.args[0].value
+                    if name in ('time', 're') and not resolve('', name) and not resolve('backend', name):
+                        continue
+                    if isinstance(name, str) and name.startswith(('app.', 'tests.backend.')):
+                        base = 'backend' if name.startswith('app.') else ''
+                        target = (base + '/' if base else '') + name.replace('.', '/')
+                        if target + '.py' in tree or target + '/__init__.py' in tree:
+                            links[path].update(resolve(base, name))
+                            continue
+                if method in ('read_text', 'read_bytes') and isinstance(node.func, ast.Attribute):
+                    value = node.func.value
+                    if (isinstance(value, ast.BinOp) and isinstance(value.op, ast.Div)
+                            and isinstance(value.left, ast.Name) and value.left.id == 'root'
+                            and isinstance(value.right, ast.Constant) and value.right.value in tree):
+                        resources.add(value.right.value)
+                        continue
+                    if (isinstance(value, ast.Call) and ast.unparse(value.func) == 'Path(__file__).with_name'
+                            and len(value.args) == 1 and isinstance(value.args[0], ast.Constant)
+                            and isinstance(value.args[0].value, str) and '/' not in value.args[0].value):
+                        resource = str(Path(path).parent / value.args[0].value)
+                        if resource in tree:
+                            resources.add(resource)
+                            continue
+                if method in ('iterdir', 'glob', 'rglob') and func == 'tmp_path.' + method:
+                    continue
+                if method == 'getfixturevalue' and len(node.args) == 1 and isinstance(node.args[0], ast.Constant):
+                    name = node.args[0].value
+                    if name in ('app', 'client', 'seeded_client', 'seeded_db', 'db', 'v1_engine'):
+                        database = True
+                        continue
                 if version_read and ast.unparse(node.func) == '_version_file.read_text' and 'VERSION' in tree:
                     resources.add('VERSION')
                     continue
@@ -415,7 +521,8 @@ def proofs(root, tree, files, identity, neutral=None, reasons=None, *, parent=No
 
     @lru_cache(None)
     def delta(item):
-        if not item.startswith('backend/app/') or not item.endswith('.py') or item in foundation:
+        fixture = item.startswith('tests/backend/') and item.endswith('/conftest.py')
+        if not fixture and (not item.startswith('backend/app/') or not item.endswith('.py') or item in foundation):
             return None
         try:
             mode, kind, oid = parent[item].split()
@@ -423,7 +530,8 @@ def proofs(root, tree, files, identity, neutral=None, reasons=None, *, parent=No
                 return None
             old = subprocess.check_output(['git', 'cat-file', 'blob', oid], cwd=root,
                                           stderr=subprocess.DEVNULL, timeout=5)
-            return changed_functions(old, (root / item).read_bytes())
+            compare = fixture_delta if fixture else changed_functions
+            return compare(old, (root / item).read_bytes())
         except (KeyError, OSError, SyntaxError, ValueError, subprocess.SubprocessError, RecursionError):
             return None
 
@@ -489,13 +597,23 @@ def proofs(root, tree, files, identity, neutral=None, reasons=None, *, parent=No
         if not neutral:
             return fallback
         extra_inputs = {p for p in tree if p.startswith(extra)} if extra else set()
+        def server_fallback():
+            # 请求无法定位时仍保留完整服务端和已登记的非 Python 输入。
+            if migrations is not None and (was_dynamic or seen & resolved_dynamic):
+                for _, whole, _, changed in snapshots:
+                    if not changed.intersection(static | extra_inputs | server | {path}):
+                        migrations.setdefault(path, []).append({'动态依赖范围': whole})
+            if not was_dynamic:
+                return fallback
+            return {**result, '动态依赖范围': digest({p: tree[p] for p in extra_inputs})}
+
         if uses_server:
             # 未知请求、跨应用入口和未解析的动态依赖继续绑定整个服务端。
             pending = [p for p in ('backend/app/settings/field_definitions/seeds.py',) if p in tree]
             for item in seen & clients.keys():
                 urls = clients[item]
                 if not urls or any(not endpoints(url) for url in urls):
-                    return fallback
+                    return server_fallback()
                 pending.extend(module for url in urls for module, _ in endpoints(url))
             expanded = set()
             while pending:
@@ -505,7 +623,7 @@ def proofs(root, tree, files, identity, neutral=None, reasons=None, *, parent=No
                 expanded.add(item)
                 refs, resources, dynamic, _ = imports(item)
                 if dynamic and item not in extra_inputs:
-                    return fallback
+                    return server_fallback()
                 extra_inputs.update(resources)
                 pending.extend(refs - expanded)
             extra_inputs.update(expanded | fixture_files)
@@ -516,15 +634,19 @@ def proofs(root, tree, files, identity, neutral=None, reasons=None, *, parent=No
                 affected = changed.intersection(static) | changed.intersection(extra_inputs)
                 partial = None
                 if affected:
-                    if system or was_dynamic or used is None or affected.intersection(selected):
+                    fixed = {p for p in affected & selected if not p.endswith('/conftest.py')}
+                    if system or was_dynamic or used is None or fixed:
                         continue
                     # 父树键仍逐项重建并核验；仅当每个变化都在未触达的普通函数内才允许迁移。
                     if not all(untouched(item, used) for item in affected):
-                        if case_migrations is None or not all(delta(item) for item in affected):
+                        if (case_migrations is None or any(p.endswith('/conftest.py') for p in affected)
+                                or not all(delta(item) for item in affected)):
                             continue
                         partial = unaffected_cases(path, affected)
                         if not partial:
                             continue
+                if not affected and not (system or was_dynamic) and seen & resolved_dynamic:
+                    migrations.setdefault(path, []).append({'动态依赖范围': whole})
                 if system or was_dynamic:
                     old = {'跨目录契约输入' if system else '动态依赖范围': whole}
                 else:
@@ -657,7 +779,7 @@ def proofs(root, tree, files, identity, neutral=None, reasons=None, *, parent=No
     return result
 
 
-def lookup(folder, keys, legacy_runtimes=(), *, neutral_runtime=None, past=(), day_reasons=None, migrations=None):
+def lookup(folder, keys, legacy_runtimes=(), *, neutral_runtime=None, past=(), day_reasons=None, migrations=None, misses=None):
     hits, reasons = {}, Counter()
     for name, key in keys.items():
         path = folder / (digest(name) + '.json')
@@ -688,8 +810,12 @@ def lookup(folder, keys, legacy_runtimes=(), *, neutral_runtime=None, past=(), d
             pass
         except (ValueError, KeyError, TypeError, OSError, StopIteration):
             reason = '记录损坏'
+        if misses is not None:
+            misses[name] = reason
         reasons[reason] += 1
         print(f'后端补测文件 {name} {reason}', flush=True)
+    missing = reasons['无通过记录'] + reasons['记录损坏']
+    print(f'后端交接核对：范围内有记录 {len(keys)-missing}，复用 {len(hits)}，失效 {len(keys)-missing-len(hits)}，无有效记录 {missing}', flush=True)
     if reasons:
         print('后端补测原因 ' + '，'.join(f'{k} {n}' for k, n in reasons.items()), flush=True)
     return hits

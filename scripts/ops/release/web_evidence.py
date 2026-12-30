@@ -22,15 +22,24 @@ def read_results(receipt):
     return None
 
 
-def consume(receipt, keys, fingerprints=None, *, module=None):
+def consume(receipt, keys, fingerprints=None, *, module=None, compatible=None, browser=False, paths=None):
     data = read_results(receipt)
     if data is None:
-        if fingerprints is not None:
-            print(f'前端补测原因 找不到匹配凭据或校验失败 {len(keys)}', flush=True)
-        return {}
+        if receipt.exists():
+            print(('E2E 补测原因' if browser else '前端补测原因') + '：缓存损坏，重新核验', flush=True)
+        data = {'passed': {}}
     hits = {p: key for p, key in keys.items() if data['passed'].get(p) == key}
+    if compatible and (keys.keys() & data['passed'].keys()) - hits.keys():
+        prior = compatible()
+        hits.update({p: keys[p] for p in keys.keys() & prior.keys() if prior[p] == data['passed'].get(p)})
+    label = 'E2E' if browser else '前端'
+    known = len(keys.keys() & data['passed'].keys())
+    print(f'{label}交接核对：范围内有记录 {known}，复用 {len(hits)}，失效 {known-len(hits)}，无记录 {len(keys)-known}', flush=True)
     if fingerprints is not None:
-        explain_misses(data, fingerprints, hits)
+        reasons = explain_misses(data, fingerprints, hits, label)
+        if paths:
+            report = runpy.run_path(str(Path(__file__).with_name('file_evidence.py')))['report_sections']
+            report('E2E用例' if browser else '前端文件', paths, hits, reasons)
     # 本轮之外的文件和用例继续保留，下次入选时重新核对摘要。
     other = {p: v for p, v in data['passed'].items() if p not in keys}
     if module:
@@ -173,21 +182,26 @@ def compatible_frontend(root, folder, tree, graph, identity, keys, passed):
     return hits
 
 
-def explain_misses(data, fingerprints, hits):
+def explain_misses(data, fingerprints, hits, label):
     previous = data.get('inputs') or {}
-    counts = {}
+    counts, reasons = {}, {}
     for path in fingerprints.keys() - hits.keys():
         if path not in data['passed']:
             reason = '无通过记录'
         elif path not in previous:
             reason = '旧版凭据'
         else:
-            labels = ('公共输入', '测试文件', '引用依赖', '工具或文档')
-            reason = next((label for label, old, new in zip(labels, previous[path], fingerprints[path])
+            labels = (('公共输入', '业务依赖', '用例标题或位置', '规格或回调') if label == 'E2E'
+                      else ('公共输入', '测试文件', '引用依赖', '工具或文档'))
+            reason = next((field for field, old, new in zip(labels, previous[path], fingerprints[path])
                            if old != new), '凭据不一致')
+        reasons[path] = reason
         counts[reason] = counts.get(reason, 0) + 1
+        if label == '前端':
+            print(f'前端补测文件 {path} {reason}', flush=True)
     if counts:
-        print('前端补测原因 ' + json.dumps(counts, ensure_ascii=False, sort_keys=True), flush=True)
+        print(('E2E 补测原因 ' if label == 'E2E' else '前端补测原因 ') + json.dumps(counts, ensure_ascii=False, sort_keys=True), flush=True)
+    return reasons
 
 
 def web_identity(title, context):
@@ -225,6 +239,37 @@ def migrate_web(cache, module, receipt, tree, keys, fingerprints, graph, expecte
         print(f'旧版预热凭据独立核验通过 {len(verified)} 项', flush=True)
 
 
+def scheduling_keys(root, commit, tree, identity, graph, expected):
+    """仅回退已核验的调度字段重算旧键。业务文件、专项和其他输入一律用候选版本。"""
+    try:
+        impact = runpy.run_path(str(Path(__file__).with_name('impact_scope.py')))
+        paths = impact['SCHEDULING']
+        # 中间提交可能被队列合并，取最近一次调度变化之前的版本，其他输入不回退。
+        change = subprocess.check_output(['git', 'log', '--first-parent', '-1', '--format=%H', commit,
+                                          '--', *sorted(paths)], cwd=root, stderr=subprocess.DEVNULL,
+                                         timeout=10, text=True).strip()
+        if not re.fullmatch('[a-f0-9]{40}', change):
+            return {}
+        base = change + '^'
+        rows = subprocess.check_output(['git', 'ls-tree', '-rz', base, '--', *sorted(paths)],
+                                       cwd=root, stderr=subprocess.DEVNULL, timeout=10)
+        old = {p: meta for row in rows.decode().split('\0') if row for meta, p in [row.split('\t', 1)]}
+        changed = {p for p in paths if tree.get(p) != old.get(p)}
+        if not changed or any(not all(t.get(p, '').startswith('100644 blob ') for t in (tree, old))
+                              for p in changed):
+            return {}
+        if not impact['verified_scheduling'](root, base, commit, changed):
+            return {}
+        prior = {**tree, **old}
+        if graph is None:
+            return browser_keys(root, prior, identity, expected)
+        keys, _ = frontend_keys(prior, graph, identity)
+        return {p: k for p, k in keys.items() if p not in graph['externalTests']
+                and p in graph.get('imports', {}) and not changed.intersection(graph['deps'][p])}
+    except (OSError, ValueError, KeyError, subprocess.SubprocessError):
+        return {}
+
+
 def run_web(cache, module, title, cwd, args, env, runner, check):
     root, ctx = cache.root, cache.context
     browser = title == '浏览器 E2E'
@@ -243,7 +288,8 @@ def run_web(cache, module, title, cwd, args, env, runner, check):
             evidence = runpy.run_path(str(Path(__file__).with_name('browser_evidence.py')), run_name='warm_browser_evidence')
             targets = args[3:] if '--selected-cases' in args else args[args.index('--') + 1:] if '--' in args else []
             expected = evidence['collect'](targets, directory / 'list.json', env)
-            keys = browser_keys(root, tree, identity, expected)
+            fingerprints = {}
+            keys = browser_keys(root, tree, identity, expected, fingerprints=fingerprints)
         else:
             if full:
                 files = {p for p in tree if re.fullmatch(r'tests/frontend/.*\.(test|spec)\.tsx?', p)}
@@ -270,7 +316,10 @@ def run_web(cache, module, title, cwd, args, env, runner, check):
     # 首批全失败也要留下空索引，避免下一次重新引入已撤回的旧记录。
     if not receipt.exists():
         module.atomic_json(receipt, {'passed': {}, 'digest': digest({}), 'inputs': {}})
-    hits = consume(receipt, keys, fingerprints, module=module)
+    paths = ({digest(k): 'tests/e2e/' + loc[0] for k, (loc, _) in expected.items()} if browser
+             else {p: p for p in keys})
+    hits = consume(receipt, keys, fingerprints, module=module, browser=browser, paths=paths,
+                   compatible=lambda: scheduling_keys(root, ctx['commit'], tree, identity, data, expected))
     label = 'E2E 用例' if browser else title + '文件'
     print(f'{label}：复用 {len(hits)}，执行 {len(keys)-len(hits)}，共 {len(keys)}', flush=True)
     if hits.keys() == keys.keys():
@@ -278,7 +327,7 @@ def run_web(cache, module, title, cwd, args, env, runner, check):
         save(module, receipt, hits, fingerprints)
         return []
     if browser:
-        return run_cases(module, receipt, keys, hits, expected, evidence, directory, cwd, args, env, runner, check)
+        return run_cases(module, receipt, keys, hits, expected, evidence, directory, cwd, args, env, runner, check, fingerprints)
 
     marker = cache.run_dir / 'frontend-handoff.json'
     if full:
@@ -322,7 +371,7 @@ def run_web(cache, module, title, cwd, args, env, runner, check):
     return result
 
 
-def browser_keys(root, tree, identity, expected, *, previous=False):
+def browser_keys(root, tree, identity, expected, *, previous=False, fingerprints=None):
     specs = {p for p in tree if p.startswith('tests/e2e/') and p.endswith('.spec.ts')}
     select = runpy.run_path(str(root / 'scripts/ops/e2e_test_scope.py'))['select']
     shared, scoped = {}, {p: {} for p in specs}
@@ -354,11 +403,13 @@ def browser_keys(root, tree, identity, expected, *, previous=False):
         spec = parts.get(path, {})
         body = spec.get('lines', {}).get(str(location[1]))
         source = [spec['common'], body] if body else tree[path]
+        if fingerprints is not None:
+            fingerprints[digest(key)] = [common, inputs[path], digest([location[0], location[3:]]), digest(source)]
         keys[digest(key)] = digest([common, inputs[path], key, location[0], location[3:], source])
     return keys
 
 
-def run_cases(module, receipt, keys, hits, expected, evidence, directory, cwd, args, env, runner, check):
+def run_cases(module, receipt, keys, hits, expected, evidence, directory, cwd, args, env, runner, check, fingerprints=None):
     pending = {k: v for k, v in expected.items() if digest(k) not in hits}
     report = directory / 'actual.json'
     parallel = 'test:e2e:parallel' in args or '--selected-cases' in args
@@ -394,7 +445,7 @@ def run_cases(module, receipt, keys, hits, expected, evidence, directory, cwd, a
         failure = failure or subprocess.CalledProcessError(1, args)
     if remaining or not failure:
         passed = {digest(k): keys[digest(k)] for k in pending.keys() - remaining}
-        save(module, receipt, {**hits, **passed})
+        save(module, receipt, {**hits, **passed}, fingerprints)
     if failure:
         raise failure
     return result

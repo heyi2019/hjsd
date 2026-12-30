@@ -595,7 +595,7 @@ def reuse_web_suites(plan, module, impact, ancestors, source, commit, version, e
                 if scoped:
                     candidate['e2e_paths'] = scoped['e2e_paths']
             if name == 'frontend':
-                if any(p.startswith('frontend/scripts/') for p in delta):
+                if any(p.startswith('frontend/scripts/') and p not in impact.SCHEDULING for p in delta):
                     continue
                 if web or scoped:
                     plan.update(mode='selected', frontend_paths=candidate['frontend_paths'],

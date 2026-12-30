@@ -3,9 +3,9 @@ import { useListResume } from "@/shared/reload/useListResume";
 import { useListDefaults } from "@/shared/lib/lists/listColumns";
 import { useCustomerListRefresh } from "../shared/list/useCustomerListRefresh";
 import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { customersApi } from "../../shared/api/customers.api";
-import { captureApiSession, normalizeError } from "../../shared/api/client";
+import { captureApiSession, captureReadScope, normalizeError } from "../../shared/api/client";
 import { downloadBlob } from "../../shared/api/download";
 import type { Customer, CustomerSummary } from "../../shared/api/types/customers";
 import { useMountedRef } from "../../shared/hooks/useMountedRef";
@@ -86,19 +86,48 @@ export function useCustomerList({ active = true, orderFilter, createdPeriod }: {
   const beginPaint = useListFirstPaint({ narrowPreloaded: !active });
   const beginList = useListResume(active);
   const beginSummary = useListResume(active);
+  const pageParams = useCallback((next: number, size: number) => ({
+    ...filters,
+    limit: size,
+    offset: (next - 1) * size,
+    ...(sortDesc ? {} : { sort_desc: false }),
+  }), [filters, sortDesc]);
+  const pendingPage = useRef<{
+    key: string; valid: () => boolean; controller: AbortController; request: ReturnType<typeof customersApi.page>;
+  } | null>(null);
+  useEffect(() => () => {
+    pendingPage.current?.controller.abort();
+    pendingPage.current = null;
+  }, [active]);
+  function onPageChange(next: number, size: number) {
+    if (next === page && size === pageSize) return;
+    if (active && defaultsReady) {
+      // 点击即发起，交给下一次同参数、同权限的列表读取一次性消费。
+      pendingPage.current?.controller.abort();
+      const controller = new AbortController();
+      const params = pageParams(next, size);
+      const request = customersApi.page(params, { signal: controller.signal });
+      pendingPage.current = { key: JSON.stringify(params), valid: captureReadScope(), controller, request };
+      void request.catch(() => undefined);
+      setLoading(true);
+    }
+    setPage(next);
+    setPageSize(size);
+  }
   const loadList = useCallback(async () => {
     if (!defaultsReady || !mounted.current) return;
     const { token: request, signal } = listRequest.startRead();
-    const params = {
-      ...filters,
-      limit: pageSize,
-      offset: (page - 1) * pageSize,
-      ...(sortDesc ? {} : { sort_desc: false }),
-    };
+    const params = pageParams(page, pageSize);
     const display = beginList(params);
     setLoading(!display.resume);
     const paint = beginPaint(signal);
-    await customersApi.page(params, { signal }).then(async (customerPage) => {
+    const pending = pendingPage.current;
+    pendingPage.current = null;
+    const reuse = pending && pending.key === JSON.stringify(params) && pending.valid();
+    if (reuse) signal.addEventListener("abort", () => pending.controller.abort(), { once: true });
+    else pending?.controller.abort();
+    const response = reuse ? pending.request : customersApi.page(params, { signal });
+    await response.then(async (customerPage) => {
       if (paint) await paint;
       if (!mounted.current || !listRequest.isCurrent(request)) return;
       assertPageResponse(customerPage);
@@ -118,7 +147,7 @@ export function useCustomerList({ active = true, orderFilter, createdPeriod }: {
     }).finally(() => {
       if (mounted.current && listRequest.isCurrent(request)) setLoading(false);
     });
-  }, [filters, page, pageSize, sortDesc, listRequest, mounted, beginList, beginPaint, defaultsReady]);
+  }, [filters, page, pageSize, pageParams, listRequest, mounted, beginList, beginPaint, defaultsReady]);
 
   const loadSummary = useCallback(async () => {
     if (!mounted.current) return;
@@ -155,7 +184,7 @@ export function useCustomerList({ active = true, orderFilter, createdPeriod }: {
 
   return {
     rows, total, periodCount, summary, summaryLoading, summaryError, error, loading: active && (loading || !defaultsReady),
-    sortDesc, setSortDesc, page, setPage, pageSize, setPageSize,
+    sortDesc, setSortDesc, page, setPage, pageSize, onPageChange,
     searchInput, setSearchInput, keyword, setKeyword, statusFilter, setStatusFilter,
     creatorFilter, setCreatorFilter, exporting: exportAction.pending, exportCustomers, load, loadSummary,
   };

@@ -405,8 +405,10 @@ describe("CustomersPage：客户档案", () => {
     await waitFor(() => expect(periodStat()).toHaveTextContent("11"));
     let finish!: (value: ReturnType<typeof pageResponse>) => void;
     const pending = new Promise<ReturnType<typeof pageResponse>>((resolve) => { finish = resolve; });
-    vi.mocked(customersApi.page).mockReturnValueOnce(pending as never);
+    vi.mocked(customersApi.page).mockClear().mockReturnValueOnce(pending as never);
     await user.click(screen.getByTitle("2"));
+    expect(customersApi.page).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("CUS-PAGE2")).not.toBeInTheDocument();
     expect(periodStat()).toHaveTextContent("11");
     expect(customersApi.summary).toHaveBeenCalledTimes(1);
     await act(async () => { finish(pageResponse([{ ...customers[1], customer_no: "CUS-PAGE2" }], { total: 11, limit: 10, offset: 10 })); await pending; });

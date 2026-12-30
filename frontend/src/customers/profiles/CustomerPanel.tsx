@@ -34,7 +34,7 @@ export function CustomerPanel({ active = true, waitingForPeriod = false, focusId
   const h5Selection = useMemo(() => h5Id ? { id: h5Id } : null, [h5Id]);
   const {
     rows, total, periodCount, summary, summaryLoading, summaryError, error, loading,
-    sortDesc, setSortDesc, page, setPage, pageSize, setPageSize,
+    sortDesc, setSortDesc, page, setPage, pageSize, onPageChange,
     searchInput, setSearchInput, keyword, setKeyword, statusFilter, setStatusFilter,
     creatorFilter, setCreatorFilter, exporting, exportCustomers, load, loadSummary,
   } = useCustomerList({ active, orderFilter, createdPeriod });
@@ -145,7 +145,7 @@ export function CustomerPanel({ active = true, waitingForPeriod = false, focusId
           status={h5Columns.has("status") ? row => <StatusTag status={row.status} optionSet="CUSTOMER_STATUS" /> : undefined}
           profit={h5Columns.has("cumulative_profit") ? row => row.cumulative_profit : undefined} profitLabel="累计利润"
           loading={tableLoading} emptyText={emptyText}
-          page={page} pageSize={pageSize} total={error ? 0 : total} onPageChange={(next, size) => { setPage(next); setPageSize(size); }}
+          page={page} pageSize={pageSize} total={error ? 0 : total} onPageChange={onPageChange}
           onReload={() => load()}
           onOpen={(row) => openH5(partyDetailPath("customer", row.id, true))} /> : (
         <DataTable<Customer>
@@ -162,10 +162,7 @@ export function CustomerPanel({ active = true, waitingForPeriod = false, focusId
           className="customer-table"
 
           emptyText={emptyText}
-          onPageChange={(nextPage, nextSize) => {
-            setPage(nextPage);
-            setPageSize(nextSize);
-          }}
+          onPageChange={onPageChange}
          />
         )}
       </ListPanelCard></RetainedPanel></div>

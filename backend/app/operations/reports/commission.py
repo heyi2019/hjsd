@@ -89,7 +89,7 @@ def _commission_query(
         ))
         .outerjoin(Account, Account.id == order.account_id)
         .order_by(line.order_id, line.id)
-        .execution_options(yield_per=2048)
+        .execution_options(yield_per=256)
     )
 
 
@@ -97,6 +97,7 @@ def _commission_rows_and_bases(
     session: Session, *, from_date: date | None = None, to_date: date | None = None,
     user: CurrentUser | None = None, mine: bool = False, all_people: bool = False, order_id: int | None = None,
     require_complete_amounts: bool = False, total_only: bool = False,
+    performance_weights: dict[AllocationCandidate, dict[int, Decimal]] | None = None,
 ) -> _CommissionResult:
     _validate_date_range(from_date, to_date)
     personal_scope = mine and user is not None
@@ -134,8 +135,8 @@ def _commission_rows_and_bases(
     personal_total = ZERO if personal_scope and total_only else None
     pending_order_ids: set[int] = set()
     unconfigured_order_ids: set[int] = set()
-    for order_id, allocations in allocations_by_order.items():
-        order = orders[order_id]
+    for order_id, order in orders.items():
+        allocations = allocations_by_order.pop(order_id)
         profit = per_order_profit.get(order_id, ZERO)
         if order.status == "CANCELLED" and not profit:
             continue
@@ -148,6 +149,17 @@ def _commission_rows_and_bases(
         )
         if needs_adjustment:
             pending_order_ids.add(order_id)
+        elif performance_weights is not None and company_rate is not None:
+            # 业绩只需确认后的人员权重。异常单仍保留明细，供团队覆盖率筛选。
+            staff = {}
+            for allocation in effective_rows:
+                uid = allocation.user_id
+                rate = rates[allocation.id]
+                if uid is not None and rate:
+                    staff[uid] = staff.get(uid, ZERO) + rate
+            if staff:
+                performance_weights[order] = staff
+            continue
         for allocation in effective_rows:
             # 尾差按全单完成后，本人收益只保留本人行。
             if personal_scope and allocation.user_id != user.id:

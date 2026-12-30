@@ -29,19 +29,11 @@ def _missing_allocations(session, from_date, to_date, user):
 
 
 def _performance_basis(session, from_date, to_date, user):
-    basis = _commission_rows_and_bases(session, from_date=from_date, to_date=to_date, user=user,
-                                       require_complete_amounts=True)
-    excluded = basis.pending | basis.unconfigured
     weights = {}
-    for line, order in basis.rows:
-        if order.id in excluded or line.user_id is None or not line.allocation_rate:
-            continue
-        staff = weights.get(order)
-        if staff is None:
-            weights[order] = {line.user_id: line.allocation_rate}
-        else:
-            staff[line.user_id] = staff.get(line.user_id, ZERO) + line.allocation_rate
-
+    basis = _commission_rows_and_bases(
+        session, from_date=from_date, to_date=to_date, user=user,
+        require_complete_amounts=True, performance_weights=weights,
+    )
     return basis, weights
 
 

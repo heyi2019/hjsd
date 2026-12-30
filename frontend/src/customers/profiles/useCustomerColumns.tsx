@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { memo, useLayoutEffect, useRef, useState } from "react";
 import { ConfirmDialog } from "@/shared/ui/modals/ConfirmDialog";
 import { EllipsisOutlined } from "@ant-design/icons";
 import { partyStatusConfirmation } from "../shared/partyStatus";
@@ -49,15 +49,42 @@ function CustomerMore({ row, requestMerge, changeStatus }: {
 }
 
 /** 客户列表的列展示及列表内操作入口。 */
+type RowActions = {
+  openDetail: (row: Customer) => void;
+  requestMerge: (row: Customer) => void;
+  changeStatus: (row: Customer) => Promise<void>;
+};
+
+const CustomerActions = memo(function CustomerActions({ row, actions }: {
+  row: Customer;
+  actions: { current: RowActions };
+}) {
+  return (
+    <Space size={2}>
+      <PermissionButton permission="customer.read" type="link" size="small" onClick={() => void actions.current.openDetail(row)}>
+        详情
+      </PermissionButton>
+      {/* 已合并为终态：仅保留详情入口，不再暴露合并 / 拉黑 / 解除拉黑，避免误判终态可再次流转（L1595）。 */}
+      {row.status !== "MERGED" && <CustomerMore key={row.revision} row={row} requestMerge={target => actions.current.requestMerge(target)}
+        changeStatus={target => actions.current.changeStatus(target)} />}
+    </Space>
+  );
+});
+
+const CustomerProfit = memo(MoneyText);
+const CustomerStatus = memo(StatusTag);
+
 export function useCustomerColumns({ mobile, fieldConfigResource, fieldDefs, openDetail, requestMerge, changeStatus }: {
   mobile: boolean;
   fieldConfigResource: FieldConfigResource;
   fieldDefs: FieldConfigResource["config"][string][];
-  openDetail: (row: Customer) => void;
-  requestMerge: (row: Customer) => void;
-  changeStatus: (row: Customer) => Promise<void>;
-}) {
+} & RowActions) {
   const { can } = useSession();
+  // 复用未换行的操作单元格时，点击仍使用最近一次提交的处理函数。
+  const actions = useRef({ openDetail, requestMerge, changeStatus });
+  useLayoutEffect(() => {
+    actions.current = { openDetail, requestMerge, changeStatus };
+  }, [openDetail, requestMerge, changeStatus]);
   /** 联系方式单元格直接展示已建档原值。 */
   const renderContact = (row: Customer, field: "phone" | "wechat" | "qq") => {
     return row[field] || "-";
@@ -86,9 +113,9 @@ export function useCustomerColumns({ mobile, fieldConfigResource, fieldDefs, ope
     { title: "微信", key: "wechat", render: (_v, row) => renderContact(row, "wechat") },
     { title: "QQ", key: "qq", render: (_v, row) => renderContact(row, "qq") },
     { title: "累计利润", dataIndex: "cumulative_profit", align: "right",
-      render: (_, row) => row.cumulative_profit == null ? "—" : <MoneyText value={row.cumulative_profit} /> },
+      render: (_, row) => row.cumulative_profit == null ? "—" : <CustomerProfit value={row.cumulative_profit} /> },
     { title: "状态", dataIndex: "status", className: "profile-status",
-      render: (v: string) => <StatusTag status={v} optionSet="CUSTOMER_STATUS" /> },
+      render: (v: string) => <CustomerStatus status={v} optionSet="CUSTOMER_STATUS" /> },
     { title: "建立时间", dataIndex: "created_at",
       shouldCellUpdate: (row, previous) => row.created_at !== previous.created_at, render: (v: string | null | undefined) => formatDateTimeMinute(v) },
     { title: "创建操作人", key: "created_by", dataIndex: "creator_display_name",
@@ -108,15 +135,7 @@ export function useCustomerColumns({ mobile, fieldConfigResource, fieldDefs, ope
     {
       title: "操作",
       key: "actions",
-      render: (_v, row) => (
-        <Space size={2}>
-          <PermissionButton permission="customer.read" type="link" size="small" onClick={() => void openDetail(row)}>
-            详情
-          </PermissionButton>
-          {/* 已合并为终态：仅保留详情入口，不再暴露合并 / 拉黑 / 解除拉黑，避免误判终态可再次流转（L1595）。 */}
-          {row.status !== "MERGED" && <CustomerMore key={row.revision} row={row} requestMerge={requestMerge} changeStatus={changeStatus} />}
-        </Space>
-      ),
+      render: (_v, row) => <CustomerActions row={row} actions={actions} />,
     },
   ];
 

@@ -312,6 +312,18 @@ def backend_reference(root, source, base, version, environment, commands):
     return None
 
 
+def frontend_digest(root, source, base, version, environment, commands):
+    """只认可同一提交完整前端阶段，分层部分成功或专项结果不能替代全量基准。"""
+    plan = {'mode': 'full', 'severity': 'P0', 'base': base}
+    directory = root / '<RUN>'
+    cache = GateCache(root, source, version, plan, environment, directory)
+    entry = next(c for c in commands(plan, selection_dir=directory) if c[0] == '前端全量')
+    proof = cache.lookup(*entry)
+    if proof and proof['context']['commit'] == source and 'warm_source' not in proof:
+        return digest(proof)
+    return None
+
+
 def verified_history(root, source, base, version, environment, commands, diff_paths):
     """逐段核对 Git 祖先、变更清单和原始测试证据，拒绝缺失、过期及已作废的批次。"""
     directory = root / '<RUN>'
@@ -348,7 +360,12 @@ def verified_history(root, source, base, version, environment, commands, diff_pa
                 or diff_paths(previous, source) != plan['warm_paths']):
             raise ValueError('增量变更清单不完整')
         if expected.get('backend_only'):
-            if expected != backend_reference(root, previous, base, version, environment, commands):
+            reference = backend_reference(root, previous, base, version, environment, commands)
+            if reference and 'frontend_digest' in expected:
+                reference['frontend_digest'] = frontend_digest(root, previous, base, version, environment, commands)
+                if not reference['frontend_digest']:
+                    raise ValueError('前端全量测试来源失效')
+            if expected != reference:
                 raise ValueError('后端业务测试来源失效')
             return link
         source = previous

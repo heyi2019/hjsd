@@ -414,3 +414,63 @@ def release_specialty_plan(base: str, paths: list[str], coverage: dict) -> dict:
     return dict(mode='selected', severity='P2', base=base, paths=paths, tooling_only=True,
                 backend_paths=coverage['tests'], frontend_paths=[FRONTEND_RULE_TEST],
                 impact_scope='发布脚本专项', e2e_mode='none', e2e_paths=[])
+
+
+def frontend_suites(root: Path, base: str, commit: str, paths: list[str]) -> list[str] | None:
+    """只将有引用证明的页面和局部组件纳入增量，鉴权实现、全局配置及未知依赖保留全量。"""
+    coverage = backend_specialties(paths)
+    if not coverage or not coverage['web']:
+        return None
+    shared, pages, suites = set(), set(), set()
+    if RELEASE_TESTS in coverage['tests']:
+        suites.update((FRONTEND_RULE_TEST, 'tests/frontend/unit/system/release-workflow.test.ts'))
+    loading = [p for p in paths if p in {LOADING_STYLE, LOADING_MODAL, *_LOADING_PROPS}]
+    feedback = loading_feedback(root, base, commit, loading)
+    for path in paths:
+        if path in feedback:
+            shared.add(LOADING_MODAL)
+            continue
+        if path.startswith('tests/frontend/'):
+            if not re.fullmatch(r'tests/frontend/(?:module|unit)/[\w./-]+\.test\.tsx?', path):
+                return None
+            suites.add(path)
+            continue
+        if not path.startswith(('frontend/src/', 'frontend/H5/')) or path == 'frontend/H5/VERSION':
+            continue
+        if path.startswith(('frontend/src/shared/ui/', 'frontend/H5/shared/ui/')):
+            shared.add(path)
+            continue
+        if not re.match(r'frontend/(src|H5)/(finance|settings|business|customers|operations|workbench)/', path):
+            return None
+        if re.search(r'/(auth|permissions?|security|session|login|finance/shared|business/shared/forms)/', path, re.I):
+            return None
+        if '/users/' in path or '/roles/' in path:
+            if not re.fullmatch(r'frontend/(src|H5)/settings/users/(members/UsersPanel\.tsx|members/useUserOptions\.ts|roles/RolesPanel\.tsx)', path):
+                return None
+            for area in ('users', 'auth'):
+                tests = list((root / 'tests/frontend/module/settings' / area).rglob('*.test.ts*'))
+                if not tests:
+                    return None
+                suites.update(p.relative_to(root).as_posix() for p in tests)
+        pages.add(path)
+    if shared:
+        scope = shared_ui_scope(root, sorted(shared), base)
+        if not scope or not (feedback - {LOADING_STYLE, LOADING_MODAL}).issubset(scope['consumers']):
+            return None
+        suites.update(scope['tests'])
+    if pages:
+        try:
+            output = subprocess.check_output(
+                ['node', 'frontend/scripts/testing/shared-ui-impact.mjs', str(root), '--pages',
+                 *(p.removeprefix('frontend/') for p in sorted(pages))],
+                cwd=root, text=True, stderr=subprocess.DEVNULL, timeout=40)
+            tests = json.loads(output)
+            if not isinstance(tests, list) or not tests or not all(isinstance(t, str) for t in tests):
+                return None
+            suites.update(tests)
+        except (OSError, ValueError, subprocess.SubprocessError):
+            return None
+    if not suites or any(not p.startswith('tests/frontend/') or '..' in Path(p).parts
+                         or not (root / p).is_file() or (root / p).is_symlink() for p in suites):
+        return None
+    return sorted(suites)

@@ -2766,3 +2766,23 @@ def test_loading_feedback_release_requires_presentation_diff_and_consumer_covera
     assert plan(css, modal, page, funds)['mode'] == 'full'
     new[css] += '\nbody { display: none; }'
     assert plan(css)['mode'] == 'full'
+
+
+def test_frontend_incremental_pages_keep_permission_suites_and_reject_auth_core():
+    """人员角色页面与普通页面按引用选测，登录、权限底层、迁移和未知依赖不缩小范围。"""
+    import runpy
+    impact = runpy.run_path(str(PROJECT_ROOT / 'scripts/ops/release/impact_scope.py'))
+    suites = impact['frontend_suites']
+    pages = ['frontend/src/settings/users/roles/RolesPanel.tsx',
+             'frontend/src/settings/users/members/useUserOptions.ts',
+             'frontend/src/finance/studio/CapitalPanel.tsx', 'scripts/ops/release_warmup.py']
+    selected = suites(PROJECT_ROOT, 'base', 'candidate', pages)
+    assert 'tests/frontend/module/settings/users/roles/RolesPanel.test.tsx' in selected
+    assert 'tests/frontend/module/settings/users/members/UsersPanel.test.tsx' in selected
+    assert 'tests/frontend/module/settings/auth/LoginPage.test.tsx' in selected
+    assert any('/finance/' in path for path in selected)
+    assert not any('/customers/wechat/' in path for path in selected)
+    for critical in ('frontend/src/shared/api/auth.ts', 'frontend/src/settings/auth/LoginPage.tsx',
+                     'frontend/src/app/session.ts', 'frontend/src/settings/users/permissions/core.ts',
+                     'backend/alembic/revision.py', 'frontend/src/finance/Unknown.tsx'):
+        assert suites(PROJECT_ROOT, 'base', 'candidate', [critical, *pages]) is None

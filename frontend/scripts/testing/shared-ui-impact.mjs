@@ -203,8 +203,15 @@ export function sharedConsumers(root, paths, parents = reverseImports(root), ori
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(3);
-  const originals = args[0] === "--originals" ? JSON.parse(readFileSync(0, "utf8")) : {};
-  process.stdout.write(JSON.stringify(sharedConsumers(process.argv[2], args.filter(arg => arg !== "--originals"), undefined, originals)));
+  if (args[0] === "--pages") {
+    const { smokeTests } = await import("./test-layers.mjs");
+    const suites = sharedUiImpact(process.argv[2], new Set(), new Set(args.slice(1)), true);
+    if (suites) for (const test of smokeTests) suites.add(test);
+    process.stdout.write(JSON.stringify(suites ? [...suites].sort() : null));
+  } else {
+    const originals = args[0] === "--originals" ? JSON.parse(readFileSync(0, "utf8")) : {};
+    process.stdout.write(JSON.stringify(sharedConsumers(process.argv[2], args.filter(arg => arg !== "--originals"), undefined, originals)));
+  }
 }
 
 export function sharedUiImpact(root, changes, sources = new Set(), strict = false) {

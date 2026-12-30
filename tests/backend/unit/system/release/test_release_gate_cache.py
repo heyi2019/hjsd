@@ -1009,6 +1009,21 @@ def test_backend_business_reuse_checks_stage_without_frontend_success(tmp_path, 
     assert 'tests/backend/unit/system/release' in plan['backend_paths']
     assert 'tests/backend/unit/settings/lists/test_list_scope_ui_parity.py' in plan['backend_paths']
     release.validate_test_plan(plan, candidate, state)
+    front, web_cwd, web_args = next(c for c in commands if c[0] == '前端全量')
+    assert cache.record(front, web_cwd, web_args, *evidence(tmp_path, cache, front, batch='web'))
+    with monkeypatch.context() as graph:
+        impact = release.release_impact_module()
+        graph.setattr(release, 'release_impact_module', lambda: impact)
+        graph.setattr(impact, 'frontend_suites', lambda *args: ['tests/frontend/module/settings/SettingsPage.test.tsx'])
+        selected = release.warm_test_plan(candidate, state)
+        assert selected['mode'] == 'selected' and selected['warm_previous']['frontend_digest']
+        assert {'前端选测', '后端选测', '浏览器 E2E'} <= set(release.required_gates(selected))
+        assert selected['e2e_core'] and '前端全量' not in release.required_gates(selected)
+        release.validate_test_plan(selected, candidate, state)
+        cache.invalidate(front, web_cwd, web_args)
+        with pytest.raises(ValueError):
+            release.validate_test_plan(selected, candidate, state)
+        assert '前端全量' in release.required_gates(release.warm_test_plan(candidate, state))
     with monkeypatch.context() as changed:
         changed.setenv('BUSINESS_TEST_ENV', 'changed')
         assert '后端全量' in release.required_gates(release.warm_test_plan(candidate, state))

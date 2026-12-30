@@ -441,8 +441,22 @@ def release_test_plan(commit: str, production: dict, *, browser_only: bool = Fal
     return classify_test_paths(base, commit, paths, browser_only=browser_only)
 
 
-def business_reuse_plan(module, full, source, ancestors, version, environment, pinned):
-    """整轮未通过时仅抵扣有原始通过证据的后端业务测试，整套前端仍须补齐。"""
+def select_frontend(plan, impact, previous, commit, delta):
+    # 引用图只读取候选的干净工作树，避免并行开发改变选测范围。
+    if (git('rev-parse', 'HEAD') != commit or git('status', '--porcelain', '--untracked-files=all',
+                                                 '--', 'frontend', 'tests/frontend')):
+        return False
+    suites = impact.frontend_suites(ROOT, previous, commit, delta)
+    if not suites:
+        return False
+    plan.update(mode='selected', frontend_paths=suites, e2e_mode='all', e2e_paths=[], e2e_core=True,
+                frontend_incremental=True, impact_scope='前端按引用选测、后端专项、核心 E2E')
+    plan.pop('reason', None)
+    return True
+
+
+def business_reuse_plan(module, full, source, ancestors, version, environment, pinned, commit):
+    """前后端分别验原始通过证据，只有后端记录时仍需完整补测前端。"""
     impact = release_impact_module()
     for previous in ancestors:
         if not re.fullmatch('[0-9a-f]{40}', previous):
@@ -457,10 +471,17 @@ def business_reuse_plan(module, full, source, ancestors, version, environment, p
             link = module.backend_reference(ROOT, previous, full['base'], version, environment, gate_commands)
         except (KeyError, TypeError, AttributeError, OSError, ValueError, subprocess.SubprocessError):
             continue
-        if link and (pinned is None or pinned == link):
-            return dict(full, mode='full', warm_previous=link, warm_paths=delta, warm_severity='P0',
-                        backend_special=True, backend_paths=coverage['tests'],
-                        impact_scope='复用后端业务测试，补跑专项、完整前端和核心浏览器测试')
+        if not link:
+            continue
+        plan = dict(full, mode='full', warm_previous=link, warm_paths=delta, warm_severity='P0',
+                    backend_special=True, backend_paths=coverage['tests'],
+                    impact_scope='复用后端业务测试，补跑专项、完整前端和核心浏览器测试')
+        if coverage['web'] and (pinned is None or 'frontend_digest' in pinned):
+            proof = module.frontend_digest(ROOT, previous, full['base'], version, environment, gate_commands)
+            if proof and select_frontend(plan, impact, previous, commit, delta):
+                link['frontend_digest'] = proof
+        if pinned is None or pinned == link:
+            return plan
     return full
 
 
@@ -486,7 +507,7 @@ def warm_test_plan(commit: str, production: dict, *, pinned=None) -> dict:
 
     environment = gate_environment(module)
     if pinned and pinned.get('backend_only'):
-        return business_reuse_plan(module, full, source, ancestors, version, environment, pinned)
+        return business_reuse_plan(module, full, source, ancestors, version, environment, pinned, commit)
     for previous in ancestors:
         if not re.fullmatch('[0-9a-f]{40}', previous) or not module.warm_receipt(previous).is_file():
             continue
@@ -514,11 +535,12 @@ def warm_test_plan(commit: str, production: dict, *, pinned=None) -> dict:
             else:
                 current.update(backend_special=True, backend_paths=coverage['tests'],
                                impact_scope='后端业务复用，补跑跨端契约与关联专项')
+                select_frontend(current, impact, previous, commit, delta)
         # 后续选测读取实际依赖路径；发布记录和验包始终使用生产基准与完整路径。
         return dict(current, base=base, paths=full['paths'], severity=full['severity'],
                     warm_previous=link, warm_paths=delta, warm_severity=current['severity'])
     if full['mode'] == 'full' and pinned is None:
-        return business_reuse_plan(module, full, source, ancestors, version, environment, pinned)
+        return business_reuse_plan(module, full, source, ancestors, version, environment, pinned, commit)
     return full
 
 
@@ -1826,6 +1848,9 @@ def execute_gates(commit: str, version: str, plan: dict | None, versions: dict |
                     assertion = safe_assertion_source(item)
                     if assertion:
                         report.append(f"  - 断言（字面量已隐藏）：`{assertion}`")
+        if plan and plan.get('frontend_incremental'):
+            report += ['', f"前端增量选测 {len(plan['frontend_paths'])} 个测试文件",
+                       *(f"- `{p}`" for p in plan['frontend_paths'])]
         if plan and plan.get('backend_special'):
             report += ['', '后端业务测试沿用已验证结果，补测范围：', *(f"- `{p}`" for p in plan['backend_paths'])]
         if plan and plan.get('warm_previous'):

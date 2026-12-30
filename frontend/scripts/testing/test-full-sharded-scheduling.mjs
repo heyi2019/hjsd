@@ -13,9 +13,9 @@ export const runParallelJobs = async (jobs, run) => {
 };
 
 // 只认 Vitest dot 报告器的用例进度。普通日志不能续期，持续出结果也有总时限。
-export function watchTestProgress(idleMs, expire, singleWorkerFast = false) {
-  // 预热 fast 从双 worker 收敛到单 worker，只调整整层上限，停滞检测不变。
-  const limitMs = idleMs * (singleWorkerFast ? 6 : 3);
+export function watchTestProgress(idleMs, expire, warmupFast = false) {
+  // 预热 fast 与其他测试并行，保留整层时限和独立的停滞检测。
+  const limitMs = idleMs * (warmupFast ? 6 : 3);
   let stopped = false;
   const idle = setTimeout(() => finish("无进展", idleMs), idleMs);
   const limit = setTimeout(() => finish("总时长", limitMs), limitMs);

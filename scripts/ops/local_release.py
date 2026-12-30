@@ -1795,6 +1795,7 @@ def stage_rows(statuses: dict[str, str], durations: dict[str, float]) -> list[st
     ]
 
 
+WARM_WORKERS = 2
 WARM_TESTS = frozenset({'后端全量', '后端选测', '后端单元测试', '前端全量', '前端选测', '前端单元测试', '浏览器 E2E'})
 
 
@@ -1938,10 +1939,10 @@ def execute_gates(commit: str, version: str, plan: dict | None, versions: dict |
         if warm and 'run_regression.py' in args and '--parallel' in args:
             args = [arg for arg in args if arg != '--parallel']
             opts = child_env.get('PYTEST_ADDOPTS', '')
-            child_env = dict(child_env, PYTEST_ADDOPTS=(opts + ' -n 1 --dist=loadfile').strip())
+            child_env = dict(child_env, PYTEST_ADDOPTS=(opts + f' -n {WARM_WORKERS} --dist=loadfile').strip())
         elif warm and 'scripts/ops/test-local.sh' in args and '-n' in args:
             args = list(args)
-            args[args.index('-n') + 1] = '1'
+            args[args.index('-n') + 1] = str(WARM_WORKERS)
         return run_serial_gate(cwd, args, child_env)
 
     def run_command(title: str) -> None:
@@ -1950,10 +1951,10 @@ def execute_gates(commit: str, version: str, plan: dict | None, versions: dict |
             child_env = command_env(title)
             if warm:
                 # 仅约束预检子进程，保留正式发布的调度和缓存身份。
-                limit = "1" if title in WARM_TESTS else "4"
+                limit = str(WARM_WORKERS) if title in WARM_TESTS else "4"
                 child_env = {**child_env, "HEIJIN_COMMIT_WARMUP": "1", "GOMAXPROCS": limit, "RAYON_NUM_THREADS": limit}
                 if title == '浏览器 E2E':
-                    child_env['HEIJIN_E2E_CONCURRENCY'] = '1'
+                    child_env['HEIJIN_E2E_CONCURRENCY'] = limit
             partial = warm and cache_enabled and not plan.get('fresh_checks') and not plan.get('resume')
             if partial and title in {'前端全量', '前端选测', '浏览器 E2E'}:
                 web = runpy.run_path(str(Path(__file__).with_name('release') / 'web_evidence.py'), run_name='warm_' + title)
@@ -2074,6 +2075,7 @@ def execute_gates(commit: str, version: str, plan: dict | None, versions: dict |
     parallel = not warm and parallel_gates_enabled(plan)
     tests = [title for title in by_title if title in WARM_TESTS]
     overlap = warm and parallel_gates_enabled(plan) and len(tests) > 1
+    warm_label = f'预热并行（每路最多 {WARM_WORKERS} 个 worker）'
 
     def execute_title(title):
         run_step(title, lambda: run_command(title))
@@ -2083,7 +2085,7 @@ def execute_gates(commit: str, version: str, plan: dict | None, versions: dict |
         if len(batch) == 1:
             yield batch[0], lambda: execute_title(batch[0])
             return
-        print('预热并行（每路 1 worker） ' + '、'.join(batch), flush=True)
+        print(warm_label + ' ' + '、'.join(batch), flush=True)
         with ThreadPoolExecutor(max_workers=len(batch)) as pool:
             pending = {pool.submit(execute_title, name): name for name in batch}
             for future in as_completed(pending):
@@ -2176,7 +2178,7 @@ def execute_gates(commit: str, version: str, plan: dict | None, versions: dict |
             f"| 浏览器日志 SHA256 | `{plan['resume']['browser']['log_sha256']}` |" if plan and plan.get('resume', {}).get('browser') else "| 浏览器日志 SHA256 | 无 |",
             f"| 浏览器结果 SHA256 | `{plan['resume']['browser']['result_sha256']}` |" if plan and plan.get('resume', {}).get('browser') else "| 浏览器结果 SHA256 | 无 |",
             "| 通道 | 本地发布 |",
-            f"| 门禁运行方式 | {'预热并行（每路 1 worker）' if overlap else '前后端并行' if parallel else '串行'} |",
+            f"| 门禁运行方式 | {warm_label if overlap else '前后端并行' if parallel else '串行'} |",
             f"| 范围 | {scope}、{'浏览器 E2E' if '浏览器 E2E' in by_title else '无浏览器 E2E'}及发布预检 |",
             f"| 基准提交 | `{plan.get('base') or '线上提交无法确认' if plan else '未提供'}` |",
             f"| 全量原因 | {(plan.get('reason') or ('线上提交无法确认' if plan.get('mode') == 'full' and not plan.get('base') else '无')) if plan else '未提供'} |",

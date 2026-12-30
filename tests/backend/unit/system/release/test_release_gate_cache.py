@@ -1924,11 +1924,11 @@ def test_warm_failure_finishes_independent_gates_and_blocks_receipt(tmp_path, mo
         calls.append(args)
         if '--backend-only' in args or {'test:full:all', 'test:e2e:parallel'}.intersection(args):
             assert env['HEIJIN_COMMIT_WARMUP'] == '1'
-            assert env['GOMAXPROCS'] == env['RAYON_NUM_THREADS'] == '1'
+            assert env['GOMAXPROCS'] == env['RAYON_NUM_THREADS'] == '2'
             if 'test:e2e:parallel' in args:
-                assert env['HEIJIN_E2E_CONCURRENCY'] == '1'
+                assert env['HEIJIN_E2E_CONCURRENCY'] == '2'
             if '--backend-only' in args:
-                assert '--parallel' not in args and env['PYTEST_ADDOPTS'].endswith('-n 1 --dist=loadfile')
+                assert '--parallel' not in args and env['PYTEST_ADDOPTS'].endswith('-n 2 --dist=loadfile')
             together.wait()
         if 'run_regression.py' in args or 'test:e2e:parallel' in args:
             raise subprocess.CalledProcessError(1, args)

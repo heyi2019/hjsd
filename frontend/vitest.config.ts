@@ -25,7 +25,7 @@ const SRC = here("./src");
 
 // React 包含替换 window.location 等需要原生全局对象的测试，保留独立线程。
 // deep 复用线程，在独立 VM 上下文执行各文件。两层仍按顺序执行。
-// 提交预热各层依次执行，共用一个 worker 名额。
+// 提交预热各层依次执行，每层最多使用两个 worker。
 const warmup = process.env.HEIJIN_COMMIT_WARMUP === "1";
 const localParallel = !process.env.CI && os.availableParallelism() >= 8;
 const deepPattern = "tests/frontend/**/*.deep.test.{ts,tsx}";
@@ -40,14 +40,14 @@ const heavyLayers = [
     sequence: { groupOrder: 3 },
     include: ["tests/frontend/**/*.{test,spec}.{ts,tsx}"],
     exclude: ["**/node_modules/**", "**/dist/**", ...fastTests, ...quickTests, deepPattern],
-    maxWorkers: warmup ? 1 : localParallel ? 6 : 4,
+    maxWorkers: warmup ? 2 : localParallel ? 6 : 4,
   },
   {
     name: "react-deep",
     pool: "vmThreads" as const,
     sequence: { groupOrder: 4 },
     include: [deepPattern],
-    maxWorkers: warmup ? 1 : localParallel ? 4 : 2,
+    maxWorkers: warmup ? 2 : localParallel ? 4 : 2,
     retry: 0,
   },
 ];
@@ -130,7 +130,7 @@ export default defineConfig({
           environment: "node",
           setupFiles: ["tests/config/setup-fast.ts"],
           pool: "forks",
-          maxWorkers: warmup ? 1 : 3,
+          maxWorkers: warmup ? 2 : 3,
           minWorkers: 1,
           retry: 0,
         },
@@ -143,7 +143,7 @@ export default defineConfig({
           include: quickTests,
           ...componentPool,
           pool: "vmThreads",
-          maxWorkers: warmup ? 1 : localParallel ? 4 : 2,
+          maxWorkers: warmup ? 2 : localParallel ? 4 : 2,
           retry: 0,
         },
       },

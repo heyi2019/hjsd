@@ -1,7 +1,6 @@
-import { DetailLoading } from "@/shared/ui/PageLoading";
 import { type MutableRefObject, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useRequestSession } from "@/shared/hooks/useLatestRequest";
-import { FeatureModal } from "@/shared/ui/modals/FeatureModal";
+import { OpeningStatus } from "@/shared/ui/modals/ModalLoading";
 
 type Opening = { title: string; args: unknown[]; token: number; task: Promise<void> };
 
@@ -20,11 +19,7 @@ function OpeningFeedback({ display, pending, request }: {
     if (!visible || pending.current !== visible || !request.isCurrent(visible.token)) return;
     request.invalidate();
   }
-  return (
-    <FeatureModal presentation="notice" open title={visible.title} onCancel={cancel} footer={null}>
-      <DetailLoading message="正在读取资料…" />
-    </FeatureModal>
-  );
+  return <OpeningStatus title={visible.title} onCancel={cancel} />;
 }
 
 /** 同步启动请求并显示可取消的反馈，不延迟业务内容渲染。 */

@@ -1,3 +1,4 @@
+import { OpeningStatus, useOpeningWait } from "@/shared/ui/modals/ModalLoading";
 import { DetailLoading } from "@/shared/ui/PageLoading";
 import { OrderPlatformOffsaleModal } from "@/business/shared/ledgerForms";
 import type { AccountExecutionDetail } from "@/shared/api/types/account-execution";
@@ -179,6 +180,9 @@ export function OrderConsignmentModal(props: {
       确认上架
     </PermissionButton>
   );
+  const waiting = useOpeningWait(open ? actionKey : undefined,
+    listingLoading || platformResource.loading || (!configReady && !fieldConfig.error));
+  if (waiting) return <OpeningStatus title={"登记寄售"} onCancel={close} />;
   return (<>
     <BusinessRegistrationModal
       wrapClassName={mobile ? "inventory-operation-modal" : "inventory-operation-modal consignment-modal"}

@@ -68,7 +68,7 @@ export function FieldConfigStatus({ scope, ready, error, retry }: {
   }, [group, ready, retry, error]);
   return <>
     {error && !group ? <ErrorBanner error={{ ...error, message: `字段配置加载失败：${error.message}` }} onRetry={retry} /> : null}
-    {pending && !group ? <DetailLoading compact message="正在加载字段配置…" /> : null}
+    {pending && !group ? <div className="field-config-pending"><DetailLoading compact message="正在加载字段配置…" /></div> : null}
     {form ? <Form.Item name={`__field_config_ready_${scope}`} hidden initialValue="ready" rules={[{ validator: () => ready ? Promise.resolve() : Promise.reject(new Error("请先加载字段配置")) }]}><Input /></Form.Item> : null}
   </>;
 }

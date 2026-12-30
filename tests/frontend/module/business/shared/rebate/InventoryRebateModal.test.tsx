@@ -52,7 +52,9 @@ describe("InventoryRebateModal", () => {
     renderLight(<InventoryRebateModal account={accounts[0]} onClose={vi.fn()} onCreated={vi.fn()} />, { user: "admin" });
     await waitFor(() => expect(ordersApi.executionDetail).toHaveBeenCalledWith(accounts[0].source_order_id, { action: "rebate" }));
     expect(poolsApi.list).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole("button", { name: "确认登记" })).toBeDisabled();
+    expect(screen.getByRole("status", { name: "正在读取资料…" })).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByRole("button", { name: "确认登记" })).toBeNull();
     expect(screen.queryByLabelText("返点金额")).toBeNull();
   });
 

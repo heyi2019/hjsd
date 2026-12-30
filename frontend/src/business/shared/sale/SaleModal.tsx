@@ -1,3 +1,4 @@
+import { OpeningStatus, useOpeningWait } from "@/shared/ui/modals/ModalLoading";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { H5SaleCartIcon } from "@h5/business/shared/H5OrderIcons";
 import "@h5/business/shared/sale/H5SaleModal.css";
@@ -85,6 +86,9 @@ function SaleForm(props: InventorySaleModalProps & { account: Account; inventory
     if (mobile && (error || planError || lookupError)) saleError.current?.scrollIntoView?.({ block: "center", behavior: "instant" });
   }, [error, planError, lookupError, mobile]);
 
+  const waiting = useOpeningWait(saleScope,
+    !fields.ready && !fields.error);
+  if (waiting) return <OpeningStatus title={title} onCancel={close} />;
   return (
     <>
     <BusinessRegistrationModal

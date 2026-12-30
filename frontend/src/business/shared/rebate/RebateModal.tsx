@@ -1,3 +1,4 @@
+import { OpeningStatus, useOpeningWait } from "@/shared/ui/modals/ModalLoading";
 import { DetailLoading } from "@/shared/ui/PageLoading";
 import { LocalActionButton } from "@/shared/ui/LocalActionButton";
 import { RegistrationActions } from "@/shared/ui/modals/BusinessRegistrationForm";
@@ -48,6 +49,9 @@ export function InventoryRebateModal(props: InventoryRebateProps) {
     </PermissionButton>
   );
   const summary = showTotals ? summarizeRebates(rebates) : undefined;
+  const waiting = useOpeningWait(open ? target : undefined,
+    loading || (!configReady && !configError));
+  if (waiting) return <OpeningStatus title={"登记返点"} onCancel={close} />;
   const dialog = (
     <BusinessActionModal
       h5FormCards

@@ -73,12 +73,9 @@ export function SettingsPage({ active = true }: { active?: boolean } = {}) {
   // 「配置中心」为容器页签，置于「业务字典」之后。
   const items = [
     ...standaloneTabs.filter((t) => t.key === "business-dictionary"),
-    { key: "config-center", label: "配置中心", preload: () => {
-      if (mobile) void preloadH5ConfigCenter();
-      else {
-        void ConfigCenterPanel.preload();
-        if (canOpenOrderTypes) void settingsPanelPreload("order-types")?.();
-      }
+    { key: "config-center", label: "配置中心", preload: mobile ? preloadH5ConfigCenter : () => {
+      if (canOpenOrderTypes) void settingsPanelPreload("order-types")?.();
+      return ConfigCenterPanel.preload();
     }, render: () => <ConfigCenterPanel /> },
     ...standaloneTabs.filter((t) => t.key !== "business-dictionary"),
   ];

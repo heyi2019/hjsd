@@ -1,10 +1,11 @@
+import { useIdlePreload } from "@/shared/hooks/useIdlePreload";
 import { PageLoading } from "@/shared/ui/PageLoading";
 import { useSession } from "@/shared/state/session";
 import { Navigate, Route, Routes, useMatch } from "react-router-dom";
 import { H5PageHeader } from "@h5/shared/ui/H5Navigation";
 import { Suspense } from "react";
 import { preloadablePage } from "@/shared/reload/moduleRecovery";
-import { H5Menu, H5NavLink } from "@h5/shared/ui/H5Menu";
+import { canPreloadH5Menu, H5Menu, H5NavLink } from "@h5/shared/ui/H5Menu";
 import "./H5Settings.css";
 
 const H5ConfigCenterPanel = preloadablePage(() => import("./config_center/H5ConfigCenterPanel").then(module => ({ default: module.H5ConfigCenterPanel })));
@@ -17,7 +18,7 @@ function SettingsContent({ children }: { children: React.ReactNode }) {
 interface TabItem {
   key: string;
   label: string;
-  preload?: () => void;
+  preload?: () => Promise<void>;
   render: () => React.ReactElement;
 }
 
@@ -37,6 +38,8 @@ function menuGroup(key: string) {
 }
 
 function SettingsMenu({ items }: { items: TabItem[] }) {
+  // 仅在设置菜单停留时串行预热有权限的页面代码，不提前读取设置数据。
+  useIdlePreload(canPreloadH5Menu(), items.map(item => item.preload));
   const groups: Record<string, TabItem[]> = {};
   for (const item of items) {
     (groups[menuGroup(item.key)] ??= []).push(item);

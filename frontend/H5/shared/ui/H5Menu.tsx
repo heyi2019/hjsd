@@ -78,6 +78,11 @@ type NavLinkProps = {
   preload?: () => void;
 };
 
+export function canPreloadH5Menu() {
+  const network = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+  return navigator.onLine && !network?.saveData && !network?.effectiveType?.includes("2g") && network?.effectiveType !== "3g";
+}
+
 export function H5NavLink({ to, code, icon, arrow, children, preload }: NavLinkProps) {
   const { pathname } = useLocation();
   const link = useRef<HTMLAnchorElement>(null);
@@ -85,8 +90,7 @@ export function H5NavLink({ to, code, icon, arrow, children, preload }: NavLinkP
     // 仅预载设置首页和业务字典，其余入口在按下或聚焦时加载。
     const node = link.current;
     if (!node || !preload || (to !== "/settings" && to !== "/settings/business-dictionary") || typeof IntersectionObserver === "undefined") return;
-    const network = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
-    if (!navigator.onLine || network?.saveData || network?.effectiveType?.includes("2g") || network?.effectiveType === "3g") return;
+    if (!canPreloadH5Menu()) return;
     const observer = new IntersectionObserver(entries => {
       if (!document.hidden && entries.some(entry => entry.isIntersecting)) {
         observer.disconnect();

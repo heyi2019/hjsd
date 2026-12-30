@@ -92,8 +92,11 @@ def set_model_enabled(db, config_id, enabled, actor):
 
 
 def catalog(db, *, include_disabled=False):
+    return catalog_for_selection(db, selection(db)[0], include_disabled=include_disabled)
+
+
+def catalog_for_selection(db, state, *, include_disabled=False):
     models = {}
-    state, _ = selection(db)
     versions = state.options[1] if state and state.options and len(state.options) > 1 else {}
     seen = set() if include_disabled else disabled_models(state)
     deep = db.scalar(select(OptionSet).where(OptionSet.code == CODE))
@@ -124,9 +127,9 @@ def allowed(row, feature):
 
 
 def describe_selection(db):
-    _, values = selection(db)
+    state, values = selection(db)
     choices = []
-    for key, row in catalog(db).items():
+    for key, row in catalog_for_selection(db, state).items():
         provider = ENDPOINTS.get(row.endpoint, "DeepSeek")
         label = f"{provider} · {row.model}"
         if row.device_id:

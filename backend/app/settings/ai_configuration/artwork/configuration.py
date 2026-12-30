@@ -1,6 +1,7 @@
 """模型选择与配置，保存时绑定等待配置的任务。"""
 
 from sqlalchemy import func, select, update
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import Session
 
 from app.core.errors import Conflict, Validation
@@ -10,7 +11,7 @@ from app.domain.options import OptionSet
 from app.settings.ai_configuration.credentials import cipher
 from app.settings.ai_configuration.model_selection import (
     DEEPSEEK, DEEPSEEK_V1, DEFAULT_MODEL, ENDPOINTS, SELECTION_CODE,
-    catalog, describe_selection, disabled_models, model_key, resolve, save_version, selection, set_model_enabled,
+    catalog, catalog_for_selection, describe_selection, disabled_models, model_key, resolve, save_version, selection, set_model_enabled,
 )
 from app.shared.audit import record_audit
 from .schemas import Configuration, ModelSelection, ModelStatus
@@ -68,15 +69,21 @@ def save_models(payload: ModelSelection, db: Session, user: CurrentUser) -> dict
 
 
 def read(db: Session, user: CurrentUser):
-    last = current(db)
+    # 每种运行模式只取最新版本，包含停用配置，不能从已过滤的模型目录反推。
+    latest = {item.mode: item for item in db.scalars(
+        select(ArtworkConfig).where(ArtworkConfig.endpoint != DEEPSEEK)
+        .ext(distinct_on(ArtworkConfig.mode)).order_by(ArtworkConfig.mode, ArtworkConfig.id.desc())
+    )}
+    last = max(latest.values(), key=lambda item: item.id, default=None)
     active = db.scalar(select(ArtworkConfig).where(ArtworkConfig.active.is_(True)))
-    models = catalog(db, include_disabled=True)
-    disabled = disabled_models(selection(db)[0])
+    state, _ = selection(db)
+    models = catalog_for_selection(db, state, include_disabled=True)
+    disabled = disabled_models(state)
     return {"models": [dict(describe(item), reference=key, enabled=key not in disabled) for key, item in models.items() if item.id],
             "default_id": active.id if active else None, "revision": last.id if last else 0, "mode": last.mode if last else "CLOUD",
             "providers": ENDPOINTS, "deepseek_model": next((row.model for row in models.values() if row.endpoint == DEEPSEEK), None),
-            "LOCAL": describe(current(db, "LOCAL")),
-            "CLOUD": describe(current(db, "CLOUD"))}
+            "LOCAL": describe(latest.get("LOCAL")),
+            "CLOUD": describe(latest.get("CLOUD"))}
 
 
 def change_model_status(config_id: int, payload: ModelStatus, db: Session, user: CurrentUser):

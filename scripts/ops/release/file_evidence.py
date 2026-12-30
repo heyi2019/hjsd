@@ -1,0 +1,134 @@
+"""预热选测失败后，按原运行器的完整文件结果续跑。全量和强制检查不读取此缓存。"""
+import hashlib
+import json
+from pathlib import Path
+import re
+import shlex
+import subprocess
+import xml.etree.ElementTree as ET
+
+
+def passing_files(report, root):
+    """不接受空文件、跳过、重复失败、截断或缺失报告。"""
+    passed, rejected = set(), set()
+    try:
+        if report.suffix == '.xml':
+            suites = ET.parse(report).getroot().findall('testsuite')
+            for suite in suites:
+                cases = suite.findall('testcase')
+                if int(suite.attrib['tests']) != len(cases) or int(suite.get('errors', 0)):
+                    return set()
+                for case in cases:
+                    name = case.attrib['file']
+                    (rejected if len(case) else passed).add(name)
+        else:
+            data = json.loads(report.read_text())
+            if data.get('unhandledErrors'):
+                return set()
+            for suite in data['testResults']:
+                name = Path(suite['name']).relative_to(root).as_posix()
+                cases = suite['assertionResults']
+                ok = suite['status'] == 'passed' and cases and all(c['status'] == 'passed' for c in cases)
+                (passed if ok else rejected).add(name)
+    except (OSError, TypeError, KeyError, ValueError, ET.ParseError):
+        return set()
+    return passed - rejected
+
+
+def _digest(value):
+    return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
+
+
+def file_keys(tree, files, environment):
+    # 同组用例自身独立校验；源码、共享夹具、配置、依赖和未入选文件都属于公共输入。
+    common = _digest([environment, sorted(files), {p: oid for p, oid in tree.items() if p not in files}])
+    return {p: _digest([common, p, tree[p]]) for p in files}
+
+
+def _targets(title, cwd, args, env, tree):
+    if title == '后端选测' and 'run_regression.py' in args:
+        lines = subprocess.check_output([*args, '--list'], cwd=cwd, env=env, timeout=45, text=True).splitlines()
+        if not lines or '降级全量' in lines[0]:
+            return set()
+        targets = lines[1:]
+    elif title == '后端选测' and args[:2] == ['bash', 'scripts/ops/test-local.sh']:
+        targets = [a for a in args[2:] if a != '-q']
+    elif title == '前端选测' and 'test:changed' in args:
+        lines = subprocess.check_output([*args, '--', '--list'], cwd=cwd, env=env, timeout=60, text=True).splitlines()
+        selected = [line.split('：', 1)[1] for line in lines if line.startswith('按变更选中测试：')]
+        targets = selected[0].split() if len(selected) == 1 else []
+    elif title == '前端选测' and 'test:unit' in args and '--' in args:
+        targets = args[args.index('--') + 1:]
+    else:
+        return set()
+    files = set()
+    for target in targets:
+        if title == '后端选测' and target.startswith('tests/backend/') and not target.endswith('.py'):
+            matches = {p for p in tree if p.startswith(target.rstrip('/') + '/') and Path(p).match('test_*.py')}
+            if not matches:
+                return set()
+            files.update(matches)
+        elif target in tree and re.fullmatch(r'tests/(backend/[\w./-]+/test_[\w]+\.py|frontend/[\w./-]+\.test\.tsx?)', target):
+            files.add(target)
+        else:
+            return set()
+    return files
+
+
+def run_selected(cache, module, title, cwd, args, env, runner, check):
+    root = cache.root
+    context = cache.context
+    backend = title == '后端选测'
+    try:
+        listing = subprocess.check_output(['git', 'ls-tree', '-rz', context['commit']], cwd=root, timeout=20)
+        tree = {p: meta for entry in listing.decode().split('\0') if entry
+                for meta, p in [entry.split('\t', 1)]}
+        files = _targets(title, cwd, args, env, tree)
+    except (ValueError, OSError, subprocess.SubprocessError):
+        files = set()
+    if not files:
+        return runner(cwd, args, env)
+    identity = [title, context['environment'], context['version'], cache.plan.get('base'),
+                module.command_descriptor(root, cache.run_dir, cwd, args)]
+    keys = file_keys(tree, files, identity)
+    folder = module.shared_directory() / 'file-results'
+    receipt = folder / (_digest([identity, sorted(files)]) + '.json')
+    report = cache.run_dir / ('backend-files.xml' if backend else 'frontend-files.json')
+    hits = {}
+    try:
+        previous = json.loads(receipt.read_text())
+        for name, key in keys.items():
+            if previous['passed'].get(name) == key:
+                hits[name] = key
+        if previous['digest'] != _digest(previous['passed']):
+            hits.clear()
+    except (ValueError, TypeError, AttributeError, KeyError, OSError):
+        hits.clear()
+    # 每次执行前撤销旧批次，异常退出不能把这次未完成的运行当成成功。
+    receipt.unlink(missing_ok=True)
+    print(f'{title}文件：复用 {len(hits)}，执行 {len(files)-len(hits)}，共 {len(files)}', flush=True)
+    if hits:
+        print('复用文件证据 ' + json.dumps(hits, sort_keys=True), flush=True)
+    if hits.keys() == files:
+        # 进程失败但所有用例通过时，可能存在收尾或全局错误，不能跳过整批。
+        return runner(cwd, args, env)
+    if backend:
+        flags = ['-o', 'junit_family=xunit1', f'--junitxml={report}', *[f'--deselect={p}::' for p in sorted(hits)]]
+        env = dict(env, PYTEST_ADDOPTS=(env.get('PYTEST_ADDOPTS', '') + ' ' + shlex.join(flags)).strip())
+    else:
+        args = [*args, *(['--', '--'] if 'test:changed' in args else []),
+                '--reporter=default', '--reporter=json', f'--outputFile.json={report}',
+                *[f'--exclude={p}' for p in sorted(hits)]]
+    try:
+        result = runner(cwd, args, env)
+    except subprocess.CalledProcessError as exc:
+        if exc.returncode == 1:
+            check()
+            passed = passing_files(report, root) & (files - hits.keys())
+            verified = {**hits, **{p: keys[p] for p in passed}}
+            if verified and verified.keys() < files:
+                module.atomic_json(receipt, {'passed': verified, 'digest': _digest(verified)})
+        raise
+    if hits and not (files - hits.keys()) <= passing_files(report, root):
+        raise RuntimeError('文件续跑缺少完整通过报告')
+    return result

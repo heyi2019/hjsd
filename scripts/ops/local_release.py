@@ -1767,7 +1767,12 @@ def execute_gates(commit: str, version: str, plan: dict | None, versions: dict |
             if warm:
                 # 仅约束预检子进程，保留正式发布的调度和缓存身份。
                 child_env = {**child_env, "HEIJIN_COMMIT_WARMUP": "1", "GOMAXPROCS": "4", "RAYON_NUM_THREADS": "4"}
-            test_locations[title] = run_serial_gate(cwd, stage_args(title, cwd, args), child_env)
+            if warm and cache_enabled and not plan.get('fresh_checks') and title in {'后端选测', '前端选测'}:
+                selected = runpy.run_path(str(Path(__file__).with_name('release') / 'file_evidence.py'))
+                test_locations[title] = selected['run_selected'](
+                    cache, cache_module, title, cwd, args, child_env, run_serial_gate, check_candidate)
+            else:
+                test_locations[title] = run_serial_gate(cwd, stage_args(title, cwd, args), child_env)
         except subprocess.CalledProcessError as exc:
             test_locations[title] = getattr(exc, "safe_locations", [])
             raise

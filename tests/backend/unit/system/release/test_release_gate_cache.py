@@ -1149,3 +1149,68 @@ def test_ui_inspection_does_not_expand_release_or_hide_unknown_changes(monkeypat
     assert not {'后端全量', '前端全量', '浏览器 E2E'}.intersection(release.required_gates(plan))
     critical = release.classify_test_paths('base', None, [audit, 'backend/alembic/upgrade.py'], browser_only=False)
     assert critical['mode'] == 'full'
+
+
+def test_warm_file_evidence_requires_complete_results_and_identical_inputs(tmp_path):
+    import runpy
+    scope = runpy.run_path(str(_repo.REPO_ROOT / 'scripts/ops/release/file_evidence.py'))
+    backend = tmp_path / 'backend.xml'
+    backend.write_text('<testsuites><testsuite tests="4"><testcase file="a.py"/>'
+                       '<testcase file="b.py"/><testcase file="b.py"><failure/></testcase>'
+                       '<testcase file="c.py"><skipped/></testcase></testsuite></testsuites>')
+    assert scope['passing_files'](backend, tmp_path) == {'a.py'}
+    frontend = tmp_path / 'frontend.json'
+    frontend.write_text(json.dumps({'testResults': [
+        {'name': str(tmp_path / 'a.ts'), 'status': 'passed', 'assertionResults': [{'status': 'passed'}]},
+        {'name': str(tmp_path / 'b.ts'), 'status': 'passed', 'assertionResults': []},
+        {'name': str(tmp_path / 'c.ts'), 'status': 'failed', 'assertionResults': [{'status': 'failed'}]}]}))
+    assert scope['passing_files'](frontend, tmp_path) == {'a.ts'}
+    assert not scope['passing_files'](tmp_path / 'missing.xml', tmp_path)
+    backend.write_text('<testsuites><testsuite tests="2"><testcase file="a.py"/></testsuite></testsuites>')
+    assert not scope['passing_files'](backend, tmp_path)
+    files = {'tests/backend/unit/test_a.py': 'a', 'tests/backend/unit/test_b.py': 'b'}
+    tree = {**files, 'backend/app/orders.py': 'source', 'tests/backend/conftest.py': 'fixture'}
+    keys = scope['file_keys'](tree, files, 'env')
+    for path in ('backend/app/orders.py', 'tests/backend/conftest.py'):
+        assert all(scope['file_keys']({**tree, path: 'changed'}, files, 'env')[p] != keys[p] for p in files)
+    assert not set(scope['file_keys'](tree, files, 'new-env').values()).intersection(keys.values())
+    a, b = files
+    changed = scope['file_keys']({**tree, a: 'fixed'}, files, 'env')
+    assert changed[b] == keys[b] and changed[a] != keys[a]
+
+
+def test_failed_selection_retries_only_unproven_files(tmp_path, monkeypatch):
+    import runpy
+    import subprocess
+    from types import SimpleNamespace
+
+    scope = runpy.run_path(str(_repo.REPO_ROOT / 'scripts/ops/release/file_evidence.py'))
+    first, second = ['tests/backend/unit/test_' + name + '.py' for name in ('one', 'two')]
+    files = [first, second]
+    listing = ''.join('100644 blob abc\t' + path + '\0' for path in files)
+    monkeypatch.setattr(subprocess, 'check_output', lambda *a, **kw: listing.encode())
+    cache = SimpleNamespace(root=tmp_path, run_dir=tmp_path, plan={'base': 'base'},
+                            context={'commit': 'candidate', 'version': '1', 'environment': 'env'})
+    args = ['bash', 'scripts/ops/test-local.sh', *files, '-q']
+    calls = []
+
+    def runner(cwd, command, env):
+        calls.append(env['PYTEST_ADDOPTS'])
+        failed = len(calls) == 1
+        xml = (f'<testcase file="{first}"/><testcase file="{second}"><failure/></testcase>' if failed
+               else f'<testcase file="{second}"/>')
+        (tmp_path / 'backend-files.xml').write_text(
+            f'<testsuites><testsuite tests="{2 if failed else 1}">{xml}</testsuite></testsuites>')
+        if failed:
+            raise subprocess.CalledProcessError(1, command)
+        return []
+
+    def execute():
+        return scope['run_selected'](cache, cache_module(), '后端选测', tmp_path, args, {}, runner, lambda: None)
+
+    with pytest.raises(subprocess.CalledProcessError):
+        execute()
+    assert execute() == []
+    assert f'--deselect={first}::' in calls[1] and f'--deselect={second}' not in calls[1]
+    execute()
+    assert '--deselect' not in calls[2]

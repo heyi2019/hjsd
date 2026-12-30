@@ -1,5 +1,5 @@
 import { waitForConnection } from "./connectionRecovery";
-import { lazy, type ComponentType } from "react";
+import { createElement, lazy, useState, type ComponentProps, type ComponentType } from "react";
 import { isSafariScriptMimeError } from "../lib/safariCompatibility";
 import { moduleRetryDelay } from "./recoveryPolicy";
 
@@ -36,16 +36,31 @@ export const lazyPage: typeof lazy = (load) => lazy(() => loadPageModule(load));
 // 预取与 React.lazy 共用同一份模块 Promise。失败时清空，允许恢复逻辑重试。
 export function sharedLoader<T>(load: () => Promise<T>) {
   let task: Promise<T> | undefined;
-  return () => task ??= load().catch(error => {
+  let resolved: T | undefined;
+  const get = () => task ??= load().then(value => {
+    resolved = value;
+    return value;
+  }, error => {
     task = undefined;
     throw error;
   });
+  return Object.assign(get, { peek: () => resolved });
+}
+
+// 首次挂载直接使用已经预热的模块，避免 React.lazy 再清空一帧。
+// 冷启动沿用原重试逻辑，挂载后保持组件类型，防止切换时重建表单。
+export function preparedPage<T extends ComponentType<any>>(load: ReturnType<typeof sharedLoader<{ default: T }>>) {
+  const Lazy = lazyPage(load);
+  return function PreparedPage(props: ComponentProps<T>) {
+    const [Page] = useState<ComponentType<any>>(() => load.peek?.()?.default ?? Lazy);
+    return createElement(Page, props);
+  };
 }
 
 /** 页签预热失败时留给正常渲染重试，不在悬停时触发页面恢复。 */
 export function preloadablePage<T extends ComponentType<any>>(load: () => Promise<{ default: T }>) {
   const shared = sharedLoader(load);
-  return Object.assign(lazyPage(shared), {
+  return Object.assign(preparedPage(shared), {
     preload: () => shared().then(() => undefined, () => undefined),
   });
 }

@@ -1,5 +1,5 @@
 import { pageLoaders } from "./pageLoaders";
-import { lazyPage } from "../shared/reload/moduleRecovery";
+import { preparedPage } from "../shared/reload/moduleRecovery";
 import { memo } from "react";
 import type { ComponentType } from "react";
 import { ErrorBoundary } from "../shared/ui/ErrorBoundary";
@@ -36,13 +36,13 @@ export type PageProps = {
 };
 
 export const PAGES: Record<string, ComponentType<PageProps>> = {
-  workbench: lazyPage(pageLoaders.workbench),
-  business: lazyPage(pageLoaders.business),
-  customers: lazyPage(pageLoaders.customers),
-  funds: lazyPage(pageLoaders.funds),
-  operations: lazyPage(pageLoaders.operations),
-  settings: lazyPage(pageLoaders.settings),
-  me: lazyPage(pageLoaders.me),
+  workbench: preparedPage<ComponentType<PageProps>>(pageLoaders.workbench),
+  business: preparedPage<ComponentType<PageProps>>(pageLoaders.business),
+  customers: preparedPage<ComponentType<PageProps>>(pageLoaders.customers),
+  funds: preparedPage<ComponentType<PageProps>>(pageLoaders.funds),
+  operations: preparedPage<ComponentType<PageProps>>(pageLoaders.operations),
+  settings: preparedPage<ComponentType<PageProps>>(pageLoaders.settings),
+  me: preparedPage<ComponentType<PageProps>>(pageLoaders.me),
 };
 
 /** keep-alive 页面槽位。memo 化后，AppShell 因 userCenterOpen / 主题等

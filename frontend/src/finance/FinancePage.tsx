@@ -318,10 +318,10 @@ function FinanceContent({ mobile, active, activeTab, requestedTab, allowed, reso
         {deposit.depositOpen && <ModalLoading title="押金占用" onCancel={deposit.closeDeposit}>
           <DepositModal ctrl={deposit} />
         </ModalLoading>}
-        {transfer.transferOpen && <ModalLoading title="资金账户划转" onCancel={transfer.closeTransfer}>
+        {transfer.transferOpen && <ModalLoading immediate title="资金账户划转" onCancel={transfer.closeTransfer}>
           <TransferModal ctrl={transfer} />
         </ModalLoading>}
-        {reconciliation.reconciliationOpen && <ModalLoading title="资金对账" onCancel={() => {
+        {reconciliation.reconciliationOpen && <ModalLoading immediate title="资金对账" onCancel={() => {
           reconciliation.setReconciliationOpen(false);
           reconciliation.reconciliationForm.resetFields();
         }}>

@@ -59,6 +59,8 @@
   font-size: var(--fs-footnote);
   animation: detail-loading-delay 150ms step-end;
 }
+.opening-status[data-immediate],
+.opening-status[data-immediate] .page-loading__detail { animation: none; }
 .opening-status > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .opening-status .page-loading { flex-shrink: 0; }
 :is(.order-registration-modal, .payroll-modal, .studio-ledger-modal, .inventory-void-modal) .ant-modal-body .field-config-pending {

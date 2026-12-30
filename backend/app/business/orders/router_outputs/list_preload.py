@@ -6,13 +6,13 @@ from datetime import date, datetime
 from functools import cache
 from itertools import chain
 
-from sqlalchemy import Date, bindparam, case, literal, select
+from sqlalchemy import Date, bindparam, case, literal, select, true
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import Bundle, Session
 
 from app.core.security import CurrentUser
 from app.business.orders.querying.amount_summaries import order_amount_summaries
-from app.business.orders.querying.outbound_time import outbound_time_expression
+from app.business.orders.querying.outbound_time import ledger_sale, outbound_time_expression
 from app.business.orders.router_outputs._shared import _operator_names
 from app.business.profit_allocation.ledger_status import LedgerAllocations, confirmed_allocation_ids
 from app.domain.enums import InstallmentStatus, OrderStatus
@@ -24,6 +24,8 @@ from app.shared.options.option_snapshots import option_label_maps
 from app.shared.orders.amount_scope import restricted_order_ids
 from app.shared.orders.installment_overdue import overdue_contract_condition
 from app.shared.orders.order_profit_recognition import recognized_profit_date_expression
+from app.shared.orders.order_sale import recognized_sale_date_expression
+from app.shared.orders.profit_allocation import allocation_date_expression
 from app.shared.reminder_config import read_reminder_config
 
 
@@ -116,7 +118,8 @@ def _load_relations(db: Session, order_ids: list[int], batch: ListBatch) -> None
 
 
 @cache
-def _page_metadata_query(with_accounts: bool, with_outbound: bool, with_recognition: bool):
+def _page_metadata_query(with_accounts: bool, with_outbound: bool, with_recognition: bool,
+                         with_cancellation: bool):
     """缓存列组合和表达式，订单编号由本次已授权的分页提供。"""
     query = select(Order.id.label("order_id")).outerjoin(Account, Account.id == Order.account_id)
     if with_accounts:
@@ -126,10 +129,16 @@ def _page_metadata_query(with_accounts: bool, with_outbound: bool, with_recognit
             Account.form_extra,
         ))
     if with_outbound:
-        query = query.add_columns(outbound_time_expression().label("outbound_at"))
-    if with_recognition:
-        recognition = case((Order.order_type == "DG", recognized_profit_date_expression()))
-        query = query.add_columns(recognition.label("recognition_date"))
+        # 同一条售出事件同时提供出库时刻与归期日，最终取消和代挂下架仍分别判定。
+        sale = ledger_sale()
+        allocation_day = allocation_date_expression if with_cancellation else recognized_sale_date_expression
+        query = query.outerjoin(sale, true()).add_columns(
+            outbound_time_expression(sale_time=sale.c.sold_at).label("outbound_at"),
+            allocation_day(sale_date=sale.c.occurred_on).label("allocation_day"),
+        )
+        if with_recognition:
+            recognition = case((Order.order_type == "DG", recognized_profit_date_expression(sale_date=sale.c.occurred_on)))
+            query = query.add_columns(recognition.label("recognition_date"))
     return query.where(Order.id.in_(bindparam("page_ids", expanding=True)))
 
 
@@ -143,10 +152,15 @@ def _load_page_metadata(db: Session, orders: list[Order], accounts: list[Account
     if not targets:
         return
     recognize = any(order.order_type == "DG" for order in candidates)
-    query = _page_metadata_query(need_accounts, bool(candidates), recognize)
+    cancelled = any(order.status == OrderStatus.CANCELLED.value for order in candidates)
+    query = _page_metadata_query(need_accounts, bool(candidates), recognize, cancelled)
+    if candidates:
+        batch.basis.sale_dates = {}
     for row in db.execute(query, {"page_ids": [order.id for order in targets]}):
         if need_accounts and row.account.id is not None:
             batch.accounts_by_id[row.account.id] = row.account
+        if batch.basis.sale_dates is not None and row.allocation_day is not None:
+            batch.basis.sale_dates[row.order_id] = row.allocation_day
         if candidates and row.outbound_at is not None:
             batch.outbound_times[row.order_id] = row.outbound_at
         if recognize and row.recognition_date is not None:
@@ -165,8 +179,15 @@ def load_list_batch(
     candidates = [order for order in orders if order.status != OrderStatus.ACTIVE.value]
     _load_page_metadata(db, orders, accounts, candidates, batch)
     # 分润筛选后只补本页缺失的依据。工资锁定单也按当前收支显示利润，人员分润沿用快照。
-    basis = allocations if allocations is not None else LedgerAllocations()
-    basis.load_basis(db, orders)
+    basis = allocations if allocations is not None else batch.basis
+    # 普通台账已查入库时间，库存入口传入的账号投影则沿用原查询。
+    entries = None
+    if accounts is None:
+        entries = {
+            order.id: account.inventory_entry_at.date() for order in candidates
+            if (account := batch.accounts_by_id.get(order.account_id)) and account.inventory_entry_at is not None
+        }
+    basis.load_basis(db, orders, entry_dates=entries)
     if allocations is None and candidates:
         basis.confirmed = confirmed_allocation_ids(db, candidates, basis=basis)
         basis.profit_start = read_reminder_config(db)["profit_start_date"]

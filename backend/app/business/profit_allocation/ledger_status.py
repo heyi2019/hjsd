@@ -41,7 +41,8 @@ class LedgerAllocations:
     sale_dates: dict[int, date] | None = None
     available_rules: list[ProfitAllocationRule] | None = None
 
-    def load_basis(self, db: Session, orders: Sequence[Order | AllocationCandidate]) -> None:
+    def load_basis(self, db: Session, orders: Sequence[Order | AllocationCandidate], *,
+                   entry_dates: dict[int, date] | None = None) -> None:
         missing = [order for order in orders if order.id not in self.profits]
         if not missing:
             return
@@ -66,7 +67,7 @@ class LedgerAllocations:
         if self.available_rules is None:
             self.available_rules = list_rules(db)
         self.rules.update(rules_for_orders(
-            db, missing, profits=self.profits, sale_dates=dates, available_rules=self.available_rules,
+            db, missing, profits=self.profits, sale_dates=dates, available_rules=self.available_rules, entry_dates=entry_dates,
         ))
 
 

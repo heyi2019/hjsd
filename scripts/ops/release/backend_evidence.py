@@ -69,7 +69,7 @@ def ci_contract(source):
     return ast.dump(tree)
 
 
-def proofs(root, tree, files, identity):
+def runtime_digest(root, tree, identity):
     full = identity[0] == '后端全量'
     common = {p: v for p, v in tree.items()
               if '/' not in p or p.startswith(RUNTIME)
@@ -83,7 +83,12 @@ def proofs(root, tree, files, identity):
             common[RUNNER] = ci_contract((root / RUNNER).read_bytes())
         if 'scripts/ops/release/warm_scheduler.py' in tree:
             common['scripts/ops/release/warm_scheduler.py'] = tree['scripts/ops/release/warm_scheduler.py']
-    runtime = digest([identity, common])
+    return digest([identity, common])
+
+
+def proofs(root, tree, files, identity):
+    full = identity[0] == '后端全量'
+    runtime = runtime_digest(root, tree, identity)
 
     foundation = {p for p in tree if p.startswith(('backend/app/core/', 'backend/app/domain/'))}
     server = {p for p in tree if p.startswith(('backend/', 'tests/backend/integration/shared/'))}
@@ -216,7 +221,7 @@ def proofs(root, tree, files, identity):
             for p in sorted(files)}
 
 
-def lookup(folder, keys):
+def lookup(folder, keys, legacy_runtime=None):
     hits, reasons = {}, Counter()
     for name, key in keys.items():
         path = folder / (digest(name) + '.json')
@@ -226,8 +231,9 @@ def lookup(folder, keys):
             previous = data['inputs']
             if not isinstance(previous, dict) or data['digest'] != digest([name, previous]):
                 raise ValueError()
-            if previous == key:
-                hits[name] = key
+            migrated = legacy_runtime and previous == {**key, '环境或运行配置': legacy_runtime}
+            if previous == key or migrated:
+                hits[name] = previous
                 continue
             reason = next(label + '变化' for label in key if previous.get(label) != key[label])
         except FileNotFoundError:

@@ -75,6 +75,9 @@ def test_gate_cache_invalidates_changed_inputs(tmp_path, monkeypatch, changed):
     expected = {'candidate': '候选提交变化', 'scope': '选测范围或线上基准变化', 'version': '版本变化',
                 'command': '阶段命令变化'}
     assert expected.get(changed, '依赖、环境或日期变化') in second.last_miss
+    detail = {'environment': '进程环境变化', 'dependencies': '依赖文件变化', 'day': '日期变化'}
+    if changed in detail:
+        assert detail[changed] in second.last_miss
 
 
 @pytest.mark.parametrize('stage,status', [('后端选测','失败'), ('后端选测','中断'), ('前端生产构建','通过'), ('线上结构恢复演练','通过')])
@@ -162,16 +165,25 @@ def test_gate_cache_ignores_invocation_labels_but_keeps_execution_constraints(tm
                 'CODEX_SESSION_ID': 'session-one', 'TZ': 'Asia/Shanghai',
                 'CODEX_SANDBOX_NETWORK_DISABLED': '1', 'CODEX_PERMISSION_PROFILE': 'restricted',
                 'CODEX_TASK_WORKSPACE_VERIFYING_IDENTITY': 'preserved'}
+    channels = ('CODEX_MCP_PARENT_PID', 'CODEX_MCP_PARENT_BINDING', 'CODEX_APP_TOOLS_PIPE_PATH',
+                'BROWSER_USE_ACCESS_EXECUTOR_ID', 'BROWSER_USE_ACCESS_PIPE_PATH')
+    original.update(dict.fromkeys(channels, 'first'))
     execution = module.execution_environment(original)
     assert all(key not in execution for key in module.INVOCATION_LABELS)
+    assert not execution.keys() & set(channels)
+    stable, old = module.environment_digests(tmp_path, original)
+    assert old and old != stable
+    assert module.environment_digests(tmp_path, dict(original, CODEX_MCP_PARENT_PID='second'))[1] != old
     assert execution == {key: value for key, value in original.items() if key not in module.INVOCATION_LABELS}
     one = module.GateCache(tmp_path, 'a'*40, '1.2.3', plan, execution, tmp_path / 'one')
     report, log = evidence(tmp_path, one)
     assert one.record('后端选测', tmp_path, ['test'], report, log)
     changed = dict(original, CODEX_TOOL_CALL_ID='two', CODEX_THREAD_ID='thread-two', CODEX_SESSION_ID='session-two')
+    changed.update(dict.fromkeys(channels, 'second'))
     two = module.GateCache(tmp_path, 'a'*40, '1.2.3', plan, module.execution_environment(changed), tmp_path / 'two')
     assert two.lookup('后端选测', tmp_path, ['test'])
-    for key in ['TZ', 'CODEX_SANDBOX_NETWORK_DISABLED', 'CODEX_PERMISSION_PROFILE', 'CODEX_TASK_WORKSPACE_VERIFYING_IDENTITY']:
+    for key in ['TZ', 'CODEX_SANDBOX_NETWORK_DISABLED', 'CODEX_PERMISSION_PROFILE', 'CODEX_TASK_WORKSPACE_VERIFYING_IDENTITY',
+                'BROWSER_USE_ACCESS_VERIFYING_IDENTITY', 'UNKNOWN_SETTING']:
         constrained = dict(changed, **{key: 'changed'})
         three = module.GateCache(tmp_path, 'a'*40, '1.2.3', plan, module.execution_environment(constrained), tmp_path / 'three')
         assert three.lookup('后端选测', tmp_path, ['test']) is None
@@ -1426,7 +1438,11 @@ def test_failed_selection_retries_only_unproven_files(tmp_path, monkeypatch, ful
 
     with pytest.raises(subprocess.CalledProcessError):
         execute()
+    cache.legacy_environment = cache.context['environment']
+    cache.context['environment'] = 'stable'
     assert execute() == []
+    cache.legacy_environment = None
+    assert '后端旧格式通过记录迁移 1' in capsys.readouterr().out
     assert f'--deselect={first}::' in calls[1] and f'--deselect={second}' not in calls[1]
     execute()
     assert len(calls) == 2

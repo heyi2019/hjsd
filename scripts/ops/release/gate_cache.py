@@ -28,7 +28,11 @@ CACHEABLE = frozenset({
     '前端类型检查', '前端全量', '前端选测', '前端单元测试', '浏览器 E2E',
 })
 EXECUTION_FIELDS = {'resume', 'stage_cache', 'fresh_checks'}
-INVOCATION_LABELS = frozenset({'CODEX_TOOL_CALL_ID', 'CODEX_THREAD_ID', 'CODEX_SESSION_ID'})
+TOOL_CHANNELS = frozenset({
+    'CODEX_MCP_PARENT_PID', 'CODEX_MCP_PARENT_BINDING', 'CODEX_APP_TOOLS_PIPE_PATH',
+    'BROWSER_USE_ACCESS_EXECUTOR_ID', 'BROWSER_USE_ACCESS_PIPE_PATH',
+})
+INVOCATION_LABELS = TOOL_CHANNELS | frozenset({'CODEX_TOOL_CALL_ID', 'CODEX_THREAD_ID', 'CODEX_SESSION_ID'})
 
 
 def execution_environment(environment: dict) -> dict:
@@ -70,7 +74,7 @@ def command_descriptor(root: Path, run_dir: Path, cwd: Path, args: list[str]) ->
     return {'cwd': normalize(cwd), 'args': [normalize(arg) for arg in args]}
 
 
-def environment_digest(root: Path, environment: dict) -> str:
+def environment_digests(root: Path, environment: dict, *, diagnostics=None) -> tuple[str, str | None]:
     ignored = {'BASELINE_DB', '_', 'SHLVL', 'PWD', 'OLDPWD', 'TERM_SESSION_ID'} | INVOCATION_LABELS
     def local_path(value):
         # 仅归一化本次 checkout 的路径；外部工具和其他环境变量保持原值。
@@ -90,8 +94,24 @@ def environment_digest(root: Path, environment: dict) -> str:
         if name and Path(name).exists():
             stat = Path(name).stat()
             executables[local_path(name)] = [stat.st_size, stat.st_mtime_ns]
-    return digest({'env': env, 'dependencies': dependencies, 'executables': executables,
-                   'python': sys.version, 'platform': sys.platform, 'cpu_count': os.cpu_count(), 'day': datetime.now().astimezone().date().isoformat(), 'timezone': time.tzname})
+    inputs = {'env': env, 'dependencies': dependencies, 'executables': executables,
+              'python': sys.version, 'platform': sys.platform, 'cpu_count': os.cpu_count(),
+              'day': datetime.now().astimezone().date().isoformat(), 'timezone': time.tzname}
+    if diagnostics is not None:
+        # 只存分组摘要，诊断索引不参与通过判定，不记录变量值或密钥。
+        labels = {'env': '进程环境', 'dependencies': '依赖文件', 'executables': '解释器',
+                  'python': 'Python 版本', 'platform': '系统', 'cpu_count': 'CPU 数量',
+                  'day': '日期', 'timezone': '时区'}
+        diagnostics.update({labels[key]: digest(value) for key, value in inputs.items()})
+    stable = digest(inputs)
+    # 用相同依赖快照和当前工具通道核对旧记录，不从历史记录反推或替换配置。
+    channels = {key: os.environ[key] for key in TOOL_CHANNELS if key in os.environ}
+    channels.update({key: environment[key] for key in TOOL_CHANNELS if key in environment})
+    return stable, digest(dict(inputs, env={**env, **channels})) if channels else None
+
+
+def environment_digest(root: Path, environment: dict) -> str:
+    return environment_digests(root, environment)[0]
 
 
 # 工具专项仍按实际选测路径分别绑定。
@@ -294,8 +314,11 @@ def backend_reference(root, source, base, version, environment, commands):
     directory = root / '<RUN>'
     title, cwd, args = next(c for c in commands(plan, selection_dir=directory) if c[0] == '后端全量')
     command = command_descriptor(root, directory, cwd, args)
-    context = {'version': version, 'environment': environment_digest(root, environment)}
-    for legacy in (False, True):
+    stable, old = environment_digests(root, environment)
+    for fingerprint, legacy in ((stable, False), (stable, True), (old, False)):
+        if fingerprint is None:
+            continue
+        context = {'version': version, 'environment': fingerprint}
         inputs = stage_inputs(root, source, plan, title, legacy=legacy)
         if not inputs:
             return None
@@ -477,8 +500,11 @@ def passed_layers(output: str) -> set[str]:
 class GateCache:
     def __init__(self, root: Path, commit: str, version: str, plan: dict | None, environment: dict, run_dir: Path):
         self.root, self.run_dir, self.plan = root, run_dir, plan
+        self.environment_groups = {}
+        stable, self.legacy_environment = environment_digests(
+            root, environment, diagnostics=self.environment_groups)
         self.context = {'schema': SCHEMA, 'commit': commit, 'version': version,
-                        'plan': scope_digest(plan), 'environment': environment_digest(root, environment)}
+                        'plan': scope_digest(plan), 'environment': stable}
         self.directory = shared_directory() / 'entries'
         self.attempts = {}
         self.last_miss = None
@@ -500,7 +526,7 @@ class GateCache:
                 raise RuntimeError('无法持久化检查失效状态，请检查阶段缓存目录权限') from exc
             try:
                 atomic_json(self.directory.parent / 'last-stage' / f'{digest(title)}.json',
-                            {'context': self.context, 'command': command})
+                            {'context': self.context, 'command': command, 'groups': self.environment_groups})
             except OSError:
                 pass  # 诊断索引不参与成功证据判定。
 
@@ -510,6 +536,10 @@ class GateCache:
             labels = {'commit': '候选提交变化', 'version': '版本变化',
                       'plan': '选测范围或线上基准变化', 'environment': '依赖、环境或日期变化'}
             changed = [label for key, label in labels.items() if previous['context'][key] != self.context[key]]
+            groups = previous.get('groups')
+            if isinstance(groups, dict) and labels['environment'] in changed:
+                changed.extend(name + '变化' for name, value in self.environment_groups.items()
+                               if name in groups and groups[name] != value)
             if previous['command'] != command:
                 changed.append('阶段命令变化')
             return '；'.join(changed) or '旧结果已作废或通过证据缺失'

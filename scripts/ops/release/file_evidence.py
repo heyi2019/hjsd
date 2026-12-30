@@ -156,10 +156,22 @@ def run_selected(cache, module, title, cwd, args, env, runner, check, *, verifie
         folder = module.shared_directory() / ('backend-full-v1' if title == '后端全量' else 'backend-selected-v1')
         try:
             keys = evidence['proofs'](root, tree, files, identity)
+            legacy = getattr(cache, 'legacy_environment', None)
+            legacy_runtime = None
+            if legacy and legacy != context['environment'] and folder.is_dir():
+                legacy_runtime = evidence['runtime_digest'](root, tree, [title, legacy, *identity[2:]])
         except (SyntaxError, ValueError, OSError, IndexError, RecursionError):
             print('后端补测原因 无法解析依赖，执行原清单', flush=True)
             return runner(cwd, args, env)
-        hits = evidence['lookup'](folder, keys)
+        hits = evidence['lookup'](folder, keys, legacy_runtime)
+        if legacy_runtime and hits:
+            # 已完整校验旧键，转存为稳定键，后续调用无需同一工具进程。
+            migrated = {p for p in hits if hits[p] != keys[p]}
+            if migrated:
+                check()
+                evidence['save'](module, folder, keys, migrated)
+                hits.update({p: keys[p] for p in migrated})
+                print(f'后端旧格式通过记录迁移 {len(migrated)}', flush=True)
     else:
         identity = [title, context['environment'], context['version'], cache.plan.get('base'),
                     module.command_descriptor(root, cache.run_dir, cwd, args)]

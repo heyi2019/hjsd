@@ -60,6 +60,14 @@ def pytest_xdist_make_scheduler(config, log):
     return WarmScheduler(config, log)
 
 
+# xdist 取首个非空结果。仅在 pytest -p 加载时抢先判断，普通执行返回 None，
+# 让仓库 conftest 继续调度。队列脚本与浏览器通过 runpy 加载时无需安装 pytest。
+if __name__ == 'warm_scheduler':
+    import pytest
+
+    pytest.hookimpl(tryfirst=True)(pytest_xdist_make_scheduler)
+
+
 def pytest_sessionfinish(session, exitstatus):
     # 让 pytest 正常关闭并写完 JUnit，同时禁止将部分结果当作完整通过。
     if not exitstatus and not hasattr(session.config, 'workerinput') and os.environ.get('HEIJIN_WARM_QUEUE'):

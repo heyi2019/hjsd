@@ -1561,7 +1561,7 @@ def test_warm_failure_finishes_independent_gates_and_blocks_receipt(tmp_path, mo
     assert any('test:e2e:parallel' in cmd for cmd in calls)
 
 
-def test_backend_handoff_only_drains_superseded_dev_files(tmp_path, monkeypatch):
+def test_backend_handoff_only_drains_superseded_dev_files(tmp_path, monkeypatch, request):
     import runpy
     import subprocess
     from types import SimpleNamespace
@@ -1596,7 +1596,22 @@ def test_backend_handoff_only_drains_superseded_dev_files(tmp_path, monkeypatch)
     marker = tmp_path / 'handoff.json'
     monkeypatch.setenv('HEIJIN_WARM_QUEUE', json.dumps([str(state), base, str(marker)]))
     config = SimpleNamespace(getvalue=lambda key: ['popen'] if key == 'tx' else 'loadfile')
-    scheduler = plugin['pytest_xdist_make_scheduler'](config, None)
+    # 按 -p 插件先于仓库 conftest 注册的实际顺序验证 firstresult 调度。
+    from xdist import newhooks
+    monkeypatch.syspath_prepend(str(_repo.REPO_ROOT / 'scripts/ops/release'))
+    import warm_scheduler
+    manager = pytest.PytestPluginManager()
+    manager.add_hookspecs(newhooks)
+    manager.register(warm_scheduler)
+    manager.register(request.config.pluginmanager.get_plugin(str((_repo.REPO_ROOT / 'tests/backend/conftest.py').resolve())))
+    config.getoption = lambda key, default=None: 'loadfile'
+    def choose():
+        return manager.hook.pytest_xdist_make_scheduler(config=config, log=None)
+    scheduler = choose()
+    assert hasattr(scheduler, 'drain_if_superseded')
+    with monkeypatch.context() as normal:
+        normal.delenv('HEIJIN_WARM_QUEUE')
+        assert not hasattr(choose(), 'drain_if_superseded')
     scheduler.workqueue['untouched'] = {}
     scheduler.assigned_work['active'] = {'inflight': {'id': False}}
     scheduler.drain_if_superseded()

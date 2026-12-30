@@ -134,7 +134,7 @@ function FollowupHistory({ contract, scope, expanded }: { contract: Installment;
         <PermissionButton permission="installment.pay" disabled={action.pending} onClick={() => { setEditor(null); action.clearError(); draft.reset(); }}>取消</PermissionButton>
       </Space>
     </Form></FieldConfigScope>}
-    {ready && !rows.length && <Typography.Paragraph type="secondary">暂无跟进记录</Typography.Paragraph>}
+    {expanded && loaded && !error && !rows.length && <Typography.Paragraph type="secondary">暂无跟进记录</Typography.Paragraph>}
     {rows.map(row => <article key={row.id}>
       <strong>{row.result}</strong> · {row.employee} · {formatDateTimeMinute(row.created_at)}
       <div className="contract-followups__note">{row.note}</div>

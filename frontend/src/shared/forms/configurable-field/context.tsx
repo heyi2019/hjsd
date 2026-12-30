@@ -1,7 +1,7 @@
 /** 字段配置上下文与按作用域拉取配置；拆分自 ConfigurableField.tsx。 */
 import { DetailLoading } from "@/shared/ui/PageLoading";
 import { useScopedReference } from "../../reload/useScopedReference";
-import { createContext, useContext } from "react";
+import { createContext, useContext, useLayoutEffect, useState, type Dispatch, type SetStateAction } from "react";
 import type { ReactElement, ReactNode } from "react";
 import { Form, Input } from "antd";
 import { orderFormFieldsApi } from "../../api/orders-api/order-form-fields";
@@ -30,13 +30,45 @@ export function useOrderFormConfig(orderType: string | undefined) {
   return { config, loading, ready: !loading && !error, error, retry };
 }
 
+type FieldReads = Map<() => void, NormalizedError | null>;
+const FieldReadGroup = createContext<Dispatch<SetStateAction<FieldReads>> | null>(null);
+
+/** 只读详情共用一个加载提示。资料与交付可能订阅同一份配置，重试须一起恢复。 */
+export function FieldConfigLoadingGroup({ children, refreshing }: { children: ReactNode; refreshing?: boolean }) {
+  const [reads, setReads] = useState<FieldReads>(() => new Map());
+  const messages = new Set<string>();
+  const failed: Array<() => void> = [];
+  for (const [retry, error] of reads) {
+    if (!error) continue;
+    messages.add(error.message);
+    failed.push(retry);
+  }
+  return <FieldReadGroup.Provider value={setReads}>
+    {failed.length > 0
+      ? <ErrorBanner error={{ message: `字段配置加载失败：${[...messages].join("、")}` }} onRetry={() => failed.forEach(retry => retry())} />
+      : reads.size > 0 && !refreshing && <DetailLoading compact message="正在加载字段配置…" />}
+    {children}
+  </FieldReadGroup.Provider>;
+}
+
 export function FieldConfigStatus({ scope, ready, error, retry }: {
   scope: string; ready: boolean; error: NormalizedError | null; retry: () => void;
 }) {
   const form = Form.useFormInstance();
+  const group = useContext(FieldReadGroup);
+  const pending = !ready && !error;
+  useLayoutEffect(() => {
+    if (!group || ready) return;
+    group(previous => new Map(previous).set(retry, error));
+    return () => group(previous => {
+      const next = new Map(previous);
+      next.delete(retry);
+      return next;
+    });
+  }, [group, ready, retry, error]);
   return <>
-    {error ? <ErrorBanner error={{ ...error, message: `字段配置加载失败：${error.message}` }} onRetry={retry} /> : null}
-    {!ready && !error ? <DetailLoading compact message="正在加载字段配置…" /> : null}
+    {error && !group ? <ErrorBanner error={{ ...error, message: `字段配置加载失败：${error.message}` }} onRetry={retry} /> : null}
+    {pending && !group ? <DetailLoading compact message="正在加载字段配置…" /> : null}
     {form ? <Form.Item name={`__field_config_ready_${scope}`} hidden initialValue="ready" rules={[{ validator: () => ready ? Promise.resolve() : Promise.reject(new Error("请先加载字段配置")) }]}><Input /></Form.Item> : null}
   </>;
 }

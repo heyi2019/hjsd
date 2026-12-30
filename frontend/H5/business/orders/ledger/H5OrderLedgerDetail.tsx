@@ -6,7 +6,9 @@ import { ordersApi } from "@/shared/api/orders-api/orders";
 import type { Order } from "@/shared/api/types/orders";
 import { inventoryIdentifierValues } from "@/business/shared/inventory/inventoryIdentifiers";
 import { useRequestSession } from "@/shared/hooks/useLatestRequest";
-import { H5DetailContent, H5DetailPage } from "@h5/shared/ui/H5DetailPage";
+import { DetailLoading } from "@/shared/ui/PageLoading";
+import { ErrorBanner } from "@/shared/ui/ErrorBanner";
+import { H5DetailPage } from "@h5/shared/ui/H5DetailPage";
 import { useH5ListParent } from "@h5/shared/ui/useH5ListNavigation";
 import { H5LedgerSummary, renderLedgerActions } from "@h5/business/shared/order_detail/H5LedgerSummary";
 import { H5Disclosure } from "@h5/shared/ui/H5Disclosure";
@@ -86,9 +88,11 @@ export function H5OrderLedgerDetail({ orderId, orders, listLoading, columns, edi
     }
   });
   const accountId = order?.account_id;
+  const [requested, setRequested] = useState<{ orderId: number; accountId: number }>();
   const readDetail = useRef(editor.loadLedgerDetail);
   readDetail.current = editor.loadLedgerDetail;
   useEffect(() => {
+    setRequested(accountId == null ? undefined : { orderId, accountId });
     if (accountId != null) void readDetail.current({ id: orderId, account_id: accountId });
   }, [orderId, accountId]);
 
@@ -96,7 +100,9 @@ export function H5OrderLedgerDetail({ orderId, orders, listLoading, columns, edi
   const canShowDetail = accountId == null || (execution?.account.id === accountId
     && execution.orders.some((item) => item.order_id === orderId));
   const editing = accountId != null && editor.inlineEditId === accountId && canShowDetail;
-  const loadingDetail = editor.ledgerOrderDetailLoading[orderId] !== false;
+  // 请求结束后加载标记会被删除。首次发起前与失败后都没有标记，按订单和账号区分。
+  const loadingDetail = requested?.orderId !== orderId || requested.accountId !== accountId
+    || Boolean(editor.ledgerOrderDetailLoading[orderId]);
   const directError = !listed && direct?.id === orderId ? direct.error : undefined;
   const parentLabel = parent.startsWith("/funds") ? "资金明细" : parent.startsWith("/business/collections") ? "分期与回款" : "订单列表";
 
@@ -112,11 +118,9 @@ export function H5OrderLedgerDetail({ orderId, orders, listLoading, columns, edi
         <H5AccountSummary order={order} number={order.order_no} cost={order.cost_amount} visible={visible} />
         <H5LedgerSummary exclude={orderSummaryKeys} splitTime columns={summaryColumns} row={order}
           copyValues={inventoryIdentifierValues(order.stock_no, order.order_no)} />
-        <H5DetailContent loadingLabel="正在加载订单详情" loading={!canShowDetail && loadingDetail}
-          error={!canShowDetail && !loadingDetail ? { message: "订单执行详情加载失败" } : null}
-          onRetry={() => { void editor.loadLedgerDetail(order, true); }}>
-          {canShowDetail && <div className="orders-ledger-h5-detail__body">{renderDetail(order)}</div>}
-        </H5DetailContent>
+        {canShowDetail ? <div className="orders-ledger-h5-detail__body">{renderDetail(order)}</div>
+          : loadingDetail ? <DetailLoading compact message="正在加载订单明细…" />
+          : <ErrorBanner error={{ message: "订单执行详情加载失败" }} onRetry={() => { void editor.loadLedgerDetail(order, true); }} />}
         {otherFields.length > 0 && (canShowDetail || !loadingDetail) && <H5Disclosure key={orderId} defaultOpen className="h5-detail-group" summary="更多订单信息">
           <RecordFields className="h5-detail-fields" fields={otherFields} row={order} index={0} />
         </H5Disclosure>}

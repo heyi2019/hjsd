@@ -14,7 +14,7 @@ import type { AccountExecutionDetail, AccountExecutionEvent } from "../../../sha
 import type { Account } from "../../../shared/api/types/accounts";
 import { BusinessRegistrationForm, ErrorBanner, PermissionButton } from "../../../shared/ui";
 import { CustomFieldSections } from "../../../shared/forms/configurable-field/custom-fields";
-import { FieldConfigBoundary, FieldConfigStatus, useOrderFormConfig, useOrderFormSectionLabels } from "../../../shared/forms/configurable-field/context";
+import { FieldConfigBoundary, FieldConfigLoadingGroup, FieldConfigStatus, useOrderFormConfig, useOrderFormSectionLabels } from "../../../shared/forms/configurable-field/context";
 import { OrderDetailDeliverySection } from "./delivery/OrderDetailDeliverySection";
 import { OrderDetailExecutionSection } from "./OrderDetailExecutionSection";
 import { OrderDetailFinanceSection } from "./OrderDetailFinanceSection";
@@ -230,22 +230,25 @@ export function OrderDetailView({
   const profile = <OrderDetailProfileSection meta={meta} detail={detail} account={account} />;
   if (!mobile && desktopSummary) return (
     <DesktopOrderDetail summary={desktopSummary} orderNo={meta.sourceOrderNo}>
-      {profile}
-      {renderSections()}
+      <FieldConfigLoadingGroup refreshing={refreshing}>
+        {profile}
+        {renderSections()}
+      </FieldConfigLoadingGroup>
     </DesktopOrderDetail>
   );
   return (
     <div className={mobile ? "order-detail order-detail--read" : detailClass}
       key={orderKey}>
       {!mobile && !tabbed && meta.sourceOrderNo && <OrderProofFiles key={meta.sourceOrderNo} orderNo={meta.sourceOrderNo} />}
-      {!mobile && !tabbed ? <>{profile}{renderSections()}</> : mobile ? <>{profile}
-        {detail && <MobileOrderSections refreshing={refreshing}>{renderSections()}</MobileOrderSections>}</> : <>
-        <Tabs className="order-detail-design__tabs" activeKey={desktopTab} onChange={setDesktopTab}
+      {!mobile && tabbed && <Tabs className="order-detail-design__tabs" activeKey={desktopTab} onChange={setDesktopTab}
           tabBarExtraContent={meta.sourceOrderNo && <OrderProofFiles key={meta.sourceOrderNo} orderNo={meta.sourceOrderNo} />}
           items={[
           { key: "finance", label: "订单收支" }, { key: "operations", label: "运营记录" },
           { key: "profile", label: "账号资料" }, { key: "delivery", label: "交付与参与方" },
-        ]} />
+        ]} />}
+      <FieldConfigLoadingGroup refreshing={refreshing}>
+      {!mobile && !tabbed ? <>{profile}{renderSections()}</> : mobile ? <>{profile}
+        {detail && <MobileOrderSections refreshing={refreshing}>{renderSections()}</MobileOrderSections>}</> : <>
         {desktopTab === "finance" && <OrderDetailFinanceSection orderId={cashflowOrderId} managed={managed}
           onCashflowChanged={onCashflowChanged} refreshKey={detail} orderExtras={meta.orderExtras} employees={employees} />}
         {desktopTab === "operations" && <><OrderDetailOperationSection meta={meta} account={account} operationEvents={operationEvents} operatorUsername={operatorUsername} />
@@ -254,6 +257,7 @@ export function OrderDetailView({
         {desktopTab === "delivery" && <><OrderDetailDeliverySection meta={meta} detail={detail} account={account} employees={employees} operatorUsername={operatorUsername} />
           <OrderDetailPartySection meta={meta} /></>}
       </>}
+      </FieldConfigLoadingGroup>
     </div>
   );
 }
@@ -265,6 +269,6 @@ function MobileOrderSections({ refreshing, children }: { refreshing?: boolean; c
     if (!ready && !refreshing) startTransition(() => setReady(true));
   }, [ready, refreshing]);
   return <div className="h5-detail-group h5-order-sections" aria-busy={!ready}>
-    {ready ? children : <DetailLoading message="正在加载订单明细…" />}
+    {ready ? children : refreshing ? null : <DetailLoading message="正在加载订单明细…" />}
   </div>;
 }

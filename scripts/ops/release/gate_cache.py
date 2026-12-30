@@ -275,6 +275,44 @@ def warm_stage(root, commit, version, plan, title):
     return source, previous, original, receipt['stages'][title]
 
 
+def verified_history(root, source, base, version, environment, commands, diff_paths):
+    """逐段核对 Git 祖先、变更清单和原始测试证据，拒绝缺失、过期及已作废的批次。"""
+    directory = root / '<RUN>'
+    seen = set()
+    link = None
+    expected = None
+    while True:
+        if source in seen or not re.fullmatch('[0-9a-f]{40}', source):
+            raise ValueError('预热来源无效')
+        seen.add(source)
+        receipt = json.loads(warm_receipt(source).read_text())
+        current = {'commit': source, 'digest': digest(receipt)}
+        if expected is not None and current != expected:
+            raise ValueError('预热链已变化')
+        link = link or current
+        plan = receipt['plan']
+        if (receipt['commit'] != source or receipt['version'] != version or plan['base'] != base
+                or not plan['paths'] or plan['paths'] != diff_paths(base, source)):
+            raise ValueError('线上基准或完整差异不符')
+        cache = GateCache(root, source, version, plan, environment, directory)
+        required = {title: (cwd, args) for title, cwd, args in commands(plan, selection_dir=directory)
+                    if title in CACHEABLE}
+        if not required or set(required) != set(receipt['stages']):
+            raise ValueError('预热阶段不完整')
+        for title, (cwd, args) in required.items():
+            proof = cache.lookup(title, cwd, args)
+            if not proof or receipt['stages'][title] != {'key': proof['key'], 'digest': digest(proof)}:
+                raise ValueError('预热阶段证据已失效')
+        expected = plan.get('warm_previous')
+        if expected is None:
+            return link
+        previous = expected['commit']
+        if (not re.fullmatch('[0-9a-f]{40}', previous) or not plan['warm_paths']
+                or diff_paths(previous, source) != plan['warm_paths']):
+            raise ValueError('增量变更清单不完整')
+        source = previous
+
+
 def validate_evidence(proof: dict, root: Path, commit: str, version: str, plan: dict | None) -> None:
     try:
         context, title = proof['context'], proof['stage']

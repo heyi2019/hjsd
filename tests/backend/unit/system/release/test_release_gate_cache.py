@@ -770,3 +770,94 @@ def test_release_after_warmup_rebuilds_and_drills_without_repeating_suites(tmp_p
     assert schema == 'c' * 64 and calls == ['locks', '--check', 'build', 'drill']
     assert set(plan['stage_cache']) == set(passed) - {'依赖锁文件一致性', '测试依赖', '前端生产构建', '线上结构恢复演练'}
     release.validate_test_plan(plan, target, {'commit': base}, '1.2.4')
+
+
+def test_incremental_warmup_covers_skipped_commits_and_replays_release_chain(tmp_path, monkeypatch):
+    """增量预热按最近有效祖先补测，保留完整发布差异；中途失败、升版及证据失效不可漏测。"""
+    import subprocess
+    monkeypatch.syspath_prepend(str(_repo.REPO_ROOT / 'scripts/ops'))
+    import release_warmup as warm
+    release = warm.release
+
+    def git(*args):
+        return subprocess.check_output(['git', '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid',
+                                        *args], cwd=tmp_path, text=True).strip()
+
+    def change(name, text):
+        file = tmp_path / name
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(text)
+        git('add', '--', name)
+        git('commit', '-qm', name)
+        return git('rev-parse', 'HEAD')
+
+    git('init', '-q')
+    change('.gitignore', 'outputs/\nshared-evidence/\n')
+    base = change('VERSION', '1.2.3')
+    state = {'commit': base, 'version': '1.2.3'}
+    monkeypatch.setattr(warm, 'ROOT', tmp_path)
+    monkeypatch.setattr(release, 'ROOT', tmp_path)
+    monkeypatch.setattr(release, 'git', git)
+    monkeypatch.setenv('HEIJIN_RELEASE_PARALLEL', '0')
+    calls = []
+    monkeypatch.setattr(release, 'run_serial_gate', lambda cwd, args, env: calls.append(args) or [])
+    monkeypatch.setattr(release, 'check_locks', lambda env: None)
+    monkeypatch.setattr(release, 'check_production_schema', lambda env: 'd' * 64)
+
+    def snapshot(sha):
+        calls.clear()
+        warm.snapshot(base, sha, tmp_path / 'outputs' / sha)
+        return json.loads(warm.CACHE.warm_receipt(sha).read_text())
+
+    critical = 'backend/app/core/identity.py'
+    anchor = change(critical, 'a = 1')
+    assert snapshot(anchor)['plan']['mode'] == 'full'
+    a = 'tests/backend/unit/customers/test_first.py'
+    b = 'tests/backend/unit/customers/test_second.py'
+    change(a, 'def test_first(): pass')
+    step = change(b, 'def test_second(): pass')
+    plan = snapshot(step)['plan']
+    assert plan['mode'] == 'selected' and plan['backend_tests'] == [a, b]
+    assert plan['base'] == base and plan['paths'] == sorted([critical, a, b])
+    assert plan['warm_previous']['commit'] == anchor
+    assert any(a in args and b in args for args in calls)
+    doc = change('docs/说明.md', '文字修正')
+    calls.clear()
+    warm.snapshot(base, doc, tmp_path / 'outputs/doc')
+    assert not calls
+    later = change(b, 'def test_second(): assert True')
+    plan = snapshot(later)['plan']
+    assert plan['warm_previous']['commit'] == step and plan['backend_tests'] == [b]
+    assert plan['warm_paths'] == ['docs/说明.md', b]
+    target = change('VERSION', '1.2.4')
+    final = release.warm_test_plan(target, state)
+    assert final['warm_previous'] == plan['warm_previous']
+    calls.clear()
+    release.run_gates(target, '1.2.4', final, production_version='1.2.3')
+    assert [args[-1] for args in calls] == ['--check', 'build']
+    release.validate_test_plan(final, target, state, '1.2.4')
+    assert release.release_test_plan(target, state)['mode'] == 'full'
+    with pytest.raises(ValueError):
+        release.validate_test_plan(dict(final, warm_paths=[b]), target, state, '1.2.4')
+    git('checkout', '--detach', '-q', later)
+    with monkeypatch.context() as altered:
+        altered.setenv('WARMUP_CHANGED_ENV', '1')
+        assert release.warm_test_plan(later, state)['mode'] == 'full'
+    import runpy
+    scope = runpy.run_path(str(_repo.REPO_ROOT / 'scripts/ops/e2e_test_scope.py'))
+    for spec in (*scope['TRADE_SPECS'], scope['SMOKE_SPEC']):
+        (tmp_path / spec).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / spec).touch()
+    monkeypatch.setattr(release, 'backend_selection_understood', lambda paths: True)
+    search = 'frontend/src/customers/shared/list/CustomerListSearch.tsx'
+    module = release.warm_test_plan(change(search, 'export const search = true'), state)
+    assert module.get('frontend_paths') == [search], module
+    assert module['e2e_core'] and module['warm_previous']['commit'] == later
+    risk = change(critical, 'a = 2')
+    assert release.warm_test_plan(risk, state)['mode'] == 'full'
+    warm.CACHE.warm_receipt(step).unlink()
+    with pytest.raises(ValueError):
+        release.validate_test_plan(final, target, state, '1.2.4')
+    assert release.warm_test_plan(later, state)['backend_tests'] == [a, b]
+    warm.CACHE.warm_receipt(anchor).unlink()
+    assert release.warm_test_plan(later, state)['mode'] == 'full'

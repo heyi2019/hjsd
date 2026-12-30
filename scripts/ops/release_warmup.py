@@ -73,9 +73,15 @@ def snapshot(base, commit, output):
         raise ValueError('预检快照不一致')
     version = release.git('show', f'{commit}:VERSION').strip()
     previous = release.git('show', f'{base}:VERSION').strip()
-    plan = release.release_test_plan(commit, {'commit': base})
+    plan = release.warm_test_plan(commit, {'commit': base})
     if plan.get('base') != base or not plan.get('paths'):
         raise ValueError('请刷新线上基准')
+    changes = plan.get('warm_paths', plan['paths'])
+    if plan.get('warm_previous'):
+        print(f"增量预热 {plan['warm_previous']['commit']} → {commit}，新增 {len(changes)} 个文件，累计 {len(plan['paths'])} 个", flush=True)
+    if all(path.startswith('docs/') and path.endswith(('.md', '.txt')) and path != 'docs/版本管理.md' for path in changes):
+        print('仅文档变化，跳过后台测试和构建，不签发新测试凭据', flush=True)
+        return
     static = version == previous and static_scope(plan)
     print(f"{commit} {plan['severity']} {plan['mode']}，静态增量：{static}", flush=True)
     CACHE.warm_receipt(commit).unlink(missing_ok=True)
@@ -147,6 +153,8 @@ def worker(commit):
             checkout(ROOT, root, commit)
             subprocess.run([sys.executable, '-u', 'scripts/ops/release_warmup.py', 'snapshot',
                             base, commit, str(output)], cwd=root, check=True)
+        if not (output / 'passed.json').is_file():
+            return
         CACHE.atomic_json(STATE / (commit + '.json'), {'batch': output.name, 'base': base})
         print(f'提交预检通过 {output.name}')
 

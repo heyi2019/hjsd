@@ -437,6 +437,48 @@ def release_test_plan(commit: str, production: dict, *, browser_only: bool = Fal
     return classify_test_paths(base, commit, paths, browser_only=browser_only)
 
 
+def warm_test_plan(commit: str, production: dict, *, pinned=None) -> dict:
+    """保留线上完整差异，只有已验证的祖先可以抵扣此前覆盖的范围。"""
+    full = release_test_plan(commit, production)
+    base = full.get('base')
+    if not base or not full.get('paths'):
+        return full
+    module = gate_cache_module()
+    try:
+        version = git('show', f'{base}:VERSION').strip()
+        actual = git('show', f'{commit}:VERSION').strip()
+        parent = module.version_parent(ROOT, commit, actual) if actual != version else None
+        if actual != version and (not parent or parent[1] != version):
+            return full
+        source = parent[0] if parent else commit
+        ancestors = git('rev-list', '--first-parent', f'{base}..{source}').splitlines()[1:]
+        if pinned is not None:
+            ancestors = [pinned['commit']] if pinned['commit'] in ancestors else []
+    except (KeyError, TypeError, OSError, ValueError, subprocess.SubprocessError):
+        return full
+
+    environment = gate_environment(module)
+    for previous in ancestors:
+        if not re.fullmatch('[0-9a-f]{40}', previous) or not module.warm_receipt(previous).is_file():
+            continue
+        try:
+            link = module.verified_history(ROOT, previous, base, version, environment, gate_commands, release_diff_paths)
+        except (KeyError, TypeError, AttributeError, OSError, ValueError, subprocess.SubprocessError):
+            continue
+        if pinned is not None and link != pinned:
+            return full
+        delta = release_diff_paths(previous, source)
+        if not delta or any(path in module.VERSION_FILES for path in delta):
+            return full
+        current = classify_test_paths(previous, commit, delta, browser_only=False)
+        if current['mode'] == 'full' or current.get('tooling_only'):
+            return full
+        # 后续选测读取实际依赖路径；发布记录和验包始终使用生产基准与完整路径。
+        return dict(current, base=base, paths=full['paths'], severity=full['severity'],
+                    warm_previous=link, warm_paths=delta, warm_severity=current['severity'])
+    return full
+
+
 def classify_test_paths(base: str, commit: str | None, paths: list[str], *, browser_only: bool) -> dict:
     """复用发布分级。未提交工作区没有候选提交，不能借用 HEAD 的注册表证明。"""
     def fallback(reason: str) -> dict:
@@ -1009,6 +1051,10 @@ def validate_test_plan(plan: dict, commit: str, production: dict, version: str |
         if not version or not isinstance(base_plan['finder_delta'], dict) or 'resume' in plan or 'fresh_checks' in plan:
             raise ValueError('找号复用计划格式无效')
         expected = finder_test_plan(base_plan['finder_delta'].get('commit'), commit, version, production)
+    elif 'warm_previous' in base_plan:
+        if not isinstance(base_plan['warm_previous'], dict) or 'resume' in plan or plan.get('fresh_checks'):
+            raise ValueError('增量预热来源无效')
+        expected = warm_test_plan(commit, production, pinned=base_plan['warm_previous'])
     else:
         expected = release_test_plan(commit, production)
     if base_plan != expected:
@@ -1725,6 +1771,10 @@ def execute_gates(commit: str, version: str, plan: dict | None, versions: dict |
                     assertion = safe_assertion_source(item)
                     if assertion:
                         report.append(f"  - 断言（字面量已隐藏）：`{assertion}`")
+        if plan and plan.get('warm_previous'):
+            report += ['', f"增量预热基准 `{plan['warm_previous']['commit']}`，证据摘要 `{plan['warm_previous']['digest']}`",
+                       f"本段选测 {plan['warm_severity']}，变更文件 {len(plan['warm_paths'])} 个",
+                       *(f"- `{item}`" for item in plan['warm_paths'])]
         if plan and plan.get('stage_cache'):
             sources = sorted({p['warm_source'] for p in plan['stage_cache'].values() if 'warm_source' in p})
             if sources:
@@ -2031,8 +2081,8 @@ def gate_preview(candidate: dict, production: dict) -> dict:
     commit = candidate['source_commit']
     if candidate.get('production_in_source') != 'ancestor' or git('rev-parse', 'HEAD') != commit:
         return {'unavailable': '本地 HEAD 与候选不一致或线上基准未确认'}
-    plan = release_test_plan(commit, production)
     dirty = bool(git('status', '--porcelain', '--untracked-files=normal'))
+    plan = release_test_plan(commit, production) if dirty else warm_test_plan(commit, production)
     reusable = []
     version = candidate.get('suggested_patch_version')
     static = (not dirty and GATE_PREVIEW['static_scope'](plan)
@@ -2054,6 +2104,8 @@ def gate_preview(candidate: dict, production: dict) -> dict:
                 warm_source = commit if pending else proof.get('warm_source', warm_source)
     result = GATE_PREVIEW['estimate'](ROOT, plan, required_gates(plan), reusable)
     result['candidate_version'] = version
+    if plan.get('warm_previous'):
+        result.update(warm_previous=plan['warm_previous']['commit'], warm_paths=plan['warm_paths'])
     if warm_source:
         result['warm_source'] = warm_source
     if static:
@@ -2127,8 +2179,10 @@ def main() -> int:
     if args.finder_baseline is not None:
         plan = finder_test_plan(args.finder_baseline, commit, version, production)
         print(f"已核验全量基准 {args.finder_baseline}，找号补测 {len(plan['backend_paths'])} 个文件", flush=True)
-    else:
+    elif args.no_resume or args.resume_report:
         plan = release_test_plan(commit, production)
+    else:
+        plan = warm_test_plan(commit, production)
     if args.no_resume:
         plan['fresh_checks'] = True
     if args.no_resume and (args.resume_report or args.resume_log):

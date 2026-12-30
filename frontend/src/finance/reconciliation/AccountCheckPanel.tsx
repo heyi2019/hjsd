@@ -65,12 +65,13 @@ export function AccountCheckPanel({ active, onAccount, onTransferRepaired, onSet
       setData(undefined);
       setError(normalizeError(err));
     } finally {
-      if (request.isCurrent(token)) setRefreshing(false);
+      if (request.isCurrent(token)) {
+        setRefreshing(false);
+        // 与核对结果或错误一起提交，避免列表骨架晚一帧出现。
+        onSettled?.(true);
+      }
     }
-  }, [request]);
-  useEffect(() => {
-    if (data || error) onSettled?.(true);
-  }, [data, error, onSettled]);
+  }, [request, onSettled]);
   useEffect(() => { if (active) void reload(); }, [active, reload, revision]);
   function afterRepair() {
     onTransferRepaired?.();

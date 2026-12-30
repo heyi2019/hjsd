@@ -665,8 +665,11 @@ describe("FinancePage：资金流水", () => {
     await screen.findByRole("cell", { name: /经营主池/ });
     await ui.click(screen.getByRole("tab", { name: "资金明细" }));
     await screen.findByText("ZC00001");
+    vi.mocked(cashflowsApi.list).mockClear();
     await ui.click(screen.getByTitle("2"));
     expect(await screen.findByText("FLOW-PAGE-2")).toBeInTheDocument();
+    expect(cashflowsApi.list).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(cashflowsApi.list).mock.lastCall?.[1]?.aborted).toBe(false);
     expect(cashflowsApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ limit: 10, offset: 10 }), expect.any(AbortSignal));
     expect(screen.getByText("总收入").parentElement).toHaveTextContent("5,000.00");
     await ui.click(screen.getByRole("button", { name: "上期" }));

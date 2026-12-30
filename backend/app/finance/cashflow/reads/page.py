@@ -33,6 +33,15 @@ def cashflow_page(
         session=session, **filters,
     ).where(*conditions).cte("matched_flows")
 
+    # 普通分页让 PostgreSQL 分别规划汇总与有序取页，避免复制全部匹配行再排序。
+    # 复杂检索只执行一次，供汇总和分页共用。
+    if (limit <= 100 and offset <= 100 and not conditions and sum_direction is Cashflow.direction
+            and not any(filters.get(key) for key in (
+                "keyword", "proof_numbers", "balance_flows", "exclude_transfers", "order_id",
+                "pool_id", "pool_ids", "category", "created_by", "accounting_attribute",
+            ))):
+        matched = matched.prefix_with("NOT MATERIALIZED", dialect="postgresql")
+
     incoming = matched.c.direction == Direction.IN.value
     outgoing = matched.c.direction == Direction.OUT.value
     totals = select(

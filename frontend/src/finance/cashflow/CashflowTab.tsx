@@ -256,7 +256,7 @@ export function CashflowTab({ active = true, ctrl, periodState, detailTitle, per
           event.stopPropagation();
           orderDialog.current?.open(orderId, event.currentTarget);
         }}>{v}</PermissionButton> : <span>{v}</span>}
-        <CopyableValue inline buttonOnly label="关联订单号" value={v} />
+        <CopyableValue inline buttonOnly nativeTitle label="关联订单号" value={v} />
       </span>;
     } },
     { title: "流水号", dataIndex: "flow_no", width: mobile ? undefined : 128,
@@ -267,7 +267,7 @@ export function CashflowTab({ active = true, ctrl, periodState, detailTitle, per
           onTransferRepaired={ctrl.load} copyLabel="流水号" /> : <span>{v}</span>;
         if (mobile) return number;
         return <span className="cashflow-identifier">{number}
-          {!transfer && <CopyableValue inline buttonOnly label="流水号" value={v} />}
+          {!transfer && <CopyableValue inline buttonOnly nativeTitle label="流水号" value={v} />}
         </span>;
       } },
     { title: "日期", dataIndex: "occurred_on", width: mobile ? undefined : 112 },

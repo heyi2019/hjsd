@@ -45,7 +45,7 @@ function detailFilters(detail?: OverviewDetail) {
 
 /** 资金流水查询域：筛选、服务端汇总、导出和列表状态集中在这里。 */
 export function useCashflowResources(active: boolean, periodState: PeriodState, initialKeyword?: string, detail?: OverviewDetail, pending?: PendingCashflows) {
-  const { sortDesc: cashflowSortDesc, setSortDesc: setCashflowSortDesc, pageSize: defaultPageSize } = useListDefaults("CASHFLOW", 10, active);
+  const { ready: defaultsReady, sortDesc: cashflowSortDesc, setSortDesc: setCashflowSortDesc, pageSize: defaultPageSize } = useListDefaults("CASHFLOW", 10, active);
   const [cashflows, setCashflows] = useState<Cashflow[]>([]);
   const [cashflowTotal, setCashflowTotal] = useState(0);
   const [cashflowTotals, setCashflowTotals] = useState<{
@@ -78,7 +78,10 @@ export function useCashflowResources(active: boolean, periodState: PeriodState, 
   const cashflowTo = detail?.asOf ?? cashflowPeriodState.period?.to ?? "";
   const exportAction = useAsyncAction();
   const filterKey = JSON.stringify([cashflowFrom, cashflowTo, cashflowPoolId, cashflowDirection, cashflowLedgerType, cashflowAttribute, proofException, cashflowCategory, cashflowKeyword, cashflowSortDesc]);
-  const { page: cashflowPage, pageSize: cashflowPageSize, onPageChange: setCashflowPage, setPaging } = useFilterPagination(filterKey, defaultPageSize);
+  const { page: cashflowPage, pageSize: pagingSize, onPageChange: changePage, setPaging } = useFilterPagination(filterKey, defaultPageSize);
+  // 分页状态在 effect 中跟随后台配置。用户手选之前直接用本次配置，避免先按 10 条发请求。
+  const manualPaging = useRef(false);
+  const cashflowPageSize = manualPaging.current ? pagingSize : defaultPageSize;
   useEffect(() => {
     if (appliedKeyword === initialKeyword) return;
     setAppliedKeyword(initialKeyword);
@@ -128,22 +131,35 @@ export function useCashflowResources(active: boolean, periodState: PeriodState, 
   const pageParamsRef = useRef(pageParams);
   pageParamsRef.current = pageParams;
   function prepareCashflows(target?: CashflowDrilldown) {
-    if (!pending || !periodState.ready || appliedKeyword !== initialKeyword) return;
+    if (!pending || !defaultsReady || !periodState.ready || appliedKeyword !== initialKeyword) return;
     const params = target ? {
       ...detailFilters(target), ...listOptions,
       limit: defaultPageSize, offset: 0,
     } : pageParams;
+    preparePage(params);
+    // 桌面与路由切换同批更新，避免先重绘旧总览并清空待接手的请求。
+    if (!target) {
+      if (mobile) setCashflowLoading(true);
+      else startTransition(() => setCashflowLoading(true));
+    }
+  }
+  function preparePage(params: Parameters<typeof cashflowsApi.list>[0]) {
+    if (!pending) return;
     const currentSession = captureApiSession();
     pending.current?.cancel();
     const controller = new AbortController();
     const response = cashflowsApi.list(params, controller.signal);
     void response.catch(() => undefined);
     pending.current = { key: JSON.stringify(params), currentSession, response, cancel: () => controller.abort() };
-    // 桌面与路由切换同批更新，避免先重绘旧总览并清空待接手的请求。
-    if (!target) {
-      if (mobile) setCashflowLoading(true);
-      else startTransition(() => setCashflowLoading(true));
+  }
+  function setCashflowPage(next: number, size: number) {
+    // 在卸载旧行之前启动请求，由下次渲染按会话和完整参数接手。
+    const page = size === cashflowPageSize ? next : 1;
+    if (active && cashflowsReady && (size !== cashflowPageSize || page !== cashflowPage)) {
+      preparePage({ ...pageParams, limit: size, offset: (page - 1) * size });
     }
+    manualPaging.current = true;
+    changePage(page, size);
   }
   const cashflowListRequestRef = useRecoverableQuery(active);
   const mounted = useMountedRef();
@@ -198,7 +214,7 @@ export function useCashflowResources(active: boolean, periodState: PeriodState, 
 
   const lastFilterRef = useRef<{ base: string; keyword: string; revision: number } | null>(null);
   useEffect(() => {
-    if (!active || appliedKeyword !== initialKeyword) {
+    if (!active || !defaultsReady || appliedKeyword !== initialKeyword) {
       lastFilterRef.current = null;
       return;
     }
@@ -221,6 +237,7 @@ export function useCashflowResources(active: boolean, periodState: PeriodState, 
     };
   }, [
     active,
+    defaultsReady,
     appliedKeyword,
     initialKeyword,
     proofException,

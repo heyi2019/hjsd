@@ -67,6 +67,12 @@ function withListDefaults(load: () => Promise<void>, ...scopes: string[]) {
   };
 }
 
+// 百行明细渲染时只预热其他页签的代码，列配置由实际进入的列表读取。
+const panelCode: Record<string, () => Promise<void>> = {
+  "studio-operations": StudioExpensePanel.preload, capital: CapitalPanel.preload,
+  payroll: PayrollPanel.preload, deposits: DepositSection.preload, reconciliations: ReconciliationTab.preload,
+};
+
 const tabModules: Record<string, () => Promise<void>> = {
   cashflows: withListDefaults(CashflowTab.preload, "CASHFLOW"),
   "studio-operations": withListDefaults(StudioExpensePanel.preload, "STUDIO_COMPARISON"),
@@ -211,12 +217,16 @@ function FinanceContent({ mobile, active, activeTab, requestedTab, allowed, reso
   }, [active, activeTab]);
   const { funds, cashflow, studio, deposit, reconciliation, transfer } = useFinancePageController(active, periodState, activeTab, resources, detail ? undefined : initialCashflowKeyword, detail);
   const loadingTab = mobile ? mobileLoading : desktopLoading;
-  const modules = mobile ? tabModules : desktopTabModules;
+  const modules = activeTab === "cashflows" ? panelCode : mobile ? tabModules : desktopTabModules;
   const warmPanels = allowed.filter(key => key !== activeTab && modules[key]).map(key => modules[key]);
   const ready = activeTab === "overview" ? funds.fundsReady
     : activeTab === "cashflows" ? cashflow.cashflowsReady
     : activeTab === "deposits" ? deposit.depositsReady
     : activeTab === "reconciliations" && reconciliation.reconciliationsReady;
+  const prepareFlowColumns = active && activeTab === "overview" && funds.fundsReady && allowed.includes("cashflows");
+  useEffect(() => {
+    if (prepareFlowColumns) void readListDefaults("CASHFLOW");
+  }, [prepareFlowColumns]);
   // 只预读可操作的划转表单。员工和实时余额仍沿用点击时的读取与校验。
   useIdlePreload(active && activeTab === "overview" && funds.fundsReady && !funds.fundsLoading
     && !funds.fundsError && can("finance.transfer") && activePoolList(funds.pools).length >= 2, [warmTransfer]);

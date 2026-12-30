@@ -5,8 +5,8 @@ import { copyText } from "../lib/clipboard";
 import { appMessage } from "./appFeedback";
 import "./CopyableValue.css";
 
-export function CopyableValue({ label, value, inline = false, maskable = false, buttonOnly = false }: {
-  label: string; value: string; inline?: boolean; maskable?: boolean; buttonOnly?: boolean;
+export function CopyableValue({ label, value, inline = false, maskable = false, buttonOnly = false, nativeTitle = false }: {
+  label: string; value: string; inline?: boolean; maskable?: boolean; buttonOnly?: boolean; nativeTitle?: boolean;
 }) {
   const canCopy = value !== "-" && value.trim().length > 0;
   const [revealed, setRevealed] = useState(false);
@@ -22,6 +22,13 @@ export function CopyableValue({ label, value, inline = false, maskable = false, 
     }
   };
 
+  const copyLabel = `复制${label}`;
+  const copyButton = (
+    <button type="button" className="ui-copyable-value__button" aria-label={copyLabel}
+      title={nativeTitle ? copyLabel : undefined} onClick={() => void copy()}>
+      <CopyOutlined />
+    </button>
+  );
   return (
     <span data-identifier={/编号|单号|流水号|合约号/.test(label) || undefined} className={inline ? "ui-copyable-value ui-copyable-value--inline" : "ui-copyable-value"}>
       {!buttonOnly && <span className={protectedValue && !revealed ? "ui-copyable-value__mask" : undefined}>{protectedValue && !revealed ? "••••••" : value}</span>}
@@ -31,18 +38,7 @@ export function CopyableValue({ label, value, inline = false, maskable = false, 
           {revealed ? <EyeOutlined /> : <EyeInvisibleOutlined />}
         </button>
       )}
-      {canCopy ? (
-        <Tooltip title={`复制${label}`}>
-          <button
-            type="button"
-            className="ui-copyable-value__button"
-            aria-label={`复制${label}`}
-            onClick={() => void copy()}
-          >
-            <CopyOutlined />
-          </button>
-        </Tooltip>
-      ) : null}
+      {canCopy && (nativeTitle ? copyButton : <Tooltip title={copyLabel}>{copyButton}</Tooltip>)}
     </span>
   );
 }

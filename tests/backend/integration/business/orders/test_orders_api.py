@@ -148,7 +148,9 @@ class TestOrdersApi:
             json={"event_type": "OPERATE", "operation_type": "IMAGE", "rebate_type": "BUY", "occurred_on": D.isoformat()},
         )
         assert obsolete.status_code == 422
-        assert "Extra inputs are not permitted" in obsolete.text
+        assert obsolete.json()["details"]["errors"] == [
+            {"field": "rebate_type", "msg": "该字段不受支持，请刷新后重试"}
+        ]
         assert seeded_db.scalar(select(OrderEvent.id).where(OrderEvent.order_id == order.id)) is None
         assert seeded_db.scalar(select(Cashflow.id).where(Cashflow.order_id == order.id)) is None
 
@@ -167,8 +169,9 @@ class TestOrdersApi:
             json={"order_type": kind, "trade_date": D.isoformat(), key: value},
         )
         assert response.status_code == 422, response.text
-        assert key in response.text
-        assert "Extra inputs are not permitted" in response.text
+        assert response.json()["details"]["errors"] == [
+            {"field": key, "msg": "该字段不受支持，请刷新后重试"}
+        ]
 
     def test_retired_order_update_and_cancel_order_api(self, seeded_client, seeded_db, headers):
         from app.business.shared.form_config.form_field_admin_ops.writes import create_order_form_field

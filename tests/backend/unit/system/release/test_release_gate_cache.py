@@ -1061,3 +1061,73 @@ def test_backend_business_reuse_checks_stage_without_frontend_success(tmp_path, 
     for commit, saved in ((candidate, plan), (scripts, special)):
         with pytest.raises(ValueError):
             release.validate_test_plan(saved, commit, state)
+
+
+def test_python_move_checks_import_targets_and_selects_consumers(tmp_path, monkeypatch):
+    import subprocess
+    monkeypatch.syspath_prepend(str(_repo.REPO_ROOT / 'scripts/ops'))
+    import local_release as release
+    monkeypatch.setattr(release, 'ROOT', tmp_path)
+
+    def git(*args):
+        return subprocess.check_output(['git', '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid',
+                                        *args], cwd=tmp_path, text=True).strip()
+
+    def write(path, text):
+        file = tmp_path / path
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(text)
+        git('add', '--', path)
+
+    git('init', '-q')
+    old = 'backend/app/finance/cashflow/filters.py'
+    new = 'backend/app/finance/shared/filters.py'
+    router = 'backend/app/finance/cashflow/list_router.py'
+    test = 'tests/backend/integration/finance/cashflow/test_list.py'
+    write(old, 'value = 1\n')
+    write(router, 'from .filters import value as limit\n')
+    write(test, 'from app.finance.cashflow.filters import value\n')
+    git('commit', '-qm', 'base')
+    base = git('rev-parse', 'HEAD')
+    git('rm', '-q', '--', old)
+    write(new, 'value = 1\n')
+    updated = 'from app.finance.shared.filters import value as limit\n'
+    write(router, updated)
+
+    def plan():
+        git('commit', '-qm', 'move')
+        commit = git('rev-parse', 'HEAD')
+        return release.release_test_plan(commit, {'commit': base})
+
+    assert plan()['mode'] == 'full'  # 测试仍引用旧文件
+    write(test, 'from app.finance.shared.filters import value\n')
+    selected = plan()
+    assert selected['mode'] == 'selected' and selected['backend_special']
+    assert test in selected['backend_paths'] and len(selected['e2e_paths']) == 2
+    titles = [title for title, _, _ in release.gate_commands(selected)]
+    assert '后端选测' in titles and '前端选测' not in titles and '全局无环' in titles
+    release.validate_test_plan(selected, git('rev-parse', 'HEAD'), {'commit': base})
+    # 以线上提交为直接基准时没有 warm_previous，也必须能进入门禁。
+    import release_warmup as warm
+    with monkeypatch.context() as snapshot:
+        snapshot.setattr(warm.release, 'git', lambda *args: 'candidate' if args[0] == 'rev-parse'
+                         else '' if args[0] == 'status' else '1.0.0')
+        snapshot.setattr(warm.release, 'warm_test_plan', lambda *_: selected)
+        snapshot.setattr(warm.CACHE, 'warm_receipt', lambda *_: tmp_path / 'receipt')
+        snapshot.setattr(warm, 'cache_for', lambda *_: type('Cache', (), {'context': {}}))
+        snapshot.setattr(warm.release, 'run_gates', lambda *args, **kwargs: ([], None))
+        with pytest.raises(ValueError, match='构建未通过'):
+            warm.snapshot(base, 'candidate', tmp_path)
+    assert release.select_incremental_browser(selected, selected['move_remaining'])
+    assert len(selected['e2e_reused']) == 6
+    write('scripts/ops/release/impact_scope.py', '# release tool\n')
+    combined = plan()
+    assert test in combined['backend_paths'] and 'tests/backend/unit/system/release' in combined['backend_paths']
+    assert '前端选测' in release.required_gates(combined)
+    write(router, updated.replace('as limit', 'as other'))
+    assert plan()['mode'] == 'full'
+    write(router, updated + 'limit += 1\n')
+    assert plan()['mode'] == 'full'
+    write(router, updated)
+    write(new, 'value = 2\n')
+    assert plan()['mode'] == 'full'

@@ -479,3 +479,132 @@ def frontend_suites(root: Path, base: str, commit: str, paths: list[str]) -> lis
                          or not (root / p).is_file() or (root / p).is_symlink() for p in suites):
         return None
     return sorted(suites)
+
+
+def _python_sources(root, revisions):
+    """一次读取指定提交中的源码，避免逐个导入方启动 Git。"""
+    if any('\n' in name or '\r' in name for name in revisions):
+        raise ValueError('非法路径')
+    data = subprocess.check_output(['git', 'cat-file', '--batch'], cwd=root, timeout=20,
+                                   input=''.join(name + '\n' for name in revisions).encode())
+    stream = io.BytesIO(data)
+    contents = {}
+    for name in revisions:
+        _, kind, size = stream.readline().split()
+        if kind != b'blob':
+            raise ValueError('期望源码文件')
+        contents[name] = stream.read(int(size)).decode('utf-8-sig')
+        if stream.read(1) != b'\n':
+            raise ValueError('源码读取不完整')
+    return contents
+
+
+def python_move_scope(root: Path, base: str, commit: str | None, paths: list[str]) -> dict | None:
+    """只认同域、内容完全相同的 Python 迁移。所有业务改动必须能逐项证明。"""
+    from importlib.util import resolve_name
+
+    def module(path):
+        return path.removeprefix('backend/').removesuffix('.py').replace('/', '.')
+
+    def target(node, path):
+        package = module(path).rpartition('.')[0]
+        return resolve_name('.' * node.level + (node.module or ''), package)
+
+    def git(*args):
+        return subprocess.check_output(['git', *args], cwd=root, stderr=subprocess.DEVNULL,
+                                       timeout=15).decode().rstrip('\0').split('\0')
+
+    if not commit or not any(p.startswith('backend/app/') for p in paths):
+        return None
+    try:
+        records = iter(git('diff', '--raw', '-z', '--find-renames=100%', base, commit,
+                           '--', 'backend/app', 'tests/backend'))
+        moves, edits, files = {}, set(), set()
+        for header in records:
+            path = next(records)
+            if header.endswith(' M') and (path in RELEASE_SUPPORT or path.startswith(RELEASE_TESTS + '/')):
+                continue
+            files.add(path)
+            if not header.startswith(':100644 100644 ') or not path.endswith('.py'):
+                return None
+            if header.endswith(' M'):
+                edits.add(path)
+            elif header.endswith(' R100') and path.startswith('backend/app/'):
+                dest = next(records)
+                if Path(path).parts[:3] != Path(dest).parts[:3] or not dest.endswith('.py'):
+                    return None
+                files.add(dest)
+                moves[module(path)] = module(dest)
+                code = _source(root, commit, dest)
+                if any(isinstance(n, ast.ImportFrom) and n.level or
+                       isinstance(n, ast.Name) and n.id in {'__file__', '__package__', '__name__', '__spec__'}
+                       for n in ast.walk(ast.parse(code))):
+                    return None
+            else:
+                return None
+        if not moves or not edits or not files <= set(paths):
+            return None
+        areas = set()
+        for path in files:
+            if path.startswith('tests/backend/'):
+                if not Path(path).match('test_*.py'):
+                    return None
+                continue
+            parts = Path(path).parts
+            if (len(parts) < 5 or parts[2] not in {'business', 'customers', 'finance', 'operations', 'workbench'}
+                    or re.search(r'/(auth|permissions?|roles?|security|migrations?|__init__)([./_]|$)', path)):
+                return None
+            areas.add(parts[2:4])
+        used = set()
+        sources = _python_sources(root, [f'{rev}:{path}' for path in edits for rev in (base, commit)])
+        for path in edits:
+            before = ast.parse(sources[f'{base}:{path}'])
+            after = ast.parse(sources[f'{commit}:{path}'])
+            for tree, mapping in ((before, moves), (after, {})):
+                for node in ast.walk(tree):
+                    if isinstance(node, ast.Import):
+                        for alias in node.names:
+                            if alias.asname and alias.name in mapping:
+                                used.add(alias.name)
+                                alias.name = mapping[alias.name]
+                    if isinstance(node, ast.ImportFrom):
+                        name = target(node, path)
+                        if name in mapping:
+                            used.add(name)
+                        node.module, node.level = mapping.get(name, name), 0
+            if ast.dump(before) != ast.dump(after):
+                return None
+        if used != moves.keys():
+            return None
+        # 检查提交快照中的旧引用，包括没有随迁移改动的相对导入。
+        candidates = git('ls-tree', '-r', '--name-only', '-z', commit, '--', 'tests/backend')
+        tests = {path for path in edits if path.startswith('tests/backend/')}
+        for domain, area in areas:
+            if area == 'shared':
+                continue
+            matches = {p for p in candidates if Path(p).parts[3:5] == (domain, area)
+                       and p.startswith('tests/backend/') and Path(p).match('test_*.py')}
+            if not matches:
+                return None
+            tests.update(matches)
+        if not tests or all(area == 'shared' for _, area in areas):
+            return None
+        pattern = '|'.join(re.escape(name.rsplit('.', 1)[-1]) for name in moves)
+        result = subprocess.run(['git', 'grep', '-lzE', pattern, commit, '--', '*.py'], cwd=root,
+                                capture_output=True, timeout=15)
+        if result.returncode not in (0, 1):
+            return None
+        refs = [item for item in result.stdout.decode().split('\0') if item]
+        for item, code in _python_sources(root, refs).items():
+            path = item.split(':', 1)[1]
+            if any(name in code for name in moves):
+                return None
+            for node in ast.walk(ast.parse(code)):
+                if isinstance(node, ast.ImportFrom):
+                    name = target(node, path)
+                    if name in moves or any(f'{name}.{alias.name}' in moves for alias in node.names):
+                        return None
+        return {'sources': sorted(p for p in files if p.startswith('backend/app/')),
+                'tests': sorted(tests), 'remaining': sorted(set(paths) - files)}
+    except (OSError, ValueError, ImportError, SyntaxError, StopIteration, IndexError, subprocess.SubprocessError):
+        return None

@@ -359,7 +359,10 @@ def test_default_collection_through_reschedule_payment_confirmation_and_delivery
     from app.business.installments.collections import registration
     from app.workbench.notifications import installments as reminders
 
-    now = now_second()
+    # 同日重新约期后推进三分钟，避免夜间运行意外跨入下一履约日。
+    now = now_second().replace(hour=12, minute=0, second=0)
+    for module in (registration, reminders):
+        monkeypatch.setattr(module, "now_second", lambda: now)
     yesterday = now - timedelta(days=1)
     order = _order(seeded_db, order_type="HS", account_id=_account(seeded_db, "default-collection").id)
     _buy(seeded_db, order.id, "70")

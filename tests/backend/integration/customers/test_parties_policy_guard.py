@@ -163,14 +163,12 @@ class TestPartiesActivitySummary:
                 created_by="pytest", updated_by="pytest",
             ))
         seeded_db.flush()
-        returned_rows = []
-        order_rows = []
+        summary_queries = []
 
         def record_rows(_conn, cursor, statement, _params, _context, _many):
-            if "order_events" in statement.lower():
-                returned_rows.append(cursor.rowcount)
-            elif "order_customer_roles" in statement.lower():
-                order_rows.append(cursor.rowcount)
+            sql = statement.lower()
+            if "order_events" in sql or "order_customer_roles" in sql:
+                summary_queries.append(("order_events" in sql, "order_customer_roles" in sql, cursor.rowcount))
 
         connection = seeded_db.connection()
         event.listen(connection, "after_cursor_execute", record_rows)
@@ -182,8 +180,8 @@ class TestPartiesActivitySummary:
         assert result[customer.id]["last_interaction_at"] == datetime(2026, 1, 4)
         assert result[customer.id]["order_roles"] == ["BUYER", "SELLER"]
         assert result[customer.id]["active_order_count"] == 2
-        assert returned_rows == [1]
-        assert order_rows == [1]
+        # 参与角色和事件在同一条 SQL 中按客户聚合。
+        assert summary_queries == [(True, True, 1)]
 
     def test_latest_event_respects_order_owner_scope(self, seeded_db):
         customer = _customer(seeded_db)

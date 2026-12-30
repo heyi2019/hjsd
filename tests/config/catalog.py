@@ -81,6 +81,7 @@ BACKEND_FILE_TO_FUNC: dict[str, str] = {
     "test_account_visibility_contract.py": "B04",
     "test_account_execution_contract.py": "B04",
     "test_api_contract.py": "SYS07",
+    "test_document_contract.py": "SYS11",
     "test_attachments_contract.py": "SYS08",
     "test_attachments_service.py": "SYS08",
     "test_attachments_ocr.py": "SYS08",

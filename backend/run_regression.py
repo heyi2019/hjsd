@@ -161,6 +161,7 @@ CROSSCUT_GROUPS = {"smoke", "p0", "unit"}
 
 GROUPS = {
     "smoke": [
+        "tests/backend/unit/system/contracts/test_document_contract.py",
         "tests/backend/integration/finance/cashflow/test_cashflow_proof_attachments.py",
         "tests/backend/unit/system/contracts/test_api_contract.py",
         "tests/backend/unit/system/contracts/test_request_schema_contract.py",
@@ -460,6 +461,7 @@ GROUPS = {
         "tests/backend/integration/business/profit_allocation/test_profit_allocation.py",
     ],
     "governance": [
+        "tests/backend/unit/system/contracts/test_document_contract.py",
         "tests/backend/integration/settings/attachments/test_attachments_contract.py",
         "tests/backend/integration/settings/audit/test_audit_contract.py",
         "tests/backend/integration/settings/attachments/test_attachments_service.py",

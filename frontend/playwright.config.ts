@@ -90,6 +90,6 @@ export default defineConfig({
     },
   ],
   projects: process.env.ERP_E2E_SAFARI === "1"
-    ? [{ name: "safari", use: { ...devices["iPhone 13"] } }]
-    : [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+    ? [{ name: "safari", grep: /@core\b/, use: { ...devices["iPhone 13"] } }]
+    : [{ name: "chromium", grep: /@core\b/, use: { ...devices["Desktop Chrome"] } }],
 });

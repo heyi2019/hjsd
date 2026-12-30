@@ -1,0 +1,2 @@
+/* 菜单按触发器边框定位，避免行内文本框小于按钮。 */
+.page-content--desktop .orders-create-trigger { display: inline-flex; vertical-align: middle; }

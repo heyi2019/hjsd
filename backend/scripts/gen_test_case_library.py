@@ -62,7 +62,6 @@ from catalog import (  # noqa: E402
     frontend_func_for,
     frontend_file_modules,
     frontend_test_files,
-    is_e2e_test,
     is_frontend_test,
     load_registry,
 )
@@ -478,6 +477,8 @@ def extract_criteria(doc: str | None, body: str, *, frontend: bool = False) -> t
 
 
 def extract_precond(relpath: str, body: str) -> str:
+    if relpath.startswith("tests/ui/"):
+        return "独立 UI 巡检，frontend 下执行 npm run test:ui:audit，无需后端和数据库"
     if relpath.startswith("tests/e2e/") and logic.has_e2e_tag(body, "@mock-ui"):
         return "安装 Playwright Chromium，frontend 下执行 npm run test:e2e:mock，无需后端和数据库"
     if relpath.startswith("tests/e2e/") and "LOCAL_MODULE_E2E" in body:
@@ -625,6 +626,9 @@ def main() -> None:
             if fn.endswith(".spec.ts"):
                 full = os.path.join(dirpath, fn)
                 e2e_entries.append((fn, full, os.path.relpath(full, REPO).replace(os.sep, "/")))
+    # 独立 UI 巡检保留原 Playwright 用例编号，不参与发布发现。
+    for audit in (Path(REPO) / "tests" / "ui").rglob("*.spec.ts"):
+        e2e_entries.append((audit.name, str(audit), audit.relative_to(REPO).as_posix()))
     e2e_entries.sort(key=lambda x: x[2])
     assert e2e_entries, f"扫不到任何 E2E 规格：{e2e_dir}（E2E 用例会静默归零）"
     for fn, full, rel in e2e_entries:
@@ -749,7 +753,7 @@ def _stage(ttype, func, rel, tname, doc, body, primary, related, flow, delegated
     # 旧口径只认 tests/frontend/，tests/e2e/ 被当后端去搜 Python assert / pytest.raises，
     # 于是 53 条明明带 5~16 处 expect 的 Playwright 用例全被标成「无显式断言」（2026-11-05）。
     # 只改合格标准推导；meta_body / 测试方法 / 前置条件 / 输入数据仍按 is_fe 原口径，别一起动。
-    is_js = is_fe or is_e2e_test(rel)
+    is_js = is_fe or ttype == "E2E"
     expected, criteria = extract_criteria(doc, body, frontend=is_js)
     # 测试方法/前置条件/输入数据沿用原口径（前端历来只扫标题、不扫回调体）。
     # 本次只为补「合格标准」，不顺带改写前端这 3 个字段的既有取值。
@@ -799,6 +803,8 @@ def _write_md(cases: list[dict], reg: dict, members=None, scenarios=None) -> Non
         by_type[c["测试层级"]] = by_type.get(c["测试层级"], 0) + 1
     lines.append(f"- 用例定义数：**{len(cases)}**（UT={by_type.get('UT',0)} / "
                  f"IT={by_type.get('IT',0)} / E2E={by_type.get('E2E',0)}）")
+    ui_count = sum(c["自动化测试文件及函数"].startswith("tests/ui/") for c in cases)
+    lines.append(f"- 浏览器用例分组：发布核心 {by_type.get('E2E', 0) - ui_count} 条，独立 UI 巡检 {ui_count} 条。")
     fallback_count = sum("默认P1待复核" in c.get("备注", "") for c in scenarios)
     lines.append(f"- 场景默认 P1 待复核：{fallback_count} 条，可在 CSV 的备注列筛选。")
     lines.append(f"- 登记覆盖场景 **{len(scenarios)}** 个，按原测试编号去重。见[复用映射](测试场景映射.csv)。")

@@ -1081,7 +1081,7 @@ def gate_commands(plan: dict | None = None, *, selection_dir: Path = Path('.')) 
         backend_args = ['env', 'CI=true', 'HEIJIN_LOCAL_RELEASE=1', *backend_args,
                         '--changed-paths-file', str(selection_dir / 'backend-paths.json')]
         frontend_paths_file = selection_dir / 'frontend-paths.json'
-        frontend_args = ['env', f'TEST_CHANGED_PATHS_FILE={frontend_paths_file}', 'npm', 'run', 'test:changed']
+        frontend_args = ['env', 'ERP_RELEASE_GATE=1', f'TEST_CHANGED_PATHS_FILE={frontend_paths_file}', 'npm', 'run', 'test:changed']
     backend_test = ("后端单元测试", ROOT, ["bash", "scripts/ops/test-local.sh", "tests/backend/unit", "-n", "4", "--dist=loadfile", "-q"]) if unit else (
         "后端选测" if selected else "后端全量", backend, backend_args,
     )

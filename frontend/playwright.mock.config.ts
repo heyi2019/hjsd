@@ -15,7 +15,7 @@ export function mockWorkers(cpus: number, load: number, memory: number) {
 const inventory = process.argv.includes("--list") && process.env.ERP_E2E_INVENTORY === "1";
 
 export default defineConfig({
-  testDir: "../tests/e2e",
+  testDir: process.env.ERP_UI_AUDIT === "1" ? "../tests/ui" : "../tests/e2e",
   timeout: 60000,
   updateSnapshots: "none",
   expect: { timeout: 15000 },

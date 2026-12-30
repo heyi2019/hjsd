@@ -16,11 +16,11 @@ afterAll(() => { if (compileCache) rmSync(compileCache, { recursive: true, force
 
 async function selected(paths: string, ...args: string[]): Promise<string> {
   const envCI = args.includes("CI=true");
-  const command = ["scripts/testing/test-changed.mjs", "--list", ...args.filter(arg => arg !== "CI=true")];
+  const command = ["scripts/testing/test-changed.mjs", "--list", ...args.filter(arg => arg !== "CI=true" && arg !== "--release-test")];
   const { stdout } = await execFileAsync(process.execPath, command, {
     cwd: frontend,
     encoding: "utf8",
-    env: { ...process.env, NODE_COMPILE_CACHE: compileCache, CI: String(envCI), TEST_CHANGED_PATHS: paths },
+    env: { ...process.env, ERP_RELEASE_GATE: args.includes("--release-test") ? "1" : "0", NODE_COMPILE_CACHE: compileCache, CI: String(envCI), TEST_CHANGED_PATHS: paths },
   });
   return stdout;
 }
@@ -234,7 +234,7 @@ it("浏览器边界巡检变更定位到模拟站冒烟，沿用 E2E 选测", as
     expect(stdout).toContain("tests/e2e/system/smoke.spec.ts");
     const plan = await selected(source);
     expect(plan).toContain("ui-guards.test.ts");
-    expect(plan).toContain("test:e2e:mock -- system/smoke.spec.ts");
+    expect(plan).toContain("test:ui:audit");
     expect(plan).not.toContain("test:full");
   }
 });
@@ -247,33 +247,34 @@ it("双端页面、样式和守卫变更自动执行一次静态及浏览器验�
   ]) {
     const plan = await selected(files);
     expect(plan.match(/npm run guard/g)).toHaveLength(1);
-    expect(plan.match(/test:e2e:mock -- system\/smoke.spec.ts/g)).toHaveLength(1);
-    expect(plan.indexOf("npm run guard")).toBeLessThan(plan.indexOf("test:e2e:mock"));
+    expect(plan.match(/test:ui:audit/g)).toHaveLength(1);
+    expect(plan.indexOf("npm run guard")).toBeLessThan(plan.indexOf("test:ui:audit"));
   }
-  expect(await selected("frontend/src/business/shared/businessSearch.ts")).not.toContain("test:e2e:mock");
-  expect(await selected("frontend/src/customers/CustomersPage.tsx", "--ci")).not.toContain("test:e2e:mock");
+  expect(await selected("frontend/src/business/shared/businessSearch.ts")).not.toContain("test:ui:audit");
+  expect(await selected("frontend/scripts/ui/form_guard.mjs", "--release-test")).not.toContain("test:ui:audit");
+  expect(await selected("frontend/src/customers/CustomersPage.tsx", "--ci")).not.toContain("test:ui:audit");
 }, 30000);
 
 it("规范和标准表变更都校验验收矩阵，单改文档不启动浏览器", async () => {
   for (const file of ["docs/UI设计规范.md", "docs/UI设计规范变更记录.md", "docs/UI设计/经营中心.md", "docs/UI设计/H5/业务/测试.png"]) {
     const docs = await selected(file);
     expect(docs).toContain("npm run guard:docs");
-    expect(docs).not.toContain("test:e2e:mock");
+    expect(docs).not.toContain("test:ui:audit");
   }
   for (const file of ["standards.mjs", "guard_rules.mjs"]) {
     const rules = await selected("frontend/scripts/ui/" + file);
     expect(rules).toContain("npm run guard:docs");
-    expect(rules).toContain("test:e2e:mock");
+    expect(rules).toContain("test:ui:audit");
   }
 });
 
 it("视口逻辑与截图基线变更也触发界面验收且不重复启动", async () => {
-  for (const item of ["tests/e2e/support/ui-matrix.ts","tests/e2e/support/ui-runtime.ts","frontend/src/app/useCenterReturn.ts","frontend/H5/shared/hooks/useH5Viewport.ts","frontend/H5/shared/hooks/useH5ModalViewport.ts",
+  for (const item of ["tests/e2e/support/ui-matrix.ts","tests/ui/system/smoke.spec.ts","tests/e2e/support/ui-runtime.ts","frontend/src/app/useCenterReturn.ts","frontend/H5/shared/hooks/useH5Viewport.ts","frontend/H5/shared/hooks/useH5ModalViewport.ts",
     "frontend/src/shared/ui/toolbar/toolbarSizes.json", "frontend/src/shared/ui/toolbar/toolbarSelectionWidth.ts",
-    "tests/e2e/system/smoke.spec.ts-snapshots/pc-dark-validation-chromium-linux.png",
-    "tests/e2e/system/smoke.spec.ts-snapshots/pc-dark-validation-chromium-darwin.png"]) {
+    "tests/ui/system/smoke.spec.ts-snapshots/pc-dark-validation-chromium-linux.png",
+    "tests/ui/system/smoke.spec.ts-snapshots/pc-dark-validation-chromium-darwin.png"]) {
     const plan = await selected(item);
-    expect.soft(plan.match(/test:e2e:mock -- system\/smoke.spec.ts/g) ?? []).toHaveLength(1);
+    expect.soft(plan.match(/test:ui:audit/g) ?? []).toHaveLength(1);
     expect.soft(plan).toContain("--update-snapshots=none");
     if (item.endsWith("toolbarSizes.json")) expect.soft(plan).toContain("guard:docs");
   }

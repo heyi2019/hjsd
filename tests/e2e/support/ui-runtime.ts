@@ -32,7 +32,7 @@ export async function verifyFocus(page:Page, theme:string) {
         await waitForStableLayout(page);
         if(key==="validation") {
           await dialog.getByRole("button",{name:"建档"}).click();
-          await expect(dialog.getByText("请输入名字",{exact:true}).first()).toBeVisible();
+          await expect(dialog.getByText("请输入客户名字",{exact:true}).first()).toBeVisible();
         }
       }
       if(modal) await expect(dialog).toBeVisible();

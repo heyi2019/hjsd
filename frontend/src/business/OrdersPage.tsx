@@ -1,3 +1,4 @@
+import "./OrdersPage.css";
 import { prepareInstallmentTab } from "./installments/installmentEntry";
 import { useNavigationHandler } from "@/shared/hooks/useNavigationHandler";
 import { readListDefaults } from "@/shared/lib/lists/listColumns";
@@ -143,7 +144,7 @@ function OrdersPageContent({ location, navigate, initialTab, initialMine = false
       }}
       trigger={["click"]}
     >
-      <span>
+      <span className="orders-create-trigger">
         <ListActionButton permission="order.create" aria-haspopup="menu" aria-expanded={createMenuOpen}>新建订单</ListActionButton>
       </span>
     </Dropdown>

@@ -188,12 +188,12 @@ const uiChanged = repoChanges.some(path =>
   path === "tests/fixtures/shared/ui/sections.json" ||
   /^frontend\/(src|H5)\/.*\.(css|tsx)$/.test(path) || /^frontend\/scripts\/ui\/[^/]+\.mjs$/.test(path)
   || /^frontend\/H5\/shared\/hooks\/useH5(?:Modal)?Viewport\.ts$/.test(path)
-  || /^tests\/e2e\/system\/smoke\.spec\.ts-snapshots\/.+\.png$/.test(path)
+  || /^tests\/ui\/system\/smoke\.spec\.ts-snapshots\/.+\.png$/.test(path)
   || /^frontend\/src\/shared\/ui\/toolbar\/(?:toolbarSizes\.json|toolbarSelectionWidth\.ts)$/.test(path)
   || /^frontend\/(src|H5)\/shared\/ui\/.*\.ts$/.test(path)
   || path === "frontend/src/app/useCenterReturn.ts"
   || path === "frontend/src/shared/hooks/useOverlayFocusReturn.ts"
-  || path === "frontend/src/shared/forms/fixedFormPurposes.json" || path === "tests/e2e/system/smoke.spec.ts");
+  || path === "frontend/src/shared/forms/fixedFormPurposes.json" || path === "tests/ui/system/smoke.spec.ts");
 const regions = new Set();
 const changedTests = new Set();
 const sharedChanges = new Set();
@@ -333,10 +333,10 @@ if (checkStyles) {
   else execFileSync(process.platform === "win32" ? "npm.cmd" : "npm", ["run", "guard"], { cwd: FRONTEND, stdio: "inherit" });
 }
 
-// 本地使用独立的模拟站。CI 浏览器任务在安装 Chromium 后按同一变更范围执行。
-if (uiChanged) {
-  const args = ["run", "test:e2e:mock", "--", "system/smoke.spec.ts", "--update-snapshots=none", "--retries=0", "--output=../outputs/ui-boundary-check"];
-  if (ci) console.log("浏览器边界检查由 E2E 门禁选测 system/smoke.spec.ts");
+// 本地开发自动巡检，发布仅执行核心浏览器用例。
+if (uiChanged && process.env.ERP_RELEASE_GATE !== "1") {
+  const args = ["run", "test:ui:audit", "--", "--update-snapshots=none", "--retries=0", "--output=../outputs/ui-boundary-check"];
+  if (ci) console.log("UI 巡检独立运行，发布门禁仅选核心规格");
   else if (listOnly) console.log("将执行：npm " + args.join(" "));
   else execFileSync(process.platform === "win32" ? "npm.cmd" : "npm", args, { cwd: FRONTEND, stdio: "inherit" });
 }

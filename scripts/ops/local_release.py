@@ -605,11 +605,15 @@ def warm_test_plan(commit: str, production: dict, *, pinned=None) -> dict:
         if current['mode'] == 'full' and coverage is None:
             moved = python_move_plan(impact, previous, source, delta)
             specs = moved['e2e_paths'] if moved else []
-            if moved and moved['move_web'] and select_frontend(moved, impact, previous, source, moved['move_remaining']):
+            if not moved or not moved['move_web']:
+                return full
+            if select_frontend(moved, impact, previous, source, moved['move_remaining']):
                 moved['e2e_paths'] = specs
                 current = moved
             else:
-                return full
+                # 页面图不完整时仅扩大前端与浏览器检查，保留已证明的后端迁移边界。
+                current.update(backend_special=True, backend_paths=moved['backend_paths'],
+                               move_paths=moved['move_paths'], impact_scope='后端迁移专项，前端完整回归')
         elif coverage and not coverage['web']:
             current = impact.release_specialty_plan(previous, delta, coverage)
         elif current['mode'] == 'full':
@@ -641,6 +645,13 @@ def classify_test_paths(base: str, commit: str | None, paths: list[str], *, brow
     if migration := next((path for path in paths if path.startswith('backend/alembic/')), None):
         return fallback(f'P0 全站或关键基础设施变更：数据库迁移 {migration}')
     impact = release_impact_module()
+    material = [p for p in paths if not impact.independent_inspection(p)]
+    if len(material) != len(paths):
+        if not material:
+            return dict(base=base, paths=paths, mode='static', severity='P3', e2e_mode='none',
+                        e2e_paths=[], impact_scope='独立 UI 巡检')
+        scoped = classify_test_paths(base, commit, material, browser_only=browser_only)
+        return dict(scoped, paths=paths)
     moved = python_move_plan(impact, base, commit, paths)
     if moved and not moved['move_web']:
         return moved

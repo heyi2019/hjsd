@@ -1131,3 +1131,21 @@ def test_python_move_checks_import_targets_and_selects_consumers(tmp_path, monke
     write(router, updated)
     write(new, 'value = 2\n')
     assert plan()['mode'] == 'full'
+
+
+def test_ui_inspection_does_not_expand_release_or_hide_unknown_changes(monkeypatch):
+    monkeypatch.syspath_prepend(str(_repo.REPO_ROOT / 'scripts/ops'))
+    import local_release as release
+
+    scope = release.release_impact_module()
+    audit = 'tests/ui/system/smoke.spec.ts'
+    page = 'frontend/src/shared/ui/toolbar/ListFilterBar.tsx'
+    tools = ['scripts/ops/local_release.py', 'tests/frontend/unit/system/test-changed.test.ts']
+    assert scope.backend_specialties([page, audit, *tools]) == scope.backend_specialties([page, *tools])
+    assert scope.backend_specialties([audit, 'backend/app/core/security.py']) is None
+    assert scope.backend_specialties([audit, 'tests/ui/setup.ts']) is None
+    plan = release.classify_test_paths('base', None, [audit], browser_only=False)
+    assert plan['paths'] == [audit] and plan['e2e_mode'] == 'none'
+    assert not {'后端全量', '前端全量', '浏览器 E2E'}.intersection(release.required_gates(plan))
+    critical = release.classify_test_paths('base', None, [audit, 'backend/alembic/upgrade.py'], browser_only=False)
+    assert critical['mode'] == 'full'

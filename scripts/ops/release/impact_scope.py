@@ -389,8 +389,14 @@ CROSS_TESTS = [
 ]
 
 
+def independent_inspection(path: str) -> bool:
+    # 仅巡检规格本身独立，公共夹具、配置和发布用规格仍需要分析。
+    return bool(re.fullmatch(r'tests/ui/(?:[\w-]+/)*[\w.-]+\.spec\.ts', path))
+
+
 def backend_specialties(paths: list[str]) -> dict | None:
     tooling = web = False
+    paths = [p for p in paths if not independent_inspection(p)]
     for path in paths:
         if path in {'VERSION', 'frontend/VERSION', 'frontend/H5/VERSION',
                     'AGENTS.md', '.agents/skills/erp-performance-audit/SKILL.md'}:

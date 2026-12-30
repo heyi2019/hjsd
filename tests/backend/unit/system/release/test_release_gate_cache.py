@@ -1473,21 +1473,49 @@ def test_backend_handoff_only_drains_superseded_dev_files(tmp_path, monkeypatch)
     assert session.exitstatus != 0
 
 
-def test_web_warm_dependencies_and_case_identity(tmp_path):
+def test_web_warm_dependencies_and_case_identity(tmp_path, capsys):
+    """前端按引用复用，发布工具和文档只使相关读盘测试失效，缺少可信依赖图时拒绝复用。"""
     import runpy
+    import subprocess
 
     scope = runpy.run_path(str(_repo.REPO_ROOT / 'scripts/ops/release/web_evidence.py'))
     a, b = 'tests/frontend/a.test.ts', 'tests/frontend/b.test.ts'
     source = 'frontend/src/business/orders.ts'
     tree = {a: '1', b: '2', source: '3', 'setup': '4'}
     deps = {a: [a, source], b: [b]}
+    graph = dict(local=[a, b, source], deps=deps, externalTests=[b])
+
+    # 同时检查真实 TypeScript 导入图：固定样式读取与启动脚本的测试应区别处理。
+    business = 'tests/frontend/module/workbench/WorkbenchPage.test.tsx'
+    tooling = 'tests/frontend/unit/system/test-changed.test.ts'
+    actual = json.loads(subprocess.check_output(
+        ['node', 'frontend/scripts/testing/shared-ui-impact.mjs', str(_repo.REPO_ROOT), '--warm-dependencies'],
+        cwd=_repo.REPO_ROOT, input=json.dumps([business, tooling]), text=True, timeout=60))
+    assert actual['externalTests'] == [tooling]
+
     def keys(**updates):
-        return scope['dependency_keys']({**tree, **updates}, deps, 'env')
+        return scope['frontend_keys']({**tree, **updates}, graph, 'env')[0]
     before = keys()
     changed = keys(**{source: '5'})
     assert before[a] != changed[a] and before[b] == changed[b]
     assert all(keys(setup='6')[p] != before[p] for p in deps)
+    # 业务测试与读盘守卫分开核验，工具新增、删除不改变业务文件的公共键。
+    for path in ('docs/testing/测试规范.md', 'scripts/ops/local_release.py',
+                 'tests/backend/unit/system/release/test_release_local_contract.py',
+                 'frontend/scripts/testing/shared-ui-impact.mjs'):
+        revised = keys(**{path: 'new'})
+        assert revised[a] == before[a] and revised[b] != before[b]
+    for path in ('package-lock.json', 'tests/config/setup.ts', 'frontend/vitest.config.ts',
+                 'frontend/scripts/testing/test-full-sharded.mjs'):
+        assert all(keys(**{path: 'new'})[test] != before[test] for test in deps)
+    with pytest.raises(KeyError):
+        scope['frontend_keys'](tree, dict(local=[a, b], deps=deps), 'env')
     receipt = tmp_path / 'receipt.json'
+    _, inputs = scope['frontend_keys'](tree, graph, 'env')
+    scope['save'](cache_module(), receipt, before, inputs)
+    revised, current = scope['frontend_keys']({**tree, 'docs/testing/测试规范.md': 'v2'}, graph, 'env')
+    assert scope['consume'](receipt, revised, current) == {a: before[a]}
+    assert '工具或文档' in capsys.readouterr().out
     scope['save'](cache_module(), receipt, before)
     assert scope['consume'](receipt, changed) == {b: before[b]}
     assert not scope['consume'](receipt, before)

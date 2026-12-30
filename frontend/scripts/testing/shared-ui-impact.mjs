@@ -212,16 +212,32 @@ export function sharedConsumers(root, paths, parents = reverseImports(root), ori
   return files.size && tests.size ? { consumers: [...files].sort(), tests: [...tests].sort() } : null;
 }
 
+// 区分「需要观察业务源码」与「可能读取仓库工具或文档」。只豁免能定位的静态资源。
+function readsExternalInputs(text) {
+  const remaining = text
+    .replace(/\breadFileSync\(\s*resolve\(\s*(?:root|process\.cwd\(\))\s*,\s*["'](?:frontend\/[\w/-]+\.css|public\/[\w/-]+\.js|index\.html)["']\s*\)\s*,\s*["']utf8["']\s*\)/g, "")
+    .replace(/(?:const\s+\{\s*readFileSync\s*\}\s*=\s*await\s+import\(["'](?:node:)?fs["']\)|import\s+\{\s*readFileSync\s*\}\s+from\s+["'](?:node:)?fs["'])/g, "")
+    .replace(/(?:^|\/)VERSION\?raw/g, "");
+  return /["'](?:node:)?(?:fs|child_process|worker_threads)(?:\/|["'])|\breadFileSync|import\.meta\.glob|\?raw|["'\x60](?:\.\.\/)*(?:docs|scripts\/ops|tests\/backend|scripts\/testing)\//.test(remaining);
+}
+
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(3);
   if (args[0] === "--warm-dependencies") {
     const root = resolve(process.argv[2]);
     const graph = new Map();
     const broad = new Set();
+    const external = new Set();
     for (const [child, parents] of reverseImports(root)) {
       const name = relative(root, child);
       if (!graph.has(name)) graph.set(name, []);
-      if (/\.tsx?$/.test(child) && /(?:["'](?:node:)?fs|readFile|import\.meta\.glob|\?raw|vi\.(?:doMock|mock|importActual)\s*\(\s*[^"'\s])/.test(readFileSync(child, "utf8"))) broad.add(name);
+      if (/\.tsx?$/.test(child)) {
+        const text = readFileSync(child, "utf8");
+        if (readsExternalInputs(text)) external.add(name);
+        if (/(?:["'](?:node:)?fs|readFile|import\.meta\.glob|\?raw|vi\.(?:doMock|mock|importActual)\s*\(\s*[^"'\s])/.test(text)) broad.add(name);
+      } else if (!child.endsWith(".css") && !child.endsWith(".json")) {
+        external.add(name);
+      }
       for (const parent of parents) {
         const path = relative(root, parent);
         if (!graph.has(path)) graph.set(path, []);
@@ -237,18 +253,19 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     const local = [...graph.keys()].filter(p => !setup.has(p) && !sensitive.test(p) &&
       ((businessFile.test(p) && /(?<!\.d)\.tsx?$/.test(p)) || /^tests\/frontend\/.*\.(test|spec)\.tsx?$/.test(p)));
     const deps = {};
-    const broadTests = [];
+    const externalTests = [];
+    const sharedReader = [...setup].some(file => external.has(file));
     for (const test of JSON.parse(readFileSync(0, "utf8"))) {
       if (!graph.has(test)) throw Error("测试未纳入依赖图 " + test);
       const files = closure([test]);
+      if (sharedReader || [...files].some(file => external.has(file))) externalTests.push(test);
       if ([...files].some(p => broad.has(p))) {
-        broadTests.push(test);
         deps[test] = local;
       } else {
         deps[test] = local.filter(p => files.has(p));
       }
     }
-    process.stdout.write(JSON.stringify({ local, deps, broadTests }));
+    process.stdout.write(JSON.stringify({ local, deps, externalTests }));
   } else if (args[0] === "--pages") {
     const { smokeTests } = await import("./test-layers.mjs");
     const suites = sharedUiImpact(process.argv[2], new Set(), new Set(args.slice(1)), true);

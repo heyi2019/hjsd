@@ -12,34 +12,72 @@ def digest(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
 
 
-def consume(receipt, keys):
+def consume(receipt, keys, fingerprints=None):
     try:
         data = json.loads(receipt.read_text())
         if data['digest'] == digest(data['passed']):
-            return {p: key for p, key in keys.items() if data['passed'].get(p) == key}
+            hits = {p: key for p, key in keys.items() if data['passed'].get(p) == key}
+            if fingerprints is not None:
+                explain_misses(data, fingerprints, hits)
+            return hits
     except (OSError, ValueError, TypeError, KeyError, AttributeError):
         pass
     finally:
         receipt.unlink(missing_ok=True)
+    if fingerprints is not None:
+        print(f'前端补测原因 找不到匹配凭据或校验失败 {len(keys)}', flush=True)
     return {}
 
 
-def save(module, receipt, passed):
+def save(module, receipt, passed, fingerprints=None):
     if passed:
-        module.atomic_json(receipt, {'passed': passed, 'digest': digest(passed)})
+        module.atomic_json(receipt, {'passed': passed, 'digest': digest(passed), 'inputs': fingerprints})
 
 
-def dependency_keys(tree, deps, identity, local=None):
-    if local is None:
-        local = set().union(*deps.values())
-    common = digest([identity, sorted(local), {p: oid for p, oid in tree.items() if p not in local}])
-    return {p: digest([common, p, tree[p], {d: tree[d] for d in files}]) for p, files in deps.items()}
+def frontend_keys(tree, graph, identity):
+    """只收窄已登记的非运行输入。运行器、依赖锁、配置和未知路径仍共同校验。"""
+    if not isinstance(graph['externalTests'], list):
+        raise ValueError('缺少可校验的读盘清单')
+    external = set(graph['externalTests'])
+    if not external <= graph['deps'].keys():
+        raise ValueError('读盘测试清单与选测范围不符')
+    auxiliary = {p for p in tree if (
+        p.startswith('docs/testing/') and p.endswith(('.md', '.csv'))
+        or p.startswith('tests/backend/') and Path(p).match('test_*.py')
+        or p.startswith('scripts/ops/release/') and p.endswith('.py')
+        or p in {'scripts/ops/local_release.py', 'scripts/ops/release_warmup.py',
+                 'frontend/scripts/testing/shared-ui-impact.mjs'})}
+    local = set(graph['local'])
+    excluded = local | auxiliary
+    shared = digest([identity, sorted(local), {p: oid for p, oid in tree.items() if p not in excluded}])
+    tools = digest({p: tree[p] for p in auxiliary})
+    inputs = {p: [shared, tree[p], digest({d: tree[d] for d in files}), tools if p in external else None]
+              for p, files in graph['deps'].items()}
+    return {p: digest([p, values]) for p, values in inputs.items()}, inputs
+
+
+def explain_misses(data, fingerprints, hits):
+    previous = data.get('inputs') or {}
+    counts = {}
+    for path in fingerprints.keys() - hits.keys():
+        if path not in data['passed']:
+            reason = '无通过记录'
+        elif path not in previous:
+            reason = '旧版凭据'
+        else:
+            labels = ('公共输入', '测试文件', '引用依赖', '工具或文档')
+            reason = next((label for label, old, new in zip(labels, previous[path], fingerprints[path])
+                           if old != new), '凭据不一致')
+        counts[reason] = counts.get(reason, 0) + 1
+    if counts:
+        print('前端补测原因 ' + json.dumps(counts, ensure_ascii=False, sort_keys=True), flush=True)
 
 
 def run_web(cache, module, title, cwd, args, env, runner, check):
     root, ctx = cache.root, cache.context
     browser = title == '浏览器 E2E'
     full = title == '前端全量'
+    fingerprints = None
     if not (root / '.git').exists():
         return runner(cwd, args, env)
     identity = [title, ctx['environment'], ctx['version'], cache.plan.get('base')]
@@ -68,22 +106,17 @@ def run_web(cache, module, title, cwd, args, env, runner, check):
             data = json.loads(graph)
             if data['deps'].keys() != files:
                 raise ValueError('依赖图缺少测试')
-            # 用例库生成时间及编号变更仅影响直接读取文件的测试。
-            local = set(data['local'])
-            generated = {'docs/testing/测试用例库.csv', 'docs/testing/测试用例库.md'} & tree.keys()
-            for test in data['broadTests']:
-                data['deps'][test].extend(sorted(generated))
-            keys = dependency_keys(tree, data['deps'], identity, local | generated)
+            keys, fingerprints = frontend_keys(tree, data, identity)
     except (OSError, subprocess.SubprocessError, KeyError, TypeError, ValueError) as exc:
         print(f'{title}凭据无法核对，执行原计划：{exc}', flush=True)
         return runner(cwd, args, env)
     receipt = module.shared_directory() / 'web-results' / (digest(identity) + '.json')
-    hits = consume(receipt, keys)
+    hits = consume(receipt, keys, fingerprints)
     label = 'E2E 用例' if browser else title + '文件'
     print(f'{label}：复用 {len(hits)}，执行 {len(keys)-len(hits)}，共 {len(keys)}', flush=True)
     if hits.keys() == keys.keys():
         check()
-        save(module, receipt, hits)
+        save(module, receipt, hits, fingerprints)
         return []
     if browser:
         return run_cases(module, receipt, keys, hits, expected, evidence, directory, cwd, args, env, runner, check)
@@ -116,10 +149,13 @@ def run_web(cache, module, title, cwd, args, env, runner, check):
             passed.update(rows)
     verified = {**hits, **{p: keys[p] for p in passed if p in keys}}
     if marker.exists():
+        # 交接清单仅用于复盘，永远不作为通过凭据读取。
+        module.atomic_json(receipt.parent / 'handoffs' / (ctx['commit'] + '.json'),
+                           {'commit': ctx['commit'], 'files': sorted(verified)})
         failure = failure or subprocess.CalledProcessError(1, args)
         print(f'前端交接：已验证 {len(verified)}，待验证 {len(keys)-len(verified)}', flush=True)
     if not failure or verified.keys() < keys.keys():
-        save(module, receipt, verified)
+        save(module, receipt, verified, fingerprints)
     if failure:
         raise failure
     if verified.keys() != keys.keys():

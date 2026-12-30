@@ -633,3 +633,140 @@ def test_finder_delta_replay_checks_content_when_generated_counts_differ(tmp_pat
     changed = commit('unverified')
     with pytest.raises(ValueError):
         delta['receipt_chain'](tmp_path, base, changed, [base, source])
+
+
+@pytest.mark.parametrize('mode', ['full', 'selected'])
+def test_version_only_release_uses_completed_warmup_and_rechecks_source(tmp_path, mode):
+    """升版只复用已完成预热的同范围测试；改源码、基准、命令、环境或作废证据均须重跑。"""
+    import subprocess
+
+    module = cache_module()
+
+    def git(*args):
+        return subprocess.check_output(['git', '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid',
+                                        *args], cwd=tmp_path, text=True).strip()
+
+    def commit(files):
+        for name, value in files.items():
+            path = tmp_path / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(value)
+        git('add', '--', *files)
+        git('commit', '-qm', 'fixture')
+        return git('rev-parse', 'HEAD')
+
+    git('init', '-q')
+    base = commit({'VERSION': '1.2.3', 'frontend/VERSION': '1.2.3', 'frontend/H5/VERSION': '1.0.0',
+                   'docs/版本管理.md': '## 版本发布记录\n\n### V1.2.3\n'})
+    source = commit({'frontend/src/orders.ts': 'export const count = 1'})
+    plan = dict(mode=mode, severity='P0' if mode == 'full' else 'P1', base=base, paths=['frontend/src/orders.ts'])
+    stage = '前端全量' if mode == 'full' else '前端选测'
+    command = [stage, tmp_path, ['npm', 'run', 'test']]
+    old = module.GateCache(tmp_path, source, '1.2.3', plan, {}, tmp_path)
+    report, log = evidence(tmp_path, old, stage)
+    assert old.record(*command, report, log)
+    metadata = {'VERSION': '1.2.4', 'frontend/VERSION': '1.2.4', 'frontend/H5/VERSION': '1.0.1',
+                'docs/版本管理.md': '## 版本发布记录\n\n### V1.2.4\n更新说明\n\n### V1.2.3\n'}
+    target = commit(metadata)
+    current = dict(plan, paths=sorted([*metadata, *plan['paths']]))
+
+    def candidate(sha=target, env=None, **changes):
+        return module.GateCache(tmp_path, sha, '1.2.4', dict(current, **changes), env or {}, tmp_path)
+
+    assert candidate().lookup(*command) is None
+    old.publish_warmup([command])
+    proof = candidate().lookup(*command)
+    assert proof and proof['context']['commit'] == source
+    module.validate_evidence(proof, tmp_path, target, '1.2.4', current)
+    assert candidate().lookup('前端生产构建', tmp_path, ['npm', 'run', 'build']) is None
+    assert candidate().lookup(stage, tmp_path, ['npm', 'run', 'other']) is None
+    assert candidate(base='f' * 40).lookup(*command) is None
+    assert candidate(env={'CI': 'true'}).lookup(*command) is None
+    assert candidate(e2e_mode='none').lookup(*command) is None
+    assert candidate(fresh_checks=True).lookup(*command) is None
+    receipt = module.warm_receipt(source)
+    content = receipt.read_bytes()
+    receipt.write_text('{}')
+    assert candidate().lookup(*command) is None
+    with pytest.raises(ValueError):
+        module.validate_evidence(proof, tmp_path, target, '1.2.4', current)
+    receipt.write_bytes(content)
+    git('checkout', '--detach', '-q', source)
+    edited = commit({**metadata, 'docs/版本管理.md': metadata['docs/版本管理.md'].replace('V1.2.3', 'V0.0.0')})
+    assert candidate(edited).lookup(*command) is None
+    git('checkout', '--detach', '-q', source)
+    changed = commit({**metadata, 'frontend/src/orders.ts': 'export const count = 2'})
+    assert candidate(changed).lookup(*command) is None
+    with pytest.raises(ValueError):
+        module.validate_evidence(proof, tmp_path, changed, '1.2.4', current)
+    candidate().invalidate(*command)
+    assert candidate().lookup(*command) is None
+    with pytest.raises(ValueError):
+        module.validate_evidence(proof, tmp_path, target, '1.2.4', current)
+    old.invalidate(*command)
+    assert candidate().lookup(*command) is None
+    with pytest.raises(ValueError):
+        module.validate_evidence(proof, tmp_path, target, '1.2.4', current)
+
+
+def test_release_metadata_does_not_start_click_performance_gate():
+    """仅发布元数据不触发点击巡检，业务开发仍按板块检查。"""
+    import runpy
+    affected = runpy.run_path(str(_repo.REPO_ROOT / 'scripts/ops/performance_gate.py'))['affected']
+    metadata = ['VERSION', 'frontend/VERSION', 'frontend/H5/VERSION', 'docs/版本管理.md']
+    assert affected(metadata) == []
+    assert affected([*metadata, 'frontend/src/business/OrdersPage.tsx']) == ['business']
+
+
+def test_release_after_warmup_rebuilds_and_drills_without_repeating_suites(tmp_path, monkeypatch):
+    """真实 Git 升版前后使用同一预热记录，构建、依赖锁和生产演练仍实跑。"""
+    import subprocess
+    monkeypatch.syspath_prepend(str(_repo.REPO_ROOT / 'scripts/ops'))
+    import release_warmup as warm
+    release = warm.release
+
+    def git(*args):
+        return subprocess.check_output(['git', '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid',
+                                        *args], cwd=tmp_path, text=True).strip()
+
+    git('init', '-q')
+    (tmp_path / '.gitignore').write_text('outputs/\nshared-evidence/\n')
+    (tmp_path / 'VERSION').write_text('1.2.3\n')
+    git('add', '--', '.gitignore', 'VERSION')
+    git('commit', '-qm', 'base')
+    base = git('rev-parse', 'HEAD')
+    (tmp_path / 'code.py').write_text('x = 1\n')
+    git('add', '--', 'code.py')
+    git('commit', '-qm', 'source')
+    source = git('rev-parse', 'HEAD')
+    monkeypatch.setattr(warm, 'ROOT', tmp_path)
+    monkeypatch.setattr(release, 'ROOT', tmp_path)
+    monkeypatch.setattr(release, 'git', git)
+    monkeypatch.setenv('HEIJIN_RELEASE_PARALLEL', '0')
+    monkeypatch.delenv('ERP_RELEASE_GATE', raising=False)
+    calls = []
+
+    def run(_cwd, args, env):
+        if args[-1] == 'check':
+            assert env['ERP_RELEASE_GATE'] == '1'
+        calls.append(args[-1])
+        return []
+
+    monkeypatch.setattr(release, 'run_serial_gate', run)
+    monkeypatch.setattr(release, 'check_locks', lambda env: calls.append('locks'))
+    monkeypatch.setattr(release, 'check_production_schema', lambda env: calls.append('drill') or 'c' * 64)
+    warm.snapshot(base, source, tmp_path / 'outputs/warm')
+    assert 'build' in calls and 'drill' not in calls
+    preview = release.gate_preview(dict(source_commit=source, production_in_source='ancestor',
+                                        suggested_patch_version='1.2.4'), dict(commit=base, version='1.2.3'))
+    assert {'前端全量', '后端全量', '浏览器 E2E'} <= set(preview['reusable'])
+    assert preview['candidate_version'] == '1.2.4'
+    (tmp_path / 'VERSION').write_text('1.2.4\n')
+    git('commit', '-qm', 'release', '--', 'VERSION')
+    target = git('rev-parse', 'HEAD')
+    plan = release.release_test_plan(target, {'commit': base})
+    calls.clear()
+    passed, schema = release.run_gates(target, '1.2.4', plan, production_version='1.2.3')
+    assert schema == 'c' * 64 and calls == ['locks', '--check', 'build', 'drill']
+    assert set(plan['stage_cache']) == set(passed) - {'依赖锁文件一致性', '测试依赖', '前端生产构建', '线上结构恢复演练'}
+    release.validate_test_plan(plan, target, {'commit': base}, '1.2.4')

@@ -205,11 +205,89 @@ def evidence_key(context, title, command, inputs):
     return digest({'context': binding, 'stage': title, 'command': command})
 
 
+VERSION_FILES = {'VERSION', 'frontend/VERSION', 'frontend/H5/VERSION'}
+RELEASE_FILES = VERSION_FILES | {'docs/版本管理.md'}
+
+
+def warm_receipt(commit):
+    return shared_directory() / 'warm-release' / f'{commit}.json'
+
+
+@lru_cache(maxsize=32)
+def version_parent(root, commit, version):
+    """只接受一次普通升版提交。校验 Git 对象，不依赖工作区或提交说明。"""
+    if not re.fullmatch('[0-9a-f]{40}', commit) or not (root / '.git').exists():
+        return None
+
+    def read(*args):
+        return subprocess.check_output(['git', *args], cwd=root, timeout=30, stderr=subprocess.DEVNULL).decode()
+
+    try:
+        parents = read('show', '-s', '--format=%P', commit).split()
+        if len(parents) != 1:
+            return None
+        parent = parents[0]
+        paths = set(read('diff', '--name-only', '-z', '--no-renames', parent, commit).rstrip('\0').split('\0'))
+        if 'VERSION' not in paths or not paths <= RELEASE_FILES:
+            return None
+        for path in paths:
+            if not read('ls-tree', commit, '--', path).startswith('100644 blob '):
+                return None
+            value = read('show', f'{commit}:{path}')
+            if path in VERSION_FILES:
+                if not re.fullmatch(r'\d+\.\d+\.\d+\n?', value):
+                    return None
+                if path == 'VERSION' and value.strip() != version:
+                    return None
+            else:
+                old = read('show', f'{parent}:{path}')
+                header, marker, history = old.partition('## 版本发布记录\n')
+                prefix = header + marker
+                if not marker or not value.startswith(prefix) or not value.endswith(history):
+                    return None
+                addition = value[len(prefix):len(value) - len(history)].strip()
+                if not addition.startswith(f'### V{version}\n') or addition.count('### V') != 1:
+                    return None
+        previous = read('show', f'{parent}:VERSION').strip()
+        if tuple(map(int, version.split('.'))) > tuple(map(int, previous.split('.'))):
+            return parent, previous
+    except (ValueError, OSError, subprocess.SubprocessError):
+        pass
+    return None
+
+
+def warm_scope(plan):
+    scope = {k: v for k, v in plan.items() if k not in EXECUTION_FIELDS}
+    scope['paths'] = [p for p in scope['paths'] if p not in RELEASE_FILES]
+    return scope
+
+
+def warm_stage(root, commit, version, plan, title):
+    parent = version_parent(root, commit, version)
+    if not parent or not plan or plan.get('fresh_checks') or plan.get('resume'):
+        raise ValueError('候选不满足升版复用条件')
+    source, previous = parent
+    receipt = json.loads(warm_receipt(source).read_text())
+    original = receipt['plan']
+    if (not isinstance(original, dict) or not original.get('base') or warm_scope(original) != warm_scope(plan)
+            or receipt['commit'] != source or receipt['version'] != previous):
+        raise ValueError('预热基准或选测范围变化')
+    return source, previous, original, receipt['stages'][title]
+
+
 def validate_evidence(proof: dict, root: Path, commit: str, version: str, plan: dict | None) -> None:
     try:
         context, title = proof['context'], proof['stage']
         if not isinstance(context, dict):
             raise ValueError('阶段缓存上下文格式无效')
+        if 'warm_source' in proof:
+            target_key = evidence_key(dict(context, commit=commit, version=version, plan=scope_digest(plan)),
+                                      title, proof['command'], stage_inputs(root, commit, plan, title))
+            commit, version, plan, ref = warm_stage(root, commit, version, plan, title)
+            if (proof['warm_source'] != commit or ref['key'] != proof['key']
+                    or ref['digest'] != digest({k: v for k, v in proof.items() if k != 'warm_source'})
+                    or (shared_directory() / 'generations' / f'{target_key}.json').exists()):
+                raise ValueError('升版来源变化或候选已执行独立检查')
         inputs = stage_inputs(root, commit, plan, title)
         if (proof['schema'] != SCHEMA or context.get('schema') != SCHEMA or title not in CACHEABLE
                 or context['version'] != version or proof.get('inputs') != inputs
@@ -307,6 +385,31 @@ class GateCache:
         except (ValueError, OSError, TypeError, KeyError):
             return '无匹配通过记录（首次执行或缓存已清理）'
 
+    def warmed(self, proof):
+        try:
+            receipt = json.loads(warm_receipt(self.context['commit']).read_text())
+            return (receipt['commit'] == self.context['commit'] and receipt['version'] == self.context['version']
+                    and scope_digest(receipt['plan']) == self.context['plan']
+                    and receipt['stages'][proof['stage']]['digest'] == digest(proof))
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            return False
+
+    def publish_warmup(self, commands):
+        """完整预检通过后才登记原始证据，不能用部分成功的阶段拼出预热通过。"""
+        stages = {}
+        for title, cwd, args in commands:
+            if title not in CACHEABLE:
+                continue
+            proof = self.lookup(title, cwd, args)
+            if not proof or 'warm_source' in proof:
+                return
+            stages[title] = {'key': proof['key'], 'digest': digest(proof)}
+        atomic_json(warm_receipt(self.context['commit']), {
+            'commit': self.context['commit'], 'version': self.context['version'],
+            'plan': {k: v for k, v in self.plan.items() if k not in EXECUTION_FIELDS},
+            'stages': stages,
+        })
+
     def lookup(self, title, cwd, args):
         self.last_miss = None
         if title not in CACHEABLE:
@@ -316,8 +419,16 @@ class GateCache:
         try:
             proof = json.loads((self.directory/f'{key}.json').read_text())
         except FileNotFoundError:
-            self.last_miss = self.missing_reason(title, command)
-            return None
+            try:
+                source, _, _, ref = warm_stage(self.root, self.context['commit'], self.context['version'], self.plan, title)
+                if not re.fullmatch('[0-9a-f]{64}', ref['key']):
+                    raise ValueError('预热阶段键无效')
+                key = ref['key']
+                proof = json.loads((self.directory / f'{key}.json').read_text())
+                proof['warm_source'] = source
+            except (ValueError, OSError, TypeError, KeyError, AttributeError):
+                self.last_miss = self.missing_reason(title, command)
+                return None
         except (ValueError, OSError, TypeError):
             self.last_miss = '缓存索引损坏，重新执行检查'
             return None

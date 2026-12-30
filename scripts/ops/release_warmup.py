@@ -78,6 +78,7 @@ def snapshot(base, commit, output):
         raise ValueError('请刷新线上基准')
     static = version == previous and static_scope(plan)
     print(f"{commit} {plan['severity']} {plan['mode']}，静态增量：{static}", flush=True)
+    CACHE.warm_receipt(commit).unlink(missing_ok=True)
     context = cache_for(commit, version, plan).context
     gates, _ = release.run_gates(commit, version, plan, production_version=previous, warm=True)
     if '前端生产构建' not in gates or context != cache_for(commit, version, plan).context:
@@ -101,6 +102,9 @@ def snapshot(base, commit, output):
                     data.extractall(folder, filter='data')
             release.build_images(Path(folder), ['', ''], cache_only=True)
     CACHE.atomic_json(output / 'passed.json', context)
+    if version == previous:
+        cache = cache_for(commit, version, plan)
+        cache.publish_warmup(release.gate_commands(plan, selection_dir=cache.run_dir))
 
 
 def checkout(source, root, commit):
@@ -127,6 +131,11 @@ def worker(commit):
         base = (STATE / 'base').read_text().strip()
         if not re.fullmatch('[a-f0-9]{40}', base):
             raise ValueError('无效基准')
+        version = release.git('show', f'{commit}:VERSION').strip()
+        parent = CACHE.version_parent(ROOT, commit, version)
+        if parent and CACHE.warm_receipt(parent[0]).is_file():
+            print('仅升版，正式打包时核验父提交预热结果并补跑未命中的检查')
+            return
         paths = release.release_diff_paths(base, commit)
         if not paths or paths == ['docs/版本管理.md']:
             print('无差异或基准不明确，不生成凭据')

@@ -29,7 +29,9 @@ def git(*args, env=None, data=None):
 def affected(paths):
     targets = set()
     for path in paths:
-        if path.startswith(("frontend/playwright.", "frontend/vitest.")) or path == "docs/版本管理.md":
+        if path.startswith(("frontend/playwright.", "frontend/vitest.")) or path in {
+            "VERSION", "frontend/VERSION", "frontend/H5/VERSION", "docs/版本管理.md",
+        }:
             continue
         if path.startswith("frontend/scripts/") and not path.endswith("Plugin.ts"):
             if not path.startswith("frontend/scripts/testing/performance/"):

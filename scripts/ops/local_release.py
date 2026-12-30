@@ -1511,7 +1511,7 @@ def execute_gates(commit: str, version: str, plan: dict | None, versions: dict |
         if title == "前端生产构建":
             return {**base_env, "HEIJIN_UI_GUARD_DIR": str(run_dir), "VITE_API_BASE": "/api"}
         if title in {"前端类型检查", "前端选测"}:
-            return {**base_env, "HEIJIN_UI_GUARD_DIR": str(run_dir)}
+            return {**base_env, "HEIJIN_UI_GUARD_DIR": str(run_dir), "ERP_RELEASE_GATE": "1"}
         return env if title in {"迁移基线", backend_test} else base_env
 
     # 分层证明只在同一候选、同一计划下复用。命令行由本次核验结果构造，绝不读取外部跳过清单。
@@ -1726,6 +1726,9 @@ def execute_gates(commit: str, version: str, plan: dict | None, versions: dict |
                     if assertion:
                         report.append(f"  - 断言（字面量已隐藏）：`{assertion}`")
         if plan and plan.get('stage_cache'):
+            sources = sorted({p['warm_source'] for p in plan['stage_cache'].values() if 'warm_source' in p})
+            if sources:
+                report.append('升版复用的预热提交 ' + '、'.join(sources))
             report += ['', '| 复用阶段 | 来源批次 | 报告 SHA256 | 日志 SHA256 |', '| --- | --- | --- | --- |']
             for title, proof in sorted(plan['stage_cache'].items()):
                 source_report = proof.get('source_report', proof['report'])
@@ -2036,19 +2039,28 @@ def gate_preview(candidate: dict, production: dict) -> dict:
               and git('show', f'{commit}:VERSION') == production['version'])
     if static:
         version = production['version']
+    warm_source = None
     if not dirty and version:
         module = gate_cache_module()
         directory = ROOT / '<RUN>'
-        cache = module.GateCache(ROOT, commit, version, plan, gate_environment(module), directory)
+        actual = git('show', f'{commit}:VERSION').strip()
+        # 升版前按实际受测版本核对，只预估允许跨版继承的已完成预热。
+        pending = actual == production['version'] and actual != version
+        cache = module.GateCache(ROOT, commit, actual if pending else version, plan, gate_environment(module), directory)
         for title, cwd, args in gate_commands(plan, selection_dir=directory):
-            if cache.lookup(title, cwd, args) is not None:
+            proof = cache.lookup(title, cwd, args)
+            if proof and (not pending or cache.warmed(proof)):
                 reusable.append(title)
+                warm_source = commit if pending else proof.get('warm_source', warm_source)
     result = GATE_PREVIEW['estimate'](ROOT, plan, required_gates(plan), reusable)
     result['candidate_version'] = version
+    if warm_source:
+        result['warm_source'] = warm_source
     if static:
         result['static_inspect'] = 'scripts/ops/incremental_release.py static --inspect'
     result['cache_check'] = ('工作区有未提交修改，不计复用' if dirty else
                              '同版本静态候选，仅预估常规流程，静态产物和线上基准需单独核对' if static else
+                             '已核对预热，限单次升版及更新说明，准备时重新校验' if warm_source else
                              '按建议版本核对阶段缓存，准备时重新校验' if version else '无建议版本，不计复用')
     return result
 

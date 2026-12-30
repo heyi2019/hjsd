@@ -124,7 +124,7 @@ function CapitalLedger({ active, periodState, actions, revision, refresh }: Pick
       <DataTable<CapitalFlow> columns={arrange(columns)} rows={sortDesc ? rows : [...rows].reverse()}
         rowKey="number" pageSize={pageSize} resetKey={JSON.stringify([from, to, sortDesc])}
         h5Summary={["category", "amount", "occurred_on", "pool_name", "flow_no"]}
-        loading={loading && !periodState.error} loadFailed={!!error || !!periodState.error} />}
+        retainResult={!!ledger} loading={loading && !periodState.error} loadFailed={!!error || !!periodState.error} />}
     </ListPanelCard>
   );
   return <>

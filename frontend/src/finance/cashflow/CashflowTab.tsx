@@ -325,15 +325,15 @@ export function CashflowTab({ active = true, ctrl, periodState, detailTitle, per
       onPageChange={setCashflowPage}
     />
   );
+  const search = <SearchInput aria-label="流水搜索" searchButtonLabel="搜索流水" onSearch={() => ctrl.submitCashflowSearch()} value={cashflowKeyword} title={`搜索${[...searchableFields, "流水号", "类别", "金额"].join(" / ")}`} placeholder={searchableFields.join(" / ")} onChange={(event) => setCashflowKeyword(event.target.value)} />;
   const ledger = (
     <ListPanelCard desktopLayout="summary" title={detailTitle ?? "资金明细"} hideTitle={!detailTitle} className="finance-cashflow"
       filterClassName={mobile ? "finance-cashflow-filters" : undefined} filterLayout="period"
       periodControl={!detailTitle ? <CashflowPeriodPicker label="流水日期区间" state={periodState} /> : undefined}
       shortcuts={!mobile && showDesktopRestore && restorePeriod}
       activeFilterCount={conditions.length}
-      primaryControl={
-        <SearchInput aria-label="流水搜索" searchButtonLabel="搜索流水" onSearch={() => ctrl.submitCashflowSearch()} value={cashflowKeyword} title={`搜索${[...searchableFields, "流水号", "类别", "金额"].join(" / ")}`} placeholder={searchableFields.join(" / ")} onChange={(event) => setCashflowKeyword(event.target.value)} />
-      }
+      searchControl={!mobile && search}
+      primaryControl={mobile && search}
       sortAction={!mobile && <TimeOrderControl descending={cashflowSortDesc} onChange={setCashflowSortDesc} />}
       filters={(!detailTitle || periodDrilldown) &&
         <>

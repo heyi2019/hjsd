@@ -741,6 +741,52 @@ test("真实登记弹窗拖动与缩放不出屏，最大化还原保留内容",
   await expect.poll(async () => (await measureBoundaries(page)).violations).toEqual([]);
 });
 
+test("工具栏搜索排在日期和其他筛选条件之前", { tag: "@mock-ui" }, async ({ page }) => {
+  async function searchFirst(label: string, toolbar: string) {
+    const search = page.locator(`input[aria-label="${label}"]:visible`);
+    await expect(search).toBeVisible();
+    const position = await search.evaluate((input, selector) => {
+      const bar = input.closest(selector)!;
+      const field = input.closest(".ui-filter-search, .ui-search-field")!;
+      const rect = field.getBoundingClientRect();
+      const bounds = bar.getBoundingClientRect();
+      const style = getComputedStyle(bar);
+      return {
+        first: bar.querySelector("input, button, select") === input,
+        left: Math.abs(rect.left - bounds.left - parseFloat(style.paddingLeft)),
+        top: Math.abs(rect.top - bounds.top - parseFloat(style.paddingTop)),
+      };
+    }, toolbar);
+    expect(position.first, label).toBe(true);
+    expect(Math.max(position.left, position.top), label).toBeLessThanOrEqual(1);
+  }
+  for (const width of [1366, 641, 640, 390]) {
+    const mobile = width <= 640;
+    await page.goto("about:blank");
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto("/#/funds?tab=cashflows");
+    await searchFirst("流水搜索", mobile ? ".ui-h5-list-query" : ".ui-desktop-toolbar");
+    await page.goto("/#/operations");
+    await page.getByRole("tab", { name: "业务分析", exact: true }).click();
+    await page.getByRole("tab", { name: "订单利润", exact: true }).click();
+    if (mobile) await page.getByRole("button", { name: "筛选", exact: true }).click();
+    await searchFirst("订单号搜索", ".ui-filter-bar");
+    if (mobile) {
+      await page.goto("/#/settings/config-center/field/form-fields");
+    } else {
+      await page.goto("/#/settings");
+      await page.getByRole("tab", { name: "配置中心" }).click();
+      await page.getByRole("button", { name: "表单字段", exact: true }).click();
+    }
+    await searchFirst("搜索字段", ".order-form-fields__toolbar");
+    if (mobile) await page.goto("/#/settings/ai-configuration");
+    else await page.getByRole("tab", { name: "AI 配置" }).press("Enter");
+    await page.getByRole("tab", { name: "专项训练" }).click();
+    await page.getByRole("tab", { name: "描述训练" }).click();
+    await searchFirst("搜索专项样本", mobile ? ".ant-space" : ".ui-desktop-toolbar");
+  }
+});
+
 test("工具栏随侧栏、双倍缩放等效视口和极窄屏重排，长查询与清空后仍可操作", { tag: "@mock-ui" }, async ({page}) => {
   await page.setViewportSize({width:1440,height:900});
   await page.goto("/#/customers");

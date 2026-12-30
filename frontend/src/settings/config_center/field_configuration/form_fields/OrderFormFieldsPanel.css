@@ -67,7 +67,6 @@
 
   .settings-desktop .order-form-fields__toolbar > .ant-checkbox-wrapper {
     grid-column: 5;
-    grid-row: 2;
     margin-inline-start: var(--space-2);
   }
 }

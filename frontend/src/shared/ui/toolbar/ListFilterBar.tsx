@@ -5,6 +5,8 @@ import { ListFilterToggle } from "../filters/ListFilterToggle";
 import { DesktopToolbar } from "./DesktopToolbar";
 
 export type ListFilterOptions = {
+  /** 搜索排在日期之前。手机端常驻查询用 primaryControl，折叠区搜索用此项。 */
+  searchControl?: ReactNode;
   primaryControl?: ReactNode;
   periodControl?: ReactElement<BusinessPeriodPickerProps> | null;
   periodSuffix?: ReactNode;
@@ -17,28 +19,28 @@ export type ListFilterOptions = {
   exportAction?: ReactNode;
 };
 
-export function ListFilterBar({ primaryControl, periodControl, periodSuffix, filters, shortcuts, sortAction, activeFilterCount = 0, filterClassName = "", filterLayout = "space", exportAction, mobile, mobileAction, expanded, onToggle }: ListFilterOptions & {
+export function ListFilterBar({ searchControl, primaryControl, periodControl, periodSuffix, filters, shortcuts, sortAction, activeFilterCount = 0, filterClassName = "", filterLayout = "space", exportAction, mobile, mobileAction, expanded, onToggle }: ListFilterOptions & {
   mobile: boolean;
   mobileAction?: ReactNode;
   expanded: boolean;
   onToggle: () => void;
 }) {
   const filterId = useId();
-  if (!filters && !primaryControl && !periodControl && !exportAction && !sortAction && !shortcuts) return null;
+  if (!searchControl && !filters && !primaryControl && !periodControl && !exportAction && !sortAction && !shortcuts) return null;
   if (!mobile) return <DesktopToolbar id={filterId} className={filterClassName}
-    criteria={<>{periodControl}{primaryControl}{filters}</>} shortcuts={shortcuts}
+    criteria={<>{searchControl}{periodControl}{primaryControl}{filters}</>} shortcuts={shortcuts}
     tools={<>{sortAction}{exportAction}</>} />;
   const presets = periodControl && cloneElement(periodControl, { part: "presets" });
   const range = periodControl && cloneElement(periodControl, { part: "range" });
   const toggle = <ListFilterToggle expanded={expanded} panelId={filterId} onToggle={onToggle} activeFilterCount={activeFilterCount} />;
-  const collapsible = Boolean(periodControl || filters || shortcuts || sortAction || exportAction);
+  const collapsible = Boolean(searchControl || periodControl || filters || shortcuts || sortAction || exportAction);
   const className = [
     "ui-filter-bar ui-filter-bar--spaced",
     filterLayout === "period" && "ui-filter-bar--period-flex",
     filterClassName,
   ].filter(Boolean).join(" ");
   const showPresets = periodControl?.props.showPresetsOutsideFilter;
-  const controls = <>{!collapsible && <>{primaryControl}{periodSuffix}</>}{!showPresets && presets}{range}{shortcuts}{filters}{sortAction}{exportAction}</>;
+  const controls = <>{!collapsible && <>{primaryControl}{periodSuffix}</>}{searchControl}{!showPresets && presets}{range}{shortcuts}{filters}{sortAction}{exportAction}</>;
   const bar = filterLayout !== "space"
     ? <div id={filterId} className={className}>{controls}</div>
     : <Space id={filterId} wrap className={className}>{controls}</Space>;

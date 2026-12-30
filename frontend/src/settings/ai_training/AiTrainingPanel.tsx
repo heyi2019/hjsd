@@ -155,7 +155,7 @@ function SampleList({ feature, resource, records }: {
       {!records && data && <TrainingMetrics stats={data.stats} />}
       {edit === "create" && <TrainingEditor editorRef={editor} permission={manage} feature={feature} feedback="sample" input="" output=""
         onCancel={() => setEdit(undefined)} onSaved={saved} />}
-      {mobile ? <Space wrap>{filters}{search}</Space> : <DesktopToolbar criteria={<>{search}{filters}</>} />}
+      {mobile ? <Space wrap>{search}{filters}</Space> : <DesktopToolbar criteria={<>{search}{filters}</>} />}
       {!loading && (mobile || !error) && data && !filtered.length && <Empty image={mobile ? undefined : Empty.PRESENTED_IMAGE_SIMPLE}
         description={canClearFilters
           ? <FilteredListEmpty subject={records ?? "样本"} shortHint clearLabel="清空筛选"

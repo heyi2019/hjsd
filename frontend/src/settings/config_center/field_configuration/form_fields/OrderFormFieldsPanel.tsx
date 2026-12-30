@@ -95,6 +95,14 @@ export function OrderFormFieldsPanel({
           </div>
         </div>}
         <div className="order-form-fields__toolbar">
+          {common && <div className="order-form-fields__search">
+            <SearchField aria-label="搜索字段" placeholder="搜索字段名称或字段键" value={controller.query}
+              disabled={editingId !== null} onChange={event => controller.setQuery(event.target.value)} />
+            <span role="status">{rowsLoading || rowsError ? null : controller.filtered
+              ? "匹配 " + visibleRows.length + " / " + controller.total + " 项" : "共 " + controller.total + " 项"}</span>
+            <LocalActionButton disabled={!controller.filtered || editingId !== null}
+              onResetFilter={controller.resetFilters}>重置筛选</LocalActionButton>
+          </div>}
           <Typography.Text strong>表单</Typography.Text>
           <Select
             aria-label="选择表单"
@@ -138,14 +146,6 @@ export function OrderFormFieldsPanel({
           <Checkbox checked={showFieldKeys} onChange={(event) => setShowFieldKeys(event.target.checked)}>
             查看字段键
           </Checkbox>
-          <div className="order-form-fields__search">
-            <SearchField aria-label="搜索字段" placeholder="搜索字段名称或字段键" value={controller.query}
-              disabled={editingId !== null} onChange={event => controller.setQuery(event.target.value)} />
-            <span role="status">{rowsLoading || rowsError ? null : controller.filtered
-              ? "匹配 " + visibleRows.length + " / " + controller.total + " 项" : "共 " + controller.total + " 项"}</span>
-            <LocalActionButton disabled={!controller.filtered || editingId !== null}
-              onResetFilter={controller.resetFilters}>重置筛选</LocalActionButton>
-          </div>
           </>}
         </div>
         {supportsLayout && <Segmented aria-label="表单配置类型" value={tab}

@@ -91,7 +91,7 @@ function OrderProfitList({ range, teamId, teamName, orderType, game, channel, ti
       primaryControl={mobile ? <>{title && <strong>{title}</strong>}{range.toolbarAction}
         {keyword && <span className="muted h5-order-profit-keyword">订单号 {keyword}</span>}</> : range.toolbarAction}
       periodSuffix={<TimeOrderIndicator descending={sortDesc} />}
-      filters={<SearchInput aria-label="订单号搜索" placeholder="输入完整或部分订单号" maxLength={64} value={draft}
+      searchControl={<SearchInput aria-label="订单号搜索" placeholder="输入完整或部分订单号" maxLength={64} value={draft}
         onSearch={value => setKeyword(value.trim())} onChange={event => {
           setDraft(event.target.value);
           if (!event.target.value.trim()) setKeyword("");

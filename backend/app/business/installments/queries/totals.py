@@ -39,6 +39,24 @@ def collection_reminders(session: Session, *, status: str | None = None, as_of: 
     return result
 
 
+def _contract_counts(today: date):
+    return (
+        func.count(Installment.id),
+        func.count(Installment.id).filter(overdue_contract_condition(today, include_defaulted=True)),
+    )
+
+
+def installment_counts(session: Session, *, user: CurrentUser, contract_type: str) -> dict[str, int]:
+    """工作台只读取合约笔数，沿用列表的权限与逾期条件。"""
+    today = date.today()
+    stmt = apply_installment_filters(
+        select(*_contract_counts(today)).join(Order, Order.id == Installment.order_id),
+        session=session, as_of=today, contract_type=contract_type, user=user,
+    )
+    total, overdue = session.execute(stmt).one()
+    return {"total_count": total, "overdue_count": overdue}
+
+
 def installment_totals(
     session: Session,
     *,
@@ -69,8 +87,7 @@ def installment_totals(
             func.coalesce(func.sum(case((effective, receivable), else_=0)), 0),
             func.coalesce(func.sum(case((effective, Installment.paid_amount), else_=0)), 0),
             func.coalesce(func.sum(case((effective, remaining), else_=0)), 0),
-            func.count(Installment.id),
-            func.count(Installment.id).filter(overdue_contract_condition(today, include_defaulted=True)),
+            *_contract_counts(today),
         ).join(Order, Order.id == Installment.order_id),
         session=session, as_of=today, keyword=keyword, inst_no=inst_no,
         status=status,

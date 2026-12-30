@@ -56,9 +56,10 @@ def withdrawal_totals(session: Session, pool_id: int, *, today: date, exclude_fl
 
 def studio_capital_details(session: Session, *, occurred_from, occurred_to, user, direction):
     rows = _studio_capital_rows(session, occurred_from=occurred_from, occurred_to=occurred_to, user=user).c
-    return session.execute(select(rows.id, rows.number, rows.day, rows.amount, rows.pool_id, Pool.name.label("pool_name"))
-                           .join(Pool, Pool.id == rows.pool_id).where(rows.direction == direction)
-                           .order_by(rows.day.desc(), rows.id.desc())).mappings().all()
+    stmt = (select(rows.id, rows.number, rows.day, rows.amount, rows.pool_id, Pool.name.label("pool_name"))
+            .join(Pool, Pool.id == rows.pool_id).order_by(rows.day.desc(), rows.id.desc()))
+    stmt = stmt.add_columns(rows.direction) if direction is None else stmt.where(rows.direction == direction)
+    return session.execute(stmt).mappings().all()
 
 
 def _operating_rows(session, occurred_from, occurred_to, user, detail_direction=None, *,

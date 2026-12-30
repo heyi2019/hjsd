@@ -124,6 +124,10 @@ def validate_reminder_options(options: list[dict[str, str]], session: Session | 
 
 def read_reminder_config(session: Session) -> dict[str, Any]:
     row = session.scalar(select(OptionSet).where(OptionSet.code == REMINDER_CODE))
+    return parse_reminder_config(row)
+
+
+def parse_reminder_config(row: OptionSet | None) -> dict[str, Any]:
     values = {item.get("value"): item.get("label") for item in (row.options if row else [])}
     aging_days = _inventory_aging_days(values.get("inventory_aging_days"))
     if aging_days is None and values.get("inventory_aging_days") != UNSET_INVENTORY_AGING_DAYS:

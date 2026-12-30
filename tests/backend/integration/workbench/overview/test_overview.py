@@ -224,8 +224,12 @@ def test_workbench_order_counts_preserve_scope_in_one_aggregate(seeded_db):
 
     assert result["orders"]["total_count"] == 2
     assert result["personal_orders"] == 1
-    count_queries = [sql for sql in statements if sql.startswith(("select orders.status, count(orders.id)", "select count(orders.id)"))]
+    count_queries = [sql for sql in statements if "visible_orders as" in sql or "order_customer_roles" in sql
+                     or sql.startswith(("select orders.status, count(orders.id)", "select count(orders.id)"))]
     assert len(count_queries) == 1
+    assert "order_customer_roles" in count_queries[0]
+    assert count_queries[0].count("from orders ") == 1
+    assert result["personal_customers"] == 0
 
     period = {"trade_date_from": date(2026, 11, 1), "trade_date_to": date(2026, 11, 30)}
     personal_ids = set(seeded_db.scalars(select(Order.id).where(
@@ -239,16 +243,63 @@ def test_workbench_order_counts_preserve_scope_in_one_aggregate(seeded_db):
     assert {order.id for order in page.orders} == {orders[0].id}
     assert result["personal_orders"] == page.total == 1
     admin = CurrentUser.build(id=2, username="admin", roles=["ADMIN"], owner_scope="ALL")
-    assert workbench_order_counts(seeded_db, user=admin, **period) == (5, 3)
+    assert workbench_order_counts(seeded_db, user=admin, **period) == (5, 3, 0)
+    orders_only = CurrentUser.build(
+        id=2, username="limited", roles=["CUSTOM_ORDERS"], owner_scope="ALL",
+        custom_permissions=frozenset({"order.read"}),
+    )
+    statements.clear()
+    event.listen(connection, "before_cursor_execute", record)
+    try:
+        assert workbench_order_counts(seeded_db, user=orders_only, **period) == (5, 3, None)
+    finally:
+        event.remove(connection, "before_cursor_execute", record)
+    assert len(statements) == 1
+    assert "order_customer_roles" not in statements[0] and "customers" not in statements[0]
     seeded_db.get(User, 1).team_ids = [42]
     seeded_db.get(User, 2).team_ids = [42]
     seeded_db.flush()
     team = CurrentUser.build(id=2, username="operator", roles=["OPERATOR"], owner_scope="TEAM", team_ids=[42])
-    assert workbench_order_counts(seeded_db, user=team, **period) == (2, 1)
+    assert workbench_order_counts(seeded_db, user=team, **period) == (2, 1, 0)
     seeded_db.add(Team(id=42, code="OVERVIEW", name="工作台团队", is_active=True))
     seeded_db.flush()
-    assert workbench_order_counts(seeded_db, user=team, **period) == (5, 3)
-    assert workbench_order_counts(seeded_db, user=team, trade_date_from=date(2027, 1, 1)) == (0, 0)
+    assert workbench_order_counts(seeded_db, user=team, **period) == (5, 3, 0)
+    assert workbench_order_counts(seeded_db, user=team, trade_date_from=date(2027, 1, 1)) == (0, 0, 0)
+
+
+def test_workbench_batches_only_required_settings(seeded_db):
+    """默认期间和有权查看的库存提醒共用一次查询，自定义期间不读取期间配置。"""
+    from sqlalchemy import event
+
+    from app.core.security import CurrentUser, PERM_INVENTORY_READ
+    from app.shared.business_period import PERIOD_CONFIG_CODE
+    from app.shared.options.fixed_option_codes import REMINDER_CODE
+    from app.workbench.overview.service import workbench_summary
+
+    connection = seeded_db.connection()
+    reads = []
+
+    def record(_conn, _cursor, statement, params, _context, _many):
+        if "from option_sets" in " ".join(statement.lower().split()):
+            reads.append(set(value for value in params.values() if isinstance(value, str)))
+
+    event.listen(connection, "before_cursor_execute", record)
+    try:
+        for inventory in (False, True):
+            user = CurrentUser.build(
+                id=1, username="limited", roles=["CUSTOM_OVERVIEW"], owner_scope="ALL",
+                custom_permissions=frozenset([PERM_INVENTORY_READ] if inventory else []),
+            )
+            for dates in ({}, {"all_time": True}, {"from_date": date(2026, 1, 1), "to_date": date(2026, 1, 2)}):
+                reads.clear()
+                result = workbench_summary(seeded_db, user=user, **dates)
+                expected = set() if dates else {PERIOD_CONFIG_CODE}
+                if inventory:
+                    expected.add(REMINDER_CODE)
+                assert reads == ([expected] if expected else [])
+                assert (result["inventory"] is not None) == inventory
+    finally:
+        event.remove(connection, "before_cursor_execute", record)
 
 
 def test_workbench_summary_exposes_one_backend_aggregate(seeded_client, headers, monkeypatch):
@@ -288,7 +339,7 @@ def test_workbench_order_cards_use_the_current_period(seeded_client, seeded_db, 
 
     def fake_workbench_order_counts(session, **kwargs):
         calls.append(kwargs)
-        return 1, 1
+        return 1, 1, None
 
     monkeypatch.setattr("app.workbench.overview.service.workbench_order_counts", fake_workbench_order_counts)
 
@@ -490,3 +541,23 @@ def test_delegated_schedule_write_independent_of_dictionary_and_revoked(client, 
         assert client.post("/api/option-sets", headers=viewer_headers,
                            json={"code": "NO_DICTIONARY", "label": "未授权"}).status_code == 403
     assert client.get(_SCHEDULE_URL, headers=viewer_headers).json()["schedule"] == body["schedule"]
+
+
+def test_workbench_installment_counts_skip_amounts(seeded_db, monkeypatch):
+    """工作台分期笔数与列表合计同源，不构造金额汇总。"""
+    from app.business.installments.queries import totals
+    from app.core.security import CurrentUser, PERM_INSTALLMENT_READ
+    from app.workbench.overview.service import workbench_summary
+
+    user = CurrentUser.build(
+        id=1, username="limited", roles=["CUSTOM_OVERVIEW"], owner_scope="ALL",
+        custom_permissions=frozenset([PERM_INSTALLMENT_READ]),
+    )
+    expected = totals.installment_totals(seeded_db, user=user, contract_type="STOCK_SALE")
+
+    def unexpected_amount(*args, **kwargs):
+        raise AssertionError("工作台不需要计算应收金额")
+
+    monkeypatch.setattr(totals, "receivable_amount", unexpected_amount)
+    result = workbench_summary(seeded_db, user=user, all_time=True)
+    assert result["installments"] == {key: expected[key] for key in ("total_count", "overdue_count")}

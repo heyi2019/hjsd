@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date
+from functools import cache
 
 from sqlalchemy import func, select, true
 from sqlalchemy.orm import Session
@@ -27,15 +28,25 @@ class OrderPage:
     summary: dict[str, object] | None
 
 
+@cache
+def _outbound_key():
+    # 表达式不含请求参数，筛选和权限仍由本次查询提供。
+    return outbound_time_expression().label("ledger_outbound")
+
+
+def _outbound_ordering(desc, outbound, entry, order_id):
+    return (
+        (outbound.desc() if desc else outbound.asc()).nullslast(),
+        entry.desc().nullslast(), order_id.desc(),
+    )
+
+
 def _ledger_ordering(sort_desc: bool | None, sale_time=None):
     if sort_desc is None:
         return Order.trade_date.desc(), Order.id.desc()
     # 代挂系统下架不参与分润，取消分润归期不改写台账售出时间。
-    outbound = sold_outbound_time(sale_time) if sale_time is not None else outbound_time_expression()
-    return (
-        (outbound.desc() if sort_desc else outbound.asc()).nullslast(),
-        Account.inventory_entry_at.desc().nullslast(), Order.id.desc(),
-    )
+    outbound = sold_outbound_time(sale_time) if sale_time is not None else _outbound_key()
+    return _outbound_ordering(sort_desc, outbound, Account.inventory_entry_at, Order.id)
 
 
 def list_orders(
@@ -110,11 +121,14 @@ def list_orders(
     page = stmt.order_by(*_ledger_ordering(sort_desc)).limit(limit).offset(offset)
     if offset:
         # 先在窄投影上定位深页，避免排序时携带快照等大字段。
-        keys = page.with_only_columns(Order.id, maintain_column_froms=True).subquery()
-        page = select(Order).join(keys, keys.c.id == Order.id)
-        if sort_desc is not None:
-            page = page.outerjoin(Account, Account.id == Order.account_id)
-        page = page.order_by(*_ledger_ordering(sort_desc))
+        # 外层只恢复本页顺序，复用内层排序值，避免再关联账号和查找最后售出事件。
+        fields = (Order.trade_date,) if sort_desc is None else (_outbound_key(), Account.inventory_entry_at)
+        keys = page.with_only_columns(Order.id, *fields, maintain_column_froms=True).subquery()
+        ordering = (
+            (keys.c.trade_date.desc(), keys.c.id.desc()) if sort_desc is None else
+            _outbound_ordering(sort_desc, keys.c.ledger_outbound, keys.c.inventory_entry_at, keys.c.id)
+        )
+        page = select(Order).join(keys, keys.c.id == Order.id).order_by(*ordering)
     orders = list(session.scalars(page).unique().all())
     # 非空短页已到末尾。越界空页无法从 offset 推算真实总数。
     if (limit is None or len(orders) < limit) and (orders or not offset):

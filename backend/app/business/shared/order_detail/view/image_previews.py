@@ -27,8 +27,13 @@ def preview_image(value: str) -> str | None:
     try:
         raw = base64.b64decode(value.split(",", 1)[1], validate=True)
         with Image.open(BytesIO(raw)) as source:
-            image = ImageOps.exif_transpose(source)
-            image.thumbnail((320, 320))
+            # 正方形边界不受方向影响。先缩放，让 JPEG 解码器降采样，避免旋转全尺寸副本。
+            if source.format == "JPEG":
+                source.thumbnail((320, 320))
+                image = ImageOps.exif_transpose(source)
+            else:
+                image = ImageOps.exif_transpose(source)
+                image.thumbnail((320, 320))
             output = BytesIO()
             if image.mode in ("RGBA", "LA") or "transparency" in image.info:
                 image.convert("RGBA").save(output, format="PNG", optimize=True)

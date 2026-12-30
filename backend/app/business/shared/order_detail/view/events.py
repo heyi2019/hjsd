@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import select
+from sqlalchemy import case, select
 from sqlalchemy.orm import Session
 
 from ..timestamps import business_timestamp, sale_timestamp
@@ -91,39 +91,27 @@ def load_event_context(
     event_cashflows: dict[str, list[ExecutionCashflowOut]] = {}
     order_cashflows: dict[int, list[ExecutionCashflowOut]] = {}
     deposit_loss_flow_nos: set[str] = set()
+    # 事件流水按来源编号关联，其他流水按订单关联。两支互斥，同一次读取保留各自排序。
+    is_event = Cashflow.source_type == CashflowSourceType.ORDER_EVENT.value
+    scope = Cashflow.order_id.in_(order_ids) & ~is_event
     if event_nos:
-        for flow, pool in db.execute(
-            select(Cashflow, Pool)
-            .join(Pool, Pool.id == Cashflow.pool_id)
-            .where(
-                Cashflow.source_type == CashflowSourceType.ORDER_EVENT.value,
-                Cashflow.source_id.in_(event_nos),
-            )
-            .order_by(Cashflow.id)
-        ).all():
-            if is_deposit_loss_flow(
-                accounting_attribute=flow.accounting_attribute,
-                direction=flow.direction,
-                category=flow.category,
-            ):
-                deposit_loss_flow_nos.add(flow.flow_no)
-            event_cashflows.setdefault(flow.source_id, []).append(_cashflow_output(flow, pool))
+        scope = scope | (is_event & Cashflow.source_id.in_(event_nos))
     reversed_installment_flows = set()
     for flow, pool, reversed_flow in db.execute(
-        select(Cashflow, Pool, reversed_cashflow_condition())
+        select(Cashflow, Pool, case((Cashflow.source_type == "INSTALLMENT", reversed_cashflow_condition()), else_=False))
         .join(Pool, Pool.id == Cashflow.pool_id)
-        .where(
-            Cashflow.order_id.in_(order_ids),
-            Cashflow.source_type != CashflowSourceType.ORDER_EVENT.value,
-        )
-        .order_by(Cashflow.occurred_on, Cashflow.id)
-    ).all():
+        .where(scope)
+        .order_by(case((~is_event, Cashflow.occurred_on)), Cashflow.id)
+    ):
         if is_deposit_loss_flow(
             accounting_attribute=flow.accounting_attribute,
             direction=flow.direction,
             category=flow.category,
         ):
             deposit_loss_flow_nos.add(flow.flow_no)
+        if flow.source_type == CashflowSourceType.ORDER_EVENT.value:
+            event_cashflows.setdefault(flow.source_id, []).append(_cashflow_output(flow, pool))
+            continue
         if flow.source_type == "INSTALLMENT" and reversed_flow:
             reversed_installment_flows.add(flow.flow_no)
         order_cashflows.setdefault(flow.order_id, []).append(_cashflow_output(flow, pool))

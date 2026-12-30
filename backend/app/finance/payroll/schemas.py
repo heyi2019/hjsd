@@ -48,11 +48,6 @@ class SettingsIn(BaseModel):
     payday: int = Field(ge=1, le=31)
 
 
-class PeriodOut(BaseModel):
-    start: str
-    end: str
-
-
 class SettingsOut(BaseModel):
     payday: int | None
 
@@ -88,3 +83,10 @@ class PayrollMonthOut(BaseModel):
     summary: PayrollSummaryOut
     items: list[PayrollRowOut]
     unidentified_pending_orders: list[dict]
+
+
+class PeriodOut(BaseModel):
+    start: str
+    end: str
+    salary: PayrollMonthOut | None = None
+    projects: list[ProjectOut] | None = None

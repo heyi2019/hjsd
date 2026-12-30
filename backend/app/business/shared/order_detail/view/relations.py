@@ -4,7 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import literal, select
 from sqlalchemy.orm import Session
 
 from app.domain.parties import Customer, Counterparty, OrderCounterpartyRole, OrderCustomerRole
@@ -44,24 +44,30 @@ def load_relations(db: Session, orders: list[Order]) -> DetailRelations:
     if not order_ids:
         return DetailRelations(order_extra_values, field_defs_by_type, customers_by_order, counterparties_by_order, rebates_by_order)
 
-    for role, customer in db.execute(
-        select(OrderCustomerRole, Customer)
+    # 两类参与方只读展示所需字段。保留同一人多个角色，按各自关联记录的创建顺序展示。
+    customers = (
+        select(literal(True).label("is_customer"), OrderCustomerRole.id.label("role_id"),
+               OrderCustomerRole.order_id, OrderCustomerRole.role, Customer.id, Customer.display_name)
         .join(Customer, Customer.id == OrderCustomerRole.customer_id)
         .where(OrderCustomerRole.order_id.in_(order_ids))
-        .order_by(OrderCustomerRole.id)
-    ).all():
-        customers_by_order.setdefault(role.order_id, []).append(
-            ExecutionCustomerOut(id=customer.id, display_name=customer.display_name, role=role.role)
-        )
-    for role, counterparty in db.execute(
-        select(OrderCounterpartyRole, Counterparty)
+    )
+    counterparties = (
+        select(literal(False), OrderCounterpartyRole.id, OrderCounterpartyRole.order_id,
+               OrderCounterpartyRole.role, Counterparty.id, Counterparty.display_name)
         .join(Counterparty, Counterparty.id == OrderCounterpartyRole.counterparty_id)
         .where(OrderCounterpartyRole.order_id.in_(order_ids))
-        .order_by(OrderCounterpartyRole.id)
-    ).all():
-        counterparties_by_order.setdefault(role.order_id, []).append(
-            ExecutionCounterpartyOut(id=counterparty.id, display_name=counterparty.display_name, role=role.role)
-        )
+    )
+    for customer, _, order_id, role, party_id, name in db.execute(
+        customers.union_all(counterparties).order_by("role_id")
+    ):
+        if customer:
+            customers_by_order.setdefault(order_id, []).append(
+                ExecutionCustomerOut(id=party_id, display_name=name, role=role)
+            )
+        else:
+            counterparties_by_order.setdefault(order_id, []).append(
+                ExecutionCounterpartyOut(id=party_id, display_name=name, role=role)
+            )
     rebates = posted_rebates(db, order_ids)
     timestamps = rebate_timestamps(db, rebates)
     for rebate in rebates:

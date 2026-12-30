@@ -14,7 +14,7 @@ from app.domain.trade_models.cashflow import Cashflow
 from app.settings.auth.session import require_permissions
 from app.shared.idempotency import confirmed_response, complete_idempotency, reserve_idempotency
 
-from .periods import payroll_period, period_day
+from .periods import commission_period_for_day, payroll_period, period_day
 from .reading import payroll_overview, period_commissions
 from .schemas import (
     ItemIn, ItemOut, PaymentIn, PaymentOut, PayrollMonthOut, PayrollRowOut, PeriodOut,
@@ -30,11 +30,20 @@ payroll_confirm = require_permissions(PERM_PAYROLL_READ, PERM_PAYROLL_READ_ALL, 
 payroll_pay = require_permissions(PERM_PAYROLL_READ, PERM_PAYROLL_READ_ALL, PERM_PAYROLL_PAY)
 
 
-@router.get("/payroll/period", response_model=PeriodOut)
-def get_payroll_period(on: date | None = None, previous: bool = False,
+@router.get("/payroll/period", response_model=PeriodOut, response_model_exclude_unset=True)
+def get_payroll_period(on: date | None = None, previous: bool = False, include_resources: bool = False,
                        db: Session = Depends(get_db), _user: CurrentUser = payroll_read):
-    start, end = payroll_period(db, on or date.today(), previous=previous)
-    return {"start": start.isoformat(), "end": end.isoformat()}
+    day = on or date.today()
+    if not include_resources:
+        start, end = payroll_period(db, day, previous=previous)
+        return {"start": start.isoformat(), "end": end.isoformat()}
+    period = commission_period_for_day(db, day, previous=previous)
+    salary = payroll_overview(db, period, summary_only=True, viewer=_user)
+    return {
+        "start": salary["period_start"], "end": salary["period_end"],
+        "salary": salary,
+        "projects": list_projects(db, _user),
+    }
 
 
 @router.get("/payroll/periods/{month}", response_model=PayrollMonthOut)

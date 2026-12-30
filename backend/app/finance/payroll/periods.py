@@ -13,7 +13,10 @@ from .calculation import PAYROLL_START_DATE
 
 
 def payroll_period(session: Session, day: date, *, previous: bool = False) -> tuple[date, date]:
-    calendar = payroll_calendar(session)
+    return _bounds(payroll_calendar(session), day, previous)
+
+
+def _bounds(calendar: Callable[[date], tuple[date, date]], day: date, previous: bool) -> tuple[date, date]:
     start, end = calendar(day)
     if not previous:
         return start, end
@@ -53,10 +56,23 @@ def period_day(key: str) -> date:
         raise Validation("工资期次日期无效") from exc
 
 
-def commission_period(session: Session, key: str) -> CommissionPeriod:
+def _locked_calendar(session: Session) -> Callable[[date], tuple[date, date]]:
     session.execute(text("SELECT pg_advisory_xact_lock_shared(:key)"), {"key": PAYROLL_PERIOD_LOCK})
+    return payroll_calendar(session)
+
+
+def commission_period_for_day(session: Session, day: date, *, previous: bool) -> CommissionPeriod:
+    """先取得期次配置共享锁，选期和工资计算共用同一份日历。"""
+    calendar = _locked_calendar(session)
+    start, end = _bounds(calendar, day, previous)
+    if end == date.max:
+        raise Validation("工资期次超出日期范围，请调整查询日期")
+    return CommissionPeriod(start.isoformat(), start, end + timedelta(days=1), calendar)
+
+
+def commission_period(session: Session, key: str) -> CommissionPeriod:
     day = period_day(key)
-    calendar = payroll_calendar(session)
+    calendar = _locked_calendar(session)
     start, end = calendar(day)
     if start != day:
         raise Validation("请选择有效的工资期次起始日期")

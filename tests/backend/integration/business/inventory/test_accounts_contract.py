@@ -66,6 +66,14 @@ class TestCreateAccountGuards:
         original = "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode()
         account = _account(seeded_db, "execution-preview-images")
         account.account_images = [original]
+        photo = BytesIO()
+        exif = Image.Exif()
+        exif[274] = 6  # 手机横向存储，显示时顺时针旋转 90 度
+        landscape = Image.new("RGB", (2560, 1280), "blue")
+        landscape.paste("red", (0, 0, 1280, 1280))
+        landscape.save(photo, format="JPEG", exif=exif)
+        camera_original = "data:image/jpeg;base64," + base64.b64encode(photo.getvalue()).decode()
+        account.wallet_realname_images = [camera_original]
         tiny = BytesIO()
         Image.new("RGB", (2, 2)).save(tiny, "PNG")
         small_original = "data:image/png;base64," + base64.b64encode(tiny.getvalue()).decode()
@@ -92,6 +100,13 @@ class TestCreateAccountGuards:
         assert original not in deferred.text and thumbnail not in deferred.text
         assert all(source not in deferred.text for source in account.secondary_images)
         assert deferred.json()["account"]["secondary_images"][2].startswith("deferred-video:")
+        camera_url = f"/api/orders/{order.id}/execution-images/wallet_realname_images/0"
+        camera_preview = seeded_client.get(camera_url, params={"thumbnail": True}, headers=headers).json()["image"]
+        with Image.open(BytesIO(base64.b64decode(camera_preview.split(",", 1)[1]))) as portrait:
+            assert portrait.size == (160, 320)
+            assert portrait.getpixel((80, 40))[0] > 230
+            assert portrait.getpixel((80, 280))[2] > 230
+        assert seeded_client.get(camera_url, headers=headers).json()["image"] == camera_original
         media_url = f"/api/orders/{order.id}/execution-images/secondary_images"
         tiny_preview = seeded_client.get(f"{media_url}/0", params={"thumbnail": True}, headers=headers)
         assert tiny_preview.json()["image"].startswith("data:image/jpeg;base64,")

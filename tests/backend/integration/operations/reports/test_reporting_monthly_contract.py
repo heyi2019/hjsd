@@ -719,6 +719,11 @@ def test_investment_report_combines_capital_only_months_and_operating_profit(see
         (Decimal("123.45"), 0, 0), (0, Decimal("-7.30"), Decimal("20.01")),
     ]
     assert Decimal(response.json()["total"]["net_profit"]) == Decimal("-7.30")
+    ledger = seeded_client.get("/api/reports/capital-ledger", headers=headers, params={"from": D, "to": later})
+    assert ledger.status_code == 200, ledger.text
+    one_day = seeded_client.get("/api/reports/capital-ledger", headers=headers, params={"from": D, "to": D}).json()
+    assert one_day["OUT"]["items"] == [] and Decimal(one_day["OUT"]["total"]) == 0
+    assert one_day["IN"] == ledger.json()["IN"]
     for day, direction, expected in [(D, "IN", "123.45"), (later, "OUT", "20.01")]:
         detail = seeded_client.get("/api/reports/investment-flows", headers=headers,
                                    params={"from": day, "to": day, "direction": direction})
@@ -730,6 +735,7 @@ def test_investment_report_combines_capital_only_months_and_operating_profit(see
         reconciliation = seeded_client.get("/api/reports/investment-flows", headers=headers,
             params={"from": day, "to": day, "direction": direction, "include_total": True})
         assert reconciliation.status_code == 200, reconciliation.text
+        assert ledger.json()[direction] == reconciliation.json()
         assert reconciliation.json()["items"] == [flow]
         assert Decimal(reconciliation.json()["total"]) == Decimal(expected)
 

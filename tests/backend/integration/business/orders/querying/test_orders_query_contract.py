@@ -28,7 +28,7 @@ from app.business.orders.creation.create import create_order
 from app.business.orders.event_processing.events import post_event
 from app.business.orders.editing.mutations import update_order
 from app.business.orders.querying.queries import list_orders
-from app.business.orders.querying.query_summaries import personal_order_customer_count
+from app.business.orders.querying.query_summaries import workbench_order_counts
 
 D = date(2026, 10, 4)
 
@@ -99,6 +99,11 @@ class TestGetAndListOrders:
         assert all(row["outbound_at"] is None for row in next_page["items"][1:])
         ascending = seeded_client.get("/api/orders", headers=headers, params={"sort_desc": False}).json()
         assert [row["id"] for row in ascending["items"]] == [item.id for item in [older, consigned, newer, returned, unshipped, platform_only]]
+        for params in ({"sort_desc": False}, {}):
+            full = seeded_client.get("/api/orders", headers=headers, params=params).json()
+            part = seeded_client.get("/api/orders", headers=headers, params={**params, "limit": 3, "offset": 1}).json()
+            assert [row["id"] for row in part["items"]] == [row["id"] for row in full["items"][1:4]]
+            assert part["total"] == full["total"]
         export = seeded_client.get("/api/orders/export.csv", headers=headers, params={"sort_desc": True, "mode": "visible"})
         exported = list(csv.DictReader(io.StringIO(export.content.decode("utf-8-sig"))))
         assert [row["订单号"] for row in exported] == [item.order_no for item in expected]
@@ -968,7 +973,7 @@ class TestGetAndListOrders:
         seeded_db.add(OrderCustomerRole(order_id=second.id, customer_id=customer_b.id, role="BUYER"))
         seeded_db.flush()
         operator = CurrentUser.build(id=users[0].id, username=users[0].username, roles=["ADMIN"], owner_scope="ALL")
-        assert personal_order_customer_count(seeded_db, user=operator) == 2
+        assert workbench_order_counts(seeded_db, user=operator) == (2, 2, 2)
         filtered = list_customers(seeded_db, user=operator, mine_orders=True, trade_date_from=D, trade_date_to=D)
         assert {customer.id for customer in filtered} == {customer_a.id, customer_b.id}
         assert count_customers(seeded_db, user=operator, mine_orders=True, trade_date_from=D, trade_date_to=D) == 2
@@ -983,14 +988,14 @@ class TestGetAndListOrders:
         ])
         seeded_db.flush()
         scoped_user = CurrentUser.build(id=other.id, username=other.username, roles=["OPERATOR"], owner_scope="SELF")
-        assert personal_order_customer_count(seeded_db, user=scoped_user, trade_date_from=D, trade_date_to=D) == 1
+        assert workbench_order_counts(seeded_db, user=scoped_user, trade_date_from=D, trade_date_to=D) == (1, 1, 1)
         assert [customer.id for customer in list_customers(seeded_db, user=scoped_user, mine_orders=True, trade_date_from=D, trade_date_to=D)] == [visible.id]
         hidden_order_customer = create_customer(seeded_db, display_name="仅关联越权订单", actor=other.username, owner_id=other.id)
         hidden_order = _order(seeded_db, owner_id=users[0].id, form_extra={"business_responsible_ids": [other.id]})
         seeded_db.add(OrderCustomerRole(order_id=hidden_order.id, customer_id=hidden_order_customer.id, role="BUYER"))
         seeded_db.flush()
         assert hidden_order.id not in {order.id for order in list_orders(seeded_db, user=scoped_user, mine=True).orders}
-        assert personal_order_customer_count(seeded_db, user=scoped_user, trade_date_from=D, trade_date_to=D) == 1
+        assert workbench_order_counts(seeded_db, user=scoped_user, trade_date_from=D, trade_date_to=D) == (1, 1, 1)
         assert [customer.id for customer in list_customers(seeded_db, user=scoped_user, mine_orders=True, trade_date_from=D, trade_date_to=D)] == [visible.id]
 
     def test_unbound_historical_order_counts_in_personal_customer_views(self, seeded_client, seeded_db, headers):

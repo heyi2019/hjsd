@@ -19,6 +19,10 @@ DEFAULT_PERIOD_START_DAY = 16
 
 def period_start_day(session: Session) -> int:
     row = session.scalar(select(OptionSet).where(OptionSet.code == PERIOD_CONFIG_CODE))
+    return parse_period_start_day(row)
+
+
+def parse_period_start_day(row: OptionSet | None) -> int:
     try:
         day = int(next(item["label"] for item in (row.options if row else []) if item.get("value") == "start_day"))
         return day if 1 <= day <= 31 else DEFAULT_PERIOD_START_DAY

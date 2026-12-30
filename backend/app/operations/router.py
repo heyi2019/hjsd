@@ -115,6 +115,23 @@ def investment(
     return investment_report(db, from_date=from_date, to_date=to_date, user=user)
 
 
+@router.get("/reports/capital-ledger", response_model=dict[str, MonthlyDetailOut], response_model_exclude_none=True)
+def capital_ledger(
+    db: Annotated[Session, Depends(get_db)],
+    user: CurrentUser = require_permissions(PERM_INVESTMENT_READ, "cashflow.read.studio"),
+    from_date: date | None = Query(default=None, alias="from"),
+    to_date: date | None = Query(default=None, alias="to"),
+):
+    _validate_date_range(from_date, to_date)
+    groups = {"IN": [], "OUT": []}
+    for row in studio_capital_details(db, occurred_from=from_date, occurred_to=to_date, direction=None, user=user):
+        item = dict(row)
+        direction = item.pop("direction")
+        groups[direction].append(item)
+    return {key: {"items": items, "total": sum(item["amount"] for item in items), "by_source": {}}
+            for key, items in groups.items()}
+
+
 @router.get("/reports/investment-flows", response_model=list[ReportDetailRow] | MonthlyDetailOut, response_model_exclude_none=True)
 def investment_flows(
     direction: Literal["IN", "OUT"],

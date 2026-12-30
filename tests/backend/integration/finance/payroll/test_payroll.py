@@ -27,6 +27,15 @@ def test_previous_payroll_period_reads_one_calendar_across_policy_change(seeded_
         previous = get_payroll_period(date(2027, 2, 10), previous=True, db=seeded_db)
     assert previous == {"start": "2027-01-16", "end": "2027-01-31"}
     assert sum(n for (sql, _), n in queries.items() if "payroll_period_policies" in sql) == 1
+    from app.core.security import CurrentUser, PERM_PAYROLL_READ
+    viewer = CurrentUser(id=1, username="employee", permissions=frozenset({PERM_PAYROLL_READ}))
+    with count_selects(seeded_db) as queries:
+        entry = get_payroll_period(date(2027, 2, 10), previous=True, include_resources=True, db=seeded_db, _user=viewer)
+    assert entry["salary"]["period_start"] == previous["start"]
+    assert entry["salary"]["period_end"] == previous["end"]
+    assert all(row["user_id"] == viewer.id for row in entry["salary"]["items"])
+    assert sum(n for (sql, _), n in queries.items() if "payroll_period_policies" in sql) == 1
+    assert sum(n for (sql, _), n in queries.items() if "pg_advisory_xact_lock_shared" in sql) == 1
     for day in (date.min, date.max):
         with pytest.raises(Validation, match="日期范围"):
             get_payroll_period(day, db=seeded_db)
@@ -282,6 +291,12 @@ def test_payroll_period_uses_configured_dates_not_calendar_month(seeded_client, 
     result = seeded_client.get("/api/payroll/periods/2026-11-16", headers=headers)
     assert result.status_code == 200, result.text
     assert result.json()["period_start"] == "2026-11-16" and result.json()["period_end"] == "2026-12-15"
+    params = {"on": "2026-12-16", "previous": True}
+    period = seeded_client.get("/api/payroll/period", params=params, headers=headers).json()
+    assert period == {"start": "2026-11-16", "end": "2026-12-15"}
+    entry = seeded_client.get("/api/payroll/period", params={**params, "include_resources": True}, headers=headers).json()
+    assert entry["salary"] == seeded_client.get("/api/payroll/periods/2026-11-16?summary_only=true", headers=headers).json()
+    assert entry["projects"] == seeded_client.get("/api/payroll/projects", headers=headers).json()
     employee = next(row for row in result.json()["items"] if row["user_id"] == 1)
     assert Decimal(employee["profit"]) == 600
     paid = seeded_client.post("/api/payroll/periods/2026-11-16/employees/1/payments",
@@ -693,6 +708,7 @@ def test_repay_with_historical_voids_does_not_create_deduction_refund(seeded_cli
 
 
 def test_finance_viewer_cannot_read_payroll(seeded_client, viewer_headers):
+    assert seeded_client.get("/api/payroll/period?include_resources=true", headers=viewer_headers).status_code == 403
     response = seeded_client.get("/api/payroll/periods/2026-11-16", headers=viewer_headers)
     assert response.status_code == 403
 

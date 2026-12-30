@@ -17,7 +17,7 @@ from .periods import CommissionPeriod, commission_period
 from .snapshots import apply_revision, latest_locked_statements, locked_directions, locked_row, prior_carry
 
 
-def payroll_overview(session: Session, period: str, *, summary_only: bool = False, viewer: CurrentUser | None = None) -> dict:
+def payroll_overview(session: Session, period: str | CommissionPeriod, *, summary_only: bool = False, viewer: CurrentUser | None = None) -> dict:
     view = period_commissions(session, period, viewer=viewer, summary_only=summary_only)
     settings = session.get(PayrollSettings, 1)
     view["summary"] = payroll_summary(

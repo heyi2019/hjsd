@@ -7,26 +7,13 @@ from sqlalchemy.orm import Session
 
 from app.business.profit_allocation.ledger_status import AllocationStatus, matching_allocation_orders
 from app.business.profit_allocation.terms import AllocationCandidate
-from app.core.security import CurrentUser
-from app.domain.parties import Customer
+from app.core.security import PERM_CUSTOMER_READ, CurrentUser
+from app.domain.parties import Customer, OrderCustomerRole
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.order import Order
-from app.shared.orders.order_filters import mine_order_condition, order_customer_ids
+from app.shared.orders.order_filters import mine_order_condition, scope_orders
 from app.shared.scope import owner_scope_filter
 from .filters import order_list_statement
-
-
-def personal_order_customer_count(
-    session: Session, *, trade_date_from: date | None = None, trade_date_to: date | None = None,
-    user: CurrentUser,
-) -> int:
-    stmt = select(func.count(Customer.id)).where(Customer.id.in_(order_customer_ids(
-        session, trade_date_from=trade_date_from, trade_date_to=trade_date_to, user=user, mine=True,
-    )))
-    scope = owner_scope_filter(Customer.owner_id, user, session)
-    if scope is not None:
-        stmt = stmt.where(scope)
-    return int(session.scalar(stmt) or 0)
 
 
 def order_status_counts(
@@ -63,27 +50,28 @@ def workbench_order_counts(
     trade_date_from: date | None = None,
     trade_date_to: date | None = None,
     user: CurrentUser,
-) -> tuple[int, int]:
-    """同一次订单聚合分别计算可见总量和本人操作量。"""
-    visible_count = func.count(Order.id)
-    stmt = order_list_statement(
-        order_type=None,
-        status=None,
-        trade_date_from=trade_date_from,
-        trade_date_to=trade_date_to,
-        owner_id=None,
-        pool_id=None,
-        keyword=None,
-        user=user,
-        mine=False,
-        session=session,
-    ).with_only_columns(
-        visible_count,
-        func.count(Order.id).filter(mine_order_condition(user.id)),
-        maintain_column_froms=True,
+) -> tuple[int, int, int | None]:
+    """复用同一批可见订单。客户在独立子查询中去重，避免多角色放大订单数。"""
+    visible = scope_orders(
+        select(Order.id, mine_order_condition(user.id).label("mine")), session,
+        user=user, mine=False, trade_date_from=trade_date_from, trade_date_to=trade_date_to,
+    ).cte("visible_orders")
+    counts = select(func.count(visible.c.id), func.count(visible.c.id).filter(visible.c.mine))
+    if not user.has(PERM_CUSTOMER_READ):
+        total, personal = session.execute(counts).one()
+        return int(total), int(personal), None
+
+    customers = (
+        select(func.count(Customer.id.distinct()))
+        .join(OrderCustomerRole, OrderCustomerRole.customer_id == Customer.id)
+        .join(visible, visible.c.id == OrderCustomerRole.order_id)
+        .where(visible.c.mine)
     )
-    total, personal = session.execute(stmt).one()
-    return int(total), int(personal)
+    scope = owner_scope_filter(Customer.owner_id, user, session)
+    if scope is not None:
+        customers = customers.where(scope)
+    total, personal, customer_count = session.execute(counts.add_columns(customers.scalar_subquery())).one()
+    return int(total), int(personal), int(customer_count)
 
 
 def order_ledger_summary(

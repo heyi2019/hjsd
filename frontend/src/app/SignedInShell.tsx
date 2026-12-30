@@ -76,6 +76,8 @@ export function SignedInShell({ mobile }: { mobile: boolean }) {
   const { mode, setMode } = useTheme();
   const item = navigation.find((entry) => entry.key === active);
   const timingRootRef = useRef<HTMLElement>(null);
+  const pendingCenter = useRef<string>();
+  useLayoutEffect(() => { pendingCenter.current = undefined; }, [location.key, dataOwnerKey]);
   const returnToCenter = useCenterReturn(dataOwnerKey, active, location, can);
   const initialTiming = useRef(true);
   useLayoutEffect(() => {
@@ -180,6 +182,11 @@ export function SignedInShell({ mobile }: { mobile: boolean }) {
                 data-nav-key={key}
                 className={isCurrent ? "nav-item nav-item--active" : "nav-item"}
                 onClick={() => {
+                  // 路由提交前连点只写一次历史。切往不同目标（包括立即切回）仍要响应。
+                  if (pendingCenter.current === key) return;
+                  const home = key === "business" ? "/business/inventory" : "/" + key;
+                  if (!pendingCenter.current && isCurrent && location.pathname === home && !location.search) return;
+                  pendingCenter.current = key;
                   if (mobile && !isCurrent) rememberMobileCenter(key);
                   const destination = returnToCenter(key);
                   if (destination) navigate(destination);

@@ -71,10 +71,11 @@ export function buildContractColumns(deps: ContractColumnsDeps): {
   ] satisfies ContractAction[]).filter(action => action.key !== "cancel" || deps.canCancel);
 
   const columns: ColumnsType<Installment> = [
-    { title: "合约号", dataIndex: "inst_no", render: (_value, row) => <ContractNumber contract={row} /> },
+    { title: "合约号", dataIndex: "inst_no", shouldCellUpdate: (row, prev) => row.inst_no !== prev.inst_no, render: (_value, row) => <ContractNumber contract={row} /> },
     {
       title: "还款客户",
       key: "party",
+      shouldCellUpdate: (row, prev) => row.order !== prev.order,
       render: (_v, row) => row.order.party_customers?.length ? <OrderPartyLinks customers={row.order.party_customers} showRole={false} separator="、" /> : row.order.party_name || "-",
     },
     {
@@ -141,12 +142,14 @@ export function buildContractColumns(deps: ContractColumnsDeps): {
     {
       title: "服务费",
       dataIndex: "service_fee",
+      shouldCellUpdate: (row, prev) => row.service_fee !== prev.service_fee,
       align: "right",
       render: (v: string) => <MoneyText value={v ?? "0"} />,
     },
     {
       title: "每期服务费",
       dataIndex: "per_period_service_fee",
+      shouldCellUpdate: (row, prev) => row.per_period_service_fee !== prev.per_period_service_fee,
       align: "right",
       render: (v: string) => <MoneyText value={v ?? "0"} />,
     },
@@ -154,6 +157,7 @@ export function buildContractColumns(deps: ContractColumnsDeps): {
       title: "坏账",
       key: "bad_debt",
       dataIndex: "bad_debt_amount",
+      shouldCellUpdate: (row, prev) => row.bad_debt_amount !== prev.bad_debt_amount,
       align: "right",
       render: (v: string | undefined) => <MoneyText value={v ?? "0"} />,
     },

@@ -27,6 +27,20 @@ def sale_event_ordering():
     )
 
 
+def sale_period_candidates(stmt, from_date: date | None, to_date: date | None):
+    """仅缩小候选订单。保留所有取消单，最终归期仍按整单最后有效事件判断。"""
+    if from_date is None and to_date is None:
+        return stmt
+    sales = select(OrderEvent.order_id).where(
+        OrderEvent.event_type == EventType.SELL.value, OrderEvent.is_posted.is_(True),
+    ).correlate(None)
+    if from_date is not None:
+        sales = sales.where(OrderEvent.occurred_on >= from_date)
+    if to_date is not None:
+        sales = sales.where(OrderEvent.occurred_on <= to_date)
+    return stmt.where((Order.status == OrderStatus.CANCELLED.value) | Order.id.in_(sales))
+
+
 def with_latest_posted_sale(stmt):
     """先限定候选订单，再按单选取有效售出。无售出记录的订单仍参与后续判断。"""
     return (

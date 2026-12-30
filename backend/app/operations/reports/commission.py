@@ -24,7 +24,7 @@ from app.business.profit_allocation.terms import AllocationCandidate, Allocation
 from app.business.profit_allocation.rules.matching import rules_for_orders
 from app.shared.orders.profit_allocation import allocation_block_reason, allocation_date_expression
 from app.shared.orders.amount_scope import complete_amount_scope
-from app.shared.orders.order_sale import with_latest_posted_sale
+from app.shared.orders.order_sale import sale_period_candidates, with_latest_posted_sale
 from app.shared.scope import owner_scope_filter, team_member_ids
 from .._shared import (
     ZERO,
@@ -70,6 +70,8 @@ def _commission_query(
     # 在候选订单内选定最终售出，避免全员对账再次关联订单表。单笔仍走点查。
     sale_date = None
     if order_id is None:
+        if person_id is None:
+            stmt = sale_period_candidates(stmt, from_date, to_date)
         stmt = with_latest_posted_sale(stmt)
         sale_date = OrderEvent.occurred_on
     orders = period_order_query(

@@ -1,4 +1,5 @@
 import { RetainedPanel } from "@/shared/ui/RetainedPanel";
+import { preloadLedgerDetail } from "@/business/shared/order_detail/LedgerOrderDetail";
 import { warmLedgerModules } from "@/app/pagePrefetch";
 import { canWarmModules } from "@/shared/lib/networkWarmup";
 import { openOrderDetail, type OrderDetailRead } from "@/business/shared/order_detail/orderDetailRead";
@@ -27,7 +28,7 @@ import { Typography } from "antd";
 import { Link, useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import type { ColumnsType } from "antd/es/table";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
-import { DataTable, ErrorBanner, ExportButton, MoneyText, PermissionButton } from "../../shared/ui";
+import { DataTable, ErrorBanner, ExportButton, MoneyText } from "../../shared/ui";
 import { H5CashflowTotals } from "@h5/finance/shared/H5CashflowTotals";
 import { FinanceTotals } from "../shared/FinanceTotals";
 import type { AmountCountItem } from "../shared/AmountCountSummary";
@@ -102,21 +103,21 @@ type CashflowTabResources = Pick<ReturnType<typeof useCashflowResources>,
   "submitCashflowSearch"
 > & { pools: Pool[]; fundsReady: boolean; load: () => Promise<void> };
 
-function CashflowOrderLink({ orderId, orderNo, flowId }: { orderId: number; orderNo: string; flowId: number }) {
+function CashflowOrderLink({ orderId, orderNo, flowId, ready }: { ready: boolean; orderId: number; orderNo: string; flowId: number }) {
   const location = useLocation();
   const navigationType = useNavigationType();
   const link = useRef<HTMLAnchorElement>(null);
   const shouldRestore = navigationType === "POP" && location.pathname === "/funds"
     && location.state?.cashflowOrderTrigger === flowId;
   useEffect(() => {
-    if (!shouldRestore) return;
+    if (!shouldRestore || !ready) return;
     const frame = requestAnimationFrame(() => {
       if (link.current?.getClientRects().length && document.activeElement === document.body) {
         link.current.focus({ preventScroll: true });
       }
     });
     return () => cancelAnimationFrame(frame);
-  }, [location.key, shouldRestore]);
+  }, [location.key, shouldRestore, ready]);
   const parentQuery = new URLSearchParams(location.search);
   parentQuery.set("tab", "cashflows");
   return <Link ref={link} to={`/business/ledger/${orderId}`} state={h5ParentState(location.pathname, `?${parentQuery}`)}
@@ -187,11 +188,13 @@ export function CashflowTab({ active = true, ctrl, periodState, detailTitle, per
   ];
   const filtersDisabled = mobile ? Boolean(cashflowError) || (!cashflowsReady && !cashflowLoading) : !periodState.ready;
   const { arrange: arrangeCashflowColumns, isVisible } = useListViewColumns("CASHFLOW");
-  const hasOrderLink = active && mobile && canReadOrder && cashflowsReady && !cashflowError
+  const hasOrderLink = active && canReadOrder && cashflowsReady && !cashflowError
     && isVisible("order_no") && cashflows.some(row => row.order_id && row.order_no);
   useEffect(() => {
-    if (hasOrderLink && !document.hidden && navigator.onLine && canWarmModules(false)) warmLedgerModules();
-  }, [hasOrderLink]);
+    if (!hasOrderLink || document.hidden || !navigator.onLine || !canWarmModules(false)) return;
+    if (mobile) warmLedgerModules();
+    void preloadLedgerDetail().catch(() => undefined);
+  }, [hasOrderLink, mobile]);
   // 类别筛选使用工作室收支科目配置及历史选项。
   // value 用 category 原文，与后端精确匹配（Cashflow.category == category）对齐。
   const studioExpenseItems = useOptionSetWithHistory(STUDIO_EXPENSE_ITEM_SET);
@@ -250,12 +253,12 @@ export function CashflowTab({ active = true, ctrl, periodState, detailTitle, per
     { title: "订单号", dataIndex: "order_no", width: mobile ? undefined : 124, render: (v: string | null, row) => {
       if (!v) return "—";
       const orderId = row.order_id;
-      if (mobile) return orderId && canReadOrder ? <CashflowOrderLink orderId={orderId} orderNo={v} flowId={row.id} /> : v;
+      if (mobile) return orderId && canReadOrder ? <CashflowOrderLink ready={active && !cashflowLoading} orderId={orderId} orderNo={v} flowId={row.id} /> : v;
       return <span className="cashflow-identifier">
-        {orderId && canReadOrder ? <PermissionButton permission="order.read" type="link" size="small" onClick={(event) => {
+        {orderId && canReadOrder ? <button type="button" className="cashflow-order-button" onClick={(event) => {
           event.stopPropagation();
           orderDialog.current?.open(orderId, event.currentTarget);
-        }}>{v}</PermissionButton> : <span>{v}</span>}
+        }}>{v}</button> : <span>{v}</span>}
         <CopyableValue inline buttonOnly nativeTitle label="关联订单号" value={v} />
       </span>;
     } },
@@ -303,7 +306,7 @@ export function CashflowTab({ active = true, ctrl, periodState, detailTitle, per
         <CashflowProof number={row.flow_no} studio={row.ledger_type === "STUDIO"} files={row.proof_files} /> },
     { title: "来源", dataIndex: "source", render: (v: string | null | undefined, row) => row.entry_source === "PAYROLL" ? `工资发放${row.payroll_month ? ` · ${row.payroll_month} · ${row.payroll_user_name}` : ""}` : row.source_type === "INSTALLMENT" && row.category === "REFUND" ? "分期退款" : configurableLabel("FUND_FLOW_SOURCE", v, FUND_FLOW_SOURCE_LABEL) },
     { title: "操作人", dataIndex: "operator", render: (v: string | null | undefined) => v || "—" },
-    { title: "备注", dataIndex: "note", width: mobile ? undefined : 200,
+    { title: "备注", dataIndex: "note", shouldCellUpdate: (row, prev) => row.note !== prev.note, width: mobile ? undefined : 200,
       render: (v: string | null) => mobile || !v ? v || "—" :
         <Typography.Text className="cashflow-note" ellipsis={{ tooltip: v }}>{v}</Typography.Text> },
 

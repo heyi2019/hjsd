@@ -171,7 +171,8 @@ def _page_query(matching_stock, sort_desc, include_images, limit, offset):
     filtered = matching_stock.where(open_inventory_order())
     ordering = (Account.inventory_entry_at.desc(), Order.id.desc()) if sort_desc else (Account.inventory_entry_at.asc(), Order.id.asc())
     item_query = filtered.order_by(*ordering).limit(limit).offset(offset)
-    if offset:
+    # 首页同样先排订单编号，避免将大字段带入库存排序。全量导出沿用原路径。
+    if offset or limit is not None:
         page_ids = item_query.with_only_columns(Order.id, maintain_column_froms=True).subquery()
         item_query = (select(Account, Order).join(Order, Order.account_id == Account.id)
                       .join(page_ids, page_ids.c.id == Order.id).order_by(*ordering))

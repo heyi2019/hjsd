@@ -3,7 +3,7 @@ import { ConfirmDialog } from "@/shared/ui/modals/ConfirmDialog";
 import { EllipsisOutlined } from "@ant-design/icons";
 import { partyStatusConfirmation } from "../shared/partyStatus";
 import { useSession } from "../../shared/state/session";
-import { Popover, Space, Typography } from "antd";
+import { Popover, Space } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { usePartyExtraDisplay } from "../shared/fields/usePartyExtraDisplay";
 import { useOrderFormConfig } from "../../shared/forms/configurable-field/context";
@@ -98,7 +98,7 @@ export function useCustomerColumns({ mobile, fieldConfigResource, fieldDefs, ope
       title: "客户编号",
       dataIndex: "customer_no",
       render: (value: string, row) => (
-        <Typography.Link
+        <a className="profile-number"
           href="#"
           onClick={(event) => {
             event.preventDefault();
@@ -106,7 +106,7 @@ export function useCustomerColumns({ mobile, fieldConfigResource, fieldDefs, ope
           }}
         >
           {value}
-        </Typography.Link>
+        </a>
       ),
     },
     { title: "名字", dataIndex: "display_name" },
@@ -114,8 +114,10 @@ export function useCustomerColumns({ mobile, fieldConfigResource, fieldDefs, ope
     { title: "微信", key: "wechat", render: (_v, row) => renderContact(row, "wechat") },
     { title: "QQ", key: "qq", render: (_v, row) => renderContact(row, "qq") },
     { title: "累计利润", dataIndex: "cumulative_profit", align: "right",
+      shouldCellUpdate: (row, prev) => row.cumulative_profit !== prev.cumulative_profit,
       render: (_, row) => row.cumulative_profit == null ? "—" : <CustomerProfit value={row.cumulative_profit} /> },
     { title: "状态", dataIndex: "status", className: "profile-status",
+      shouldCellUpdate: (row, prev) => row.status !== prev.status,
       render: (v: string) => <CustomerStatus status={v} optionSet="CUSTOMER_STATUS" /> },
     { title: "建立时间", dataIndex: "created_at",
       shouldCellUpdate: (row, previous) => row.created_at !== previous.created_at, render: (v: string | null | undefined) => formatDateTimeMinute(v) },

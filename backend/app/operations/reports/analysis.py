@@ -13,6 +13,7 @@ from app.domain.parties import Customer, OrderCustomerRole
 from app.shared.scope import owner_scope_filter
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.cashflow import Cashflow
+from app.shared.orders.order_sale import sale_period_candidates
 from app.domain.trade_models.order import Order
 from .personnel_performance import personnel_performance
 from app.shared.orders.order_filters import order_id_in
@@ -106,6 +107,8 @@ def _recognized_orders(session, dimension, from_date, to_date, user):
         stmt = stmt.outerjoin(Account, Account.id == Order.account_id)
     else:
         name = Order.order_type
+    if dimension == "customer":
+        stmt = sale_period_candidates(stmt, from_date, to_date)
     orders = session.execute(period_order_query(
         session, stmt.add_columns(name.label("group_name")), from_date=from_date, to_date=to_date, user=user,
     )).all()

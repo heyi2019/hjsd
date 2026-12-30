@@ -4,7 +4,8 @@ from decimal import Decimal
 from hashlib import sha256
 from typing import Literal
 
-from sqlalchemy import and_, or_, select, update
+from sqlalchemy import String, and_, any_, bindparam, or_, select, update
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Session
 
 from app.core.actor import actor_name
@@ -57,7 +58,7 @@ def _scope(row):
             "INSTALLMENT_PAYMENT": "INSTPAY"}.get(row.category)
 
 
-def _candidates(db, user):
+def _candidates(db, user, numbers=None):
     required = dict(db.execute(select(OrderFormField.order_type_code, OrderFormField.updated_at).where(
         OrderFormField.field_key == "proof_images", OrderFormField.is_active,
         OrderFormField.required, ~OrderFormField.is_custom,
@@ -83,6 +84,9 @@ def _candidates(db, user):
         stmt = stmt.where(Cashflow.ledger_type == "BUSINESS")
     attached = Attachment.id.is_not(None)
     stmt = stmt.where(or_(attached, Cashflow.created_at >= min(required.values())) if required else attached)
+    if numbers is not None:
+        # 只检查本页的缺失项。其余有图片的可见流水仍参与跨页重复判定。
+        stmt = stmt.where(or_(Cashflow.flow_no.in_(numbers), attached))
     stmt = _apply_cashflow_filters(stmt, session=db, user=user)
     groups = {}
     owners = defaultdict(set)
@@ -95,7 +99,8 @@ def _candidates(db, user):
             # 一次划转两条腿共用一份凭证。
             source = ("transfer", row.source_id) if row.source_type == "TRANSFER" else ("flow", row.id)
             owners[row.sha256].add(source)
-        groups.setdefault(row.flow_no, []).append(row)
+        if numbers is None or row.flow_no in numbers:
+            groups.setdefault(row.flow_no, []).append(row)
     return groups, owners
 
 
@@ -113,46 +118,67 @@ def _compare(files, scans, amount: Decimal):
     return (next(iter(totals)) if len(totals) == 1 else None), ["mismatch"]
 
 
-def proof_checks(db: Session, user: CurrentUser, *, reviewed=False):
+def proof_checks(db: Session, user: CurrentUser, *, reviewed=False, flow_numbers: set[str] | None = None):
+    rows, _ = proof_check_page(db, user, reviewed=reviewed, flow_numbers=flow_numbers)
+    return rows
+
+
+def proof_check_page(db: Session, user: CurrentUser, *, reviewed=False, flow_numbers: set[str] | None = None,
+                     issue: str | None = None, offset: int = 0, limit: int | None = None):
     """所有入口共用可见范围和判定。扫描结果及处理记录批量读取，禁止逐笔回查。"""
     if not can_check(user):
         raise PermissionDenied("无权核对支付凭证")
-    groups, owners = _candidates(db, user)
+    if flow_numbers is not None and not flow_numbers:
+        return [], 0
+    groups, owners = _candidates(db, user, flow_numbers)
     if not groups:
-        return []
+        return [], 0
     scans, reviews, notices = {}, {}, {}
     numbers = list(groups)
-    for start in range(0, len(numbers), 2000):
-        logs = db.execute(select(AuditLog.entity_id, AuditLog.action, AuditLog.after_json,
-                                 AuditLog.actor, AuditLog.occurred_at, AuditLog.reason).where(
-            AuditLog.entity_type == "cashflow", AuditLog.action.in_((SCAN, REVIEW, NOTIFY)),
-            AuditLog.entity_id.in_(numbers[start:start + 2000]),
-        ).order_by(AuditLog.id))
-        for log in logs:
-            if log.action == SCAN:
-                scans[log.after_json["attachment_id"]] = log.after_json["amounts"]
-            elif log.action == REVIEW:
-                reviews[log.entity_id] = log
-            else:
-                notices[log.entity_id] = log.after_json["version"]
+    # 同一工作室内的长列表使用一个数组参数，避免分块展开数千个占位符。
+    array_numbers = bindparam("proof_flow_numbers", numbers, type_=ARRAY(String))
+    logs = db.execute(select(AuditLog.entity_id, AuditLog.action, AuditLog.after_json,
+                             AuditLog.actor, AuditLog.occurred_at, AuditLog.reason).where(
+        AuditLog.entity_type == "cashflow", AuditLog.action.in_((SCAN, REVIEW, NOTIFY)),
+        AuditLog.entity_id == any_(array_numbers),
+    ).order_by(AuditLog.id))
+    for log in logs:
+        if log.action == SCAN:
+            scans[log.after_json["attachment_id"]] = log.after_json["amounts"]
+        elif log.action == REVIEW:
+            reviews[log.entity_id] = log
+        else:
+            notices[log.entity_id] = log.after_json["version"]
     results = []
+    total = 0
     for number, group in groups.items():
         row = group[0]
         files = group if row.file_id else []
+        # 未处理的缺失项无需为翻过的页计算证据版本，也不构造整份明细。
+        review = reviews.get(number)
+        if not files and not review:
+            if reviewed or issue not in (None, "missing"):
+                continue
+            total += 1
+            if total <= offset or (limit is not None and len(results) >= limit):
+                continue
         if any(file.file_id not in scans for file in files):
             continue
         proof, issues = _compare(files, scans, row.amount) if files else (None, ["missing"])
         hashes = {file.sha256 for file in files}
         if len(hashes) < len(files) or any(len(owners[key]) > 1 for key in hashes):
             issues.append("duplicate")
-        if not issues:
+        if not issues or (issue and issue not in issues):
             continue
         evidence = [(file.file_id, scans[file.file_id], sorted(owners[file.sha256])) for file in files]
         version = sha256(repr((row.id, row.amount, row.pool_id, row.direction, evidence, issues)).encode()).hexdigest()
-        review = reviews.get(number)
         done = bool(review and review.after_json["version"] == version)
         if reviewed != done:
             continue
+        if files or review:
+            total += 1
+            if total <= offset or (limit is not None and len(results) >= limit):
+                continue
         results.append(dict(
             flow_no=number, amount=str(row.amount), occurred_on=row.occurred_on,
             pool_name=row.pool_name, pool_id=row.pool_id, ledger_type=row.ledger_type,
@@ -166,7 +192,7 @@ def proof_checks(db: Session, user: CurrentUser, *, reviewed=False):
             reviewed_by=review.actor if done else None, reviewed_at=review.occurred_at if done else None,
             reason=review.reason if done else None,
         ))
-    return results
+    return results, total
 
 
 def handle_proof(db: Session, user: CurrentUser, number: str, action: Action, version: str, reason: str):
@@ -177,7 +203,7 @@ def handle_proof(db: Session, user: CurrentUser, number: str, action: Action, ve
         session=db, user=user,
     ).where(Cashflow.flow_no == number)
     flow = db.scalar(visible.with_for_update(of=Cashflow))
-    row = next((item for item in proof_checks(db, user) if item["flow_no"] == number), None)
+    row = next((item for item in proof_checks(db, user, flow_numbers={number}) if item["flow_no"] == number), None)
     if not flow or not row or row["version"] != version:
         raise Conflict("该异常已处理或凭证已变化，请刷新后核对")
     actor = actor_name(user)

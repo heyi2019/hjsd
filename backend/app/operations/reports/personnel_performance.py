@@ -8,6 +8,7 @@ from app.business.profit_allocation.calculation import distribute_by_weight
 from app.core.money import ZERO, to_money
 from app.domain.enums import OrderStatus
 from app.domain.users import User
+from app.shared.orders.order_sale import sale_period_candidates
 from app.domain.trade_models.order import Order
 from app.domain.trade_models.cashflow import OrderProfitAllocation
 from app.shared.orders.profit_allocation import allocation_block_reasons, allocation_date_expression
@@ -22,6 +23,7 @@ def _missing_allocations(session, from_date, to_date, user):
         Order.status.in_((OrderStatus.COMPLETED.value, OrderStatus.INSTALLMENT.value, OrderStatus.CANCELLED.value)),
         ~select(OrderProfitAllocation.id).where(OrderProfitAllocation.order_id == Order.id).exists(),
     )
+    stmt = sale_period_candidates(stmt, from_date, to_date)
     candidates = session.execute(period_order_query(session, stmt, from_date=from_date, to_date=to_date,
         user=user, sale_date=allocation_date_expression())).all()
     reasons = allocation_block_reasons(session, candidates)

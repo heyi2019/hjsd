@@ -164,9 +164,8 @@ def list_cashflows(
         return empty
 
     issues = {}
-    if proof_exception or (include_proof_issues and can_check(user)):
-        issues = {row["flow_no"]: row["issues"] for row in proof_checks(db, user)}
     if proof_exception:
+        issues = {row["flow_no"]: row["issues"] for row in proof_checks(db, user)}
         filters["proof_numbers"] = list(issues)
     conditions = (Cashflow.flow_no == flow_no,) if flow_no is not None else ()
     # 账户、订单归属及账簿已由列表统一限制，附件还要求资金读取权限。
@@ -176,6 +175,9 @@ def list_cashflows(
         include_proof_hint=include_proof_hint and can_read_proofs,
         include_proof_files=include_proof_files and can_read_proofs, **filters,
     )
+    if not proof_exception and include_proof_issues and can_check(user):
+        numbers = {row["flow_no"] for row in page["items"]}
+        issues = {row["flow_no"]: row["issues"] for row in proof_checks(db, user, flow_numbers=numbers)}
     items = _cashflow_outputs(db, page["items"], user=user)
     for item in items:
         item.proof_issues = issues.get(item.flow_no)

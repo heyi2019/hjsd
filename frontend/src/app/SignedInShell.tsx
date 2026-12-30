@@ -130,6 +130,10 @@ export function SignedInShell({ mobile }: { mobile: boolean }) {
   const navItems = visibleNavigation(mobile, can);
   const warmPages = navItems.map(entry => entry.key).join(",");
   const [workbenchReady, setWorkbenchReady] = useState(false);
+  // 返回工作台也等本次汇总刷新，避免拿上次的就绪标志并发启动其他中心的读取。
+  useEffect(() => {
+    if (active !== "workbench") setWorkbenchReady(false);
+  }, [active]);
   const onWorkbenchReady = useCallback(() => setWorkbenchReady(true), []);
   const browsingMobileSettings = mobile && active === "settings";
   const fundsOverview = active === "funds" && (new URLSearchParams(location.search).get("tab") ?? "overview") === "overview";

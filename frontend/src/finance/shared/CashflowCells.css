@@ -7,6 +7,15 @@
     vertical-align: middle;
     overflow-wrap: anywhere;
   }
+  & .cashflow-order-button {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--color-primary-text);
+    font: inherit;
+    cursor: pointer;
+  }
+  & .cashflow-order-button:hover { text-decoration: underline; }
   & .cashflow-identifier > .ant-btn-link { padding-inline: 0; }
   & .cashflow-identifier > .ui-copyable-value { flex: none; }
   & .cashflow-note {

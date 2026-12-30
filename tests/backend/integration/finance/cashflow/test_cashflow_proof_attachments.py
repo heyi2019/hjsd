@@ -388,7 +388,7 @@ def test_proof_exception_multiple_candidates_duplicates_and_failed_ocr(seeded_db
     """多候选能精确匹配则静默，同图复用、未识别独立判定，撤下图片立即重算。"""
     from dataclasses import replace
     from app.finance.reconciliation import proof_scan
-    from app.finance.reconciliation.proof_checks import proof_checks
+    from app.finance.reconciliation.proof_checks import proof_check_page, proof_checks
     from app.settings.attachments.ocr import OcrResult
 
     monkeypatch.setattr("app.settings.attachments.files._storage_root", lambda: tmp_path)
@@ -410,6 +410,10 @@ def test_proof_exception_multiple_candidates_duplicates_and_failed_ocr(seeded_db
     assert {row["flow_no"]: row["issues"] for row in proof_checks(seeded_db, viewer)} == {
         first.flow_no: ["duplicate"], second.flow_no: ["unreadable", "duplicate"],
     }
+    rows, total = proof_check_page(seeded_db, viewer, issue="duplicate", offset=1, limit=1)
+    assert total == 2 and [row["flow_no"] for row in rows] == [first.flow_no]
+    assert proof_checks(seeded_db, viewer, flow_numbers={first.flow_no}) == rows
+    assert proof_check_page(seeded_db, viewer, limit=0) == ([], 2)
     image = seeded_db.scalar(select(Attachment).where(Attachment.entity_id == second.flow_no))
     image.deleted_at = image.created_at
     seeded_db.flush()

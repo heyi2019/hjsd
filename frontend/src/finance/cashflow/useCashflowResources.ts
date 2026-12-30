@@ -230,6 +230,11 @@ export function useCashflowResources(active: boolean, periodState: PeriodState, 
     cashflowListRequestRef.invalidate();
     setCashflowLoading(true);
     setCashflowError(null);
+    // 完整订单号可直接定位，普通逐字输入继续防抖。
+    if (/^(?:HS|TH|DG)\d{4}$/i.test(cashflowKeyword.trim())) {
+      void fetchCashflows();
+      return () => cashflowListRequestRef.invalidate();
+    }
     const timer = window.setTimeout(() => void fetchCashflows(), 180);
     return () => {
       window.clearTimeout(timer);

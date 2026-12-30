@@ -13,7 +13,7 @@ from app.domain.enums import InstallmentStatus
 from app.domain.trade_models.installment import Installment, InstallmentSchedule
 from app.domain.trade_models.order import Order
 from app.shared.orders.installment_amounts import period_balance, receivable_amount, unpaid_balance
-from app.shared.orders.installment_overdue import FOLLOWUP_STATUSES, overdue_contract_condition
+from app.shared.orders.installment_overdue import FOLLOWUP_STATUSES, period_is_overdue
 
 from .filters import apply_installment_filters, due_window, due_window_end, unpaid_period
 
@@ -55,9 +55,13 @@ def collection_reminders(session: Session, *, status: str | None = None, as_of: 
 
 
 def _contract_counts(today: date):
+    # 统计整批合约时只扫描一次逾期期次，每份合约至多计一次。
+    overdue = select(InstallmentSchedule.installment_id).where(
+        period_is_overdue(InstallmentSchedule, today),
+    ).correlate(None)
     return (
         func.count(Installment.id),
-        func.count(Installment.id).filter(overdue_contract_condition(today, include_defaulted=True)),
+        func.count(Installment.id).filter(Installment.status.in_(FOLLOWUP_STATUSES) & Installment.id.in_(overdue)),
     )
 
 

@@ -9,7 +9,7 @@ from app.core.database import get_db
 from app.core.schemas import RequestModel
 from app.core.security import CurrentUser
 from app.settings.auth.session import require_permissions
-from .proof_checks import Action, handle_proof, proof_checks
+from .proof_checks import Action, handle_proof, proof_check_page
 from .reconciliation_schemas import ProofChecksOut, ProofCountOut
 
 router = APIRouter(prefix="/reconciliations/proof-checks", tags=["支付凭证核对"])
@@ -27,7 +27,7 @@ def proof_count(
     user: CurrentUser = require_permissions("finance.read", "reconciliation.read"),
 ):
     response.headers["Cache-Control"] = "no-store"
-    return {"total": len(proof_checks(db, user))}
+    return {"total": proof_check_page(db, user, limit=0)[1]}
 
 
 @router.get("", response_model=ProofChecksOut)
@@ -40,12 +40,9 @@ def list_proof_checks(
     user: CurrentUser = require_permissions("finance.read", "reconciliation.read"),
 ):
     response.headers["Cache-Control"] = "no-store"
-    rows = proof_checks(db, user, reviewed=reviewed)
-    if issue:
-        rows = [row for row in rows if issue in row["issues"]]
-    if flow_no:
-        rows = [row for row in rows if row["flow_no"] == flow_no]
-    return {"items": rows[offset:offset + limit], "total": len(rows)}
+    rows, total = proof_check_page(db, user, reviewed=reviewed, issue=issue,
+                                   flow_numbers={flow_no} if flow_no else None, offset=offset, limit=limit)
+    return {"items": rows, "total": total}
 
 
 @router.post("/{flow_no}", response_model=dict[str, bool])

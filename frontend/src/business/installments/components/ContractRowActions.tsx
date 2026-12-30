@@ -15,17 +15,21 @@ function contractActionButton({ permission, label, icon, danger, disabled, run }
 
 export function ContractRowActions({ actions, available }: { actions: ContractAction[]; available: string[] }) {
   const { can } = useSession();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState<boolean | null>(null);
   const allowed = actions.filter(action => can(action.permission));
   const main = allowed.find(action => ["pay", "deliver"].includes(action.key) && available.includes(action.key));
   const more = allowed.filter(action => action !== main);
   return <div className="contract-actions">
     {main && contractActionButton(main)}
-    {more.length > 0 && <Popover placement="bottomRight" trigger="click" open={open} onOpenChange={setOpen}
+    {/* 首次打开前不为每一行挂载浮层和菜单项。权限变化时仍从当前行重新取可用操作。 */}
+    {more.length > 0 && (open === null
+      ? <PermissionButton permission={more[0].permission} type="text" size="small" aria-expanded={false}
+        onClick={() => setOpen(true)}>更多<DownOutlined aria-hidden /></PermissionButton>
+      : <Popover placement="bottomRight" trigger="click" open={open} onOpenChange={setOpen}
       destroyOnHidden content={<div className="contract-menu" onClick={() => setOpen(false)}>
-        {more.map(action => <div key={action.key}>{contractActionButton(action)}</div>)}
+        {open && more.map(action => <div key={action.key}>{contractActionButton(action)}</div>)}
       </div>}>
-      <PermissionButton permission={more[0].permission} type="text" size="small" aria-expanded={open}>更多<DownOutlined aria-hidden /></PermissionButton>
-    </Popover>}
+      <PermissionButton permission={more[0].permission} type="text" size="small" autoFocus aria-expanded={open}>更多<DownOutlined aria-hidden /></PermissionButton>
+    </Popover>)}
   </div>;
 }

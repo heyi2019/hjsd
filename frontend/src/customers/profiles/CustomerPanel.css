@@ -6,7 +6,20 @@
 .profile-list .ant-table .ant-table-cell { padding: 7px 10px; font-size: var(--fs-subheadline); font-variant-numeric: tabular-nums; }
 .profile-list .ant-table-thead .ant-table-cell { background: color-mix(in srgb,var(--color-primary) 7%,transparent); }
 .profile-identity { display: flex; gap: 10px; align-items: center; line-height: 20px; }
-.profile-identity a.ant-typography { display: block; color: var(--color-primary-text); }
+.profile-identity .profile-number { display: block; font: var(--font-body-s); color: var(--color-primary-text); }
+.profile-row-actions { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; vertical-align: middle; }
+.profile-detail, .profile-more {
+  font: var(--font-body-s);
+  color: var(--color-primary-text);
+  background: transparent;
+  cursor: pointer;
+  padding: 0 8px;
+  min-height: var(--ui-control-height-sm);
+  border: 0;
+}
+.profile-more { border-radius: var(--radius-sm); }
+.profile-more:hover { background: var(--desk-fill); }
+.profile-detail:hover, .profile-identity .profile-number:hover { text-decoration: underline; }
 .profile-avatar {
   flex: none;
   border-radius: 50%;

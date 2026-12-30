@@ -1,4 +1,4 @@
-import { api } from "./client";
+import { api, peekFreshGet } from "./client";
 import type { CacheAwareRequestConfig } from "./getCache";
 import type { PageResponse } from "./types/common";
 import type { Customer, CustomerDetail, CustomerSummary, DuplicateCandidate } from "./types/customers";
@@ -8,6 +8,17 @@ import { type CreatedDateFilter, type MergeRevisions, recheckConflict } from "./
 type CustomerFilterParams = CreatedDateFilter & { keyword?: string; status?: string; created_by?: string[]; mine_orders?: boolean; trade_date_from?: string; trade_date_to?: string };
 type CustomerListParams = CustomerFilterParams & { limit?: number; offset?: number; sort_desc?: boolean };
 export type CustomerOption = Pick<Customer, "id" | "customer_no" | "display_name"> & { contact_hint?: string | null; revision?: string };
+
+// 只复用当前会话、尚未过期的无筛选列表，参数顺序与实际 GET 一致。
+export function freshCustomerPage(limit: number, offset: number, descending: boolean) {
+  const page = peekFreshGet("/customers", {
+    limit, offset, ...(descending ? {} : { sort_desc: false }),
+  }) as PageResponse<Customer> | undefined;
+  if (!page || !Array.isArray(page.items) || !Number.isSafeInteger(page.total)
+    || page.limit !== limit || page.offset !== offset || !page.items.length
+    || page.items.length !== Math.min(limit, page.total - offset)) return;
+  return page;
+}
 
 const customerPage = (params?: CustomerListParams, options?: { minFreshMs?: number; signal?: AbortSignal }) =>
   api.get<PageResponse<Customer>>("/customers", {

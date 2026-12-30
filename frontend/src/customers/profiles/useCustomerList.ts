@@ -4,7 +4,7 @@ import { useListDefaults } from "@/shared/lib/lists/listColumns";
 import { useCustomerListRefresh } from "../shared/list/useCustomerListRefresh";
 import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { customersApi } from "../../shared/api/customers.api";
+import { customersApi, freshCustomerPage } from "../../shared/api/customers.api";
 import { captureApiSession, captureReadScope, normalizeError } from "../../shared/api/client";
 import { downloadBlob } from "../../shared/api/download";
 import type { Customer, CustomerSummary } from "../../shared/api/types/customers";
@@ -64,7 +64,11 @@ export function useCustomerList({ active = true, orderFilter, createdPeriod }: {
 
   // 同一筛选翻页保留数量，切换期次时不沿用上一期的结果。
   const [pageCount, setPageCount] = useState<{ filters: typeof filters; total: number } | null>(null);
-  const total = pageCount?.total ?? 0;
+  // GET 预读或返回命中时，直接绘制目标页。正式读取仍负责确认、错误和失效处理。
+  const cached = active && defaultsReady && !error && (loading || rows === null)
+    && Object.keys(filters).length === 0
+    ? freshCustomerPage(pageSize, (page - 1) * pageSize, sortDesc) : undefined;
+  const total = cached?.total ?? pageCount?.total ?? 0;
   const periodCount = createdPeriod && pageCount?.filters === filters ? total : null;
 
   const exportCustomers = async () => {
@@ -183,7 +187,8 @@ export function useCustomerList({ active = true, orderFilter, createdPeriod }: {
   });
 
   return {
-    rows, total, periodCount, summary, summaryLoading, summaryError, error, loading: active && (loading || !defaultsReady),
+    rows: cached?.items ?? rows, total, periodCount, summary, summaryLoading, summaryError, error,
+    loading: active && !cached && (loading || !defaultsReady),
     sortDesc, setSortDesc, page, setPage, pageSize, onPageChange,
     searchInput, setSearchInput, keyword, setKeyword, statusFilter, setStatusFilter,
     creatorFilter, setCreatorFilter, exporting: exportAction.pending, exportCustomers, load, loadSummary,

@@ -25,9 +25,9 @@ function CustomerMore({ row, requestMerge, changeStatus }: {
   const triggerPermission = can("customer.merge") ? "customer.merge" : "customer.update";
   if (!can(triggerPermission)) return null;
   // 初次点击前只挂载按钮，避免大页同时初始化上百个弹层和确认信息。
-  const trigger = { permission: triggerPermission, size: "small", "aria-label": "更多客户操作", icon: <EllipsisOutlined /> } as const;
   if (panel === "initial") {
-    return <PermissionButton {...trigger} aria-expanded={false} onClick={() => setPanel("menu")} />;
+    return <button type="button" className="profile-more" aria-label="更多客户操作" aria-expanded={false}
+      onClick={() => setPanel("menu")}><EllipsisOutlined /></button>;
   }
   const { permission, ...confirmation } = partyStatusConfirmation(row);
   const open = panel === "menu";
@@ -41,7 +41,7 @@ function CustomerMore({ row, requestMerge, changeStatus }: {
           {row.status === "ACTIVE" ? "拉黑" : "解除拉黑"}
         </PermissionButton>
       </>}</Space>}>
-      <PermissionButton {...trigger} autoFocus aria-expanded={open} />
+      <PermissionButton permission={triggerPermission} size="small" aria-label="更多客户操作" icon={<EllipsisOutlined />} autoFocus aria-expanded={open} />
     </Popover>
     {panel === "confirm" && can(permission) && <ConfirmDialog {...confirmation} open
       onCancel={() => setPanel(null)} onConfirm={async () => { await changeStatus(row); setPanel(null); }} />}
@@ -59,15 +59,16 @@ const CustomerActions = memo(function CustomerActions({ row, actions }: {
   row: Customer;
   actions: { current: RowActions };
 }) {
+  const { can } = useSession();
   return (
-    <Space size={2}>
-      <PermissionButton permission="customer.read" type="link" size="small" onClick={() => void actions.current.openDetail(row)}>
+    <span className="profile-row-actions">
+      {can("customer.read") && <button type="button" className="profile-detail" onClick={() => actions.current.openDetail(row)}>
         详情
-      </PermissionButton>
+      </button>}
       {/* 已合并为终态：仅保留详情入口，不再暴露合并 / 拉黑 / 解除拉黑，避免误判终态可再次流转（L1595）。 */}
       {row.status !== "MERGED" && <CustomerMore key={row.revision} row={row} requestMerge={target => actions.current.requestMerge(target)}
         changeStatus={target => actions.current.changeStatus(target)} />}
-    </Space>
+    </span>
   );
 });
 
@@ -153,7 +154,7 @@ export function useCustomerColumns({ mobile, fieldConfigResource, fieldDefs, ope
           <div className="profile-identity">
             <span aria-hidden className="profile-avatar" data-tone={row.id % 4}>{Array.from(row.display_name || "客")[0]}</span>
             <div><strong>{row.display_name}</strong>
-              <Typography.Link href="#" onClick={event => { event.preventDefault(); openDetail(row); }}>{row.customer_no}</Typography.Link>
+              <a className="profile-number" href="#" onClick={event => { event.preventDefault(); openDetail(row); }}>{row.customer_no}</a>
             </div>
           </div>
         ) });

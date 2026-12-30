@@ -13,6 +13,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
+from statistics import median
 
 import local_release as release
 
@@ -68,6 +70,60 @@ def checked_batch(commit, version, plan):
     return batch, current['files']
 
 
+def queued_descendant(state, current, latest):
+    """只交给原仓库中已排队的 dev 后继，纯升版仍应等父提交预热。"""
+    try:
+        repo = state.parents[2]
+        if subprocess.check_output(['git', 'rev-parse', 'refs/heads/dev'], cwd=repo, text=True).strip() != latest:
+            return False
+        subprocess.run(['git', 'merge-base', '--is-ancestor', current, latest], cwd=repo, check=True)
+        paths = release.release_diff_paths(current, latest)
+        return bool(paths and any(p not in CACHE.RELEASE_FILES and not p.startswith('docs/') for p in paths))
+    except (IndexError, OSError, subprocess.SubprocessError):
+        return False
+
+
+class WarmProgress:
+    def __init__(self, state, commit, plan):
+        self.state, self.commit = state, commit
+        self.history = state / 'durations.json'
+        self.scope = CACHE.digest([plan['mode'], plan.get('backend_special', False),
+                                   plan.get('tooling_only', False), plan.get('e2e_mode'),
+                                   *[len(plan.get(k, [])) for k in ('backend_paths', 'frontend_paths', 'e2e_paths')]])
+        self.handed_off = False
+        try:
+            self.samples = json.loads(self.history.read_text())
+            if not isinstance(self.samples, dict):
+                self.samples = {}
+        except (OSError, ValueError):
+            self.samples = {}
+
+    def estimate(self, remaining):
+        values = [self.samples.get(self.scope + title) for title in remaining]
+        return round(sum(median(v) for v in values)) if all(values) else None
+
+    def __call__(self, title, durations, remaining):
+        try:
+            seconds = durations.get(title, 0)
+            if seconds > 0:
+                key = self.scope + title
+                self.samples[key] = [seconds, *self.samples.get(key, [])[:4]]
+                CACHE.atomic_json(self.history, self.samples)
+            eta = self.estimate(remaining)
+            CACHE.atomic_json(self.state / 'progress.json', dict(commit=self.commit, finished=title,
+                              remaining=remaining, seconds=eta, updated=time.time()))
+            if not remaining:
+                return False
+            latest = json.loads((self.state / 'pending.json').read_text())['commit']
+            if (latest != self.commit and re.fullmatch('[a-f0-9]{40}', latest)
+                    and queued_descendant(self.state, self.commit, latest)):
+                self.handed_off = True
+                print(f'已完成 {title}，保留通过记录，后续检查交给 {latest[:9]}', flush=True)
+        except (OSError, TypeError, ValueError, KeyError):
+            pass  # 调度信息不完整时继续当前批次。
+        return self.handed_off
+
+
 def snapshot(base, commit, output):
     if release.git('rev-parse', 'HEAD') != commit or release.git('status', '--porcelain'):
         raise ValueError('预检快照不一致')
@@ -96,7 +152,12 @@ def snapshot(base, commit, output):
     print(f"{commit} {plan['severity']} {plan['mode']}，静态增量：{static}", flush=True)
     CACHE.warm_receipt(commit).unlink(missing_ok=True)
     context = cache_for(commit, version, plan).context
-    gates, _ = release.run_gates(commit, version, plan, production_version=previous, warm=True)
+    if plan.get('reason'):
+        print('范围判定 ' + plan['reason'], flush=True)
+    progress = WarmProgress(output.parent, commit, plan)
+    gates, _ = release.run_gates(commit, version, plan, production_version=previous, warm=True, checkpoint=progress)
+    if progress.handed_off:
+        return
     if '前端生产构建' not in gates or context != cache_for(commit, version, plan).context:
         raise ValueError('构建未通过或依赖发生变化')
     if static:
@@ -227,8 +288,28 @@ def main():
     commit = release.git('rev-parse', 'HEAD')
     log = STATE / (commit + '.log')
     if args.action == 'status':
+        try:
+            progress = json.loads((STATE / 'progress.json').read_text())
+            with (STATE / 'worker.lock').open('a') as lock:
+                try:
+                    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except BlockingIOError:
+                    active = progress['commit']
+                    if re.fullmatch('[a-f0-9]{40}', active) and progress['remaining']:
+                        if active != commit:
+                            print(f'最新 {commit[:9]} 排队中，当前 {active[:9]}')
+                        log = STATE / (active + '.log')
+                        seconds = progress['seconds']
+                        eta = '缺少同范围耗时样本' if seconds is None else f'约 {max(0, round(seconds + progress["updated"] - time.time()))} 秒'
+                        print(f"已完成 {progress['finished']}，剩余 {len(progress['remaining'])} 阶段，{eta}")
+        except (KeyError, ValueError, OSError, TypeError):
+            pass
         print(log)
-        print(log.read_text()[-1200:] if log.exists() else '无后台日志')
+        lines = log.read_text(errors='replace').splitlines() if log.exists() else []
+        for line in lines:
+            if line.startswith(('增量预热', '范围判定', '复用后端', '前端增量', 'E2E 增量', '后端选测文件', '前端选测文件', '文件迁移按引用')):
+                print(line)
+        print('\n'.join(lines[-6:])[-1200:] if lines else '等待后台任务启动')
     elif args.action == 'enqueue':
         if (Path.cwd().resolve() != ROOT or release.git('branch', '--show-current') != 'dev'
                 or os.environ.get('HEIJIN_SKIP_WARMUP') == '1'):
@@ -238,6 +319,7 @@ def main():
         with log.open('a') as stream:
             subprocess.Popen([sys.executable, '-u', str(ENTRY), 'run', commit], cwd=ROOT, env=env,
                              start_new_session=True, stdin=subprocess.DEVNULL, stdout=stream, stderr=subprocess.STDOUT)
+        CACHE.atomic_json(STATE / 'pending.json', {'commit': commit})
     else:
         worker(args.args[0] if args.args else commit)
 

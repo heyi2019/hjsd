@@ -1590,7 +1590,7 @@ def candidate_lock(commit: str):
 
 
 def run_gates(commit: str, version: str, plan: dict | None = None, versions: dict | None = None,
-              production_version: str | None = None, production: dict | None = None, *, warm=False) -> tuple[list[str], str]:
+              production_version: str | None = None, production: dict | None = None, *, warm=False, checkpoint=None) -> tuple[list[str], str]:
     if warm and (not production_version or not plan):
         raise ValueError("提交预检须提供已知基准和测试计划")
     started = datetime.now(timezone.utc)
@@ -1618,7 +1618,7 @@ def run_gates(commit: str, version: str, plan: dict | None = None, versions: dic
             if production is not None:
                 evidence.write(f"续跑环境 SHA256: {resume_context(production)}\n")
             evidence.write(f"线上版本: {production_version}；候选版本: {version}；提交: {commit}\n")
-            return execute_gates(commit, version, plan, versions, started, run_dir, warm=warm)
+            return execute_gates(commit, version, plan, versions, started, run_dir, warm=warm, checkpoint=checkpoint)
 
 
 def stage_rows(statuses: dict[str, str], durations: dict[str, float]) -> list[str]:
@@ -1632,7 +1632,7 @@ def stage_rows(statuses: dict[str, str], durations: dict[str, float]) -> list[st
 
 
 def execute_gates(commit: str, version: str, plan: dict | None, versions: dict | None,
-                  started: datetime, run_dir: Path, *, warm=False) -> tuple[list[str], str]:
+                  started: datetime, run_dir: Path, *, warm=False, checkpoint=None) -> tuple[list[str], str]:
     cache_module = gate_cache_module()
     base_env = gate_environment(cache_module)
     env = dict(base_env)
@@ -1867,6 +1867,7 @@ def execute_gates(commit: str, version: str, plan: dict | None, versions: dict |
             for sig, handler in previous_signals.items():
                 signal.signal(sig, handler)
 
+    handed_off = False
     stagger_full = mode == "full" and not GATE_PREVIEW["overlap_full_suites"]()
     # 后端 xdist 已占用 4 个 worker，后台预检不再叠加前端或浏览器任务。
     parallel = not warm and os.environ.get("HEIJIN_RELEASE_PARALLEL", "1") == "1" and not (plan and plan.get('resume'))
@@ -1883,16 +1884,24 @@ def execute_gates(commit: str, version: str, plan: dict | None, versions: dict |
         if parallel:
             run_parallel()
         else:
-            for title, _, _ in commands[1:-1]:
+            for index, (title, _, _) in enumerate(commands[1:-1], 1):
+                if warm and checkpoint and checkpoint(commands[index-1][0], durations, scheduled[index:]):
+                    handed_off = True
+                    return [], ''
                 run_step(title, lambda title=title: run_command(title))
+        if warm and checkpoint and checkpoint(commands[-2][0], durations, scheduled[-1:]):
+            handed_off = True
+            return [], ''
         run_step("前端生产构建", lambda: run_command("前端生产构建"))
+        if warm and checkpoint:
+            checkpoint("前端生产构建", durations, [])
         # 测试失败不触碰生产快照。每个成功候选仍用当时的真实数据验证一次。
         schema_digest = "" if warm else run_step("线上结构恢复演练", lambda: check_production_schema(env))
         succeeded = True
         return [gate for gate in gates if statuses[gate] in {"通过", "复用通过"}], schema_digest
     finally:
         finished = datetime.now(timezone.utc)
-        result = ("预检通过" if warm else "通过") if succeeded else "失败"
+        result = ("预检通过" if warm else "通过") if succeeded else ("已交接" if handed_off else "失败")
         path_escapes = str.maketrans({'|': '&#124;', '\n': '&#10;', '\r': '&#13;'})
         changed_paths = ', '.join(item.translate(path_escapes) for item in plan.get('paths', [])) if plan else ''
         report = [

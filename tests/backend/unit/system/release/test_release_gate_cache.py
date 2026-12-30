@@ -1214,3 +1214,41 @@ def test_failed_selection_retries_only_unproven_files(tmp_path, monkeypatch):
     assert f'--deselect={first}::' in calls[1] and f'--deselect={second}' not in calls[1]
     execute()
     assert '--deselect' not in calls[2]
+
+
+def test_warm_queue_yields_only_between_stages_to_newer_dev(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(_repo.REPO_ROOT / 'scripts/ops'))
+    import release_warmup as warm
+    current, later = 'a' * 40, 'b' * 40
+    plan = {'mode': 'selected', 'paths': ['frontend/src/business/orders/Orders.tsx'],
+            'backend_paths': ['tests/backend/unit/test_one.py'], 'frontend_paths': [], 'e2e_mode': 'none'}
+    progress = warm.WarmProgress(tmp_path, current, plan)
+    assert not progress('后端选测', {'后端选测': 3}, ['前端类型检查'])
+    warm.CACHE.atomic_json(tmp_path / 'pending.json', {'commit': later})
+    monkeypatch.setattr(warm, 'queued_descendant', lambda *args: False)
+    assert not progress('后端选测', {'后端选测': 3}, ['前端类型检查'])
+    monkeypatch.setattr(warm, 'queued_descendant', lambda *args: True)
+    assert progress('后端选测', {'后端选测': 3}, ['前端类型检查'])
+    assert not progress('前端生产构建', {'前端生产构建': 4}, [])
+    assert not (tmp_path / (current + '.json')).exists()
+    assert warm.WarmProgress(tmp_path, later, plan).estimate(['后端选测']) == 3
+    assert progress.estimate(['未采样阶段']) is None
+
+
+def test_warm_handoff_keeps_passed_stages_without_publishing_receipt(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(_repo.REPO_ROOT / 'scripts/ops'))
+    import local_release as release
+    commit = 'd' * 40
+    monkeypatch.setattr(release, 'ROOT', tmp_path)
+    monkeypatch.setattr(release, 'git', lambda op, *_: commit if op == 'rev-parse' else '')
+    calls = []
+    monkeypatch.setattr(release, 'run_serial_gate', lambda cwd, args, env: calls.append(args) or [])
+    plan = dict(mode='static', severity='P3', base='b' * 40, paths=['docs/example.md'])
+    passed, _ = release.run_gates(commit, '1.2.3', plan, production_version='1.2.2', warm=True,
+                                  checkpoint=lambda title, times, pending: title == '后端静态检查')
+    assert not passed and len(calls) == 2
+    assert not cache_module().warm_receipt(commit).exists()
+    report = next((tmp_path / 'outputs/local-release/reports').glob('*/release-test-report.md'))
+    assert '| 结果 | 已交接 |' in report.read_text()
+    release.run_gates(commit, '1.2.3', plan, production_version='1.2.2', warm=True)
+    assert '后端静态检查' in plan['stage_cache']

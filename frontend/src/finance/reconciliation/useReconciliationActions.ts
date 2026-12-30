@@ -1,3 +1,4 @@
+import { prepareFundsForm } from "../shared/prepareFundsForm";
 import { Form } from "antd";
 import { useState } from "react";
 import { appMessage } from "../../shared/ui/appFeedback";
@@ -25,7 +26,10 @@ export function useReconciliationActions({ load, reconciliations, write }: Recon
   const submitReconciliationSession = useRequestSession(reconciliationOpen);
   const resolveReconciliationSession = useRequestSession(resolveTarget?.id);
 
-  const openReconciliation = () => setReconciliationOpen(true);
+  const openReconciliation = () => {
+    prepareFundsForm("FUNDRECON");
+    setReconciliationOpen(true);
+  };
 
   const existingReconciliation = (poolId?: number, date?: string) =>
     reconciliations.find(row => row.pool_id === poolId && row.reconciled_on === date);

@@ -1,3 +1,4 @@
+import { prepareFundsForm } from "../shared/prepareFundsForm";
 import { Form } from "antd";
 import { useRef, useState } from "react";
 import { useIdempotencyDraft } from "../../shared/hooks/useIdempotencyDraft";
@@ -27,6 +28,7 @@ export function useTransferActions({ load, write }: TransferActionsDeps) {
     // 再次登记时只收起上一笔成功提示，避免它与本次重复确认同时出现。
     lastNotice.current?.();
     lastNotice.current = null;
+    prepareFundsForm("FUNDTRANSFER");
     draft.reset();
     transferForm.setFieldsValue({ occurred_on: today(), source_pool_id: sourceId, target_pool_id: undefined });
     setTransferOpen(true);

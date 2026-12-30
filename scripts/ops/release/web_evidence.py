@@ -332,6 +332,7 @@ def browser_keys(root, tree, identity, expected, *, previous=False):
             continue
         if (path in specs or path in AUXILIARY_DOCS or path.startswith(('docs/testing/', 'tests/backend/unit/system/'))
                 or path in {'scripts/ops/release_warmup.py', 'scripts/ops/local_release.py',
+                            'scripts/ops/release/backend_cases.py',
                             'scripts/ops/release/backend_evidence.py', 'scripts/ops/release/file_evidence.py',
                             'scripts/ops/release/impact_scope.py', 'scripts/ops/release/warm_scheduler.py'}):
             continue

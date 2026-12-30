@@ -158,6 +158,7 @@ def run_selected(cache, module, title, cwd, args, env, runner, check, *, verifie
             calendar = getattr(cache, 'backend_calendar', {})
             neutral = calendar.get('neutral')
             day_reasons, migrations = {}, {}
+            case_migrations = {} if env.get('HEIJIN_COMMIT_WARMUP') == '1' else None
             parent = None
             if neutral and folder.is_dir() and (root / '.git').exists():
                 try:
@@ -168,7 +169,7 @@ def run_selected(cache, module, title, cwd, args, env, runner, check, *, verifie
                 except (OSError, UnicodeError, subprocess.SubprocessError):
                     pass  # 首次提交和浅检出只核对当前树。
             keys = evidence['proofs'](root, tree, files, identity, neutral, day_reasons,
-                                      parent=parent, migrations=migrations)
+                                      parent=parent, migrations=migrations, case_migrations=case_migrations)
             neutral_runtime = evidence['runtime_digest'](
                 root, tree, [title, neutral, *identity[2:]]) if neutral else None
             legacy = getattr(cache, 'legacy_environment', None)
@@ -222,6 +223,7 @@ def run_selected(cache, module, title, cwd, args, env, runner, check, *, verifie
         # 进程失败但所有用例通过时，可能存在收尾或全局错误，不能跳过整批。
         return runner(cwd, args, env)
     report.unlink(missing_ok=True)
+    case_plan = None
     if backend:
         flags = ['-o', 'junit_family=xunit1', f'--junitxml={report}']
         if verified_ocr and env.get('HEIJIN_COMMIT_WARMUP') == '1':
@@ -230,6 +232,14 @@ def run_selected(cache, module, title, cwd, args, env, runner, check, *, verifie
             flags.extend(['-p', 'warm_scheduler'])
             env = dict(env, PYTHONPATH=os.pathsep.join(filter(None, (
                 env.get('PYTHONPATH'), str(Path(__file__).resolve().parent)))))
+        if env.get('HEIJIN_COMMIT_WARMUP') == '1':
+            cases = runpy.run_path(str(Path(__file__).with_name('backend_cases.py')))
+            case_plan = cases['prepare'](root, folder.with_name(folder.name + '-cases-v1'),
+                                         {p: keys[p] for p in files - hits.keys()}, cache.run_dir, case_migrations)
+            env = dict(env, HEIJIN_CASE_PLAN=str(case_plan['work']),
+                       PYTHONPATH=os.pathsep.join(filter(None, (
+                           str(Path(__file__).resolve().parent), env.get('PYTHONPATH')))))
+            flags.extend(['-p', 'backend_cases'])
         for path in sorted(hits):
             flags.extend([f'--deselect={path}::', f'--deselect=../{path}::'])
         env = dict(env, PYTEST_ADDOPTS=(env.get('PYTEST_ADDOPTS', '') + ' ' + shlex.join(flags)).strip())
@@ -245,6 +255,13 @@ def run_selected(cache, module, title, cwd, args, env, runner, check, *, verifie
         if exc.returncode == 1:
             check()
             passed = passing_files(report, root, log_offset=log_offset) & (files - hits.keys())
+            if case_plan:
+                try:
+                    covered, reused_only = cases['finish'](module, case_plan, False)
+                    passed = (passed & covered) | reused_only
+                except (OSError, ValueError, KeyError, TypeError) as error:
+                    print(f'后端用例证据不可用：{error}', flush=True)
+                    passed = set()
             if (cache.run_dir / 'handoff.json').is_file():
                 print(f'后端交接：本次通过 {len(passed)}，此前复用 {len(hits)}，待验证 {len(files)-len(passed)-len(hits)}', flush=True)
             verified = {**hits, **{p: keys[p] for p in passed}}
@@ -259,9 +276,12 @@ def run_selected(cache, module, title, cwd, args, env, runner, check, *, verifie
     passed = passing_files(report, root, log_offset=log_offset) & (files - hits.keys())
     if independent:
         check()
+        if case_plan:
+            covered, reused_only = cases['finish'](module, case_plan, True)
+            passed = (passed & covered) | reused_only
         evidence['save'](module, folder, keys, passed)
     # 正常退出允许 pytest 跳过用例，但该文件不写入通过缓存，下轮仍需执行。
-    if hits and files - hits.keys() - passed and not (files - hits.keys()) <= passing_files(
+    if (hits or case_plan) and files - hits.keys() - passed and not (files - hits.keys() - passed) <= passing_files(
             report, root, allow_skipped=backend, log_offset=log_offset):
         raise RuntimeError('文件续跑缺少完整通过报告')
     return result

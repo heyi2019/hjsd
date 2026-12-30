@@ -381,6 +381,7 @@ RELEASE_TESTS = 'tests/backend/unit/system/release'
 WEB_SCHEDULER = {'frontend/scripts/testing/test-full-sharded.mjs', 'frontend/scripts/testing/warm-reporter.mjs',
                  'scripts/ops/release/web_evidence.py', 'scripts/ops/release/warm_scheduler.py'}
 RELEASE_SUPPORT = WEB_SCHEDULER | {
+                   'scripts/ops/release/backend_cases.py',
                    'scripts/ops/release/backend_evidence.py', 'scripts/ops/release/file_evidence.py', 'scripts/ops/release/warm_scheduler.py', 'backend/run_regression.py', 'tests/config/change_impact.py',
                    'tests/backend/unit/system/testing/test_group_coverage.py', 'docs/testing/测试元数据台账.csv',
                    'scripts/ops/release_warmup.py', REVIEWS, FRONTEND_RULE_TEST,

@@ -282,7 +282,7 @@ def changed_functions(before, after):
     return changed, bindings
 
 
-def proofs(root, tree, files, identity, neutral=None, reasons=None, *, parent=None, migrations=None):
+def proofs(root, tree, files, identity, neutral=None, reasons=None, *, parent=None, migrations=None, case_migrations=None):
     full = identity[0] == '后端全量'
     runtime = runtime_digest(root, tree, identity)
     timeless = runtime_digest(root, tree, [identity[0], neutral, *identity[2:]]) if neutral else runtime
@@ -437,7 +437,7 @@ def proofs(root, tree, files, identity, neutral=None, reasons=None, *, parent=No
         return not ('*' in published or functions & used or bindings & published
                     or any('@' + name in used for name in bindings))
 
-    def dependencies(path, used):
+    def dependencies(path, used, environment):
         test = Path(path)
         scope = CONTRACTS.get(test.name) if test.parent.as_posix() == 'tests/backend/unit/system/release' else None
         if test.parent.as_posix() == 'tests/backend/unit/system/testing':
@@ -514,18 +514,30 @@ def proofs(root, tree, files, identity, neutral=None, reasons=None, *, parent=No
                 if path in changed:
                     continue
                 affected = changed.intersection(static) | changed.intersection(extra_inputs)
+                partial = None
                 if affected:
                     if system or was_dynamic or used is None or affected.intersection(selected):
                         continue
                     # 父树键仍逐项重建并核验；仅当每个变化都在未触达的普通函数内才允许迁移。
                     if not all(untouched(item, used) for item in affected):
-                        continue
+                        if case_migrations is None or not all(delta(item) for item in affected):
+                            continue
+                        partial = unaffected_cases(path, affected)
+                        if not partial:
+                            continue
                 if system or was_dynamic:
                     old = {'跨目录契约输入' if system else '动态依赖范围': whole}
                 else:
                     old = {'引用依赖': digest({p: snapshot[p] for p in static})}
                     if uses_server:
                         old['服务端及数据库夹具'] = old_server
+                    if partial is not None:
+                        old.pop('服务端及数据库夹具', None)
+                        if extra_inputs:
+                            old['夹具与专项依赖'] = digest({p: snapshot[p] for p in extra_inputs})
+                        case_migrations.setdefault(path, []).append((
+                            {'环境或运行配置': environment, **old}, partial))
+                        continue
                     if affected and uses_server:
                         migrations.setdefault(path, []).append({
                             **old, '夹具与专项依赖': digest({p: snapshot[p] for p in extra_inputs})})
@@ -567,11 +579,11 @@ def proofs(root, tree, files, identity, neutral=None, reasons=None, *, parent=No
             result.update((target, name) for name in calls[item][owner].intersection(calls[target]))
         return result
 
-    def trace(path):
+    def trace(path, entry=None):
         imports(path)
         reached = set()
         dated = False
-        pending = [(path, name) for name in calls[path]]
+        pending = [(path, name) for name in (calls[path] if entry is None else entry)]
         fixtures = {str(parent / name) for parent in Path(path).parents
                     for name in ('conftest.py', '__init__.py')} & tree.keys()
         fixtures = tuple(sorted(fixtures))
@@ -598,11 +610,50 @@ def proofs(root, tree, files, identity, neutral=None, reasons=None, *, parent=No
             pending.extend(edges(item, owner, fixtures if item.startswith('tests/') else ()) - seen)
         return dated, None if '<dynamic>' in reached else reached
 
+    def unaffected_cases(path, affected):
+        # 只在父树的普通函数变更命中本文件时细分。保留模块、类、钩子和夹具入口。
+        parsed = ast.parse((root / path).read_bytes())
+        entries = {}
+        refs = set().union(*calls[path].values())
+        for group in [parsed, *(n for n in parsed.body if isinstance(n, ast.ClassDef))]:
+            for node in group.body:
+                if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    continue
+                if not node.name.startswith('test') or node.name in refs:
+                    continue
+                owner = (group.name + '::' if group is not parsed else '') + node.name
+                if owner in entries:
+                    return set()
+                entries[owner] = node
+        # 重新计算各方法的引用，保留别名解析。原始调用图仍负责展开辅助函数。
+        imports_only = [n for n in ast.walk(parsed) if isinstance(n, (ast.Import, ast.ImportFrom))]
+        for owner, node in entries.items():
+            node.name = ':' + owner
+            if '::' in owner:
+                parsed.body.append(node)
+        for cls in [n for n in parsed.body if isinstance(n, ast.ClassDef)]:
+            cls.body = [n for n in cls.body if not getattr(n, 'name', '').startswith(':')]
+        split = calendar_calls(ast.Module(body=parsed.body + imports_only, type_ignores=[]), path)
+        shared = {''}
+        for name, symbols in split.items():
+            if name.startswith(':'):
+                calls[path][name] = symbols
+            elif name.startswith(('setup', 'teardown', 'pytest_')) or any(
+                    isinstance(n, ast.ClassDef) and n.name == name for n in parsed.body):
+                calls[path][':shared:' + name] = symbols
+                shared.add(':shared:' + name)
+        allowed = set()
+        for owner in entries:
+            _, used = trace(path, shared | {':' + owner})
+            if used is not None and all(untouched(item, used) for item in affected):
+                allowed.add(owner)
+        return allowed
+
     result = {}
     for path in sorted(files):
         dated, reached = trace(path) if neutral else (True, None)
         result[path] = {'环境或运行配置': runtime if dated else timeless,
-                        '测试文件': tree[path], **dependencies(path, reached)}
+                        '测试文件': tree[path], **dependencies(path, reached, runtime if dated else timeless)}
     return result
 
 

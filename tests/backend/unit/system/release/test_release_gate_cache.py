@@ -1038,7 +1038,22 @@ def test_incremental_warmup_covers_skipped_commits_and_replays_release_chain(tmp
     monkeypatch.setattr(release, 'git', git)
     monkeypatch.setenv('HEIJIN_RELEASE_PARALLEL', '0')
     calls = []
-    monkeypatch.setattr(release, 'run_serial_gate', lambda cwd, args, env: calls.append(args) or [])
+
+    def simulated_gate(cwd, args, env):
+        calls.append(args)
+        if 'HEIJIN_CASE_PLAN' in env:
+            from pathlib import Path
+            work = Path(env['HEIJIN_CASE_PLAN'])
+            paths = [path for path in args if path.startswith('tests/backend/')]
+            nodes = [path + '::' + Path(path).stem for path in paths]
+            (work / 'selection-local.json').write_text(json.dumps([[], nodes]))
+            (work / 'reports.json').write_text(json.dumps(dict.fromkeys(nodes, ['setup', 'call', 'teardown'])))
+            cases = ''.join(f'<testcase file="{path}"/>' for path in paths)
+            (work.parent / 'backend-files.xml').write_text(
+                f'<testsuites><testsuite tests="{len(paths)}">{cases}</testsuite></testsuites>')
+        return []
+
+    monkeypatch.setattr(release, 'run_serial_gate', simulated_gate)
     monkeypatch.setattr(release, 'check_locks', lambda env: None)
     monkeypatch.setattr(release, 'check_production_schema', lambda env: 'd' * 64)
 
@@ -1468,6 +1483,33 @@ def test_failed_selection_retries_only_unproven_files(tmp_path, monkeypatch, ful
     assert '记录损坏 1' in capsys.readouterr().out
     assert f'--deselect={first}::' in calls[3] and second not in calls[3]
 
+    # 同文件失败后只复用完整通过的节点；参数、同名前缀、夹具和源码分别校验。
+    cases = runpy.run_path(str(_repo.REPO_ROOT / 'scripts/ops/release/backend_cases.py'))
+    file = tmp_path / first
+    source = ('def test_a(x): assert x\n'
+              'def test_ab(): assert False\n')
+    file.write_text(source)
+    ids = [first + '::test_a[1]', first + '::test_a[10]', first + '::test_ab']
+    case_dir = tmp_path / 'case-cache'
+    keys = {first: {'测试文件': 'old', '引用依赖': 'same'}}
+    plan = cases['prepare'](tmp_path, case_dir, keys, tmp_path)
+    (plan['work'] / 'selection-local.json').write_text(json.dumps([[], ids]))
+    (plan['work'] / 'reports.json').write_text(json.dumps({
+        ids[0]: ['setup', 'call', 'teardown'], ids[1]: ['setup', 'rejected', 'teardown'],
+        ids[2]: ['setup', 'call']}))
+    assert cases['finish'](cache_module(), plan, False) == (set(), set())
+    assert cases['prepare'](tmp_path, case_dir, keys, tmp_path)['reuse'] == [ids[0]]
+    keys[first]['测试文件'] = 'next'
+    file.write_text(source.replace('False', 'True'))
+    assert cases['prepare'](tmp_path, case_dir, keys, tmp_path)['reuse'] == [ids[0]]
+    file.write_text(source.replace('assert x', 'assert not x'))
+    assert not cases['prepare'](tmp_path, case_dir, keys, tmp_path)['reuse']
+    file.write_text('LIMIT = 1\n' + source)
+    assert not cases['prepare'](tmp_path, case_dir, keys, tmp_path)['reuse']
+    file.write_text(source)
+    keys[first]['引用依赖'] = 'changed'
+    assert not cases['prepare'](tmp_path, case_dir, keys, tmp_path)['reuse']
+
 
 def _api_test_source(url=None):
     """为 AST 选测构造源码，不创建客户端或发请求。"""
@@ -1632,6 +1674,25 @@ def period(id): return date.today()
         (tmp_path / two).write_text(
             f'from app.shared import choices\ndef test_other(): getattr(choices, {selector})()')
         assert not changed_hits(first.replace('return 2', 'return 3'))
+    # 同一文件的类方法分别通过别名和间接调用访问两个公共函数。
+    cases = runpy.run_path(str(_repo.REPO_ROOT / 'scripts/ops/release/backend_cases.py'))
+    (tmp_path / one).write_text(
+        'from helper import indirect\nfrom app.shared.choices import stable as read\n'
+        'class TestPair:\n    def test_left(self): assert indirect()\n    def test_right(self): assert read()')
+    (tmp_path / common).write_text(first)
+    old_keys = proofs(tmp_path, prior_tree, {one}, ['后端全量', today], calendar['neutral'])
+    folder = tmp_path / 'cases'
+    plan = cases['prepare'](tmp_path, folder, old_keys, tmp_path)
+    pair = [one + '::TestPair::test_' + side for side in ('left', 'right')]
+    cases['save'](cache_module(), plan, pair)
+    for value, expected in [('2', pair[1:]), ('1', pair[:1])]:
+        text = first.replace('return ' + value, 'return 3')
+        (tmp_path / common).write_text(text)
+        partial = {}
+        new_keys = proofs(tmp_path, {**prior_tree, common: blob(text)}, {one},
+                          ['后端全量', today], calendar['neutral'], parent=prior_tree,
+                          migrations={}, case_migrations=partial)
+        assert cases['prepare'](tmp_path, folder, new_keys, tmp_path, partial)['reuse'] == expected
     (tmp_path / helper).write_text(tree[helper])
     (tmp_path / one).write_text('def test_db(db): pass')
     assert scoped({seed: 'seed2'})[one] != base[one]

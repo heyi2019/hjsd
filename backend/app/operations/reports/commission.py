@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from app.domain.enums import InstallmentStatus
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.installment import Installment
-from app.domain.trade_models.order import Order
+from app.domain.trade_models.order import Order, OrderEvent
 from app.domain.trade_models.cashflow import OrderProfitAllocation
 from app.domain.users import User
 
@@ -24,7 +24,7 @@ from app.business.profit_allocation.terms import AllocationCandidate, Allocation
 from app.business.profit_allocation.rules.matching import rules_for_orders
 from app.shared.orders.profit_allocation import allocation_block_reason, allocation_date_expression
 from app.shared.orders.amount_scope import complete_amount_scope
-from app.shared.orders.order_sale import latest_posted_sales
+from app.shared.orders.order_sale import latest_posted_sales, with_latest_posted_sale
 from app.shared.scope import owner_scope_filter, team_member_ids
 from .._shared import (
     ZERO,
@@ -67,9 +67,12 @@ def _commission_query(
         scope = owner_scope_filter(Order.owner_id, order_scope, session)
         if scope is not None:
             stmt = stmt.where(scope)
-    # 单人及单笔明细沿用索引点查，全员对账批量读取售出日期。
+    # 本人收益只对已分配的候选订单排序。单笔仍按索引点查，全员对账批量读取。
     sale_date = None
-    if person_id is None and order_id is None:
+    if order_id is None and person_id is not None:
+        stmt = with_latest_posted_sale(stmt)
+        sale_date = OrderEvent.occurred_on
+    elif order_id is None:
         sale = latest_posted_sales()
         stmt = stmt.outerjoin(sale, sale.c.order_id == Order.id)
         sale_date = sale.c.occurred_on

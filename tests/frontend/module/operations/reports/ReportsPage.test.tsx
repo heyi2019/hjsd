@@ -292,6 +292,7 @@ describe("ReportsPage：经营中心报表", () => {
       const view = renderLight(<ReportsPage />, { user: "admin" });
       expect(await screen.findByRole("tab", { name: "分润对账" })).toBeInTheDocument();
       expect(screen.queryByRole("tab", { name: "业务分析" })).not.toBeInTheDocument();
+      expect(reportsApi.businessPnl).not.toHaveBeenCalled();
       expect(screen.queryByRole("tab", { name: "经营总览" })).not.toBeInTheDocument();
       expect(reportsApi.orderProfit).not.toHaveBeenCalled();
       view.unmount();
@@ -1440,6 +1441,7 @@ describe("ReportsPage：各报表渲染与错误态", () => {
     expect(screen.getAllByText("2,000.00").length).toBeGreaterThanOrEqual(1);
     expect(within(screen.getByRole("tabpanel", { name: "经营损益" })).getByText("工作室收入")).toBeInTheDocument();
     expect(screen.getByText("75.00")).toBeInTheDocument();
+    expect(reportsApi.businessPnl).not.toHaveBeenCalled();
     await gotoTab("业务分析");
     const analysisTabs = screen.getByRole("tab", { name: "业务类型" }).closest<HTMLElement>('[role="tablist"]')!;
     expect(within(analysisTabs).getAllByRole("tab").map(tab => tab.textContent)).toEqual([

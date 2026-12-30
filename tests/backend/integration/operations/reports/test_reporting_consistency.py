@@ -121,7 +121,9 @@ def test_profit_reports_reuse_sale_date_for_filter_and_result(seeded_db, report)
                 assert [row["net_profit"] for row in result["items"]] == [Decimal("-20.00")]
             else:
                 assert len(result["items"]) == 2
-    assert sum(sql.lower().count("distinct on (order_events.order_id)") * n for (sql, _), n in queries.items()) == 1
+    # 按订单主键去重，取消或下架等无售出事件的订单不会合并到同一空键。
+    assert sum(sql.lower().count("distinct on (orders.id)") * n for (sql, _), n in queries.items()) == 1
+    assert sum(sql.lower().count("left outer join order_events") * n for (sql, _), n in queries.items()) == 1
     assert sum(sql.lower().count("order_events.occurred_on desc") * n for (sql, _), n in queries.items()) == 1
 
 

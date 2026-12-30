@@ -3,7 +3,7 @@ from collections.abc import Iterable
 from datetime import date
 from typing import Any
 
-from sqlalchemy import case, select
+from sqlalchemy import and_, case, select
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import Session
 
@@ -24,6 +24,19 @@ def sale_event_ordering():
         case((Order.order_type.in_(SALE_RETURN_ORDER_TYPES), OrderEvent.id), else_=None).desc().nullslast(),
         OrderEvent.occurred_on.desc(),
         OrderEvent.id.desc(),
+    )
+
+
+def with_latest_posted_sale(stmt):
+    """先限定候选订单，再按单选取有效售出。无售出记录的订单仍参与后续判断。"""
+    return (
+        stmt.outerjoin(OrderEvent, and_(
+            OrderEvent.order_id == Order.id,
+            OrderEvent.event_type == EventType.SELL.value,
+            OrderEvent.is_posted.is_(True),
+        ))
+        .ext(distinct_on(Order.id))
+        .order_by(Order.id, *sale_event_ordering())
     )
 
 

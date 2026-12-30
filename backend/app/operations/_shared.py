@@ -17,12 +17,12 @@ from app.shared.orders.amount_scope import complete_amount_scope
 from sqlalchemy import ColumnElement, Select, case, func, select
 from sqlalchemy.orm import Session
 from app.domain.trade_models.account import Account
-from app.domain.trade_models.order import Order
+from app.domain.trade_models.order import Order, OrderEvent
 from app.domain.trade_models.cashflow import Cashflow
 from app.shared.orders.order_amounts import cashflow_buckets_by_order, order_profit_flow_by_order, posted_cashflow_query
 from app.shared.orders.order_noncash import noncash_candidate_ids
 from app.shared.orders.order_profit_recognition import recognized_profit_date_expression
-from app.shared.orders.order_sale import latest_posted_sales
+from app.shared.orders.order_sale import with_latest_posted_sale
 
 ZERO = Decimal("0")
 REPORT_NAMES = frozenset(
@@ -73,9 +73,8 @@ def scoped_order_dates(session: Session, stmt: Select[Any], user: CurrentUser | 
 @cache
 def _profit_dates(include_unfinished_installments: bool):
     """仅复用无参数的核算日 SQL 表达式。权限、日期范围和查询结果仍按请求处理。"""
-    sale = latest_posted_sales()
-    return sale, recognized_profit_date_expression(
-        include_unfinished_installments=include_unfinished_installments, sale_date=sale.c.occurred_on,
+    return recognized_profit_date_expression(
+        include_unfinished_installments=include_unfinished_installments, sale_date=OrderEvent.occurred_on,
     )
 
 
@@ -86,8 +85,8 @@ def period_order_query(
 ) -> Select[Any]:
     """默认按利润核算日筛选，分润和售出成本传入各自的日期口径。"""
     if sale_date is None:
-        sales, sale_date = _profit_dates(include_unfinished_installments)
-        stmt = stmt.outerjoin(sales, sales.c.order_id == Order.id)
+        stmt = with_latest_posted_sale(stmt)
+        sale_date = _profit_dates(include_unfinished_installments)
     orders = scoped_order_dates(session, stmt.add_columns(sale_date.label("sale_date")), user)
     return select(orders).where(*profit_report_filters(orders.c.sale_date, from_date, to_date))
 

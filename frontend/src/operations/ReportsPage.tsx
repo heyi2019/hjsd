@@ -168,7 +168,14 @@ export function ReportsPage({ onNavigate, active = true, initialReportTab, initi
     <section className={mobile ? "ui-stack h5-reports h5-report-layout" : "ui-stack desktop-center operations-desktop"}>
       <ErrorBanner error={periodState.error ? { message: periodState.error } : null} onRetry={periodState.retry} />
       <Tabs className="ui-center-tabs" activeKey={current.key}
-        onChange={key => setActiveTab(groups.find(group => group.key === key)!.tabs[0].key)}
+        onChange={key => {
+          const first = groups.find(group => group.key === key)!.tabs[0];
+          // 只在点击已授权的业务分析入口时提前读取。面板挂载后复用同一期间的共享 GET。
+          if (first.key === "business-pnl" && active && entryReady && import.meta.env.MODE !== "guest") {
+            void reportsApi.businessPnl(reportRange.params).catch(() => undefined);
+          }
+          setActiveTab(first.key);
+        }}
         items={groups.map(group => ({
           key: group.key, label: preloadLabel(group.label, group.tabs[0].warm),
           children: current.key === group.key &&

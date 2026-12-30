@@ -19,11 +19,11 @@ def pending_installment_expression():
         Installment.order_id == Order.id,
         Installment.status != InstallmentStatus.CANCELLED.value,
     ).correlate(Order))
-    unfinished_installment = exists(select(Installment.id).where(
-        Installment.order_id == Order.id,
+    # 分期合约的 order_id 非空。按集合判断未结案订单，避免按每条普通订单反复探测合约。
+    unfinished_installment = Order.id.in_(select(Installment.order_id).where(
         Installment.status.notin_((InstallmentStatus.CANCELLED.value, InstallmentStatus.SETTLED.value,
                                    InstallmentStatus.DELIVERED.value, InstallmentStatus.CLOSED.value)),
-    ).correlate(Order))
+    ).correlate(None))
     return or_(unfinished_installment, and_(Order.status == OrderStatus.INSTALLMENT.value, ~active_installment))
 
 

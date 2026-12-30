@@ -261,7 +261,7 @@ class TestCommission:
         connection = seeded_db.connection()
 
         def record(_connection, _cursor, statement, _params, _context, _executemany):
-            if statement.lstrip().upper().startswith("SELECT"):
+            if statement.lstrip().upper().startswith(("SELECT", "WITH")):
                 statements.append(" ".join(statement.lower().split()))
 
         event.listen(connection, "before_cursor_execute", record)
@@ -273,6 +273,10 @@ class TestCommission:
         # 最后配置的人员取得一分钱。亏损单本人承担 2.50 元。
         assert summary["personal_earnings"] == report["total"]["profit_base"] == Decimal("-2.50")
         assert not any("from accounts where accounts.id in" in sql for sql in statements)
+        earnings = [sql for sql in statements if "period_orders as" in sql and "order_profit_allocations" in sql]
+        assert len(earnings) == 1
+        assert "distinct on (orders.id)" in earnings[0]
+        assert "left outer join order_events" in earnings[0]
         # personal_commission_total 只取本人分润总额，不得装配 commission_reconciliation
         # 那种「两列 + join orders」逐单查最新售出日期的报表明细 SQL（N+1 风险）。
         # 注意：order_amounts.cashflow_totals_by_order 算「回收收入」会发一条三列批量查询

@@ -15,6 +15,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import xml.etree.ElementTree as ET
 from statistics import median
 
 import local_release as release
@@ -71,7 +72,51 @@ def checked_batch(commit, version, plan):
     return batch, current['files']
 
 
-queued_descendant = runpy.run_path(str(ENTRY.parent / 'release/warm_scheduler.py'))['queued_descendant']
+scheduler = runpy.run_path(str(ENTRY.parent / 'release/warm_scheduler.py'))
+queued_descendant = scheduler['queued_descendant']
+
+
+def documents_only(paths):
+    return bool(paths) and all(map(scheduler['is_document'], paths))
+
+
+def check_documents(commit, version, plan):
+    """只复用相同候选、基准和环境的完整离线结果，不写发布凭据。"""
+    env = release.gate_environment(CACHE)
+    for key in ('PYTEST_ADDOPTS', 'PYTEST_XDIST_WORKER'):
+        env.pop(key, None)
+    args = ['bash', 'scripts/ops/test-local.sh', '-m', 'not db', '-q',
+            'tests/backend/unit/system/contracts/test_document_contract.py']
+    context = cache_for(commit, version, plan).context
+    folder = CACHE.shared_directory() / 'warm-documents'
+    folder.mkdir(parents=True, exist_ok=True, mode=0o700)
+    key = CACHE.digest([context, args])
+    report, marker = folder / f'{key}.xml', folder / f'{key}.json'
+    try:
+        if json.loads(marker.read_text()) == CACHE.file_digest(report):
+            print('文档契约：复用已核验的通过记录，不签发发布凭据', flush=True)
+            return
+    except (OSError, ValueError):
+        pass
+    marker.unlink(missing_ok=True)
+    report.unlink(missing_ok=True)
+    print('文档契约：执行离线专项，跳过构建', flush=True)
+    try:
+        release.run_serial_gate(ROOT, [*args, f'--junitxml={report}'], env)
+    except subprocess.CalledProcessError as exc:
+        raise ValueError(f'文档契约检查失败，退出码 {exc.returncode}，请查看预热日志') from exc
+    try:
+        suite, = ET.parse(report).getroot().findall('testsuite')
+        cases = suite.findall('testcase')
+        if (not cases or len(cases) != int(suite.attrib['tests']) or any(len(case) for case in cases)
+                or any(int(suite.attrib[k]) for k in ('skipped', 'errors', 'failures'))):
+            raise ValueError
+    except (OSError, ET.ParseError, KeyError, ValueError) as exc:
+        raise ValueError('文档契约未完整通过，请核对测试报告') from exc
+    if context != cache_for(commit, version, plan).context:
+        raise ValueError('文档契约检查期间依赖发生变化')
+    CACHE.atomic_json(marker, CACHE.file_digest(report))
+    print(f'文档契约：{len(cases)} 项通过，不签发发布凭据', flush=True)
 
 
 class WarmProgress:
@@ -120,14 +165,14 @@ def snapshot(base, commit, output):
         raise ValueError('预检快照不一致')
     version = release.git('show', f'{commit}:VERSION').strip()
     previous = release.git('show', f'{base}:VERSION').strip()
-    plan = release.warm_test_plan(commit, {'commit': base})
+    plan = release.warm_test_plan(commit, {'commit': base}, document_scope=documents_only)
     if plan.get('base') != base or not plan.get('paths'):
         raise ValueError('请刷新线上基准')
     changes = plan.get('warm_paths', plan['paths'])
     if plan.get('warm_previous'):
         print(f"增量预热 {plan['warm_previous']['commit']} → {commit}，新增 {len(changes)} 个文件，累计 {len(plan['paths'])} 个", flush=True)
-    if all(path.startswith('docs/') and path.endswith(('.md', '.txt')) and path != 'docs/版本管理.md' for path in changes):
-        print('仅文档变化，跳过后台测试和构建，不签发新测试凭据', flush=True)
+    if version == previous and documents_only(changes):
+        check_documents(commit, version, plan)
         return
     if plan.get('scoped_sources'):
         print(f"{plan['impact_scope']}，后端 {len(plan['backend_paths'])} 个测试路径", flush=True)

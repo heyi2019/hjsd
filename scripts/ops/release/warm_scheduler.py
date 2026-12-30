@@ -7,6 +7,11 @@ import subprocess
 import time
 
 
+def is_document(path):
+    return (path in {'.github/pull_request_template.md', 'AGENTS.md', 'README.md', 'tests/README.md'}
+            or (path.startswith('docs/') and path.endswith(('.md', '.txt')) and path != 'docs/版本管理.md'))
+
+
 def queued_descendant(state, current, latest):
     if latest == current or not isinstance(latest, str) or not re.fullmatch('[a-f0-9]{40}', latest):
         return False
@@ -18,8 +23,8 @@ def queued_descendant(state, current, latest):
             return False
         git('merge-base', '--is-ancestor', current, latest)
         paths = git('diff', '--name-only', '--no-renames', '-z', current, latest).decode().split('\0')
-        return any(p and p not in {'VERSION', 'frontend/VERSION', 'frontend/H5/VERSION'}
-                   and not (p.startswith('docs/') and p.endswith(('.md', '.txt'))) for p in paths)
+        return any(p and p not in {'VERSION', 'frontend/VERSION', 'frontend/H5/VERSION', 'docs/版本管理.md'}
+                   and not is_document(p) for p in paths)
     except (IndexError, OSError, UnicodeError, subprocess.SubprocessError):
         return False
 

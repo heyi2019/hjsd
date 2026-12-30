@@ -600,7 +600,7 @@ def business_reuse_plan(module, full, source, ancestors, version, environment, p
     return full
 
 
-def warm_test_plan(commit: str, production: dict, *, pinned=None) -> dict:
+def warm_test_plan(commit: str, production: dict, *, pinned=None, document_scope=None) -> dict:
     """保留线上完整差异，只有已验证的祖先可以抵扣此前覆盖的范围。"""
     full = release_test_plan(commit, production)
     base = full.get('base')
@@ -637,6 +637,9 @@ def warm_test_plan(commit: str, production: dict, *, pinned=None) -> dict:
         delta = release_diff_paths(previous, source)
         if not delta or any(path in module.VERSION_FILES for path in delta):
             return full
+        # 仅提交钩子可在核实祖先后分流文档。正式打包和验包仍按完整规则分级。
+        if document_scope and pinned is None and source == commit and document_scope(delta):
+            return dict(full, warm_previous=link, warm_paths=delta)
         current = classify_test_paths(previous, commit, delta, browser_only=False)
         impact = release_impact_module()
         coverage = impact.backend_specialties(delta)

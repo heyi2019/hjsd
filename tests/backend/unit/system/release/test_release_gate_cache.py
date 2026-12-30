@@ -874,6 +874,54 @@ def test_performance_gate_page_selection_and_formal_coverage(tmp_path, monkeypat
         main()
 
 
+def _document_report(args, skipped=0):
+    from pathlib import Path
+    report = Path(next(arg.split('=', 1)[1] for arg in args if arg.startswith('--junitxml=')))
+    report.write_text(f'<testsuites><testsuite tests="1" failures="0" errors="0" skipped="{skipped}">'
+                      '<testcase name="test_doc"/></testsuite></testsuites>')
+    return report
+
+
+def test_document_warmup_reuses_only_complete_passes(tmp_path, monkeypatch):
+    """文档预热必须拦截失败和跳过，环境变化或报告损坏时重新执行，不签发发布凭据。"""
+    import subprocess
+    monkeypatch.syspath_prepend(str(_repo.REPO_ROOT / 'scripts/ops'))
+    import release_warmup as warm
+
+    base, commit = 'b' * 40, 'c' * 40
+    output = tmp_path / 'batch'
+    plan = dict(base=base, paths=['.github/pull_request_template.md'], mode='full', severity='P0')
+    monkeypatch.setattr(warm.release, 'git', lambda *args: commit if args[0] == 'rev-parse'
+                        else '' if args[0] == 'status' else '1.2.3')
+    monkeypatch.setattr(warm.release, 'warm_test_plan', lambda *args, **kwargs: plan)
+    monkeypatch.setattr(warm.release, 'run_gates', lambda *a, **kw: pytest.fail('文档专项不应进入发布门禁'))
+    reports = []
+
+    def run(cwd, args, env):
+        reports.append(_document_report(args, skipped=int(len(reports) == 1)))
+        if len(reports) == 1:
+            raise subprocess.CalledProcessError(1, args)
+
+    monkeypatch.setattr(warm.release, 'run_serial_gate', run)
+    with pytest.raises(ValueError, match='文档契约检查失败'):
+        warm.snapshot(base, commit, output)
+    with pytest.raises(ValueError, match='文档契约'):
+        warm.snapshot(base, commit, output)
+    warm.snapshot(base, commit, output)
+    warm.snapshot(base, commit, output)
+    assert len(reports) == 3
+    reports[-1].write_text('<truncated>')
+    warm.snapshot(base, commit, output)
+    assert len(reports) == 4
+    monkeypatch.setenv('DOC_TEST_INPUT', 'changed')
+    warm.snapshot(base, commit, output)
+    assert len(reports) == 5
+    assert not (output / 'passed.json').exists()
+    assert not warm.CACHE.warm_receipt(commit).exists()
+    for path in ('.github/workflows/backend-gate.yml', 'docs/版本管理.md', 'backend/app/main.py'):
+        assert not warm.documents_only([*plan['paths'], path])
+
+
 def test_incremental_warmup_covers_skipped_commits_and_replays_release_chain(tmp_path, monkeypatch):
     """增量预热按最近有效祖先补测，保留完整发布差异；中途失败、升版及证据失效不可漏测。"""
     import subprocess
@@ -898,6 +946,8 @@ def test_incremental_warmup_covers_skipped_commits_and_replays_release_chain(tmp
     style = 'frontend/src/shared/ui/Example.css'
     change(style, '.example { color: red; }')
     change(warm.CACHE._PANEL_TEST, 'PANEL_SOURCES = {}')
+    template = '.github/pull_request_template.md'
+    change(template, '原清单')
     base = change('VERSION', '1.2.3')
     state = {'commit': base, 'version': '1.2.3'}
     monkeypatch.setattr(warm, 'ROOT', tmp_path)
@@ -926,10 +976,22 @@ def test_incremental_warmup_covers_skipped_commits_and_replays_release_chain(tmp
     assert plan['base'] == base and plan['paths'] == sorted([critical, a, b])
     assert plan['warm_previous']['commit'] == anchor
     assert any(a in args and b in args for args in calls)
-    doc = change('docs/说明.md', '文字修正')
-    calls.clear()
-    warm.snapshot(base, doc, tmp_path / 'outputs/doc')
-    assert not calls
+    def document_gate(cwd, args, env):
+        calls.append(args)
+        _document_report(args)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(release, 'run_serial_gate', document_gate)
+        for path in (template, 'docs/说明.md'):
+            doc = change(path, '文字修正')
+            calls.clear()
+            warm.snapshot(base, doc, tmp_path / 'outputs' / doc)
+            assert len(calls) == 1
+            assert 'tests/backend/unit/system/contracts/test_document_contract.py' in calls[0]
+            assert 'not db' in calls[0]
+            assert not warm.CACHE.warm_receipt(doc).exists()
+            assert release.warm_test_plan(doc, state)['mode'] == 'full'
+        change(template, '原清单')
     later = change(b, 'def test_second(): assert True')
     plan = snapshot(later)['plan']
     assert plan['warm_previous']['commit'] == step and plan['backend_tests'] == [b]
@@ -1120,7 +1182,7 @@ def test_python_move_checks_import_targets_and_selects_consumers(tmp_path, monke
     with monkeypatch.context() as snapshot:
         snapshot.setattr(warm.release, 'git', lambda *args: 'candidate' if args[0] == 'rev-parse'
                          else '' if args[0] == 'status' else '1.0.0')
-        snapshot.setattr(warm.release, 'warm_test_plan', lambda *_: selected)
+        snapshot.setattr(warm.release, 'warm_test_plan', lambda *_, **kwargs: selected)
         snapshot.setattr(warm.CACHE, 'warm_receipt', lambda *_: tmp_path / 'receipt')
         snapshot.setattr(warm, 'cache_for', lambda *_: type('Cache', (), {'context': {}}))
         snapshot.setattr(warm.release, 'run_gates', lambda *args, **kwargs: ([], None))
@@ -1493,6 +1555,8 @@ def test_backend_handoff_only_drains_superseded_dev_files(tmp_path, monkeypatch)
     base = commit('backend/app/example.py')
     docs = commit('docs/example.md')
     assert not plugin['queued_descendant'](state, base, docs)
+    template = commit('.github/pull_request_template.md')
+    assert not plugin['queued_descendant'](state, base, template)
     version = commit('VERSION')
     assert not plugin['queued_descendant'](state, base, version)
     later = commit('tests/backend/unit/test_example.py')

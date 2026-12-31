@@ -1,11 +1,10 @@
-"""按本地工作区或 Git 实际提交树选择双端性能巡检。"""
+"""按本地开发工作区选择双端性能巡检。"""
 import argparse
 import hashlib
 import time
 import json
 import os
 import signal
-import shlex
 import shutil
 import statistics
 import subprocess
@@ -59,17 +58,13 @@ def affected(paths):
     return [key for key in CENTERS if key in targets]
 
 
-def changed_paths(staged):
-    args = ["diff", "--no-renames", "--name-only", "-z"]
-    if staged:
-        args.append("--cached")
-    paths = set(git(*args, "HEAD").split("\0"))
-    if not staged:
-        paths.update(git("ls-files", "-o", "--exclude-standard", "-z", "--", *INPUTS).split("\0"))
+def changed_paths():
+    paths = set(git("diff", "--no-renames", "--name-only", "-z", "HEAD").split("\0"))
+    paths.update(git("ls-files", "-o", "--exclude-standard", "-z", "--", *INPUTS).split("\0"))
     package = "frontend/package.json"
     if package in paths:
         old = json.loads(git("show", "HEAD:" + package))
-        new = json.loads(git("show", ":" + package) if staged else (ROOT / package).read_text())
+        new = json.loads((ROOT / package).read_text())
         if any(old.get(k) != new.get(k) for k in old.keys() | new.keys() if k not in {"scripts", "devDependencies"}):
             paths.add("package-lock.json")
     return paths
@@ -305,42 +300,23 @@ def daily(folder, parent, base, targets, pages, fresh):
     return out
 
 
-def install():
-    path = Path(git("rev-parse", "--path-format=absolute", "--git-path", "hooks/pre-commit"))
-    if subprocess.run(["git", "config", "--get", "core.hooksPath"], cwd=ROOT, stdout=subprocess.DEVNULL).returncode != 1:
-        raise ValueError("保留已有自定义 hooksPath，请在现有 pre-commit 中串联性能检查")
-    content = "#!/bin/sh\n# heijin performance gate\n" + (
-        'test -f scripts/ops/performance_gate.py || exit 0\n'
-        f'export PATH={shlex.quote(str(Path(shutil.which("node")).parent))}:"$PATH"\n'
-        f'exec {shlex.quote(sys.executable)} scripts/ops/performance_gate.py --staged\n')
-    if path.is_symlink() or (path.exists() and path.read_text() != content):
-        raise ValueError("已有其他 pre-commit，未覆盖")
-    path.parent.mkdir(parents=True, exist_ok=True)
-    if not path.exists():
-        with path.open("x") as f:
-            f.write(content)
-    path.chmod(0o755)
-    print("已启用", path)
-
-
 def main():
     parser = argparse.ArgumentParser()
-    mode = parser.add_mutually_exclusive_group()
-    for flag in ("install", "staged", "postcheck"):
-        mode.add_argument("--" + flag, action="store_true")
+    parser.add_argument("--postcheck", action="store_true")
+    # 旧克隆的本地钩子不会随 Git 更新，兼容其调用但不读取仓库或启动巡检。
+    parser.add_argument("--staged", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--list", action="store_true")
     parser.add_argument("--formal", action="store_true")
     parser.add_argument("--fresh", action="store_true", help="忽略本地缓存，重新构建并单轮巡检")
     args = parser.parse_args()
-    if args.install:
-        return install()
+    if args.staged:
+        return
     if args.postcheck and (os.getenv("CI") in ("1", "true") or os.getenv("ERP_RELEASE_GATE") == "1"
                            or os.getenv("HEIJIN_LOCAL_RELEASE") == "1" or not (ROOT / ".git").exists()):
         print("CI/发布环境不连接本机开发库")
         return
     base = git("rev-parse", "HEAD")
-    candidate = git("write-tree") if args.staged else None
-    paths = changed_paths(args.staged)
+    paths = changed_paths()
     targets = affected(paths)
     pages = {} if args.formal else selected_pages(paths, targets)
     if pages:
@@ -352,7 +328,7 @@ def main():
     parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="erp-gate-") as temp:
         old, new = Path(temp) / "before", Path(temp) / "after"
-        snapshot(new, candidate)
+        snapshot(new, None)
         if (policy := (new / AUDIT).with_name("metrics.json")).exists():
             POLICY.update(json.loads(policy.read_text()))
         if args.formal:
@@ -364,13 +340,13 @@ def main():
             prior = sample(old, targets, 10, out / "before")
             current = sample(new, targets, 10, out / "after", out / "before/audit.json")
             issues = findings(measurements(prior, targets, 10, False), measurements(current, targets, 10))
-            evidence = dict(base=base, candidate=candidate or "工作区", targets=targets,
+            evidence = dict(base=base, candidate="工作区", targets=targets,
                             rounds=10, issues=issues, blocking=list(issues))
             (out / "gate.json").write_text(json.dumps(evidence, ensure_ascii=False, indent=2))
             if issues:
                 raise ValueError("正式性能验收未通过：" + json.dumps(issues, ensure_ascii=False))
         else:
-            # 工作区检查与提交共用一个本机只读探针，排队后再次核对缓存。
+            # 并发开发巡检共用一个本机只读探针，排队后再次核对缓存。
             import fcntl
             with (parent / ".daily.lock").open("a") as lock:
                 fcntl.flock(lock, fcntl.LOCK_EX)
@@ -378,11 +354,8 @@ def main():
                 diagnostics = json.loads((out / "gate.json").read_text()).get("diagnostics", [])
                 if diagnostics:
                     print(f"接口或诊断警告 {len(diagnostics)} 项，详见 {out}/after/report.md", file=sys.stderr)
-                if not args.staged:
-                    subprocess.run(["node", str(PERFORMANCE / "publish.mjs"),
-                                    str(out / "after")], cwd=ROOT, check=True)
-    if args.staged and (git("write-tree") != candidate or git("rev-parse", "HEAD") != base):
-        raise ValueError("待提交内容变化，请重新检查")
+                subprocess.run(["node", str(PERFORMANCE / "publish.mjs"),
+                                str(out / "after")], cwd=ROOT, check=True)
 
 
 if __name__ == "__main__":

@@ -929,7 +929,15 @@ def test_performance_gate_page_selection_and_formal_coverage(tmp_path, monkeypat
     main = gate['main']
     env = main.__globals__
     monkeypatch.setitem(env, 'ROOT', tmp_path)
-    monkeypatch.setitem(env, 'changed_paths', lambda staged: paths)
+    monkeypatch.setitem(env, 'git', lambda *a: pytest.fail('提交阶段不应读取仓库或执行巡检'))
+    monkeypatch.setattr(sys, 'argv', ['performance_gate.py', '--staged'])
+    main()
+    assert 'install' not in gate
+    import json
+    scripts = json.loads((_repo.REPO_ROOT / 'frontend/package.json').read_text())['scripts']
+    assert 'perf:install' not in scripts
+    assert 'performance_gate.py --postcheck' in scripts['postcheck']
+    monkeypatch.setitem(env, 'changed_paths', lambda: paths)
     monkeypatch.setitem(env, 'git', lambda *a: 'base')
     monkeypatch.setitem(env, 'snapshot', lambda *a: None)
     from types import SimpleNamespace

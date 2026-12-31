@@ -1746,6 +1746,25 @@ def test_backend_dependency_proofs_follow_imports_and_fixtures(tmp_path):
     assert updated[one] != original[one] and updated[two] == original[two]
     assert all(keys({fixture: 'changed'})[p] != original[p] for p in (one, two))
 
+    # 性能报告正文不影响已审查的脚本与目录扫描；文档契约、增删和其他规范仍须重验。
+    report = evidence['PERFORMANCE_REPORT']
+    contract = 'tests/backend/unit/system/contracts/test_document_contract.py'
+    reviewed = evidence['REPORT_INDEPENDENT']
+    checks = reviewed | {contract}
+    for name in checks:
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text('def test_a(): pass')
+    def report_keys(changes):
+        inputs = {**dict.fromkeys(checks, 'test'), **changes}
+        return proofs(tmp_path, inputs, checks, 'env')
+    before = report_keys({report: '100644 blob old'})
+    after = report_keys({report: '100644 blob new'})
+    assert {p for p in checks if before[p] != after[p]} == {contract}
+    for changes in ({}, {report: '120000 blob link'},
+                    {report: '100644 blob new', 'docs/版本管理.md': 'updated'}):
+        changed = report_keys(changes)
+        assert all(changed[p] != before[p] for p in checks)
+
     # 开发巡检入口不随数据库夹具加载，显式读盘和未知执行脚本仍须失效。
     tool = evidence['PERFORMANCE_SERVER']
     (tmp_path / tool).parent.mkdir(exist_ok=True, parents=True)

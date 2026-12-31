@@ -33,6 +33,23 @@ SYSTEM_CONTRACTS = {
     'test_core_contract.py': ('backend/', 'tests/backend/integration/shared/'),
     'test_request_schema_contract.py': ('backend/', 'tests/backend/integration/shared/'),
 }
+# 这些专项只校验巡检工具、配置或文件清单，不消费已生成的性能报告正文。
+PERFORMANCE_REPORT = (Path('docs') / '性能规范附件-性能报告.md').as_posix()
+REPORT_INDEPENDENT = {'tests/backend/unit/system/' + suffix for suffix in (
+    'release/test_public_release_security.py', 'release/test_release_gate_cache.py',
+    'release/test_release_local_contract.py', 'test_settings.py',
+    'testing/test_group_coverage.py', 'testing/test_manifest_parity.py',
+)}
+
+
+def report_inventory(tree):
+    """只折叠普通文件正文，保留增删、文件类型和权限变化。"""
+    entry = tree.get(PERFORMANCE_REPORT, '')
+    if entry.startswith('100644 blob '):
+        return {**tree, PERFORMANCE_REPORT: '100644 blob'}
+    return tree
+
+
 SCANS = {
     'test_db_channel.py': ('tests/backend/',),
     'test_promise_declaration.py': ('tests/', 'docs/testing/', 'frontend/', 'backend/'),
@@ -925,8 +942,8 @@ def proofs(root, tree, files, identity, neutral=None, reasons=None, *, parent=No
         return found, resources, dynamic, database
 
     @lru_cache(None)
-    def broad():
-        return digest(tree)
+    def broad(inventory_only=False):
+        return digest(report_inventory(tree) if inventory_only else tree)
 
     @lru_cache(None)
     def delta(item, prior=None):
@@ -995,7 +1012,7 @@ def proofs(root, tree, files, identity, neutral=None, reasons=None, *, parent=No
             scope = SYSTEM_CONTRACTS.get(test.name)
         system = not scope and path.startswith('tests/backend/unit/system/')
         if system and path not in PURE_SYSTEM:
-            return {'跨目录契约输入': broad()}
+            return {'跨目录契约输入': broad(path in REPORT_INDEPENDENT)}
         extra = DYNAMIC_INPUTS.get(path.removeprefix('tests/backend/'))
         was_dynamic = False
         selected = {p for p in tree if p.startswith(scope)} if scope else set()
@@ -1033,7 +1050,8 @@ def proofs(root, tree, files, identity, neutral=None, reasons=None, *, parent=No
         if seen & agent_sources:
             agent_readers.add(path)
         static = (selected | seen) - {path}
-        result = {'引用依赖': digest({p: tree[p] for p in static})}
+        references = {p: tree[p] for p in static}
+        result = {'引用依赖': digest(report_inventory(references) if path in REPORT_INDEPENDENT else references)}
         if history and not (scope or system or was_dynamic):
             case_inputs[path] = {'引用依赖': static, '服务端及数据库夹具': server}
         # 仅回查公共枚举的旧对象。其余输入仍取当前树，数据库、整表遍历与未解析动态调用保留校验。
@@ -1440,6 +1458,7 @@ def add_tooling_cases(root, tree, keys, identity, snapshots, migrations):
         except (OSError, KeyError, ValueError, SyntaxError, RecursionError, subprocess.SubprocessError):
             continue
         whole = digest(snapshot)
+        inventory = digest(report_inventory(snapshot))
         for path in candidates:
             inputs = {k: v for k, v in keys[path].items() if k != '测试文件'}
             allowed = collection_safe.get(path)
@@ -1452,7 +1471,7 @@ def add_tooling_cases(root, tree, keys, identity, snapshots, migrations):
                 allowed = {n.name for n in ast.parse((root / path).read_bytes()).body
                            if isinstance(n, ast.FunctionDef) and n.name != 'test_local_payment_photos'}
             elif '跨目录契约输入' in inputs:
-                inputs['跨目录契约输入'] = whole
+                inputs['跨目录契约输入'] = inventory if path in REPORT_INDEPENDENT else whole
                 if path == documents:
                     allowed = {'test_documented_endpoints_are_registered', 'test_documented_role_permissions_match_backend',
                                'test_dictionary_matches_orm_tables_and_columns', 'test_dictionary_tracks_active_migration_chain',

@@ -76,6 +76,15 @@ function dailyReport(data, prior) {
   const lines = ["## 分端结果", "", "单位为毫秒。达标率按优秀与建议合计除以全部观察数计算。接口按每次 GET 独立计数，SQL 预算单列警告。",
     "", ...head(["端","类型","次数","优秀","建议","及格","不及格","失败或缺测","耗时达标率","最大值"])];
   for (const device of ["PC", "H5"]) lines.push(totals(pages,"页面与弹窗",device), totals(requests,"接口",device));
+  for (const { row } of pages) {
+    if (!row.startupPaths) continue;
+    const windows = row.startupPaths.map(path => {
+      const first = row.requests.findIndex(q => q.path === path);
+      const window = first < 0 ? "未覆盖" : first < row.standardWindowCount ? "标准" : "延长观察";
+      return path + "（" + window + "）";
+    });
+    lines.push("", row.device + " 冷启动条件请求首次出现 · " + windows.join("、"));
+  }
   lines.push("", "## 本轮异常与警告", "");
   if (!warnings.length) lines.push("已采样入口未发现异常或预算超标。");
   else lines.push(...head(["场景或请求","实测","目标","超出","等级与复核项"]), ...warnings.map(s => line([s.id, ...fields(s)])));

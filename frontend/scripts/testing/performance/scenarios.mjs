@@ -4,6 +4,21 @@ import { observe } from "./observe.mjs";
 import { centers } from "./coverage.mjs";
 export { centers };
 
+// 仅观察同一次导航自然发出的请求，首屏计时已在调用前结束。
+export async function observeStartupRequests(row, sleep = wait, now = () => performance.now()) {
+  const paths = ["/api/stocks/inventory/ledger", "/api/order-form-fields"];
+  if (row.device === "H5") paths.push("/api/finance/overview", "/api/customers");
+  const index = path => row.requests.findIndex(q => q.path === path);
+  row.standardWindowCount = row.requests.length;
+  const deadline = now() + 3500;
+  while (paths.some(path => index(path) < 0)) {
+    const remaining = deadline - now();
+    if (remaining <= 0) break;
+    await sleep(Math.min(50, remaining));
+  }
+  return paths;
+}
+
 export async function sweep(browser, options, mobile, round, rows) {
   const device = mobile ? "H5" : "PC";
   const page = await browser.newPage({
@@ -65,9 +80,9 @@ export async function sweep(browser, options, mobile, round, rows) {
       last = performance.now();
     }
   });
-  async function settle() {
+  async function settle(delay = 620) {
     const start = performance.now();
-    await wait(620);
+    if (delay) await wait(delay);
     while (pending || performance.now() - last < 200) {
       if (performance.now() - start > 13000) { issue("请求未结束"); break; }
       await wait(60);
@@ -223,6 +238,10 @@ export async function sweep(browser, options, mobile, round, rows) {
       }, count, { timeout: 30000 });
       const data = await timing.jsonValue();
       await settle();
+      if (!current.errors.length) {
+        current.startupPaths = await observeStartupRequests(current);
+        await settle(0);
+      }
       delete current.keys;
       rows.push({ ...current, data });
       current = undefined;

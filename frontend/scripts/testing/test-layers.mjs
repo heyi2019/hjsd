@@ -27,6 +27,7 @@ export const fastTests = [
   // 全量回归层调度守卫：确认轻量层并行且保留失败结果。
   "tests/frontend/unit/system/test-full-sharded-scheduling.test.ts",
   "tests/frontend/unit/system/test-changed.test.ts",
+  "tests/frontend/unit/system/performance-startup.test.ts",
   // 业务纯逻辑
   "tests/frontend/unit/business/inventory/inventory-logic.test.ts",
   "tests/frontend/unit/business/profit_allocation/ProfitAllocation.test.ts",

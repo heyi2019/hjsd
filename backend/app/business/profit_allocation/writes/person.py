@@ -138,7 +138,7 @@ def set_person_allocations(
         created.append(company)
     company.allocation_rate = company_rate
     company.allocation_amount = Decimal("0")
-    return replace_allocations(session, order, created, actor=actor)
+    return replace_allocations(session, order, created, actor=actor, profit=profit, company_rate=company_rate)
 
 
 __all__ = ["set_person_allocations"]

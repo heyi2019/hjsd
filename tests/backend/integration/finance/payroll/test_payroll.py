@@ -135,7 +135,7 @@ def test_period_commissions_batches_eligibility_and_pending_people(seeded_db):
                              actor="pytest", account_id=account.id)
         for kind, amount in [("BUY", "100"), ("SELL", "150")]:
             post_event(seeded_db, order.id, event_type=kind, amount=Decimal(amount), occurred_on=day,
-                       actor=f"seeduser{i + 2}", pool_id=1)
+                       actor=f"seeduser{i + 2}", pool_id=1, operator_user_ids=[i + 2])
         ids.append(order.id)
         if i in (0, 3):
             with count_selects(seeded_db) as queries:

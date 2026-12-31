@@ -65,17 +65,18 @@ def allocation_form_rows(
     totals: dict[str, dict[str, Decimal]],
     company_rate: Decimal | None,
 ) -> list[dict[str, Any]]:
-    """按订单执行人和已保存配置准备分润表单，不改写历史记录。"""
+    """已配置的档位原样回显（包括空行），首次配置才带入业务操作人。"""
     roles = {"BUY": "BUYER", "SELL": "SALES", "OPERATION": "SERVICE", "COMPANY": "OWNER"}
     rows = []
     for kind, default_role in roles.items():
         existing = [item for item in items if item.get("allocation_type") == kind]
         stored = list(dict.fromkeys(item["user_id"] for item in existing
                                    if isinstance(item.get("user_id"), int) and not isinstance(item["user_id"], bool) and item["user_id"] > 0))
+        people = stored if existing else candidates[kind]
         group = totals.get(kind, {})
         rows.append({
             "allocation_type": kind,
-            "employee_ids": [] if kind == "COMPANY" else candidates[kind] or stored,
+            "employee_ids": [] if kind == "COMPANY" else people,
             "role": (existing[0].get("role") if existing else None) or default_role,
             "allocation_rate": (str(company_rate) if company_rate is not None else "") if kind == "COMPANY" else str(group.get("allocation_rate", "")),
             "allocation_amount": "" if kind == "COMPANY" else str(group.get("allocation_amount", "")),

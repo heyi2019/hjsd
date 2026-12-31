@@ -237,10 +237,10 @@ def test_action_amount_audit_keeps_each_final_split_in_order(seeded_db):
     for entry, buy, remainder in zip(entries, ("100.01", "120.50"), ("99.99", "79.50")):
         assert entry.actor == "pytest"
         assert entry.after_json["allocations"] == [
-            {"user_id": 1, "role": "BUYER", "allocation_type": "BUY", "rate": "0.00", "amount": buy},
-            {"user_id": 1, "role": "SALES", "allocation_type": "SELL", "rate": "0.00", "amount": "100.00"},
-            {"user_id": 2, "role": "SERVICE", "allocation_type": "OPERATION", "rate": "0.00", "amount": remainder},
-            {"user_id": None, "role": "OWNER", "allocation_type": "COMPANY", "rate": "40.00", "amount": "0.00"},
+            {"user_id": 1, "role": "BUYER", "allocation_type": "BUY", "rate": "0.00", "amount": buy, "resolved_amount": buy},
+            {"user_id": 1, "role": "SALES", "allocation_type": "SELL", "rate": "0.00", "amount": "100.00", "resolved_amount": "100.00"},
+            {"user_id": 2, "role": "SERVICE", "allocation_type": "OPERATION", "rate": "0.00", "amount": remainder, "resolved_amount": remainder},
+            {"user_id": None, "role": "OWNER", "allocation_type": "COMPANY", "rate": "40.00", "amount": "0.00", "resolved_amount": "200.00"},
         ]
 
 
@@ -277,3 +277,54 @@ def test_action_amount_rows_keep_configured_company_share(seeded_db):
             {"allocation_type": "SELL", "employee_ids": [1], "role": "SALES", "allocation_amount": "-100"},
             {"allocation_type": "OPERATION", "employee_ids": [1], "role": "SERVICE", "allocation_amount": "0"},
         ])
+
+def test_saved_recipients_and_percentage_audit_survive_unchanged_form(seeded_client, seeded_db, headers):
+    """同人兼入库售出，运营分润另有其人，查看和原样提交均保留人员、比例、余数及历史金额。"""
+    order_id = _order_with_profit(seeded_db, buy="9100", sell="9975")
+    order = seeded_db.get(Order, order_id)
+    order.form_extra = {"business_responsible_ids": [1], "delivery_responsible_ids": [1]}
+    seeded_db.flush()
+    url = f"/api/orders/{order_id}/profit-allocations"
+    items = [
+        {"allocation_type": kind, "employee_ids": people, "role": role, "allocation_rate": rate}
+        for kind, people, role, rate in [
+            ("BUY", [1], "BUYER", "30"), ("SELL", [1], "SALES", "20"),
+            ("OPERATION", [2], "SERVICE", "10"), ("COMPANY", [], "OWNER", "40"),
+        ]
+    ]
+    response = seeded_client.put(url, headers=headers, json={"items": items, "amounts_changed": False, "rates_changed": True})
+    assert response.status_code == 200, response.text
+    view = seeded_client.get(url, headers=headers).json()
+    assert view["action_candidates"]["OPERATION"] == [1]
+    assert view["form_rows"][2]["employee_ids"] == [2]
+    assert view["remainder_recipient"] == {"allocation_type": "OPERATION", "user_id": 2}
+    assert [Decimal(row["allocation_amount"]) for row in view["form_rows"][:3]] == [
+        Decimal("262.50"), Decimal("175.00"), Decimal("87.50")]
+    replay = seeded_client.put(url, headers=headers, json={
+        "items": [{**row, "allocation_amount": row["allocation_amount"] or None} for row in view["form_rows"]],
+        "amounts_changed": False, "rates_changed": False, "expected_order_profit": "875.00",
+        "expected_revision": view["revision"], "remainder_recipient": view["remainder_recipient"],
+    })
+    assert replay.status_code == 200, replay.text
+    assert replay.json()["revision"] == view["revision"]
+    logs = seeded_db.scalars(select(AuditLog).where(AuditLog.entity_id == order.order_no,
+                                                    AuditLog.action == "PROFIT_ALLOCATION_SET")).all()
+    assert len(logs) == 1
+    assert Decimal(logs[0].after_json["profit"]) == Decimal("875.00")
+    assert Decimal(logs[0].after_json["company_rate"]) == Decimal("40.00")
+    snapshots = logs[0].after_json["allocations"]
+    assert [item["resolved_amount"] for item in snapshots] == ["262.50", "175.00", "87.50", "350.00"]
+    from app.business.shared.order_detail.view.history import _allocation_text
+    assert _allocation_text(snapshots, {1: "甲", 2: "乙"}) == "甲：437.50元、乙：87.50元、公司：350.00元"
+    # 原样提交的短路不能忽略主动更换人员。
+    changed = [{**row, "allocation_amount": row["allocation_amount"] or None} for row in view["form_rows"]]
+    changed[2]["employee_ids"] = [3]
+    edited = seeded_client.put(url, headers=headers, json={
+        "items": changed, "amounts_changed": False, "expected_revision": view["revision"],
+        "remainder_recipient": {"allocation_type": "OPERATION", "user_id": 3},
+    })
+    assert edited.status_code == 200, edited.text
+    assert edited.json()["form_rows"][2]["employee_ids"] == [3]
+    assert seeded_client.put(url, headers=headers, json={
+        "items": changed, "amounts_changed": False, "expected_revision": view["revision"],
+    }).status_code == 409

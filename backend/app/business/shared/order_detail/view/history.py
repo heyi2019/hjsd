@@ -76,23 +76,34 @@ def history_labels(db: Session, audits: Iterable[AuditLog], include_allocations:
 
 
 def _allocation_text(items: list, names: dict[int, str]) -> str:
-    # 一人可兼多个岗位。按人员编号合计，避免同名员工被合并。
-    totals: dict[int | None, Decimal | None] = {}
+    # 旧审计只有原始配置。比例行的 amount=0 是占位，不能按今天的利润倒算历史。
+    totals: dict[int | None, dict[str, Decimal]] = {}
+    unknown = set()
     for item in items:
         if not isinstance(item, dict):
             continue
         uid = item.get("user_id")
-        previous = totals.get(uid, Decimal("0.00"))
+        if uid is None and item.get("allocation_type") not in (None, "COMPANY"):
+            continue
+        parts = totals.setdefault(uid, {})
         try:
-            totals[uid] = previous + to_money(item.get("amount")) if previous is not None else None
+            if "resolved_amount" in item:
+                amount, rate = to_money(item["resolved_amount"]), Decimal(0)
+            else:
+                amount = to_money(item.get("amount", "0"))
+                rate = to_money(item.get("rate") or 0) if not amount else Decimal(0)
+                if not rate and "amount" not in item:
+                    raise ValueError
+            unit, value = ("%", rate) if rate else ("元", amount)
+            parts[unit] = parts.get(unit, Decimal(0)) + value
         except ValueError:
-            totals[uid] = None
-    parts = []
-    for uid, total in totals.items():
+            unknown.add(uid)
+    result = []
+    for uid, parts in totals.items():
         name = "公司" if uid is None else names.get(uid, f"员工 #{uid}")
-        amount = f"{total:.2f}元" if total is not None else "—"
-        parts.append(f"{name}：{amount}")
-    return "、".join(parts) or "-"
+        values = [f"{value:.2f}{unit}" for unit, value in parts.items() if value or len(parts) == 1]
+        result.append(f"{name}：{'—' if uid in unknown else ' + '.join(values)}")
+    return "、".join(result) or "-"
 
 
 def _snapshots(audits: list[AuditLog], user: CurrentUser):

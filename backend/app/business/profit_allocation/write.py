@@ -50,6 +50,18 @@ def _normalize_allocation_item(value: Any) -> dict[str, Any]:
         ) from exc
 
 
+def _matches_allocation_form(items: list[dict[str, Any]], rows: list[dict[str, Any]]) -> bool:
+    """比较完整表单，保留多人顺序，按接口约定将空金额和空比例视为未填。"""
+    if len(items) != len(rows):
+        return False
+    for item, row in zip(items, rows):
+        expected = {**row, "allocation_amount": row["allocation_amount"] or None,
+                    "allocation_rate": row["allocation_rate"] or None}
+        if _normalize_allocation_item(item) != _normalize_allocation_item(expected):
+            return False
+    return True
+
+
 def _lock_allocation_order(session: Session, order_id: int, user: CurrentUser | None):
     order = get_order(session, order_id, user)
     session.flush()
@@ -74,13 +86,14 @@ def _assert_allocation_editable(
         raise Validation(block_reason, details={"order_id": order.id})
     lock_rules(session, shared=True)
     sale_date, order_profit, rule = order_rule_context(session, order, profit=profit)
+    view = None
     if expected_revision is not None:
         view = build_allocations_view(session, order, sale_date=sale_date, profit=order_profit, rule=rule)
         check_revision(expected_revision, write_revision(view), "分润配置")
     if rule is None:
         basis = "入库日期" if order_profit < 0 else "取消日期" if order.status == "CANCELLED" else "出库日期"
         raise Validation(f"{basis}未匹配分润规则，请检查日期和规则有效期")
-    return order_profit, rule
+    return order_profit, rule, view
 
 
 def _new_sale_after_last_save(session: Session, order: Any, previous_allocations) -> bool:
@@ -180,6 +193,7 @@ def set_allocations(
     """
     order = _lock_allocation_order(session, order_id, user)
     # 表单换算、版本校验和金额上限均以同一把订单行锁下的实时流水为准。
+    submitted = items
     profit = None
     if amounts_changed is not None:
         profit = order_cashflow_profit(session, order.id)
@@ -187,12 +201,18 @@ def set_allocations(
             profit, items=items, amounts_changed=amounts_changed, rates_changed=rates_changed,
             expected_order_profit=expected_order_profit,
         )
-    order_profit, rule = _assert_allocation_editable(session, order, expected_revision, profit=profit)
+    order_profit, rule, view = _assert_allocation_editable(session, order, expected_revision, profit=profit)
     previous_rule_id = order.profit_rule_id
     rule_one = rule.rule_type == "profit_allocation_rule_01"
     configured_rate = company_rate_for_order(order_profit, rule=rule, allocations=[])
     previous_allocations = collect_allocations(session, order)
     new_sale = _new_sale_after_last_save(session, order, previous_allocations)
+
+    # 版本、利润和锁单校验通过后，原样重存不应将比例变成固定额或重新均分多人份额。
+    if (view and previous_allocations and not new_sale and not form_extra and not view["needs_adjustment"]
+            and amounts_changed is False and not rates_changed and remainder_recipient == view["remainder_recipient"]
+            and _matches_allocation_form(submitted, view["form_rows"])):
+        return previous_allocations
 
     normalized_items = [_normalize_allocation_item(item) for item in items]
     if not normalized_items:

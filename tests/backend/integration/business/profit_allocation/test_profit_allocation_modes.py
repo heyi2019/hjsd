@@ -547,8 +547,11 @@ def test_allocation_form_rows_preserve_totals_and_existing_people_when_no_candid
     totals = {"BUY": {"allocation_rate": Decimal("20.00"), "allocation_amount": Decimal("100.00")}}
     candidates = {"BUY": [3], "SELL": [], "OPERATION": [], "COMPANY": []}
     rows = allocation_form_rows(items, candidates, totals, Decimal("40.00"))
-    assert rows[0] == {"allocation_type": "BUY", "employee_ids": [3], "role": "BUYER", "allocation_rate": "20.00", "allocation_amount": "100.00"}
+    assert rows[0] == {"allocation_type": "BUY", "employee_ids": [1, 2], "role": "BUYER", "allocation_rate": "20.00", "allocation_amount": "100.00"}
     assert rows[-1]["allocation_rate"] == "40.00"
+    assert allocation_form_rows([], candidates, {}, Decimal("40.00"))[0]["employee_ids"] == [3]
+    empty = [{"allocation_type": "BUY", "user_id": None, "role": "BUYER"}]
+    assert allocation_form_rows(empty, candidates, {}, Decimal("40.00"))[0]["employee_ids"] == []
     candidates["BUY"] = []
     assert allocation_form_rows(items, candidates, totals, Decimal("40.00"))[0]["employee_ids"] == [1, 2]
 

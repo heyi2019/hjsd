@@ -151,7 +151,7 @@ def set_action_allocations(
             allocation_amount=Decimal("0") if allocation_type == "COMPANY" else to_money(item.get("allocation_amount") or 0),
         )
         created.append(row)
-    return replace_allocations(session, order, created, actor=actor)
+    return replace_allocations(session, order, created, actor=actor, profit=profit, company_rate=company_rate)
 
 
 __all__ = ["set_action_allocations"]

@@ -231,6 +231,16 @@ class TestAccountsApi:
         times = [row["occurred_at"] for row in rows]
         assert times == sorted(times, reverse=True)
 
+    def test_legacy_allocation_history_uses_saved_rates_without_inventing_amounts(self):
+        """旧审计按人员合并原比例和固定额，不把比例行的零占位金额当作实付。"""
+        from app.business.shared.order_detail.view.history import _allocation_text
+
+        rows = [{"user_id": uid, "amount": "0.00", "rate": rate} for uid, rate in
+                [(4, "30"), (4, "20"), (None, "40"), (10, "10")]]
+        assert _allocation_text(rows, {4: "甲", 10: "乙"}) == "甲：50.00%、公司：40.00%、乙：10.00%"
+        assert _allocation_text([{"user_id": 4, "amount": "-25"}, rows[0]], {4: "甲"}) == "甲：-25.00元 + 30.00%"
+        assert _allocation_text([{"user_id": None, "allocation_type": "BUY", "amount": "0.00"}], {}) == "-"
+
     def test_history_allocation_changes_require_audit_and_allocation_access(self, seeded_client, seeded_db, headers):
         from app.business.shared.order_detail.view.execution import assemble_order_execution_detail
         from app.core.security import CurrentUser, PERM_AUDIT_READ, PERM_FINANCE_READ

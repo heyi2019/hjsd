@@ -1,3 +1,4 @@
+import * as viewport from "@h5/shared/hooks/useH5Viewport";
 import { prepareAllocation, takeAllocation } from "@/business/profit_allocation/allocationLoad";
 import * as client from "@/shared/api/client";
 import { ui, order1, order2, order3, actionAllocationRows, openLedger, tableRow, openRowMenu, modalOf, clickModalOk } from "@fixtures/business/orders/ordersPageSetup";
@@ -153,6 +154,21 @@ describe("OrdersPage：订单分润", () => {
     const modal = await modalOf(/分润 · HS-2026-0001/);
     expect(within(modal).getByText("系统管理员")).toBeInTheDocument();
     expect(within(modal).queryByText("1")).not.toBeInTheDocument();
+  });
+
+  it("手机只读分润保留订单详情入口", async () => {
+    vi.mocked(profitAllocationApi.allocations).mockResolvedValueOnce(profitAllocationResponse([]));
+    await openLedger("operator");
+    const mobile = vi.spyOn(viewport, "useH5Viewport").mockReturnValue(true);
+    try {
+      await openRowMenu("HS-2026-0001", "查看分润");
+      const modal = await modalOf(/分润 · HS-2026-0001/);
+      expect(within(modal).getByText("利润概览")).toBeInTheDocument();
+      expect(within(modal).getByRole("button", { name: "查看订单详情" })).toBeEnabled();
+      expect(within(modal).getAllByLabelText("比例")[0]).toBeDisabled();
+    } finally {
+      mobile.mockRestore();
+    }
   });
 
   it("经办人查看分润时不可编辑，表单直接提交也不会写入", async () => {

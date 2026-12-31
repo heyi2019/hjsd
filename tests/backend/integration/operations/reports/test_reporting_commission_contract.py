@@ -448,11 +448,11 @@ class TestCommission:
         order = _order(seeded_db)
         post_event(
             seeded_db, order.id, pool_id=1, event_type="BUY", amount="1000.00",
-            occurred_on=D, actor="seeduser1",
+            occurred_on=D, actor="seeduser1", operator_user_ids=[1],
         )
         post_event(
             seeded_db, order.id, pool_id=1, event_type="SELL", amount="1300.00",
-            occurred_on=D, actor="seeduser1",
+            occurred_on=D, actor="seeduser1", operator_user_ids=[1],
         )
         policy_allocations.set_allocations(
             seeded_db, order.id,
@@ -485,11 +485,11 @@ class TestCommission:
         completed = _order(seeded_db)
         post_event(
             seeded_db, completed.id, pool_id=1, event_type="BUY", amount="500.00",
-            occurred_on=D, actor="seeduser1",
+            occurred_on=D, actor="seeduser1", operator_user_ids=[1],
         )
         post_event(
             seeded_db, completed.id, pool_id=1, event_type="SELL", amount="800.00",
-            occurred_on=D, actor="seeduser1",
+            occurred_on=D, actor="seeduser1", operator_user_ids=[1],
         )
         completed.status = OrderStatus.COMPLETED.value
         policy_allocations.set_allocations(

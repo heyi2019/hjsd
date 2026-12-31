@@ -795,6 +795,25 @@ def test_release_after_warmup_rebuilds_and_drills_without_repeating_suites(tmp_p
     assert set(plan['stage_cache']) == set(passed) - {'依赖锁文件一致性', '测试依赖', '前端生产构建', '线上结构恢复演练'}
     release.validate_test_plan(plan, target, {'commit': base}, '1.2.4')
 
+    # 阶段无命中时正式并行发包也必须核对三路逐项记录。
+    monkeypatch.setenv('HEIJIN_RELEASE_PARALLEL', '1')
+    dispatched = set()
+    original = release.runpy.run_path
+    def verify(cache, module, title, cwd, args, env, runner, check, **kwargs):
+        assert env['HEIJIN_COMMIT_WARMUP'] == '1'
+        check()
+        dispatched.add(title)
+        return []
+    def load(path, *args, **kwargs):
+        if str(path).endswith(('web_evidence.py', 'file_evidence.py')):
+            return {'run_web': verify, 'run_selected': verify}
+        return original(path, *args, **kwargs)
+    pending = release.warm_test_plan(target, {'commit': base})
+    assert pending['mode'] == 'incremental'
+    monkeypatch.setattr(release.runpy, 'run_path', load)
+    release.run_gates(target, '1.2.4', pending, production_version='1.2.3')
+    assert dispatched == {'后端全量', '前端全量', '浏览器 E2E'}
+
 
 def test_daily_performance_gate_reuses_only_verified_candidate(tmp_path, monkeypatch, capsys):
     """双端日常检查仅一轮，提交复用通过证据，后端变化只复用前端产物。"""
@@ -904,7 +923,7 @@ def test_document_warmup_reuses_only_complete_passes(tmp_path, monkeypatch):
     output = tmp_path / 'batch'
     plan = dict(base=base, paths=['.github/pull_request_template.md'], mode='full', severity='P0')
     monkeypatch.setattr(warm.release, 'git', lambda *args: commit if args[0] == 'rev-parse'
-                        else '' if args[0] == 'status' else '1.2.3')
+                        else base if args[0] == 'merge-base' else '' if args[0] == 'status' else '1.2.3')
     monkeypatch.setattr(warm.release, 'warm_test_plan', lambda *args, **kwargs: plan)
     monkeypatch.setattr(warm.release, 'run_gates', lambda *a, **kw: pytest.fail('文档专项不应进入发布门禁'))
     reports = []
@@ -944,7 +963,7 @@ def test_mixed_document_warmup_keeps_pc_h5_gates_and_invalidates_cache(tmp_path,
     doc = 'docs/数据字典.md'
     plan = dict(base=base, mode='selected', severity='P1', e2e_mode='none')
     monkeypatch.setattr(warm.release, 'git', lambda *args: commit if args[0] == 'rev-parse'
-                        else '' if args[0] == 'status' else '1.2.3')
+                        else base if args[0] == 'merge-base' else '' if args[0] == 'status' else '1.2.3')
     monkeypatch.setattr(warm.release, 'warm_test_plan', lambda *args, **kwargs: plan)
     reports, gates, published = [], [], []
 
@@ -1073,7 +1092,11 @@ def test_incremental_warmup_covers_skipped_commits_and_replays_release_chain(tmp
 
     critical = 'backend/app/core/identity.py'
     anchor = change(critical, 'a = 1')
-    assert snapshot(anchor)['plan']['mode'] == 'full'
+    anchor_plan = snapshot(anchor)['plan']
+    assert anchor_plan['mode'] == 'incremental'
+    release.validate_test_plan(anchor_plan, anchor, state, '1.2.3')
+    with pytest.raises(ValueError):
+        release.validate_test_plan(dict(anchor_plan, fresh_checks=True), anchor, state, '1.2.3')
     a = 'tests/backend/unit/customers/test_first.py'
     b = 'tests/backend/unit/customers/test_second.py'
     change(a, 'def test_first(): pass')
@@ -1099,7 +1122,7 @@ def test_incremental_warmup_covers_skipped_commits_and_replays_release_chain(tmp
             assert 'tests/backend/unit/system/contracts/test_document_contract.py' in calls[0]
             assert 'not db' in calls[0]
             assert not warm.CACHE.warm_receipt(doc).exists()
-            assert release.warm_test_plan(doc, state)['mode'] == 'full'
+            assert release.warm_test_plan(doc, state)['mode'] == 'incremental'
         change(template, '原清单')
     later = change(b, 'def test_second(): assert True')
     with monkeypatch.context() as patch:
@@ -1129,7 +1152,7 @@ def test_incremental_warmup_covers_skipped_commits_and_replays_release_chain(tmp
     git('checkout', '--detach', '-q', later)
     with monkeypatch.context() as altered:
         altered.setenv('WARMUP_CHANGED_ENV', '1')
-        assert release.warm_test_plan(later, state)['mode'] == 'full'
+        assert release.warm_test_plan(later, state)['mode'] == 'incremental'
     ui = change(style, '.example { color: blue; }')
     bounded = release.warm_test_plan(ui, state)
     assert bounded.get('frontend_only') and bounded['warm_previous']['commit'] == later
@@ -1153,13 +1176,13 @@ def test_incremental_warmup_covers_skipped_commits_and_replays_release_chain(tmp
     with pytest.raises(ValueError):
         release.validate_test_plan(dict(module, e2e_paths=[scope['SMOKE_SPEC']]), git('rev-parse', 'HEAD'), state)
     risk = change(critical, 'a = 2')
-    assert release.warm_test_plan(risk, state)['mode'] == 'full'
+    assert release.warm_test_plan(risk, state)['mode'] == 'incremental'
     warm.CACHE.warm_receipt(step).unlink()
     with pytest.raises(ValueError):
         release.validate_test_plan(final, target, state, '1.2.4')
     assert release.warm_test_plan(later, state)['backend_tests'] == [a, b]
     warm.CACHE.warm_receipt(anchor).unlink()
-    assert release.warm_test_plan(later, state)['mode'] == 'full'
+    assert release.warm_test_plan(later, state)['mode'] == 'incremental'
 
 
 def test_backend_business_reuse_checks_stage_without_frontend_success(tmp_path, monkeypatch):
@@ -1362,7 +1385,7 @@ def test_python_move_checks_import_targets_and_selects_consumers(tmp_path, monke
     import release_warmup as warm
     with monkeypatch.context() as snapshot:
         snapshot.setattr(warm.release, 'git', lambda *args: 'candidate' if args[0] == 'rev-parse'
-                         else '' if args[0] == 'status' else '1.0.0')
+                         else base if args[0] == 'merge-base' else '' if args[0] == 'status' else '1.0.0')
         snapshot.setattr(warm.release, 'warm_test_plan', lambda *_, **kwargs: selected)
         snapshot.setattr(warm.CACHE, 'warm_receipt', lambda *_: tmp_path / 'receipt')
         snapshot.setattr(warm, 'cache_for', lambda *_: type('Cache', (), {'context': {}}))
@@ -1525,6 +1548,18 @@ def test_failed_selection_retries_only_unproven_files(tmp_path, monkeypatch, ful
     execute()
     assert '记录损坏 1' in capsys.readouterr().out
     assert f'--deselect={first}::' in calls[3] and second not in calls[3]
+
+    evidence = runpy.run_path(str(_repo.REPO_ROOT / 'scripts/ops/release/backend_evidence.py'))
+    isolated = tmp_path / 'runtime-switch'
+    def key(runtime, content):
+        return {first: {'环境或运行配置': runtime, '测试文件': content}}
+    for runtime in ['a', 'b']:
+        current = key(runtime, 'v1')
+        assert not evidence['lookup'](isolated, current)
+        evidence['save'](cache_module(), isolated, current, [first])
+    assert evidence['lookup'](isolated, key('a', 'v1')) == key('a', 'v1')
+    assert not evidence['lookup'](isolated, key('a', 'v2'))
+    assert not evidence['lookup'](isolated, key('c', 'v1'))
 
     # 同文件失败后只复用完整通过的节点；参数、同名前缀、夹具和源码分别校验。
     cases = runpy.run_path(str(_repo.REPO_ROOT / 'scripts/ops/release/backend_cases.py'))
@@ -2003,6 +2038,45 @@ def test_imported_test_helpers_invalidate_dependent_file_proofs(tmp_path):
         path.write_text(code)
     assert scope['shared_tests'](tmp_path, {shared, caller}) == {shared}
     assert scope['shared_tests'](tmp_path, {web, view}) == {web}
+
+
+def test_installment_read_scope_rejects_unknown_callers_and_other_functions(tmp_path):
+    import runpy
+    import subprocess
+
+    impact = runpy.run_path(str(_repo.REPO_ROOT / 'scripts/ops/release/impact_scope.py'))
+    files = impact['INSTALLMENT_SERIALIZATION']
+
+    def git(*args):
+        return subprocess.check_output(['git', '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid',
+                                        *args], cwd=tmp_path, text=True).strip()
+
+    git('init', '-q')
+    for name in impact['INSTALLMENT_ROUTERS']:
+        path = tmp_path / f'backend/app/business/installments/routers/{name}.py'
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text('from .responses import installment_output\n')
+    for name, function in files.items():
+        p = tmp_path / name
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(f'def {function}(): return 1\ndef other(): return 1\n')
+    git('add', 'backend')
+    git('commit', '-qm', 'base')
+    for name, function in files.items():
+        (tmp_path / name).write_text(f'def {function}(): return 2\ndef other(): return 1\n')
+    git('commit', '-qam', 'read change')
+    check = impact['installment_serialization_scope']
+    assert check(tmp_path, 'HEAD^', 'HEAD', list(files)) == set(files)
+    name = next(iter(files))
+    (tmp_path / name).write_text((tmp_path / name).read_text().replace('other(): return 1', 'other(): return 2'))
+    git('commit', '-qam', 'mixed change')
+    assert not check(tmp_path, 'HEAD~2', 'HEAD', list(files))
+    git('checkout', '--detach', 'HEAD^')
+    caller = 'backend/app/new_consumer.py'
+    (tmp_path / caller).write_text('from app.business.installments.routers.responses import schedule_output\n')
+    git('add', caller)
+    git('commit', '-qm', 'new caller')
+    assert not check(tmp_path, 'HEAD~2', 'HEAD', list(files))
 
 
 def test_profit_expression_reuse_requires_unchanged_scope_and_known_callers(tmp_path, monkeypatch):

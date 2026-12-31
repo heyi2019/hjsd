@@ -1204,6 +1204,10 @@ def test_daily_browser_risk_and_mock_partition(monkeypatch):
     monkeypatch.setitem(planner.__globals__, "git", git)
     plan = planner("HEAD")
     assert plan["severity"] == "P1" and plan["e2e_core"]
+    with monkeypatch.context() as patch:
+        selected = dict(plan, severity="P0")
+        patch.setattr(runpy, "run_path", lambda *_: {"classify_test_paths": lambda *a, **kw: selected})
+        assert planner("HEAD") == selected
     scope[:] = ["backend/app/settings/auth/session.py"]
     assert planner("HEAD")["mode"] == "full"
     scope[:] = ["unknown-deleted.ts"]

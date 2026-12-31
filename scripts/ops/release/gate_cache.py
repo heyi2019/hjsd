@@ -212,12 +212,13 @@ def full_inputs(root: Path, commit: str, legacy=False, *, file_tests=()) -> dict
 
 
 def stage_inputs(root: Path, commit: str, plan: dict | None, title: str, *, legacy=False) -> str | None:
-    if (plan and plan.get('mode') == 'full' and plan.get('severity') == 'P0'
+    if (plan and plan.get('mode') in {'full', 'incremental'} and plan.get('severity') == 'P0'
             and re.fullmatch('[0-9a-f]{40}', plan.get('base') or '')
             and re.fullmatch('[0-9a-f]{40}', commit) and title in CACHEABLE):
         tree = full_inputs(root, commit, legacy).get(title)
         if tree:
             scope = {k: v for k, v in plan.items() if k not in EXECUTION_FIELDS | {'paths', 'reason'}}
+            scope['mode'] = 'full'  # 核验同一完整清单，调度方式不改变阶段输入。
             return digest({'full_tree': tree, 'scope': scope, 'stage': title})
         return None
     if (not plan or plan.get('tooling_only') is not True or plan.get('mode') != 'selected'
@@ -302,6 +303,8 @@ def version_parent(root, commit, version):
 
 def warm_scope(plan):
     scope = {k: v for k, v in plan.items() if k not in EXECUTION_FIELDS}
+    if scope.get('mode') == 'incremental':
+        scope['mode'] = 'full'
     scope['paths'] = [p for p in scope['paths'] if p not in RELEASE_FILES]
     return scope
 

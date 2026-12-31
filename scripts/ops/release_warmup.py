@@ -399,8 +399,8 @@ def snapshot(base, commit, output, *, ocr_source=None):
                 print(f'{exc}，继续独立检查', flush=True)
     if plan.get('reason'):
         print('线上基准累计范围 ' + plan['reason'], flush=True)
-    if plan.get('mode') == 'full':
-        print('完整清单用于核对覆盖范围，实际补测数以前端文件和 E2E 用例命中结果为准', flush=True)
+    if plan.get('mode') == 'incremental':
+        print('增量预热，按后端文件及用例、前端文件、E2E 用例逐项核对，补测未通过核验的部分', flush=True)
     progress = WarmProgress(output.parent, commit, plan)
     progress.verified_ocr = OCR_NODE if verified_ocr else None
     gates, _ = release.run_gates(commit, version, plan, production_version=previous, warm=True, checkpoint=progress)

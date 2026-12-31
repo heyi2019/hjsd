@@ -923,6 +923,16 @@ def lookup(folder, keys, legacy_runtimes=(), *, neutral_runtime=None, past=(), d
             if not isinstance(previous, dict) or data['digest'] != digest([name, previous]):
                 raise ValueError()
             runtime = previous.get('环境或运行配置')
+            # 同一测试在不同运行环境交替预热时，按本轮运行指纹查回相应记录。
+            target = key['环境或运行配置']
+            if runtime != target:
+                archived = folder / 'previous-runtime' / path.name
+                if archived.is_file():
+                    saved = json.loads(archived.read_text())
+                    inputs = saved['inputs']
+                    if (isinstance(inputs, dict) and inputs.get('环境或运行配置') == target
+                            and saved['digest'] == digest([name, inputs])):
+                        previous, runtime = inputs, target
             compatible = runtime in legacy_runtimes
             if runtime in past:
                 if key['环境或运行配置'] == neutral_runtime:
@@ -956,5 +966,12 @@ def lookup(folder, keys, legacy_runtimes=(), *, neutral_runtime=None, past=(), d
 
 def save(module, folder, keys, passed):
     for name in passed:
-        module.atomic_json(folder / (digest(name) + '.json'),
-                           {'inputs': keys[name], 'digest': digest([name, keys[name]])})
+        path = folder / (digest(name) + '.json')
+        try:
+            old = json.loads(path.read_text())
+            runtime = old['inputs']['环境或运行配置']
+            if runtime != keys[name]['环境或运行配置'] and old['digest'] == digest([name, old['inputs']]):
+                module.atomic_json(folder / 'previous-runtime' / path.name, old)
+        except (OSError, ValueError, TypeError, KeyError):
+            pass  # 不迁移损坏的记录，本轮通过结果仍按原子方式写入。
+        module.atomic_json(path, {'inputs': keys[name], 'digest': digest([name, keys[name]])})

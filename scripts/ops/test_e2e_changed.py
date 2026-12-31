@@ -31,8 +31,6 @@ def plan_for_worktree(ref: str) -> dict:
         plan = classify(base, None, paths, browser_only=True)
     except (OSError, UnicodeError, subprocess.SubprocessError, ValueError, SyntaxError):
         return full
-    if plan["severity"] == "P0":
-        return {**full, "reason": plan.get("reason", "关键业务变更")}
     return plan
 
 

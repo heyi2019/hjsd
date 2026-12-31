@@ -759,6 +759,47 @@ def _only_profit_expression_cache(before, after):
     return found == ['cache', 'helper', 'query'] and ast.dump(original) == ast.dump(candidate)
 
 
+INSTALLMENT_SERIALIZATION = {
+    'backend/app/business/installments/queries/details.py': 'list_installment_details',
+    'backend/app/business/installments/routers/responses.py': 'schedule_output',
+}
+INSTALLMENT_ROUTERS = frozenset({
+    'cancellations_router', 'contracts_router', 'dispositions_router', 'export_router',
+    'operation_operators_router', 'payments_router', 'schedules_router', 'settlements_router',
+})
+
+
+def installment_serialization_scope(root, base, commit, paths):
+    """核对批量读取和期次序列化的函数边界，以及前后两版的调用方。"""
+    changed = set(paths) & INSTALLMENT_SERIALIZATION.keys()
+    if not commit or not changed:
+        return set()
+    proof = runpy.run_path(str(Path(__file__).with_name('backend_evidence.py')))
+    expected = set(INSTALLMENT_SERIALIZATION) | {
+        f'backend/app/business/installments/routers/{name}.py' for name in INSTALLMENT_ROUTERS
+    }
+    try:
+        for path in changed:
+            result = proof['changed_functions'](_source(root, base, path), _source(root, commit, path))
+            if result is None or result[0] != {INSTALLMENT_SERIALIZATION[path]}:
+                return set()
+        for rev in (base, commit):
+            refs = subprocess.check_output([
+                'git', 'grep', '-lzE', 'list_installment_details|schedule_output|installment_details|installment_output',
+                rev, '--', 'backend/app'], cwd=root, timeout=15).decode().strip('\0').split('\0')
+            if {ref.split(':', 1)[1] for ref in refs} != expected:
+                return set()
+            for path in expected:
+                source = ast.parse(_source(root, rev, path))
+                if any(isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                       and node.func.id in {'getattr', 'globals', 'eval', 'exec', '__import__'}
+                       for node in ast.walk(source)):
+                    return set()
+    except (SyntaxError, ValueError, OSError, IndexError, subprocess.SubprocessError):
+        return set()
+    return changed
+
+
 def profit_expression_scope(root, base, commit):
     """调用方必须全部归属报表，并能在候选里找到完整回归组和业务链。"""
     try:

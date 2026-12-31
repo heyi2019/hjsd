@@ -682,6 +682,18 @@ def business_reuse_plan(module, full, source, ancestors, version, environment, p
 
 
 def warm_test_plan(commit: str, production: dict, *, pinned=None, document_scope=None) -> dict:
+    coverage = _warm_coverage(commit, production, pinned=pinned, document_scope=document_scope)
+    return incremental_execution(coverage)
+
+
+def incremental_execution(coverage):
+    """完整清单是核验边界。自动预热和默认发包逐项核对，显式重跑保留原命令。"""
+    if coverage.get('mode') == 'full' and coverage.get('base') and coverage.get('paths'):
+        return dict(coverage, mode='incremental')
+    return coverage
+
+
+def _warm_coverage(commit, production, *, pinned, document_scope):
     """保留线上完整差异，只有已验证的祖先可以抵扣此前覆盖的范围。"""
     full = release_test_plan(commit, production)
     base = full.get('base')
@@ -858,7 +870,30 @@ def classify_test_paths(base: str, commit: str | None, paths: list[str], *, brow
         registries.add(impact.REVIEWS)
     layout = impact.h5_layout_scope(ROOT, base, commit, paths)
     layout_paths = layout.get('paths', set())
-    scoped = {path for path in paths if impact.import_source(path)} | api_paths | finance_paths
+    installment_reads = impact.installment_serialization_scope(ROOT, base, commit, paths)
+    business_changes = {p for p in paths if not p.startswith('docs/')}
+    if installment_reads and business_changes == installment_reads:
+        browser = runpy.run_path(str(Path(__file__).with_name('e2e_test_scope.py')))
+        specs = sorted(browser['FINANCE_SPECS'])
+        backend = sorted(str(p.relative_to(ROOT)) for p in (ROOT / 'tests/backend/integration/business/installments').rglob('test_*.py'))
+        backend.extend([
+            'tests/backend/unit/system/contracts/test_api_contract.py',
+            'tests/backend/integration/operations/exporting/test_order_export_workbook.py',
+            'tests/backend/integration/settings/users/test_auth_users.py',
+        ])
+        frontend = sorted(str(p.relative_to(ROOT)) for p in (ROOT / 'tests/frontend/module/business/installments').glob('*.test.tsx'))
+        frontend.extend([
+            'tests/frontend/module/business/orders/OrdersPage.test.tsx',
+            'tests/frontend/module/business/orders/OrdersPage.installment-cancel.test.tsx',
+        ])
+        if not backend[:-3] or not frontend[:-2] or not all((ROOT / p).is_file() for p in backend + frontend + specs):
+            return fallback('分期详情调用链缺少关联测试')
+        return dict(mode='selected', severity='P0', base=base, paths=paths, backend_special=True,
+                    frontend_tooling=True, scoped_sources=sorted(installment_reads),
+                    impact_scope='分期详情、导出与期次响应调用链', backend_paths=backend, frontend_paths=frontend,
+                    e2e_mode='selected', e2e_paths=specs, e2e_core=False,
+                    e2e_grep=browser_filter(specs, False))
+    scoped = {path for path in paths if impact.import_source(path)} | api_paths | finance_paths | installment_reads
     # 局部业务边界显式映射；共享底层、未知路径及混合变更仍不可降级。
     critical = ('scripts/', 'deploy/', 'backend/alembic/', 'backend/app/core/', 'backend/app/domain/', 'backend/app/auth/',
                 'backend/app/shared/', 'backend/app/finance/', 'backend/app/settings/auth/',
@@ -936,11 +971,15 @@ def classify_test_paths(base: str, commit: str | None, paths: list[str], *, brow
     # 经消费者校验的导入 API 对应固定的后端模块，其他接口交给后端规则保守判定。
     backend_paths = [path for path in material if path not in impact.IMPORT_APIS
                      and not (path in scoped and path.startswith('backend/'))] + impact.dependency_paths(material)
+    if installment_reads:
+        backend_paths.append('backend/app/business/installments/')
     if scoped & impact.IMPORT_APIS:
         backend_paths.extend(('backend/app/finance/payroll/', 'backend/app/finance/cashflow/'))
     if finance_paths:
         backend_paths.append('backend/app/finance/cashflow/writes/')
-    frontend_paths = [path for path in material if path not in api_paths and path not in impact.IMPORT_APIS]
+    frontend_paths = [path for path in material if path not in api_paths | impact.IMPORT_APIS | installment_reads]
+    if installment_reads:
+        frontend_paths.append('frontend/src/business/installments/')
     if shared_ui:
         frontend_paths = [path for path in frontend_paths if path not in shared_ui] + ui_scope['tests']
     if scoped & impact.IMPORT_APIS:
@@ -975,7 +1014,7 @@ def classify_test_paths(base: str, commit: str | None, paths: list[str], *, brow
         consumer_mode, consumer_specs = module.select([consumer], False)
         if consumer_mode != 'selected' or not consumer_specs:
             return fallback(f'资源 API 消费者缺少浏览器映射：{consumer}')
-    browser_material = [path for path in material if path not in shared_ui and (path not in scoped or path in finance_paths)]
+    browser_material = [path for path in material if path not in shared_ui and (path not in scoped or path in finance_paths | installment_reads)]
     browser_material.extend(api_scope['consumers'])
     ui_specs = [module.SMOKE_SPEC] if module.needs_ui_smoke(material) or impact.PROFILE in layout.get('consumers', []) else []
     for consumer in ui_scope['consumers']:
@@ -1392,6 +1431,10 @@ def validate_test_plan(plan: dict, commit: str, production: dict, version: str |
         expected = warm_test_plan(commit, production, pinned=base_plan['warm_previous'])
     else:
         expected = release_test_plan(commit, production)
+        if base_plan.get('mode') == 'incremental':
+            if plan.get('fresh_checks'):
+                raise ValueError('强制重跑不能使用逐项复用计划')
+            expected = incremental_execution(expected)
     if base_plan != expected:
         raise ValueError('发布包测试计划与线上提交及完整差异不一致')
     validate_stage_cache(plan, commit, version)
@@ -1850,17 +1893,12 @@ def execute_gates(commit: str, version: str, plan: dict | None, versions: dict |
         backend_titles = []
     frontend_titles = ["前端类型检查"]
     backend_test = None
-    if mode != 'static':
-        backend_test = {'selected': '后端选测', 'unit': '后端单元测试', 'full': '后端全量'}[mode]
-        if plan and plan.get('backend_special'):
-            backend_test = '后端选测'
-        if backend_test in by_title:
-            backend_titles.append(backend_test)
-        frontend_test = {'selected': '前端选测', 'unit': '前端单元测试', 'full': '前端全量'}[mode]
-        if plan and plan.get('frontend_incremental'):
-            frontend_test = '前端选测'
-        if frontend_test in by_title:
-            frontend_titles.append(frontend_test)
+    for title in by_title:
+        if title in {'后端选测', '后端单元测试', '后端全量'}:
+            backend_test = title
+            backend_titles.append(title)
+        elif title in {'前端选测', '前端单元测试', '前端全量'}:
+            frontend_titles.append(title)
     scope = '、'.join(group[-1] for group in (backend_titles, frontend_titles) if group)
     if "浏览器 E2E" in by_title:
         frontend_titles.append("浏览器 E2E")
@@ -1937,7 +1975,7 @@ def execute_gates(commit: str, version: str, plan: dict | None, versions: dict |
     layer_hits = set()
 
     def stage_args(title, cwd, args):
-        if title != '前端全量' or not cache_enabled or mode != 'full':
+        if title != '前端全量' or not cache_enabled or mode not in {'full', 'incremental'}:
             return args
         for layer, name in cache_module.WEB_LAYERS.items():
             proof = None if plan.get('fresh_checks') else cache.lookup(layer, cwd, args)
@@ -1966,6 +2004,9 @@ def execute_gates(commit: str, version: str, plan: dict | None, versions: dict |
             args[args.index('-n') + 1] = str(WARM_WORKERS)
         return run_serial_gate(cwd, args, child_env)
 
+    partial = (cache_enabled and (warm or mode == 'incremental' or (mode == 'selected' and plan.get('severity') == 'P0'))
+               and not plan.get('fresh_checks') and not plan.get('resume') and not plan.get('finder_delta'))
+
     def run_command(title: str) -> None:
         cwd, args = by_title[title]
         try:
@@ -1976,7 +2017,9 @@ def execute_gates(commit: str, version: str, plan: dict | None, versions: dict |
                 child_env = {**child_env, "HEIJIN_COMMIT_WARMUP": "1", "GOMAXPROCS": limit, "RAYON_NUM_THREADS": limit}
                 if title == '浏览器 E2E':
                     child_env['HEIJIN_E2E_CONCURRENCY'] = limit
-            partial = warm and cache_enabled and not plan.get('fresh_checks') and not plan.get('resume')
+            if partial and not warm and title in WARM_TESTS:
+                # 仅测试子进程启用逐项清单与结果报告，构建、锁校验和恢复演练不受影响。
+                child_env = dict(child_env, HEIJIN_COMMIT_WARMUP='1')
             if partial and title in {'前端全量', '前端选测', '浏览器 E2E'}:
                 web = runpy.run_path(str(Path(__file__).with_name('release') / 'web_evidence.py'), run_name='warm_' + title)
                 test_locations[title] = web['run_web'](
@@ -2093,10 +2136,10 @@ def execute_gates(commit: str, version: str, plan: dict | None, versions: dict |
 
     handed_off = False
     stagger_full = mode == "full" and not GATE_PREVIEW["overlap_full_suites"]()
-    parallel = not warm and parallel_gates_enabled(plan)
+    parallel = not warm and not partial and parallel_gates_enabled(plan)
     tests = [title for title in by_title if title in WARM_TESTS]
-    overlap = warm and parallel_gates_enabled(plan) and len(tests) > 1
-    warm_label = f'预热并行（每路最多 {WARM_WORKERS} 个 worker）'
+    overlap = (warm or partial) and parallel_gates_enabled(plan) and len(tests) > 1
+    warm_label = f'预热并行（每路最多 {WARM_WORKERS} 个 worker）' if warm else '发布增量核验 '
 
     def execute_title(title):
         run_step(title, lambda: run_command(title))
@@ -2670,9 +2713,10 @@ def main() -> int:
         if not args.resume_report or not args.resume_log or plan['mode'] != 'full':
             raise ValueError("复用需要完整报告、日志和全量发布计划")
         plan['resume'] = resume_evidence(args.resume_report, args.resume_log, commit, version, production)
-    elif plan['mode'] == 'full' and not plan.get('warm_previous') and not args.no_resume:
+    elif plan['mode'] in {'full', 'incremental'} and not plan.get('warm_previous') and not args.no_resume:
         evidence = find_resume_evidence(commit, version, production)
         if evidence is not None:
+            plan['mode'] = 'full'
             plan['resume'] = evidence
             print(f"复用本机已通过门禁：{evidence['report']}", flush=True)
     browser_inputs = (args.browser_resume_report, args.browser_resume_log, args.browser_resume_json)

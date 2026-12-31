@@ -323,17 +323,17 @@ export function scheduleNavigationPreviews(
   }
   queue(workbench ? 0 : 160, () => {
     // 库存未命中缓存时，让后续中心等在途首页完成，避免同时争抢连接。
-    const inbox = workbench && pendingInboxRead();
-    if (inbox) {
-      void inbox.then(async () => {
+    if (workbench) {
+      // 即使收件箱已经返回，也要等默认库存就绪后再挂载会读取表单资料的后台页。
+      void Promise.resolve(pendingInboxRead()).then(async () => {
         if (!current()) return;
         // 先按真实列配置读取库存，再挂载后台页面，避免表单和人员资料与库存抢连接。
-        if (first.includes("business") && can("inventory.read")) {
+        if (prepare && first.includes("business") && can("inventory.read")) {
           await read(["inventory"]).catch(() => undefined);
           prepareFirst([...new Set(first.map(key => key === "business" ? "ledger" : key))]);
         } else prepareFirst();
       });
-    } else if (!workbench && first.includes("ledger") && inventoryEntryRead?.current()) {
+    } else if (first.includes("ledger") && inventoryEntryRead?.current()) {
       void inventoryEntryRead.task.then(() => prepareFirst());
     } else prepareFirst();
   });

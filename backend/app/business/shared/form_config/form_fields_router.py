@@ -99,14 +99,13 @@ def shortcut_forms(
     _user: CurrentUser = read_form_config,
 ) -> dict[str, schemas.ShortcutForm]:
     """一次读取可见快捷表单的全部字段和自定义标题，保持与单表单查询相同的顺序。"""
+    from .form_field_admin_ops.list import ordered_fields
     from .section_labels import get_section_labels_by_scope
 
     labels = get_section_labels_by_scope(db, scopes)
     result = {code: schemas.ShortcutForm(fields=[], labels=labels[code]) for code in scopes}
-    fields = select(OrderFormField).where(OrderFormField.order_type_code.in_(scopes)).order_by(
-        OrderFormField.sort_order, OrderFormField.id
-    )
-    for field in db.scalars(fields):
+    fields = ordered_fields().where(OrderFormField.order_type_code.in_(scopes))
+    for field in db.execute(fields):
         result[field.order_type_code].fields.append(schemas.OrderFormFieldOut.model_validate(field))
     return result
 

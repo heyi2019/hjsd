@@ -13,7 +13,7 @@ from app.business.profit_allocation.rules.distribution import distribution_for_r
 from app.business.profit_allocation.rules.matching import rules_for_orders
 from app.business.profit_allocation.terms import AllocationCandidate, AllocationLine, company_rate_for_order
 from app.core.money import ZERO
-from app.domain.enums import InstallmentStatus
+from app.domain.enums import InstallmentStatus, OrderStatus
 from app.domain.payroll import PayrollOrderLock, PayrollStatement
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.cashflow import OrderProfitAllocation
@@ -41,6 +41,9 @@ def _commission_orders(locked_months: list[date], draft_start: date, end: date):
     # 每单最多一份工资锁。本期锁单不再依赖当前售出记录，其他期锁单直接排除。
     lock = PayrollOrderLock
     unlocked = lock.order_id.is_(None)
+    # 只有已售、分期、最终取消可能有分润日期。锁单按快照月份入选，不受订单当前状态影响。
+    eligible = Order.status.in_((OrderStatus.COMPLETED.value, OrderStatus.INSTALLMENT.value,
+                                 OrderStatus.CANCELLED.value))
     sale = latest_posted_sales()
     dated = (
         select(
@@ -53,7 +56,7 @@ def _commission_orders(locked_months: list[date], draft_start: date, end: date):
         )
         .outerjoin(lock, lock.order_id == Order.id)
         .outerjoin(sale, and_(unlocked, sale.c.order_id == Order.id))
-        .where(or_(unlocked, lock.month.in_(locked_months)))
+        .where(or_(and_(unlocked, eligible), lock.month.in_(locked_months)))
         .cte("payroll_orders").prefix_with("MATERIALIZED")
     )
     order = dated.c

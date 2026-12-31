@@ -15,7 +15,7 @@ from app.settings.auth.session import require_permissions
 from app.shared.idempotency import confirmed_response, complete_idempotency, reserve_idempotency
 
 from .periods import commission_period_for_day, payroll_period, period_day
-from .reading import payroll_overview, period_commissions
+from .reading import payroll_entry, payroll_overview, period_commissions
 from .schemas import (
     ItemIn, ItemOut, PaymentIn, PaymentOut, PayrollMonthOut, PayrollRowOut, PeriodOut,
     ProjectEdit, ProjectIn, ProjectOut, SettingsIn, SettingsOut, SettlementIn,
@@ -38,12 +38,7 @@ def get_payroll_period(on: date | None = None, previous: bool = False, include_r
         start, end = payroll_period(db, day, previous=previous)
         return {"start": start.isoformat(), "end": end.isoformat()}
     period = commission_period_for_day(db, day, previous=previous)
-    salary = payroll_overview(db, period, summary_only=True, viewer=_user)
-    return {
-        "start": salary["period_start"], "end": salary["period_end"],
-        "salary": salary,
-        "projects": list_projects(db, _user),
-    }
+    return payroll_entry(db, period, _user)
 
 
 @router.get("/payroll/periods/{month}", response_model=PayrollMonthOut)

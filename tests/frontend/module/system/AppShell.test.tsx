@@ -332,6 +332,46 @@ it("PC 离开工作台后仅准备未访问的订单和客户，资金仍在打�
   }
 });
 
+it("双端收件箱已返回时仍先读库存，等待期间离开不挂载表单或补读订单", async () => {
+  const { scheduleNavigationPreviews } = await import("@/app/pagePrefetch");
+  await import("@/app/navigationPreview");
+  const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+  vi.useFakeTimers();
+  try {
+    for (const mobile of [false, true]) {
+      for (const leave of [false, true]) {
+        let finish!: () => void;
+        vi.mocked(stocksApi.inventoryLedger).mockClear().mockReturnValueOnce(new Promise(resolve => {
+          finish = () => resolve(inventoryLedgerResponse([]));
+        }));
+        vi.mocked(ordersApi.listPage).mockClear();
+        const prepare = vi.fn();
+        const cancel = scheduleNavigationPreviews(["business"], () => true, true, mobile, prepare);
+        try {
+          await vi.advanceTimersByTimeAsync(1);
+          await vi.dynamicImportSettled();
+          expect(stocksApi.inventoryLedger).toHaveBeenCalledTimes(1);
+          expect(prepare).not.toHaveBeenCalled();
+          expect(ordersApi.listPage).not.toHaveBeenCalled();
+          if (leave) cancel?.();
+          finish();
+          await vi.advanceTimersByTimeAsync(1);
+          await vi.dynamicImportSettled();
+          expect(prepare).toHaveBeenCalledTimes(leave ? 0 : 1);
+          expect(ordersApi.listPage).toHaveBeenCalledTimes(leave ? 0 : 1);
+          expect(stocksApi.inventoryLedger).toHaveBeenCalledTimes(1);
+        } finally {
+          cancel?.();
+          finish?.();
+        }
+      }
+    }
+  } finally {
+    hidden.mockRestore();
+    vi.useRealTimers();
+  }
+});
+
 it("库存模块就绪后不等待客户和订单台账，客户就绪时保留库存预备页", async () => {
   const { scheduleNavigationPreviews } = await import("@/app/pagePrefetch");
   const { pageLoaders } = await import("@/app/pageLoaders");

@@ -276,6 +276,32 @@ def test_payroll_summary_and_employee_detail_keep_the_full_period_values(seeded_
     assert detail.json() == next(item for item in original["items"] if item["user_id"] == 1)
 
 
+def test_payroll_entry_reads_payday_and_projects_together(seeded_db):
+    """工资首访一次读取发薪日与全部项目，空项目和未设发薪日互不影响。"""
+    from app.core.security import DEV_USERS
+    from app.domain.payroll import PayrollProject, PayrollSettings
+    from app.finance.payroll.router import get_payroll_period, list_projects
+
+    user = DEV_USERS["admin"]
+    def read():
+        with count_selects(seeded_db) as queries:
+            result = get_payroll_period(on=date(2026, 12, 20), include_resources=True, db=seeded_db, _user=user)
+        config = [sql for sql, _ in queries if "payroll_settings" in sql or "payroll_projects" in sql]
+        assert len(config) == 1 and "payroll_settings" in config[0] and "payroll_projects" in config[0]
+        assert result["projects"] == list_projects(seeded_db, user)
+        return result
+
+    assert read()["salary"]["summary"]["payday"] is None
+    seeded_db.add(PayrollSettings(id=1, payday=18, created_by="pytest", updated_by="pytest"))
+    seeded_db.flush()
+    empty = read()
+    assert empty["projects"] == [] and empty["salary"]["summary"]["payday"] == 18
+    for name, active in [("在用", True), ("停用", False)]:
+        seeded_db.add(PayrollProject(name=name, active=active, kind="BONUS", created_by="pytest", updated_by="pytest"))
+    seeded_db.flush()
+    assert [item["active"] for item in read()["projects"]] == [True, False]
+
+
 def test_payroll_period_uses_configured_dates_not_calendar_month(seeded_client, seeded_db, headers):
     order_ids = []
     for day, name in [(date(2026, 11, 16), "start"), (date(2026, 12, 15), "end"),

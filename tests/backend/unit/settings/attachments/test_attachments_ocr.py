@@ -140,3 +140,22 @@ def test_local_payment_photos():
             unsafe.append(index)
     assert not unsafe
     assert not missed
+
+
+def test_proof_candidates_exclude_ads_balances_and_supporting_images():
+    for text, expected in [
+        ("余额 明细 详情\n+11288.00\n¥11290.67", (("11288.00",), False)),
+        ("转账成功\n¥2200.00\n支付有礼\n22元\n满220元可用", (("2200.00",), False)),
+        ("已成交\n交付 流程\n¥2840.50", ((), True)),
+        ("新增押金占用\n¥200.00", ((), True)),
+        ("¥300.00\n¥1550.00", (("300.00", "1550.00"), False)),
+    ]:
+        assert ocr.proof_candidates(ocr.OcrResult(text, ocr._extract_amounts(text))) == expected
+
+
+def test_uncertain_photo_uses_enhanced_payment_label(monkeypatch):
+    monkeypatch.setattr(ocr, "_preprocess", lambda _: Image.new("L", (40, 80)))
+    row = "5\t1\t1\t1\t1\t1\t2\t10\t40\t8\t66\t3100.00"
+    attempts = iter([row, row.replace("3100.00", "支付金额 9100.00")])
+    monkeypatch.setattr(ocr, "_run_tesseract", lambda *_: next(attempts))
+    assert ocr.recognize_amount("YWJj") == ocr.OcrResult("支付金额 9100.00", ("9100.00",))

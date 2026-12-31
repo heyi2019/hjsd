@@ -66,3 +66,12 @@
   & .proof-check__files { grid-area: 1 / 1 / 4; max-width: 212px; }
   & .proof-check__date, & .proof-check__amounts { grid-column: 2 / -1; }
 }
+.proof-check__breakdown {
+  display: grid;
+  flex-basis: 100%;
+  min-width: 0;
+  gap: var(--space-1);
+  font: var(--font-caption);
+  overflow-wrap: anywhere;
+  white-space: normal;
+}

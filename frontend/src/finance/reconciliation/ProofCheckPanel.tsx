@@ -1,3 +1,4 @@
+import { proofSummary } from "@/shared/lib/proofSummary";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import "@h5/finance/reconciliation/H5ProofCheckPanel.css";
 import { BankOutlined, CalendarOutlined, ReloadOutlined } from "@ant-design/icons";
@@ -36,7 +37,7 @@ const issueOptions = Object.entries(labels).map(([value, label]) => ({ value, la
 function Comparison({ row }: { row: ProofCheck }) {
   return <div className="proof-check__amounts">
     <div><span>流水金额</span><MoneyText value={row.amount} yuan strong /></div>
-    <div><span>凭证金额</span><MoneyText value={row.proof_amount} yuan emptyText="待核对" /></div>
+    <div><span>{row.proof_files.length > 1 ? "凭证合计" : "凭证金额"}</span><MoneyText value={row.proof_amount} yuan emptyText="待核对" /></div>
     <div className={row.issues.includes("mismatch") ? "proof-check__difference" : undefined}><span>差额</span><MoneyText value={row.difference} yuan emptyText="—" /></div>
   </div>;
 }
@@ -153,12 +154,16 @@ export function ProofCheckPanel({ number, clear, initialReviewed = false }: { nu
         onClick={() => setOrder({ id: row.order_id!, accountId: row.account_id!, orderType: row.order_no?.slice(0, 2) })}>有误，去更改</PermissionButton>}
     </Group>;
   };
-  const files = (row: ProofCheck) => !row.proof_files.length ? null : <div className="proof-check__files">
+  const files = (row: ProofCheck) => {
+    if (!row.proof_files.length) return null;
+    const images = proofSummary(row);
+    return <div className="proof-check__files">
       <CashflowProof number={row.flow_no} studio={row.ledger_type === "STUDIO"} files={row.proof_files} />
-      {row.proof_amount == null && row.proof_files.some(f => f.amounts.length) && <span className="muted">
-        {row.proof_files.map((f, i) => "图" + (i + 1) + " 候选 " + (f.amounts.join(" / ") || "未识别")).join(" · ")}
-      </span>}
+      <div className="proof-check__breakdown muted">
+        {images.map(label => <span key={label}>{label}</span>)}
+      </div>
     </div>;
+  };
   const columns: ColumnsType<ProofCheck> = [
     { key: "order_no", title: "订单号", render: (_, row) => orderLink(row) ?? "—" },
     { key: "flow_no", title: "流水号", render: (_, row) => flowLink(row) },

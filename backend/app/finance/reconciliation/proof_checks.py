@@ -142,6 +142,7 @@ def proof_check_page(db: Session, user: CurrentUser, *, reviewed=False, flow_num
     groups, owners = _candidates(db, user, flow_numbers)
     if not groups:
         return [], 0
+    auxiliary = set()
     scan_times = {}
     scans, reviews, notices, reads = {}, {}, {}, {}
     numbers = list(groups)
@@ -157,6 +158,11 @@ def proof_check_page(db: Session, user: CurrentUser, *, reviewed=False, flow_num
     ).order_by(AuditLog.id))
     for log in logs:
         if log.action == SCAN:
+            file_id = log.after_json["attachment_id"]
+            if log.after_json.get("auxiliary"):
+                auxiliary.add(file_id)
+            else:
+                auxiliary.discard(file_id)
             scan_times[log.after_json["attachment_id"]] = log.occurred_at
             scans[log.after_json["attachment_id"]] = log.after_json["amounts"]
         elif log.action == UNREAD:
@@ -182,13 +188,18 @@ def proof_check_page(db: Session, user: CurrentUser, *, reviewed=False, flow_num
                 continue
         if any(file.file_id not in scans for file in files):
             continue
-        proof, issues = _compare(files, scans, row.amount) if files else (None, ["missing"])
+        payments = [file for file in files if file.file_id not in auxiliary]
+        proof, issues = _compare(payments, scans, row.amount) if payments else (
+            None, ["unreadable" if files else "missing"])
+
         hashes = {file.sha256 for file in files}
         if len(hashes) < len(files) or any(len(owners[key]) > 1 for key in hashes):
             issues.append("duplicate")
         if not issues or (issue and issue not in issues):
             continue
         evidence = [(file.file_id, scans[file.file_id], sorted(owners[file.sha256])) for file in files]
+        if len(payments) != len(files):
+            evidence.append(("auxiliary", [f.file_id for f in files if f.file_id in auxiliary]))
         version = sha256(repr((row.id, row.amount, row.pool_id, row.direction, evidence, issues)).encode()).hexdigest()
         done = bool(review and review.after_json["version"] == version)
         if reviewed != done:
@@ -203,7 +214,8 @@ def proof_check_page(db: Session, user: CurrentUser, *, reviewed=False, flow_num
             order_no=row.order_no if user.has("order.read") else None,
             order_id=row.order_id if user.has("order.read") else None,
             account_id=row.account_id if user.has("order.read") and user.has("order.update") else None,
-            proof_files=[dict(id=f.file_id, file_name=f.file_name, amounts=scans[f.file_id]) for f in files],
+            proof_files=[dict(id=f.file_id, file_name=f.file_name, auxiliary=f.file_id in auxiliary,
+                                   amounts=scans[f.file_id]) for f in files],
             proof_amount=str(proof) if proof is not None else None,
             difference=str(to_money(proof - row.amount)) if proof is not None else None,
             issues=issues, version=version, notified=notices.get(number) == version,

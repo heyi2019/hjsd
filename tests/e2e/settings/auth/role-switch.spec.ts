@@ -76,9 +76,14 @@ test("PC 和 H5 凭证查看、核实和订单更改分别授权", { tag: "@mock
   const row = {
     flow_no: "SR00015", order_id: 7, account_id: 3, order_no: "HS0010", ledger_type: "BUSINESS",
     pool_id: 1, pool_name: "测试账户", amount: "4500.00", proof_amount: "4815.00", difference: "315.00",
-    issues: ["mismatch"], proof_files: [], version: "v1", notified: false, occurred_on: "2026-12-01",
+    issues: ["mismatch"],
+    proof_files: ["2000.00", "1800.00", "1015.00"].map((amount, i) => ({ id: 71 + i, file_name: "付款.png", amounts: [amount] })), version: "v1", notified: false, occurred_on: "2026-12-01",
     reviewed_at: null, reviewed_by: null, reason: null,
   };
+  await page.route("**/api/attachments/{71,72,73}/thumbnail*", r => r.fulfill({
+    contentType: "image/svg+xml",
+    body: '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120"><rect width="120" height="120" fill="#176deb"/><text x="10" y="34" fill="white" font-size="22">¥' + row.proof_files[Number(r.request().url().split("/attachments/")[1].split("/")[0]) - 71].amounts[0] + '</text></svg>',
+  }));
   await page.route("**/api/reconciliations/proof-checks?*", r => r.fulfill({ json: { items: [row], total: 1 } }));
   const confirm = page.getByRole("button", { name: "核实无误" });
   const edit = page.getByRole("button", { name: "有误，去更改" });
@@ -86,6 +91,8 @@ test("PC 和 H5 凭证查看、核实和订单更改分别授权", { tag: "@mock
     await page.setViewportSize({ width, height: 844 });
     await openAs(page, path, read);
     await expect(page.getByText(row.flow_no, { exact: true })).toBeVisible();
+    await expect(page.getByText(/图3 1,?015.00/)).toBeVisible();
+    await expect(page.getByText(/图1 2,?000.00/)).toBeVisible();
     await expect(confirm).toHaveCount(0);
     await expect(edit).toHaveCount(0);
     await openAs(page, path, [...read, "reconciliation.resolve"]);
@@ -99,6 +106,16 @@ test("PC 和 H5 凭证查看、核实和订单更改分别授权", { tag: "@mock
     await openAs(page, path, [...read, "order.update"]);
     await expect(edit).toBeVisible();
     await expect(confirm).toHaveCount(0);
+    await openAs(page, path.replace("all", row.flow_no), [...read, "order.update", "reconciliation.resolve"]);
+    const details = page.locator(".proof-check__breakdown");
+    await expect(details).toContainText(/图3 1,?015.00/);
+    expect(await details.evaluate(el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().right <= innerWidth)).toBe(true);
+    await expect(edit).toBeVisible();
+    await expect(confirm).toBeVisible();
+    if (process.env.PROOF_PREVIEW) {
+      await page.locator(".proof-check__files img").first().evaluate((image: HTMLImageElement) => image.decode());
+      await page.screenshot({ path: process.env.PROOF_PREVIEW + "/" + width + ".png" });
+    }
   }
 });
 

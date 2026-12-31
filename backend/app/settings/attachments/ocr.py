@@ -73,6 +73,10 @@ def _variants(gray: Image.Image):
     if gray.width > gray.height:
         yield gray.transpose(Image.Transpose.ROTATE_90)
         yield gray.transpose(Image.Transpose.ROTATE_270)
+        # 横拍时对旋正后的图也做局部对比增强，沿用同一超时预算。
+        for rotation in (Image.Transpose.ROTATE_270, Image.Transpose.ROTATE_90):
+            upright = gray.transpose(rotation)
+            yield ImageOps.autocontrast(upright, cutoff=2)
     # 拍屏有反光、阴影或局部反色。仅在前一轮没有金额时去除背景。
     background = gray.filter(ImageFilter.BoxBlur(14))
     yield ImageChops.subtract(background, gray).point(lambda x: 0 if x > 18 else 255)
@@ -160,12 +164,25 @@ def recognize_amount(image: str) -> OcrResult:
     try:
         gray = _preprocess(decode_data_url(image))
         first_text = ""
+        uncertain = None
         for attempt, variant in enumerate(_variants(gray)):
-            text, prominent = _read_lines(_run_tesseract(variant, start + _TIMEOUT), variant.height)
+            tsv = _run_tesseract(variant, start + _TIMEOUT)
+            text, prominent = _read_lines(tsv, variant.height)
             if not attempt:
                 first_text = text
             amounts = _payment_candidates(text, prominent)
             if amounts:
+                # 低置信的裸小数可能来自拍屏反光。仅在增强图明确出现支付字段时替换。
+                if not attempt and len(amounts) == 1 and not prominent and any(
+                    len(cells := line.split("\t", 11)) == 12 and cells[0] == "5"
+                    and cells[11] == amounts[0] and float(cells[10]) < 75 for line in tsv.splitlines()
+                ):
+                    uncertain = OcrResult(text, amounts)
+                    continue
+                if uncertain:
+                    if "支付金额" in re.sub(r"\s+", "", text) and len(amounts) == 1:
+                        return OcrResult(text, amounts)
+                    return uncertain
                 auto = not attempt and len(amounts) == 1 and amounts[0] in prominent
                 return OcrResult(text, amounts, requires_confirmation=not auto)
     except (OSError, ValueError, Image.DecompressionBombError) as exc:
@@ -175,5 +192,34 @@ def recognize_amount(image: str) -> OcrResult:
         reason = "timeout" if isinstance(exc.__cause__, subprocess.TimeoutExpired) else exc.details["field"]
         _LOGGER.warning("proof_ocr outcome=%s elapsed_ms=%d", reason, (monotonic() - start) * 1000)
         raise
+    if uncertain:
+        return uncertain
     _LOGGER.warning("proof_ocr outcome=no_amount elapsed_ms=%d", (monotonic() - start) * 1000)
     return OcrResult(first_text, ())
+
+
+def proof_candidates(result: OcrResult) -> tuple[tuple[str, ...], bool]:
+    """后台核对单独过滤非交易信息，不提升录入时的自动回填置信度。"""
+    lines = [re.sub(r"\s+", "", line) for line in result.text.splitlines()]
+    if ("已成交" in lines and "交付流程" in lines) or any("新增押金占用" in line for line in lines):
+        return (), True
+    kept = []
+    for raw, line in zip(result.text.splitlines(), lines):
+        if kept and re.search(r"支付有礼|本月消费|累计消费|平均单价|满减券|一键领", line):
+            break
+        if re.search(r"^(?:账户)?余额[:：¥￥\d]|^手续费|^服务费|满\d+元|优惠券", line):
+            continue
+        if re.fullmatch(r"[A-Za-z]+\d+\.\d{2}", line) and not re.fullmatch(r"Y\d+\.\d{2}", line):
+            continue
+        if _extract_amounts(raw):
+            kept.append(raw)
+
+    if not result.amounts or not _extract_amounts(result.text):
+        return result.amounts, False
+    # 余额明细下方常有另一行无标签的账户余额。
+    if "余额明细详情" in lines and kept and re.fullmatch(r"[+−-][\d,]+\.\d{2}", kept[0]):
+        kept = kept[:1]
+    if "账单详情" in lines and "服务费" in lines and kept and re.fullmatch(r"[+−-][\d,]+\.\d{2}", kept[0]):
+        kept = kept[:1]
+    values = _extract_amounts("\n".join(kept))
+    return tuple(v for v in result.amounts if v in values), False

@@ -12,7 +12,7 @@ from app.domain.attachments import Attachment
 from app.domain.foundation import AuditLog
 from app.domain.trade_models.cashflow import Cashflow
 from app.settings.attachments.files import attachment_path
-from app.settings.attachments.ocr import recognize_amount
+from app.settings.attachments.ocr import proof_candidates, recognize_amount
 from app.shared.audit import record_audit
 from app.shared.team_scope import active_team_filter, bind_team
 
@@ -37,9 +37,10 @@ def scan_one(db: Session) -> bool:
     if item is None:
         return False
     bind_team(db, item.team_id)
+    auxiliary = False
     try:
         payload = attachment_path(item).read_bytes()
-        amounts = recognize_amount(base64.b64encode(payload).decode("ascii")).amounts
+        amounts, auxiliary = proof_candidates(recognize_amount(base64.b64encode(payload).decode("ascii")))
     except Validation as exc:
         # 引擎缺失时暂停重试，不能将部署故障记成每笔凭证异常。
         if isinstance(exc.__cause__, FileNotFoundError):
@@ -48,7 +49,7 @@ def scan_one(db: Session) -> bool:
     except NotFound:
         amounts = ()
     record_audit(db, action=SCAN, entity_type="cashflow", entity_id=item.entity_id,
-                 after={"attachment_id": item.id, "amounts": list(amounts)})
+                 after={"attachment_id": item.id, "amounts": list(amounts), "auxiliary": auxiliary})
     return True
 
 

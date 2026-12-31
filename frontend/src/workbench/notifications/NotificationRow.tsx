@@ -1,3 +1,4 @@
+import { proofSummary } from "@/shared/lib/proofSummary";
 import type { ReactNode } from "react";
 import type { ProfitNotificationDetail } from "@/shared/api/notifications.api";
 import type { ProofCheck } from "@/shared/api/proofChecks.api";
@@ -74,6 +75,7 @@ export function ProofRow({ row, source, expanded, mobile, navigate }: {
   const issue = row.issues.map(code => ({
     mismatch: "金额不符", duplicate: "疑似重复", missing: "缺少凭证", unreadable: "金额未识别",
   })[code]).join("、");
+  const images = proofSummary(row);
   const done = !!row.reviewed_at;
   const title = [row.order_no, row.flow_no, issue || "凭证待核实"].filter(Boolean).join(" · ");
   const retry = source?.failed === row.flow_no;
@@ -84,9 +86,10 @@ export function ProofRow({ row, source, expanded, mobile, navigate }: {
     <span className="notification__title">{title}</span>
     <span className="notification__details notification__proof-summary">
       <span>流水 {money(row.amount)}</span>
-      {row.proof_amount != null && <span>凭证 {money(row.proof_amount)}</span>}
+      {row.proof_amount != null && <span>{images.length > 1 ? "凭证合计" : "凭证"} {money(row.proof_amount)}</span>}
       {row.difference != null && row.issues.includes("mismatch") &&
         <strong>差额 {row.difference.startsWith("-") ? "" : "+"}{money(row.difference)}</strong>}
+      {expanded && (images.length > 1 || row.proof_amount == null) && images.map(label => <span key={label}>{label}</span>)}
       {row.proof_amount == null && <span>{row.pool_name}</span>}
     </span>
     <span className="notification__time">{row.reviewed_at ? "核对时间 " + formatDateTimeMinute(row.reviewed_at)

@@ -29,9 +29,9 @@ def _user() -> CurrentUser:
     )
 
 
-def _png_data_url() -> str:
+def _png_data_url(color="white") -> str:
     buffer = io.BytesIO()
-    Image.new("RGB", (40, 40), "white").save(buffer, format="PNG")
+    Image.new("RGB", (40, 40), color).save(buffer, format="PNG")
     return "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode()
 
 
@@ -508,3 +508,66 @@ def test_proof_exception_edit_target_requires_order_access(seeded_db, seeded_cli
     current = replace(current, permissions=current.permissions - {"order.read"})
     assert seeded_client.get(inbox).json()["items"][0]["proof_order_id"] is None
     assert seeded_client.get(url).json()["items"][0]["order_id"] is None
+
+
+def test_proof_ignores_same_order_rebate_even_when_difference_matches(seeded_db, tmp_path, monkeypatch):
+    from dataclasses import replace
+    from integration.finance.shared.finance_data import create_active_order
+    from app.finance.reconciliation import proof_scan
+    from app.finance.reconciliation.proof_checks import proof_checks
+    from app.settings.attachments.ocr import OcrResult
+
+    monkeypatch.setattr("app.settings.attachments.files._storage_root", lambda: tmp_path)
+    monkeypatch.setattr(proof_scan, "recognize_amount", lambda _: OcrResult("", ("4815.00",)))
+    viewer = replace(_user(), permissions=ALL_PERMS | {"cashflow.read", "reconciliation.read"})
+    order_id = create_active_order(seeded_db, TODAY)
+
+    def income(amount, proof=False):
+        flow = create_cashflow(
+            seeded_db, pool_id=1, occurred_on=TODAY, direction="IN", ledger_type="BUSINESS",
+            order_id=order_id, category="OTHER", amount=Decimal(amount), actor="pytest", user=viewer,
+            proof_images=[_png_data_url()] if proof else [],
+        )
+        flow.category = "SELL" if proof else "REBATE"
+        seeded_db.flush()
+        return flow
+
+    sale = income("4500", True)
+    assert proof_scan.scan_one(seeded_db)
+    income("315")
+    row, = proof_checks(seeded_db, viewer, flow_numbers={sale.flow_no})
+    assert row["issues"] == ["mismatch"] and row["difference"] == "315.00"
+    assert row["proof_amount"] == "4815.00" and "related_flows" not in row
+    assert proof_checks(seeded_db, viewer) == [row]
+
+
+def test_proof_multi_image_total_excludes_supporting_screenshots(seeded_db, tmp_path, monkeypatch):
+    from dataclasses import replace
+    from app.finance.reconciliation import proof_scan
+    from app.finance.reconciliation.proof_checks import proof_checks
+    from app.settings.attachments.ocr import OcrResult
+
+    monkeypatch.setattr("app.settings.attachments.files._storage_root", lambda: tmp_path)
+    viewer = replace(_user(), permissions=ALL_PERMS | {"cashflow.read", "reconciliation.read"})
+    results = iter([OcrResult("已成交\n交付流程\n¥2840.50", ("2840.50",)),
+                    OcrResult("¥1000.00", ("1000.00",)), OcrResult("¥2000.00", ("2000.00",)),
+                    OcrResult("¥200.00", ("200.00",))])
+    monkeypatch.setattr(proof_scan, "recognize_amount", lambda _: next(results))
+    flow = create_cashflow(
+        seeded_db, pool_id=1, occurred_on=TODAY, direction="IN", ledger_type="BUSINESS",
+        category="OTHER", amount=Decimal("2900.00"), actor="pytest", user=viewer,
+        proof_images=[_png_data_url(color) for color in ("red", "blue", "green", "white")],
+    )
+    for _ in range(4):
+        assert proof_scan.scan_one(seeded_db)
+    row, = proof_checks(seeded_db, viewer)
+    assert row["proof_amount"] == "3200.00" and row["difference"] == "300.00"
+    assert row["proof_files"][-1]["auxiliary"]
+    flow.amount = Decimal("3200.00")
+    seeded_db.flush()
+    assert not proof_checks(seeded_db, viewer)
+    for item in seeded_db.scalars(select(Attachment).where(Attachment.id != row["proof_files"][-1]["id"],
+                                                         Attachment.entity_id == flow.flow_no)):
+        item.deleted_at = item.created_at
+    seeded_db.flush()
+    assert proof_checks(seeded_db, viewer)[0]["issues"] == ["unreadable"]

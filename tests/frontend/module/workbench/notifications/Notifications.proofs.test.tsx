@@ -19,8 +19,9 @@ const proofPage = {
   items: ["HS0069", "TH0067"].map((order_no, index) => ({
     order_no, flow_no: "ZC0043" + (8 + index), amount: "100", occurred_on: "2026-12-31", pool_id: 4,
     pool_name: "测试账户", ledger_type: "BUSINESS" as const, order_id: index + 1, account_id: index + 1,
+    proof_files: index ? [] : ["20.00", "55.00", "50.00"].map((amount, id) => ({ id, file_name: "图", amounts: [amount] })),
     proof_amount: index ? null : "125.00", difference: index ? null : "25.00",
-    issues: [index ? "missing" as const : "mismatch" as const], proof_files: [], version: "v1", notified: false,
+    issues: [index ? "missing" as const : "mismatch" as const], version: "v1", notified: false,
     reviewed_by: null, reviewed_at: null, reason: null,
   })),
 };
@@ -35,8 +36,9 @@ it("凭证异常逐笔展示，点击正文直达核对，不显示重复操作�
   const actions = await screen.findAllByRole("button", { name: /ZC0043[89]/ });
   expect(screen.queryByText("去核对")).toBeNull();
   expect(actions).toHaveLength(2);
+  expect(screen.getByText("图3 50.00")).toBeVisible();
   expect(screen.getByText("差额 +25.00")).toBeVisible();
-  expect(screen.getByText("凭证 125.00")).toBeVisible();
+  expect(screen.getByText("凭证合计 125.00")).toBeVisible();
   expect(screen.getByText(/TH0067 · ZC00439 · 缺少凭证/)).toBeVisible();
   expect(screen.getByText("测试账户")).toBeVisible();
   expect(screen.getAllByText("流水日期 2026-12-31")).toHaveLength(2);

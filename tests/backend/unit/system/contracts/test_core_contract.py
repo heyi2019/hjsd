@@ -476,6 +476,16 @@ class TestDatabaseLifecycle:
             for engine in created_engines:
                 engine.dispose()
 
+    def test_startup_connections_return_to_pool(self, v1_engine):
+        """并发身份读取前准备两条连接，启动后全部归还。"""
+        engine = database.get_engine(v1_engine.url)
+        try:
+            database.prepare_startup_connections(engine)
+            assert engine.pool.checkedin() == 2
+            assert engine.pool.checkedout() == 0
+        finally:
+            engine.dispose()
+
     def test_get_db_commits_and_rolls_back(self, v1_engine, monkeypatch):
         factory = sessionmaker(
             bind=v1_engine, autoflush=False, autocommit=False, future=True

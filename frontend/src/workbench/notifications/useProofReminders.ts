@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { type ProofCheck, proofChecksApi } from "@/shared/api/proofChecks.api";
 import { appMessage } from "@/shared/ui/appFeedback";
 import { useLatestRequest } from "@/shared/hooks/useLatestRequest";
+import { inboxHeadStart } from "./inboxEntry";
 import { summaryHeadStart } from "../overview/summaryEntry";
 
 export function useProofReminders(enabled: boolean, owner: string, reviewed = false) {
@@ -22,8 +23,8 @@ export function useProofReminders(enabled: boolean, owner: string, reviewed = fa
         if (request.isCurrent(token) && !busy.current.size) setResult({ owner, ...page });
       }).catch(() => { /* 同一工作室后台刷新失败时保留已展示的消息。 */ });
     };
-    // 首屏与普通消息共用汇总的剩余等待时间。切换身份、撤权或前台刷新后丢弃旧任务。
-    const wait = reviewed ? undefined : summaryHeadStart();
+    // 首页凭证让行首批消息，无消息权限时仅等待汇总。主动刷新和已核对列表不等待。
+    const wait = reviewed ? undefined : inboxHeadStart() ?? summaryHeadStart();
     if (wait) {
       const token = request.current();
       void wait.then(() => { if (request.isCurrent(token)) refresh(); });

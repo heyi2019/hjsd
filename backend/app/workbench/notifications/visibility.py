@@ -61,32 +61,34 @@ def _visible_profit(session, user, order_scope, config):
     if order_scope is not None:
         visible_orders = visible_orders.where(order_scope)
     cutoff = (config if config is not None else read_reminder_config(session))["profit_start_date"]
-    pending_orders = visible_orders
-    if cutoff is not None:
+    pending_allowed = user.can_view_order_allocation()
+    if pending_allowed and cutoff is not None:
         allocation_day = allocation_date_expression()
-        pending_orders = pending_orders.where(or_(allocation_day.is_(None), allocation_day >= cutoff))
+        pending_allowed = Notification.entity_id.in_(visible_orders.where(or_(allocation_day.is_(None), allocation_day >= cutoff)))
     return and_(
         Notification.notification_type.in_(PROFIT_TYPES), Notification.entity_type == "order",
         Notification.entity_id.in_(visible_orders),
-        or_(Notification.notification_type != PROFIT_PENDING,
-            Notification.entity_id.in_(pending_orders) if user.can_view_order_allocation() else False),
+        or_(Notification.notification_type != PROFIT_PENDING, pending_allowed),
     )
 
 
 def visibility_filter(session: Session, user: CurrentUser, *, config: dict[str, Any] | None = None,
-                      category: str | None = None):
+                      category: str | None = None, present: set[str] | None = None):
     """分类已限定类型。未指定分类的同步、已读和总览仍检查全部类型。"""
     conditions = []
     if category not in CATEGORY_TYPES:
         category = None
         conditions.append(Notification.notification_type.notin_(RESTRICTED_TYPES))
-    if category in (None, "funds"):
+    # 未采集类型的已读、同步和分类路径保留全部检查。总览只能减少授权分支，
+    # 受限消息永远不能落入普通消息分支，并发新增的类型至迟在刷新时出现。
+    kinds = RESTRICTED_TYPES if present is None else present
+    if category in (None, "funds") and "PROOF_NOTIFY" in kinds:
         conditions.append(_current_proof())
-    if category in (None, "funds", "deposit"):
+    if category in (None, "funds", "deposit") and DEPOSIT_OUTSTANDING in kinds:
         deposits = visible_deposits(user).with_only_columns(cast(Deposit.id, String))
         conditions.append(and_(Notification.notification_type == DEPOSIT_OUTSTANDING,
                                Notification.entity_type == "deposit", Notification.entity_id.in_(deposits)))
-    if category in (None, "inventory") and user.has(PERM_INVENTORY_READ):
+    if category in (None, "inventory") and INVENTORY_AGING in kinds and user.has(PERM_INVENTORY_READ):
         from app.business.inventory.visibility import account_visibility_filter
         accounts = select(cast(Account.id, String))
         scope = account_visibility_filter(session, user)
@@ -94,27 +96,30 @@ def visibility_filter(session: Session, user: CurrentUser, *, config: dict[str, 
             accounts = accounts.where(scope)
         conditions.append(and_(Notification.notification_type == INVENTORY_AGING,
                                Notification.entity_type == "account", Notification.entity_id.in_(accounts)))
-    if category in (None, "sale", "contract"):
+    profit = category in (None, "sale") and not kinds.isdisjoint(PROFIT_TYPES)
+    contract = category in (None, "contract") and user.has(PERM_INSTALLMENT_READ) and not kinds.isdisjoint(CATEGORY_TYPES["contract"])
+    if profit or contract:
         order_scope = owner_scope_filter(Order.owner_id, user, session)
-        if category != "contract":
+        if profit:
             conditions.append(_visible_profit(session, user, order_scope, config))
-        if category != "sale" and user.has(PERM_INSTALLMENT_READ):
-            conditions.append(_visible_contract(session, user, order_scope))
+        if contract:
+            conditions.append(_visible_contract(session, user, order_scope, kinds))
     return or_(false(), *conditions)
 
 
-def _visible_contract(session, user, order_scope):
-    visible_schedules = select(cast(InstallmentSchedule.id, String)).join(
-        Installment, Installment.id == InstallmentSchedule.installment_id,
-    ).join(Order, Order.id == Installment.order_id)
-    if order_scope is not None:
-        visible_schedules = visible_schedules.where(order_scope)
-    return or_(
-        and_(Notification.notification_type == INSTALLMENT_MISSED,
-             Notification.entity_type == "installment_followup",
-             Notification.entity_id.in_(visible_promises(session, user).with_only_columns(cast(AuditLog.id, String)))),
-        and_(Notification.notification_type == INSTALLMENT_FOLLOWUP,
-             Notification.entity_type == "installment_followup",
-             Notification.entity_id.in_(visible_followups(session, user).with_only_columns(cast(AuditLog.id, String)))),
-        and_(Notification.notification_type.in_(PERIODS), Notification.entity_type == "installment_schedule", Notification.entity_id.in_(visible_schedules)),
-    )
+def _visible_contract(session, user, order_scope, kinds):
+    conditions = []
+    for kind, visible in ((INSTALLMENT_MISSED, visible_promises), (INSTALLMENT_FOLLOWUP, visible_followups)):
+        if kind in kinds:
+            ids = visible(session, user).with_only_columns(cast(AuditLog.id, String))
+            conditions.append(and_(Notification.notification_type == kind,
+                                   Notification.entity_type == "installment_followup", Notification.entity_id.in_(ids)))
+    if not kinds.isdisjoint(PERIODS):
+        schedules = select(cast(InstallmentSchedule.id, String)).join(
+            Installment, Installment.id == InstallmentSchedule.installment_id,
+        ).join(Order, Order.id == Installment.order_id)
+        if order_scope is not None:
+            schedules = schedules.where(order_scope)
+        conditions.append(and_(Notification.notification_type.in_(PERIODS),
+                               Notification.entity_type == "installment_schedule", Notification.entity_id.in_(schedules)))
+    return or_(false(), *conditions)

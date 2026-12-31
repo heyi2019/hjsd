@@ -466,7 +466,7 @@ class TestReports:
         assert month[0]["operating_expense"] == 0
 
 
-def test_period_net_profit_excludes_deposits_and_transfers_and_uses_sale_month(seeded_db, seeded_client, headers):
+def test_period_net_profit_excludes_deposits_and_transfers_and_uses_sale_month(seeded_db, seeded_client, headers, monkeypatch):
     from app.domain.trade_models.cashflow import Cashflow
     from app.domain.parties import Customer, CustomerLead
     from app.domain.users import User
@@ -514,7 +514,12 @@ def test_period_net_profit_excludes_deposits_and_transfers_and_uses_sale_month(s
     assert Decimal(response.json()['net_profit']) == Decimal('80')
     assert Decimal(response.json()['recognized_income']) == Decimal('180')
     assert Decimal(response.json()['recognized_expense']) == Decimal('100')
-    daily = seeded_client.get('/api/reports/daily-pnl', params={'from': '2026-10-01', 'to': '2026-10-31'}, headers=headers)
+    def unused_breakdown(*args, **kwargs):
+        raise AssertionError("每日经营不单查返点其中项")
+
+    with monkeypatch.context() as patch:
+        patch.setattr("app.operations.reports.monthly_pnl.active_rebate_totals_by_order", unused_breakdown)
+        daily = seeded_client.get('/api/reports/daily-pnl', params={'from': '2026-10-01', 'to': '2026-10-31'}, headers=headers)
     assert daily.status_code == 200, daily.text
     customer_day = next(item for item in daily.json()['items'] if item['date'] == '2026-10-05')
     assert (customer_day['new_customer_count'], customer_day['new_lead_count']) == (2, 2)

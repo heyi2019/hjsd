@@ -235,8 +235,9 @@ def _filtered_options(base_scope, facet_scope, open_order, type_expr, game_type_
 
 def _inventory_stats_query(stocks, pool_ids):
     """按同一筛选范围汇总全部在库订单的收支、账号数与库龄。"""
-    costs = in_transit_cost_by_order_query(pool_ids=pool_ids).where(
-        Cashflow.order_id.in_(select(stocks.c.order_id)),
+    # 每个可见订单在库存集合中只出现一次，按订单连接后直接聚合，无需 IN 子查询去重。
+    costs = in_transit_cost_by_order_query(pool_ids=pool_ids).join(
+        stocks, stocks.c.order_id == Cashflow.order_id,
     ).subquery()
     # 全部匹配库存参与成本合计，仅台账内订单计入库龄。当前页金额以文本传递，避免 JSON 浮点误差。
     return select(

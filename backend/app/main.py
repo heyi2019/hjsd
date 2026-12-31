@@ -11,17 +11,42 @@ $PY -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8123
 
 运行时契约以应用自身路由和响应模型为准。
 """
+import asyncio
 import gc
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, contextmanager
 
 from app.api import create_app
+from app.core.database import get_engine, prepare_startup_connections
 from app.finance.reconciliation.proof_scan import start_proof_worker
 from app.workbench.artwork.cloud import start_worker
 from app.workbench.weibo_publisher import schedule, sessions
 
 
+@contextmanager
+def startup_heap():
+    """仅在工作进程接收请求前隔离启动对象，保留运行期各代自动回收。"""
+    # 不接管宿主已有的永久代。模块导入和单独构造测试应用不修改进程策略。
+    if gc.get_freeze_count():
+        yield
+        return
+    gc.collect()
+    gc.freeze()
+    try:
+        yield
+    finally:
+        gc.unfreeze()
+
+
 @asynccontextmanager
 async def _lifespan(application):
+    with startup_heap():
+        async with _workers():
+            yield
+
+
+@asynccontextmanager
+async def _workers():
+    await asyncio.to_thread(prepare_startup_connections, get_engine())
     stop = start_worker()
     stop_proofs = start_proof_worker()
     await schedule.restore()
@@ -35,7 +60,4 @@ async def _lifespan(application):
 
 
 app = create_app(lifespan=_lifespan)
-# 路由与响应模型构建会留下大量临时对象。在开始接收请求前清理一次，避免首次交互触发全代回收。
-gc.collect()
-
-__all__ = ["app", "create_app"]
+__all__ = ["app", "create_app", "startup_heap"]

@@ -7,6 +7,7 @@ import { proofChecksApi } from "@/shared/api/proofChecks.api";
 import { WorkbenchPage } from "@/workbench/WorkbenchPage";
 import { workbenchSummary } from "@fixtures/shared/api/api-responses";
 import { prepareSummaryEntry, summaryEntry } from "@/workbench/overview/summaryEntry";
+import { prepareInboxEntry, readInboxPage } from "@/workbench/notifications/inboxEntry";
 import { useProofReminders } from "@/workbench/notifications/useProofReminders";
 import { Notifications } from "@/workbench/notifications/Notifications";
 import { workbenchApi } from "@/shared/api/workbench.api";
@@ -187,6 +188,33 @@ it("工作台冷启动凭证查询复用汇总等待窗口，提前完成即读�
       }
     }
   } finally {
+    vi.useRealTimers();
+    window.history.replaceState(null, "", original);
+  }
+});
+
+it("首批消息交接后凭证仍短暂让行，超时放行且不会二次请求", async () => {
+  const original = window.location.href;
+  window.history.replaceState(null, "", "#/workbench");
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  let finish!: () => void;
+  vi.mocked(notificationsApi.list).mockReturnValueOnce(new Promise(resolve => {
+    finish = () => resolve({ items: [], next_cursor: null });
+  }));
+  const clear = prepareInboxEntry(true, () => true);
+  const pending = readInboxPage(true, "latest");
+  const view = renderHook(() => useProofReminders(true, "admin"));
+  try {
+    await act(async () => { await vi.advanceTimersByTimeAsync(349); });
+    expect(proofChecksApi.list).not.toHaveBeenCalled();
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    expect(proofChecksApi.list).toHaveBeenCalledTimes(1);
+    await act(async () => { finish(); await pending; });
+    expect(proofChecksApi.list).toHaveBeenCalledTimes(1);
+  } finally {
+    view.unmount();
+    clear?.();
+    finish();
     vi.useRealTimers();
     window.history.replaceState(null, "", original);
   }

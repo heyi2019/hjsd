@@ -176,3 +176,14 @@ def test_platform_reminder_sync_only_allows_self_in_selected_team(seeded_db, see
     with pytest.raises(PermissionDenied, match="不属于当前工作室"):
         with seeded_db.begin_nested():
             _make_unread(seeded_db, recipient_user_id=other_id)
+
+
+def test_latest_skips_absent_types_without_authorizing_other_recipients(seeded_db):
+    """当前接收人没有分润时跳过分润计算，其他人的受限提醒不进入本页。"""
+    normal = _make_unread(seeded_db, recipient_user_id=2)
+    _make_unread(seeded_db, recipient_user_id=1, notification_type="PROFIT_PENDING", entity_type="order")
+    user = CurrentUser.build(id=2, username="seeduser2", roles=["ADMIN"], owner_scope="ALL")
+    with patch.object(notification_query, "_pending_numbers", side_effect=AssertionError("无分润消息")):
+        rows, _ = notification_query.inbox_page(seeded_db, recipient_user_id=2, category="latest",
+                                                 cursor=None, limit=10, user=user)
+    assert [item.id for item in rows] == [normal.id]

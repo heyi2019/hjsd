@@ -12,14 +12,16 @@ from app.business.profit_allocation.notifications import PROFIT_ALLOCATED, PROFI
 from app.core.errors import Validation
 from app.core.security import CurrentUser
 from app.domain.notifications import Notification
+from app.domain.options import OptionSet
+from app.shared.options.fixed_option_codes import REMINDER_CODE
 from app.domain.trade_models.order import Order
 from app.shared.scope import owner_scope_filter
-from app.shared.reminder_config import read_reminder_config
+from app.shared.reminder_config import parse_reminder_config
 from .inventory import mask_inventory_costs
 from .pagination import InboxCursor, older_than, page_rows
 from .schemas import NotificationOut
 from .service import (
-    CATEGORY_TYPES, OVERVIEW_CATEGORIES, INSTALLMENT_MISSED, INSTALLMENT_FOLLOWUP,
+    CATEGORY_TYPES, OVERVIEW_CATEGORIES, RESTRICTED_TYPES, INSTALLMENT_MISSED, INSTALLMENT_FOLLOWUP,
     DEPOSIT_OUTSTANDING, INSTALLMENT_DUE, INSTALLMENT_OVERDUE, INVENTORY_AGING, inbox_message,
 )
 from .tasks import describe_tasks, pending_tasks
@@ -42,6 +44,18 @@ def read_position(session: Session, *, user: CurrentUser, category: str, notific
     return item.read_at, next_id
 
 
+def _overview_context(session, recipient_user_id):
+    # 与配置一次读取。只取当前接收人已有的受限类型，不读取正文、不跨请求缓存。
+    kinds = select(func.array_agg(Notification.notification_type.distinct()).label("kinds")).where(
+        Notification.recipient_user_id == recipient_user_id,
+        Notification.notification_type.in_(RESTRICTED_TYPES),
+    ).subquery()
+    row, present = session.execute(select(OptionSet, kinds.c.kinds).select_from(kinds).outerjoin(
+        OptionSet, OptionSet.code == REMINDER_CODE,
+    )).first()
+    return parse_reminder_config(row), set(present or ())
+
+
 def _pending_numbers(session, recipient_user_id, user, config, allocation_by_number):
     if user is not None and not (can_receive_profit(user) and user.can_view_order_allocation()):
         return []
@@ -60,7 +74,7 @@ def _pending_numbers(session, recipient_user_id, user, config, allocation_by_num
     return [order.order_no for order in pending]
 
 
-def _latest_phases(session: Session, base, config: dict[str, Any], user=None, *, todo=False, recipient_user_id: int, allocation_by_number):
+def _latest_phases(session: Session, base, config: dict[str, Any], user=None, *, todo=False, recipient_user_id: int, allocation_by_number, present):
     categories = {
         "profit_pending": (PROFIT_PENDING,),
         "profit_allocated": (),
@@ -78,13 +92,13 @@ def _latest_phases(session: Session, base, config: dict[str, Any], user=None, *,
             ordinary_pins.extend(kind for kind in types if kind != PROFIT_PENDING)
 
     pending_numbers = []
-    if config["profit_pending_latest_visible"] and (todo or config["profit_pending_latest_pinned"]):
+    if PROFIT_PENDING in present and config["profit_pending_latest_visible"] and (todo or config["profit_pending_latest_pinned"]):
         pending_numbers = _pending_numbers(session, recipient_user_id, user, config, allocation_by_number)
 
     if todo:
         if user is None:
             raise Validation("待办查询需要当前用户")
-        base = pending_tasks(session, user, base, pending_numbers, recipient_user_id)
+        base = pending_tasks(session, user, base, pending_numbers, present)
         pending = Notification.notification_type == PROFIT_PENDING if config["profit_pending_latest_pinned"] else false()
         pinned = Notification.notification_type.in_(ordinary_pins)
         return base, case((pending, 0), (pinned, 1), else_=2)
@@ -117,13 +131,13 @@ def inbox_page(session: Session, *, recipient_user_id: int, category: str, curso
     position = InboxCursor.parse(category, cursor)
     overview = category in OVERVIEW_CATEGORIES
     base = _notification_query(recipient_user_id, category=category)
-    config = read_reminder_config(session) if overview else None
+    config, present = _overview_context(session, recipient_user_id) if overview else (None, None)
     if user is not None:
-        base = base.where(visibility_filter(session, user, config=config, category=category))
+        base = base.where(visibility_filter(session, user, config=config, category=category, present=present))
     allocation_by_number = {}
     if config is not None:
         base, priority = _latest_phases(session, base, config, user, todo=category == "todo",
-                                      recipient_user_id=recipient_user_id, allocation_by_number=allocation_by_number)
+                                      recipient_user_id=recipient_user_id, allocation_by_number=allocation_by_number, present=present)
     else:
         unread = or_(Notification.read_at.is_(None), Notification.read_at > position.snapshot)
         priority = case((unread, 0), else_=1)

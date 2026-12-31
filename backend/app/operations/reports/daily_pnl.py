@@ -38,7 +38,9 @@ def _created_counts_query(session: Session, model: type[Customer] | type[Custome
 
 def daily_pnl_report(session: Session, *, from_date: date | None, to_date: date | None, user: CurrentUser | None, team_id: int | None = None) -> dict[str, Any]:
     owners = team_member_ids(session, team_id) if team_id is not None else None
-    report = period_pnl(session, from_date=from_date, to_date=to_date, user=user, group_by_day=True, owner_ids=owners)
+    # 日报不展示返点其中项，收入仍由有效流水完整核算。
+    report = period_pnl(session, from_date=from_date, to_date=to_date, user=user,
+                        group_by_day=True, owner_ids=owners, include_rebate_breakdown=False)
     order_stmt = order_list_statement(
         order_type=None, status=None, trade_date_from=from_date, trade_date_to=to_date,
         owner_id=None, pool_id=None, keyword=None, user=user, mine=False, session=session,
@@ -52,10 +54,6 @@ def daily_pnl_report(session: Session, *, from_date: date | None, to_date: date 
         for index, model in enumerate((Customer, CustomerLead), 1):
             stmt = _created_counts_query(session, model, from_date=from_date, to_date=to_date, user=user, owners=owners)
             counts.append(stmt.add_columns(literal(index)))
-    order_counts, customers, leads = {}, {}, {}
-    for day, count, index in session.execute(union_all(*counts)):
-        if day is not None:
-            (order_counts, customers, leads)[index][day.isoformat()] = count
     entry_stmt = _apply_order_scope(
         select(Order.id, Account.inventory_entry_at, Account.inventory_status).join(Account, Account.id == Order.account_id), user, session,
     )
@@ -71,12 +69,21 @@ def daily_pnl_report(session: Session, *, from_date: date | None, to_date: date 
              .join(entries, Cashflow.order_id == entries.c.id)
              .where(entries.c.inventory_status.in_(INVENTORY_STATUSES)).subquery())
     entered = cast(entries.c.inventory_entry_at, Date)
-    inbound = (select(entered, func.count(entries.c.id), func.sum(costs.c.cost))
+    inbound = (select(entered, func.count(entries.c.id), literal(3), func.sum(costs.c.cost))
                .select_from(entries).outerjoin(costs, costs.c.order_id == entries.c.id).group_by(entered))
     inbound_counts, inbound_occupied = {}, {}
-    for day, count, amount in session.execute(inbound):
-        inbound_counts[day.isoformat()] = count
-        inbound_occupied[day.isoformat()] = amount if amount is not None else ZERO
+    order_counts, customers, leads = {}, {}, {}
+    # 各自按日聚合后一次返回，避免对不同业务的明细做交叉连接。
+    buckets = (order_counts, customers, leads, inbound_counts)
+    combined = union_all(*(stmt.add_columns(cast(None, Cashflow.amount.type)) for stmt in counts),
+                         inbound)
+    for day, count, index, amount in session.execute(combined):
+        if day is None:
+            continue
+        key = day.isoformat()
+        buckets[index][key] = count
+        if index == 3:
+            inbound_occupied[key] = amount if amount is not None else ZERO
     outbound_counts = report.outbound_counts
     recognized_counts = report.recognized_counts
     values = {item["month"]: item for item in report.items}

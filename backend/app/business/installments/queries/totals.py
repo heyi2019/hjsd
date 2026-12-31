@@ -66,15 +66,13 @@ def _contract_counts(today: date):
     )
 
 
-def installment_counts(session: Session, *, user: CurrentUser, contract_type: str) -> dict[str, int]:
+def installment_counts_query(session: Session, *, user: CurrentUser, contract_type: str, today: date):
     """工作台只读取合约笔数，沿用列表的权限与逾期条件。"""
-    today = date.today()
-    stmt = apply_installment_filters(
-        select(*_contract_counts(today)).join(Order, Order.id == Installment.order_id),
+    total, overdue = _contract_counts(today)
+    return apply_installment_filters(
+        select(total.label("total_count"), overdue.label("overdue_count")).join(Order, Order.id == Installment.order_id),
         session=session, as_of=today, contract_type=contract_type, user=user,
     )
-    total, overdue = session.execute(stmt).one()
-    return {"total_count": total, "overdue_count": overdue}
 
 
 def installment_totals(

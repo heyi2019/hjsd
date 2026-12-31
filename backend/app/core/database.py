@@ -15,11 +15,13 @@ SQLite 通道已下线（2026-11-02）：生产与测试统一 PostgreSQL。原�
 """
 from __future__ import annotations
 
+import logging
 from collections.abc import Iterator
 from threading import RLock
 
 from sqlalchemy import create_engine
 from sqlalchemy.engine import Engine
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.settings import get_settings
@@ -50,6 +52,16 @@ def get_engine(url: str | None = None) -> Engine:
         if _engine is None:
             _engine = build_engine()
         return _engine
+
+
+def prepare_startup_connections(engine: Engine) -> None:
+    """身份与品牌并发读取前准备两条连接。归还后仍按原策略探活。"""
+    try:
+        with engine.connect(), engine.connect():
+            pass
+    except SQLAlchemyError:
+        # 启动期间数据库暂不可用时仍允许健康检查和后续正常重连。
+        logging.getLogger(__name__).warning("数据库连接预备未完成，将在请求时重试")
 
 
 def get_session_factory(url: str | None = None) -> sessionmaker[Session]:

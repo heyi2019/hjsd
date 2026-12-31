@@ -1,6 +1,8 @@
 """仅供双端巡检的本机只读服务。每个请求单独计数，不输出 SQL、参数或响应。"""
+import gc
 import os
 import socket
+import sys
 from contextvars import ContextVar
 from time import perf_counter
 
@@ -9,7 +11,7 @@ from fastapi.responses import Response
 from sqlalchemy import event, text
 from sqlalchemy.engine import make_url
 
-from app.core.database import get_engine
+from app.core.database import get_engine, prepare_startup_connections
 from app.core.settings import get_settings
 
 
@@ -24,7 +26,9 @@ def serve():
     with engine.connect() as db:
         if db.scalar(text("SHOW transaction_read_only")) != "on":
             raise RuntimeError("数据库未进入只读模式")
-    from app.main import app
+    # 探针关闭 lifespan，沿用服务启动时相同的连接准备，不预读业务数据。
+    prepare_startup_connections(engine)
+    from app.main import app, startup_heap
 
     current = ContextVar("request_sql", default=None)
     secret = os.environ.pop("ERP_AUDIT_KEY")
@@ -54,6 +58,19 @@ def serve():
             stats["total"] += elapsed
             stats["slowest"] = max(stats["slowest"], elapsed)
 
+    # 只观察进程级全代回收。并发请求可同时重叠同一段暂停，不从耗时中扣除。
+    gc_start = gc_total = 0.0
+
+    def observe_gc(phase, info):
+        nonlocal gc_start, gc_total
+        if info["generation"] != 2:
+            return
+        if phase == "start":
+            gc_start = perf_counter()
+        elif gc_start:
+            gc_total += perf_counter() - gc_start
+            gc_start = 0.0
+
     @app.middleware("http")
     async def measure(request, call_next):
         if (request.method != "GET" or not request.url.path.startswith("/api/")
@@ -61,6 +78,7 @@ def serve():
             return Response(status_code=403)
         stats = dict(count=0, total=0.0, slowest=0.0, checkout=0.0)
         token = current.set(stats)
+        previous_gc = gc_total
         start = perf_counter()
         try:
             response = await call_next(request)
@@ -69,6 +87,11 @@ def serve():
             response.headers["x-audit-slowest-ms"] = f"{stats['slowest'] * 1000:.2f}"
             response.headers["x-audit-checkout-ms"] = f"{stats['checkout'] * 1000:.2f}"
             response.headers["x-audit-ms"] = f"{(perf_counter() - start) * 1000:.2f}"
+            overlap = gc_total - previous_gc
+            if overlap > 0:
+                template = getattr(request.scope.get("route"), "path", "unknown")
+                print(f"全代回收重叠 {template} {overlap * 1000:.2f}ms，请求 {response.headers['x-audit-ms']}ms",
+                      file=sys.stderr, flush=True)
             return response
         finally:
             current.reset(token)
@@ -79,7 +102,12 @@ def serve():
         sock.listen()
         config = uvicorn.Config(app, lifespan="off", access_log=False, log_level="error")
         print(f"AUDIT_PORT={sock.getsockname()[1]}", flush=True)
-        uvicorn.Server(config).run(sockets=[sock])
+        gc.callbacks.append(observe_gc)
+        try:
+            with startup_heap():
+                uvicorn.Server(config).run(sockets=[sock])
+        finally:
+            gc.callbacks.remove(observe_gc)
 
 
 if __name__ == "__main__":

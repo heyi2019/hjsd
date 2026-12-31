@@ -8,6 +8,13 @@ type Inbox = Awaited<ReturnType<typeof notificationsApi.list>>;
 const previewEntry = createEntryRead<Inbox>("/workbench");
 const fullEntry = createEntryRead<Inbox>("/workbench");
 
+// 仅协调首次读取，不保留消息内容。页面接手请求后，后台预取也应继续让行。
+let startup: { current: () => boolean; ready: Promise<void> } | undefined;
+
+export function inboxHeadStart() {
+  return startup?.current() ? startup.ready : undefined;
+}
+
 export function prepareInboxEntry(preview: boolean, current: () => boolean) {
   if (window.location.hash.split("?")[0] !== "#/workbench" || !current()) return;
   const href = window.location.href;
@@ -17,9 +24,22 @@ export function prepareInboxEntry(preview: boolean, current: () => boolean) {
     if (!current() || window.location.href !== href) throw new DOMException("消息入口已切换", "AbortError");
     return load();
   }) : load();
+  const ready = new Promise<void>(resolve => {
+    const timer = window.setTimeout(resolve, 350);
+    const release = () => {
+      window.clearTimeout(timer);
+      resolve();
+    };
+    void request.then(release, release);
+  });
+  startup = { current: () => window.location.href === href && current(), ready };
+  void ready.then(() => { if (startup?.ready === ready) startup = undefined; });
   const entry = preview ? previewEntry : fullEntry;
   entry.offer(request, current);
-  return entry.clear;
+  return () => {
+    if (startup?.ready === ready) startup = undefined;
+    entry.clear();
+  };
 }
 
 export function readInboxPage(preview: boolean, category: NotificationCategory, cursor?: string) {

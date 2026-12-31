@@ -39,6 +39,27 @@ NON_JSON_ROUTES = frozenset(
 )
 
 
+def test_startup_heap_keeps_runtime_gc_and_restores_owner(monkeypatch):
+    """服务退出时恢复永久代，不解冻宿主已有对象。"""
+    import gc
+    from types import SimpleNamespace
+    from app import main
+
+    calls = []
+    heap = SimpleNamespace(get_freeze_count=lambda: 0, collect=lambda: calls.append("collect"),
+                           freeze=lambda: calls.append("freeze"), unfreeze=lambda: calls.append("unfreeze"))
+    monkeypatch.setattr(main, "gc", heap)
+    enabled = gc.isenabled()
+    with main.startup_heap():
+        assert calls == ["collect", "freeze"]
+        assert gc.isenabled() == enabled
+    assert calls == ["collect", "freeze", "unfreeze"]
+    heap.get_freeze_count = lambda: 1
+    with main.startup_heap():
+        pass
+    assert len(calls) == 3
+
+
 def test_api_routes_use_unversioned_prefix(app):
     from fastapi.testclient import TestClient
     from app.main import app as entrypoint

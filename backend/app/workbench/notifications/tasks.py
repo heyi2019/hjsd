@@ -28,7 +28,7 @@ def inventory_source():
                 func.starts_with(Notification.message, "订单 " + Order.order_no + " · "))
 
 
-def pending_tasks(db, user, base, pending_numbers, recipient_user_id):
+def pending_tasks(db, user, base, pending_numbers, present):
     """先限定可见记录，再按业务对象去重，最后才使用消息游标。"""
     kind, key = Notification.notification_type, Notification.entity_id
     conditions = [
@@ -42,13 +42,12 @@ def pending_tasks(db, user, base, pending_numbers, recipient_user_id):
             Installment, Installment.id == InstallmentSchedule.installment_id).where(
             Installment.status.in_(FOLLOWUP_STATUSES), period_unpaid(InstallmentSchedule)))),
     ]
-    if user.has("installment.read"):
+    if user.has("installment.read") and INSTALLMENT_FOLLOWUP in present:
         conditions.append(and_(kind == INSTALLMENT_FOLLOWUP, key.in_(
             active_followups(db, user).with_only_columns(cast(AuditLog.id, String)))))
-        if db.scalar(select(Notification.id).where(
-            Notification.recipient_user_id == recipient_user_id, kind == INSTALLMENT_MISSED).limit(1)):
-            missed = [str(log.id) for log, _, _ in missed_promises(db, user, date.today())]
-            conditions.append(and_(kind == INSTALLMENT_MISSED, key.in_(missed)))
+    if user.has("installment.read") and INSTALLMENT_MISSED in present:
+        missed = [str(log.id) for log, _, _ in missed_promises(db, user, date.today())]
+        conditions.append(and_(kind == INSTALLMENT_MISSED, key.in_(missed)))
     latest = base.where(or_(*conditions)).with_only_columns(func.max(Notification.id)).group_by(
         Notification.entity_type, key).correlate(None)
     # latest 已包含收件人、权限和待办条件，按主键取回时无需重复展开。

@@ -572,3 +572,26 @@ def test_workbench_installment_counts_skip_amounts(seeded_db, monkeypatch):
     monkeypatch.setattr(totals, "receivable_amount", unexpected_amount)
     result = workbench_summary(seeded_db, user=user, all_time=True)
     assert result["installments"] == {key: expected[key] for key in ("total_count", "overdue_count")}
+    assert result["inventory"] is None
+    from app.core.security import PERM_INVENTORY_READ
+    from sqlalchemy import event
+
+    combined = CurrentUser.build(
+        id=1, username="limited", roles=["CUSTOM_OVERVIEW"], owner_scope="ALL",
+        custom_permissions=frozenset([PERM_INSTALLMENT_READ, PERM_INVENTORY_READ]),
+    )
+    queries = []
+
+    def record(conn, cursor, statement, *args):
+        if "dashboard_stocks" in statement or "overdue_count" in statement:
+            queries.append(statement)
+
+    engine = seeded_db.get_bind()
+    event.listen(engine, "before_cursor_execute", record)
+    try:
+        both = workbench_summary(seeded_db, user=combined, all_time=True)
+    finally:
+        event.remove(engine, "before_cursor_execute", record)
+    assert both["installments"] == result["installments"]
+    assert both["inventory"] is not None and "cost_alert" not in both["inventory"]
+    assert len(queries) == 1

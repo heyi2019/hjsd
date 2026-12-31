@@ -1,3 +1,4 @@
+import { inboxHeadStart } from "../workbench/notifications/inboxEntry";
 import { canWarmModules } from "@/shared/lib/networkWarmup";
 import { AiAcquisitionPage, ArtworkPage, WeiboPublisherPage } from "../workbench/quick-access/shortcutPages";
 import type { ReportPeriod } from "../shared/lib/reportPeriod";
@@ -322,7 +323,10 @@ export function scheduleNavigationPreviews(
   }
   queue(workbench ? 0 : 160, () => {
     // 库存未命中缓存时，让后续中心等在途首页完成，避免同时争抢连接。
-    if (!workbench && first.includes("ledger") && inventoryEntryRead?.current()) {
+    const inbox = workbench && inboxHeadStart();
+    if (inbox) {
+      void inbox.then(prepareFirst);
+    } else if (!workbench && first.includes("ledger") && inventoryEntryRead?.current()) {
       void inventoryEntryRead.task.then(prepareFirst);
     } else prepareFirst();
   });
@@ -351,7 +355,8 @@ export function prefetchAllPages(visible: string[], can: Can, mobile = false): (
       : preferred === "business" ? can("inventory.read") || can("order.read")
       : preferred === "customers" && can("customer.read"))) {
     void prefetchPage(preferred, can);
-    void warmNavigationLists([preferred], can, onWorkbench).catch(() => undefined);
+    void Promise.resolve(inboxHeadStart()).then(() =>
+      warmNavigationLists([preferred], can, onWorkbench)).catch(() => undefined);
     keys.splice(keys.indexOf(preferred), 1);
   }
   function scheduleNext() {

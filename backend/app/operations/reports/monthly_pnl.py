@@ -22,7 +22,7 @@ from sqlalchemy.orm import Session
 from app.business.orders.querying.outbound_time import outbound_time_expression, report_sales
 from app.core.money import to_money_or_zero
 from app.core.security import CurrentUser
-from app.domain.enums import AccountStatus, Direction
+from app.domain.enums import AccountStatus, Direction, OrderStatus
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.order import Order
 from app.finance.cashflow.reads.studio_reporting import studio_totals_by_date
@@ -63,6 +63,20 @@ def monthly_pnl_report(
     return {"items": pnl.items, "total": pnl.total}
 
 
+# 复用不含用户、日期和工作室参数的表达式。历史售出时刻和代挂下架沿用台账校验。
+_daily_sale = report_sales()
+_daily_dates = {
+    include_unfinished: (
+        _daily_sale,
+        recognized_profit_date_expression(
+            include_unfinished_installments=include_unfinished, sale_date=_daily_sale.c.occurred_on,
+        ).label("sale_date"),
+        cast(outbound_time_expression(sale_time=_daily_sale.c.sold_at), Date).label("outbound_date"),
+    )
+    for include_unfinished in (False, True)
+}
+
+
 def _period_orders(
     session: Session, *, from_date: date | None, to_date: date | None, user: CurrentUser | None,
     owner_ids: set[int] | None, include_sold_cost: bool, group_by_day: bool,
@@ -83,14 +97,12 @@ def _period_orders(
             include_unfinished_installments=include_sold_cost,
         ))
 
-    # 日报共用台账选定的同一笔售出事件。实际出库和利润核算可能只有一项落在区间内。
-    sale = report_sales()
-    recognized = recognized_profit_date_expression(
-        include_unfinished_installments=include_sold_cost, sale_date=sale.c.occurred_on,
-    )
-    outbound = cast(outbound_time_expression(sale_time=sale.c.sold_at), Date)
+    # 只有已售出、分期与取消单可能产生核算日或出库日。建单笔数仍单独统计全部状态。
+    sale, recognized, outbound = _daily_dates[include_sold_cost]
+    stmt = stmt.where(Order.status.in_((OrderStatus.COMPLETED.value, OrderStatus.INSTALLMENT.value,
+                                        OrderStatus.CANCELLED.value)))
     dated = scoped_order_dates(session, stmt.outerjoin(sale, sale.c.order_id == Order.id).add_columns(
-        recognized.label("sale_date"), outbound.label("outbound_date"),
+        recognized, outbound,
     ), user)
     sold_in_period = and_(*profit_report_filters(dated.c.sale_date, from_date, to_date))
     outbound_in_period = and_(*profit_report_filters(dated.c.outbound_date, from_date, to_date))

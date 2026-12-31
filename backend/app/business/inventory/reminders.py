@@ -30,7 +30,7 @@ def inventory_aging_filter(reference: date, default_days: int | None, days_by_ty
                 value=Order.order_type, else_=fallback)
 
 
-def dashboard_inventory_summary(
+def dashboard_inventory_query(
     session: Session,
     *,
     reminder_days: int | None,
@@ -38,7 +38,7 @@ def dashboard_inventory_summary(
     today: date | None = None,
     user: CurrentUser | None = None,
     cost_limit: Decimal | None = None,
-) -> dict[str, Any]:
+):
     """工作台库存卡片和提醒与库存台账使用同一账号及订单范围。"""
     reference = today or date.today()
     aging = inventory_aging_filter(reference, reminder_days, days_by_type)
@@ -56,8 +56,16 @@ def dashboard_inventory_summary(
     ).select_from(stocks).where(stocks.c.on_ledger)
     if cost_limit is not None:
         stmt = stmt.add_columns(in_transit_cost_query(select(stocks.c.id), pool_ids=cost_pool_ids(user)).scalar_subquery())
-    row = session.execute(stmt).one()
+    return stmt
+
+
+def inventory_summary_values(row, cost_limit: Decimal | None) -> dict[str, Any]:
     summary = {"account_count": row[0], "aging_count": row[1], "overdue_count": row[2]}
     if cost_limit is not None and row[3] > cost_limit:
         summary["cost_alert"] = {"cost": to_money(row[3]), "limit": cost_limit}
     return summary
+
+
+def dashboard_inventory_summary(session: Session, *, cost_limit: Decimal | None = None, **options) -> dict[str, Any]:
+    stmt = dashboard_inventory_query(session, cost_limit=cost_limit, **options)
+    return inventory_summary_values(session.execute(stmt).one(), cost_limit)

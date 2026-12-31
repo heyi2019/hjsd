@@ -113,7 +113,7 @@ def sold_cost_details(session, from_date, to_date, user):
 def period_pnl(
     session: Session, *, from_date: date | None = None, to_date: date | None = None,
     user: CurrentUser | None = None, group_by_day: bool = False, owner_ids: set[int] | None = None,
-    include_sold_cost: bool = False,
+    include_sold_cost: bool = False, include_rebate_breakdown: bool = True,
 ) -> PeriodPnl:
     """月度经营损益：订单收支按资金明细，期间费用/返点单列。"""
     _validate_date_range(from_date, to_date)
@@ -148,8 +148,10 @@ def period_pnl(
 
     # 返点是收入其中项；单列按订单核算月份汇总，不再次计入经营利润。
     rebate_income: dict[str, Decimal] = defaultdict(lambda: ZERO)
-    for order_id, amount in active_rebate_totals_by_order(session, order_periods).items():
-        rebate_income[order_periods[order_id]] += amount
+    # 数据中心不展示返点其中项，收入仍按全部有效流水计算。
+    if include_rebate_breakdown:
+        for order_id, amount in active_rebate_totals_by_order(session, order_periods).items():
+            rebate_income[order_periods[order_id]] += amount
 
     operating: dict[str, Decimal] = defaultdict(lambda: ZERO)
     recognized_income = revenue.copy()

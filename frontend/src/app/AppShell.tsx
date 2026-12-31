@@ -89,9 +89,9 @@ function AppContent() {
       return prepareOverviewEntry();
     }
     if (pathname === "/workbench") {
-      // 消息列表可能还要再读取一次摘要，先让这条链路进入队列。
-      const clearInbox = can("notification.read") ? prepareInboxEntry(mobile, captureApiSession()) : undefined;
+      // 复用入口已有的汇总请求，消息最多让行 150ms，慢汇总不会阻塞消息。
       const clearSummary = !search ? prepareSummaryEntry() : undefined;
+      const clearInbox = can("notification.read") ? prepareInboxEntry(mobile, captureApiSession()) : undefined;
       return () => { clearSummary?.(); clearInbox?.(); };
     }
   }, [signedIn, key, dataOwnerKey, mobile, pathname, search, can]);

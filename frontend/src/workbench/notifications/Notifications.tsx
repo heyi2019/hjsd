@@ -62,13 +62,13 @@ export function Notifications(props: Parameters<typeof useNotifications>[0] & { 
   const contractNo = selected && ["INSTALLMENT_DUE", "INSTALLMENT_OVERDUE", "INSTALLMENT_FOLLOWUP", "INSTALLMENT_MISSED"].includes(selected.notification_type ?? "")
     ? selected.message.match(/合约\s+([^·\s]+)/)?.[1] : undefined;
   const pendingIds = useMemo(() => new Set(pendingDetails), [pendingDetails]);
-  // 切分类时只保留上一屏的高度，旧消息仍立即清空，空分类加载完后自然收起。
+  // 首次展开随内容定高，切分类后保持同一滚动窗口，避免下方卡片跟随消息数量移动。
   const reserveHeight = props.mobile && notificationLoading && !refreshing && !ordered.length;
   const inbox = expanded && (
       <ListCard headingLevel={3} title={props.mobile ? undefined : inboxTitle}>
         <Tabs activeKey={category} onChange={(value) => {
           const list = scrollRef.current;
-          if (props.mobile && list) list.style.setProperty("--message-list-height", list.offsetHeight + "px");
+          if (props.mobile && list) list.style.setProperty("--message-list-height", "var(--message-list-limit)");
           setCategory(value as NotificationCategory);
         }} items={categories} />
         <div ref={scrollRef} className="notifications__scroll" aria-busy={notificationLoading}

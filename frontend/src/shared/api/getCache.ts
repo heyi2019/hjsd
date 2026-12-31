@@ -335,9 +335,10 @@ export function installGetCache(api: AxiosInstance, baseURL: string, accessToken
   }
 
   // 仅用于等待强刷时的只读预览。复用同一身份、团队、写入失效和过期边界。
-  function peekFreshGet(url: string, params?: Record<string, boolean | string | number | undefined>, minRemainingMs = 0): unknown {
+  function peekFreshGet(url: string, params?: Record<string, boolean | string | number | undefined>, minRemainingMs: number | "swr-preview" = 0): unknown {
     const entry = responseCache.get(buildCacheKey({ url, params }));
-    return entry && entry.expireAt > Date.now() + Math.max(0, minRemainingMs) ? entry.data : undefined;
+    const remaining = minRemainingMs === "swr-preview" ? -GET_CACHE_MAX_STALE_MS : Math.max(0, minRemainingMs);
+    return entry && entry.expireAt > Date.now() + remaining ? entry.data : undefined;
   }
 
   function captureReadScope() {

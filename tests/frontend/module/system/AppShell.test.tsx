@@ -165,6 +165,22 @@ beforeEach(() => {
     : [] as never);
 });
 
+it("快捷建单后台资料逐项预读，写入失效后停止剩余请求", async () => {
+  const { clearApiCache } = await import("@/shared/api/client");
+  const { prepareShortcutReferences } = await import("@/workbench/quick-access/shortcutReferences");
+  let finish!: () => void;
+  vi.mocked(orderFormFieldsApi.preloadShortcuts).mockReturnValueOnce(new Promise<void>(resolve => { finish = resolve; }));
+  const pending = prepareShortcutReferences(new Set(["HS", "studio"]), () => true);
+  expect(orderFormFieldsApi.preloadShortcuts).toHaveBeenCalledWith(["HS", "STUDIOEXP"]);
+  expect(employeesApi.list).not.toHaveBeenCalled();
+  expect(poolsApi.list).not.toHaveBeenCalled();
+  clearApiCache();
+  finish();
+  await pending;
+  expect(employeesApi.list).not.toHaveBeenCalled();
+  expect(poolsApi.list).not.toHaveBeenCalled();
+});
+
 it("工作台仅按可见入口和权限预热列表配置，离开后停止后续请求", async () => {
   const { warmNavigationLists } = await import("@/app/pagePrefetch");
   const visible = ["business", "customers"];
@@ -820,9 +836,10 @@ describe("AppShell：导航可达性（页签 ↔ 页面一一对应）", () => 
       window.history.replaceState(null, "", "#/workbench");
       await renderShell({ user: "admin", mobile: true });
       await screen.findByTestId("workbench-personal-orders", {}, { timeout: 15_000 });
-      expect(notificationsApi.list).toHaveBeenCalledWith({ limit: 3, category: "latest" });
       expect(workbenchApi.summary).toHaveBeenCalledWith(undefined);
-      expect(notificationsApi.list).toHaveBeenCalledBefore(vi.mocked(workbenchApi.summary));
+      // 汇总尚未返回，消息在短暂让行后仍须独立发起。
+      await waitFor(() => expect(notificationsApi.list).toHaveBeenCalledWith({ limit: 3, category: "latest" }));
+      expect(workbenchApi.summary).toHaveBeenCalledBefore(vi.mocked(notificationsApi.list));
       expect(funds).not.toHaveBeenCalled();
       // 工作台统计可见前，库存与其他中心都不能抢占首屏连接。
       expect(prefetchBusinessData).not.toHaveBeenCalled();

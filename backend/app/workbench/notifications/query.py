@@ -7,7 +7,7 @@ from datetime import datetime
 from typing import Any
 
 from sqlalchemy.dialects.postgresql import JSONB, aggregate_order_by
-from sqlalchemy import String, and_, cast, false, func, or_, select
+from sqlalchemy import String, and_, case, cast, false, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.errors import Validation
@@ -193,19 +193,27 @@ def inbox_page(session: Session, *, recipient_user_id: int, category: str, curso
         phases = {"unread": or_(Notification.read_at.is_(None), Notification.read_at > snapshot),
                   "read": Notification.read_at <= snapshot}
     rows = []
-    for current in list(phases)[list(phases).index(phase):]:
+    # 首页一次读取全部可见分组。未置顶的已读消息仍按原来的筛选规则排除。
+    groups = [(key, condition) for key, condition in phases.items() if condition is not None]
+    combined = category == "latest" and user is not None and not cursor
+    if combined:
+        priority = case(*[(condition, rank) for rank, (_, condition) in enumerate(groups)], else_=len(groups))
+        stmt = base.where(or_(*(condition for _, condition in groups))).add_columns(priority)
+        stmt = stmt.order_by(priority, Notification.created_at.desc(), Notification.id.desc()).limit(limit + 1)
+        rows.extend((groups[rank][0], item) for item, rank in session.execute(stmt))
+    for current in ([] if combined else list(phases)[list(phases).index(phase):]):
         if phases[current] is None:
             continue
         stmt = base.where(phases[current])
         if before_time is not None and current == phase:
             stmt = stmt.where(or_(Notification.created_at < before_time, and_(Notification.created_at == before_time, Notification.id < before_id)))
         page = session.scalars(stmt.order_by(Notification.created_at.desc(), Notification.id.desc()).limit(limit + 1 - len(rows)))
-        rows.extend((current, NotificationOut.model_validate(item).model_copy(update={
-            "is_pinned": current in ("pending", "pinned"), "message": inbox_message(item),
-        })) for item in page)
+        rows.extend((current, item) for item in page)
         if len(rows) > limit:
             break
-    items = [item for _, item in rows[:limit]]
+    items = [NotificationOut.model_validate(item).model_copy(update={
+        "is_pinned": group in ("pending", "pinned"), "message": inbox_message(item),
+    }) for group, item in rows[:limit]]
     mask_inventory_costs(session, user, items)
     proofs = [item for item in items if item.notification_type == "PROOF_NOTIFY"]
     if proofs and user is not None and user.has("order.read") and user.has("order.update"):

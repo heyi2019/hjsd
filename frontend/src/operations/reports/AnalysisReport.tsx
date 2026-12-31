@@ -94,7 +94,7 @@ export function AnalysisReport({ dimension, range, teamId, teamName, teamFilter,
   const [ageGroup, setAgeGroup] = useState<string | null>(null);
   const offset = (page - 1) * pageSize;
   const query = { ...params, limit: pageSize, offset };
-  const { data, loading, error, reload } = useReport(() => reportsApi.analysis(dimension, query),
+  const { data, loading, error, reload, previewing } = useReport(() => reportsApi.analysis(dimension, query),
     [dimension, params.from, params.to, teamId, pageSize, offset], value => Array.isArray(value) || (Array.isArray(value?.items) && Number.isSafeInteger(value.total) && value.total >= 0),
     true, () => peekReport("analysis", { ...query, dimension }));
   const coverage = dimension === "ranking" && !Array.isArray(data) ? data?.coverage : undefined;
@@ -222,7 +222,7 @@ export function AnalysisReport({ dimension, range, teamId, teamName, teamFilter,
         pagination={(total ?? 0) > Math.min(pageSize, 10) ? undefined : false}
         emptyText={error ? "报表加载失败" : <ReportEmpty range={range} message={emptyMessages[dimension] ?? "所选区间暂无记录"} compact={mobile && dimension === "age"} />} />}
     </ChartRegion>;
-  return <>{profitDetail}<div hidden={Boolean(profitDetail)}><ListPanelCard desktopLayout="report" title={inventory ? titleInTab ? "截至今天仍在库" : title + " · 截至今天仍在库" : title}
+  return <>{profitDetail}<div hidden={Boolean(profitDetail)} aria-busy={previewing} {...(previewing ? { inert: "" } : {})}><ListPanelCard desktopLayout="report" title={inventory ? titleInTab ? "截至今天仍在库" : title + " · 截至今天仍在库" : title}
     showH5Title hideTitle={hideRepeatedTitle} help={hideRepeatedTitle ? undefined : help}
     periodControl={inventory && picker ? cloneElement(picker, { label: "入库日期", placeholder: ["入库开始日期", "入库结束日期"] }) : picker} filters={teamFilter} activeFilterCount={Number(teamId != null)}
     primaryControl={inventory ? <>{range.toolbarAction}<span>入库日期</span></> : mobile ? range.toolbarAction : undefined}

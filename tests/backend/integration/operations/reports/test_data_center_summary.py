@@ -37,7 +37,7 @@ def test_data_center_rejects_reversed_date_range(seeded_client, seeded_db, heade
     assert response.json()["details"] == {"from": "2026-10-31", "to": "2026-10-01"}
 
 
-def test_data_center_separates_costs_and_combines_profit(seeded_client, seeded_db, headers):
+def test_data_center_separates_costs_and_combines_profit(seeded_client, seeded_db, headers, monkeypatch):
     sold_account = create_account(
         seeded_db,
         game_account="data-center-sold",
@@ -123,7 +123,13 @@ def test_data_center_separates_costs_and_combines_profit(seeded_client, seeded_d
         actor="pytest",
     )
 
-    response = seeded_client.get("/api/reports/data-center", headers=headers)
+    # 数据中心只消费流水合计，不需要另查月报中的返点拆分。
+    with monkeypatch.context() as patch:
+        def unexpected_breakdown(*args, **kwargs):
+            raise AssertionError("数据中心重复查询返点其中项")
+
+        patch.setattr("app.operations.reports.monthly_pnl.active_rebate_totals_by_order", unexpected_breakdown)
+        response = seeded_client.get("/api/reports/data-center", headers=headers)
 
     assert response.status_code == 200, response.text
     assert response.json() == {
@@ -149,6 +155,7 @@ def test_data_center_separates_costs_and_combines_profit(seeded_client, seeded_d
     assert Decimal(old["deposit_held"]) == sum(Decimal(row["held_as_of_today"]) for row in deposits["items"]) == 50
     stocks = seeded_client.get("/api/reports/analysis", params={"dimension": "stock"}, headers=headers).json()
     assert sum(Decimal(row["cost"]) for row in stocks) == Decimal(response.json()["in_transit_cost"])
+    assert old["order_count"] == old["active_order_count"] == 0
     assert Decimal(old["in_transit_cost"]) == 0
 
     # 最大可选截止日在按入库时间、建档时间过滤时仍包含当天。

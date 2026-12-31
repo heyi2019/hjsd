@@ -73,7 +73,7 @@ import { stocksApi } from "@/shared/api/stocks.api";
 import { customersApi } from "@/shared/api/customers.api";
 import { startPageLoadTiming } from "@/shared/lib/pageLoadTiming";
 import { ordersApi } from "@/shared/api/orders-api/orders";
-import { reportsApi } from "@/shared/api/reports.api";
+import { peekReport, reportsApi } from "@/shared/api/reports.api";
 import { workbenchApi } from "@/shared/api/workbench.api";
 import { notificationsApi } from "@/shared/api/notifications.api";
 import { cashflowsApi } from "@/shared/api/cashflows.api";
@@ -129,6 +129,26 @@ describe("GET 缓存层（并发去重 + SWR + 写失效）", () => {
       expect(current()).toBe(true);
       await apiInstance().request({ method: "post", url: "/orders/42/cashflows" });
       expect(current()).toBe(false);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it("分析报表回访在原缓存窗口内只读预览，过期后等待新响应并遵守写入失效", async () => {
+    const clock = vi.spyOn(Date, "now").mockReturnValue(10000);
+    const read = () => reportsApi.analysis("game", { offset: 0 });
+    const peek = () => peekReport("analysis", { offset: 0, dimension: "game" });
+    try {
+      const initial = await read();
+      clock.mockReturnValue(14000);
+      expect(peek()).toBe(initial);
+      expect(peekReport("analysis", { offset: 1, dimension: "game" })).toBeUndefined();
+      expect(await read()).not.toBe(initial);
+      clock.mockReturnValue(47000);
+      expect(peek()).toBeUndefined();
+      await read();
+      await apiInstance().request({ method: "post", url: "/orders/42/cashflows" });
+      expect(peek()).toBeUndefined();
     } finally {
       clock.mockRestore();
     }

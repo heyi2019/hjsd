@@ -237,10 +237,12 @@ export function useNotifications({
     }
   };
   const ownerIsCurrent = dataOwner === dataOwnerKey;
-  const refreshing = ownerIsCurrent && snapshot !== null && notificationLoading
-    && previousView.current.category === category && previousView.current.preview === preview;
-  const ordered = !ownerIsCurrent ? [] : refreshing ? snapshot.items : notifications;
+  // 切换帧只展示目标分类的只读预览。请求和提醒同步仍由原有 effect 按顺序启动。
+  const switching = previousView.current.category !== category || previousView.current.previews !== previews;
+  const retained = switching ? previews.get(category) : notificationLoading ? snapshot : null;
+  const refreshing = ownerIsCurrent && retained != null;
+  const ordered = !ownerIsCurrent ? [] : refreshing ? retained.items : switching ? [] : notifications;
   const retryDetails = () => detailState.retry(cursor.current.generation);
   const retryReminders = reminderSync.retry;
-  return { canCheckProof, ownerIsCurrent, selected, setSelected, notifications, refreshing, notificationDetails: refreshing ? snapshot.details : detailState.details, pendingDetails: detailState.pending, notificationError, reminderSyncError: reminderSync.error, notificationLoading, categories, category, setCategory, retryItem, setReload, retryReminders, failedDetails: detailState.failed, detailsRetrying: detailState.retrying, retryDetails, hasMore, scrollRef, loadMore, refreshSyncedReminders: reminderSync.refreshWhenSafe, openNotification, ordered };
+  return { canCheckProof, ownerIsCurrent, selected, setSelected, notifications, refreshing, notificationDetails: refreshing ? retained.details : detailState.details, pendingDetails: detailState.pending, notificationError, reminderSyncError: reminderSync.error, notificationLoading, categories, category, setCategory, retryItem, setReload, retryReminders, failedDetails: detailState.failed, detailsRetrying: detailState.retrying, retryDetails, hasMore, scrollRef, loadMore, refreshSyncedReminders: reminderSync.refreshWhenSafe, openNotification, ordered };
 }

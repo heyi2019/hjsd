@@ -95,6 +95,7 @@ export function useReport<T>(load: () => Promise<T>, deps: readonly unknown[], v
   const preview = cached != null && validate?.(cached) ? cached : null;
   return {
     data: pageActive ? data ?? preview : null,
+    previewing: preview !== null,
     loading: pageActive && preview === null && (loading || (data === null && !error)),
     error: pageActive ? error : null,
     reload,

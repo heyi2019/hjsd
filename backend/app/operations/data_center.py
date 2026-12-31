@@ -4,13 +4,14 @@ from __future__ import annotations
 from datetime import date
 from decimal import Decimal
 
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.money import to_money
 from app.core.security import CurrentUser
-from app.finance.deposits.reads import deposit_held_total
-from app.business.orders.querying.query_summaries import order_status_counts
-from app.business.inventory.transit_cost import in_transit_cost_by_entry_date
+from app.finance.deposits.reads import deposit_held_query
+from app.business.orders.querying.query_summaries import order_status_counts_query
+from app.business.inventory.transit_cost import cost_pool_ids, in_transit_cost_query, report_stock_order_ids
 
 from .reports.monthly_pnl import period_pnl
 from ._shared import _validate_date_range
@@ -30,25 +31,21 @@ def data_center_summary(
     经营利润取期间订单利润加工作室经营净额，净利润取核算收入减核算支出。
     """
     _validate_date_range(from_date, to_date)
-    status_counts = order_status_counts(
-        session,
-        trade_date_from=from_date,
-        trade_date_to=to_date,
-        user=user,
-    )
-    order_count = sum(status_counts.values())
-    active_order_count = sum(
-        status_counts.get(status, 0)
-        for status in ("ACTIVE", "INSTALLMENT")
-    )
-    in_transit_cost = in_transit_cost_by_entry_date(
-        session,
-        date_from=from_date,
-        date_to=to_date,
-        user=user,
-    )
+    # 三种范围分别聚合，避免订单、流水和押金互相连接放大金额。
+    counts = order_status_counts_query(
+        session, trade_date_from=from_date, trade_date_to=to_date, user=user,
+    ).subquery()
+    stock = report_stock_order_ids(session, date_from=from_date, date_to=to_date, user=user)
+    transit = in_transit_cost_query(stock, pool_ids=cost_pool_ids(user))
+    total = func.sum(counts.c.quantity)
+    active = total.filter(counts.c.status.in_(("ACTIVE", "INSTALLMENT")))
+    order_count, active_order_count, in_transit_cost, deposit_held = session.execute(select(
+        func.coalesce(total, 0), func.coalesce(active, 0),
+        transit.scalar_subquery(), deposit_held_query(user=user).scalar_subquery(),
+    )).one()
     pnl = period_pnl(
         session, from_date=from_date, to_date=to_date, user=user, include_sold_cost=True,
+        include_rebate_breakdown=False,
     )
     monthly_total = pnl.total
     account_sale_profit = monthly_total["order_profit"]
@@ -56,11 +53,11 @@ def data_center_summary(
     studio_cost = to_money(pnl.studio_cost)
 
     return {
-        "order_count": order_count,
-        "active_order_count": active_order_count,
+        "order_count": int(order_count),
+        "active_order_count": int(active_order_count),
         "sold_cost": to_money(pnl.sold_cost),
         "in_transit_cost": to_money(in_transit_cost),
-        "deposit_held": deposit_held_total(session, user=user),
+        "deposit_held": to_money(deposit_held),
         "studio_cost": studio_cost,
         "operating_expense": monthly_total["operating_expense"],
         "operating_profit": monthly_total["operating_profit"],

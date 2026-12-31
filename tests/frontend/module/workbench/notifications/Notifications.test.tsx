@@ -93,6 +93,19 @@ describe("工作台消息", () => {
     clearOptionSetsCache();
   });
 
+  it("手机切换消息分类保持滚动窗口，收起再展开恢复自适应", async () => {
+    vi.mocked(notificationsApi.list).mockResolvedValue({ items: [], next_cursor: null });
+    const { container } = renderLight(<Notifications mobile />, { user: "admin" });
+    const toggle = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+    toggle("查看全部消息");
+    fireEvent.click(await screen.findByRole("tab", { name: "售出消息" }));
+    const height = () => container.querySelector<HTMLElement>(".notifications__scroll")?.style.getPropertyValue("--message-list-height");
+    expect(height()).toBe("var(--message-list-limit)");
+    toggle("收起消息");
+    toggle("查看全部消息");
+    expect(height()).toBe("");
+  });
+
   it("手机库存提醒使用自适应弹窗，关闭后仍可查看原消息", async () => {
     const base = window.matchMedia("");
     vi.mocked(window.matchMedia).mockImplementation(query => ({ ...base, media: query, matches: query.includes("max-width: 640px") }));

@@ -143,8 +143,12 @@ export async function sweep(browser, options, mobile, round, rows) {
     // 只读取导航标签，避免误点业务内容中的编辑页签。
     const navigation = id === "workbench" ? page.getByRole("tablist").last()
       : page.locator(".page-slot.page-enter .ui-center-tabs:visible").first().getByRole("tablist").first();
-    const namesOf = locator => locator.getByRole("tab").evaluateAll(tabs =>
-      tabs.filter(t => t.offsetHeight).map(t => t.innerText.trim()).filter(Boolean));
+    // H5 消息页签在窄容器只显示前两个字，定位和报告均使用完整的无障碍名称。
+    const namesOf = locator => locator.getByRole("tab").evaluateAll((tabs, compactInbox) =>
+      tabs.filter(t => t.offsetHeight).map(t => {
+        const label = compactInbox && t.querySelector("span[aria-label]")?.getAttribute("aria-label");
+        return (label || t.innerText).trim();
+      }).filter(Boolean), mobile && id === "workbench");
     const top = await namesOf(navigation);
     if (!top.length) throw Error("页签缺失");
     checkLabels(top);

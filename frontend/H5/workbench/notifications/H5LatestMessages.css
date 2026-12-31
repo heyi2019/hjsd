@@ -13,7 +13,7 @@
   & > .ant-card-body { flex: none; padding: 0 !important; }
 }
 
-/* 首次展开随内容定高，换分类后保留已展示的高度，收起消息时随列表卸载。 */
+/* 首次展开随内容定高，换分类后使用固定滚动窗口，收起消息时随列表卸载。 */
 .h5-latest-messages .notifications__scroll {
   flex: none;
   --message-list-limit: 21rem;

@@ -17,16 +17,16 @@ from app.shared.scope import owner_scope_filter
 from .filters import order_list_statement
 
 
-def order_status_counts(
+def order_status_counts_query(
     session: Session,
     *,
     trade_date_from: date | None = None,
     trade_date_to: date | None = None,
     user: CurrentUser | None = None,
     mine: bool = False,
-) -> dict[str, int]:
+) -> Select:
     """按订单状态一次聚合计数，供数据中心等使用。"""
-    stmt = order_list_statement(
+    return order_list_statement(
         order_type=None,
         status=None,
         trade_date_from=trade_date_from,
@@ -39,9 +39,23 @@ def order_status_counts(
         session=session,
     ).with_only_columns(
         Order.status,
-        func.count(Order.id),
+        func.count(Order.id).label("quantity"),
         maintain_column_froms=True,
     ).group_by(Order.status)
+
+
+def order_status_counts(
+    session: Session,
+    *,
+    trade_date_from: date | None = None,
+    trade_date_to: date | None = None,
+    user: CurrentUser | None = None,
+    mine: bool = False,
+) -> dict[str, int]:
+    """按订单状态一次聚合计数，供数据中心等使用。"""
+    stmt = order_status_counts_query(
+        session, trade_date_from=trade_date_from, trade_date_to=trade_date_to, user=user, mine=mine,
+    )
     return {str(status): int(count) for status, count in session.execute(stmt).all()}
 
 

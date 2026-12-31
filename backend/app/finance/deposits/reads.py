@@ -4,13 +4,13 @@ from __future__ import annotations
 from datetime import date, timedelta
 from decimal import Decimal
 
-from sqlalchemy import case, func, select
+from sqlalchemy import case, func, literal, select
 from sqlalchemy.orm import Session
 
 from app.core.money import to_money
 from app.core.security import PERM_DEPOSIT_READ, PERM_DEPOSIT_READ_STUDIO, CurrentUser
 from app.domain.trade_models.deposit_rebate import Deposit
-from app.finance.overview.deposit_amounts import deposit_amounts_query, deposit_totals_query
+from app.finance.overview.deposit_amounts import deposit_amounts_query
 from app.shared.scope import visible_pool_ids
 
 
@@ -78,6 +78,15 @@ def outstanding_deposits(session: Session, *, pool_id, user: CurrentUser, limit:
     return [row.Deposit for row in rows], total, {row.Deposit.id: row.held for row in rows}, to_money(amount)
 
 
+def deposit_held_query(pool_id: int | None = None, *, user: CurrentUser | None = None):
+    """直接汇总可见押金的当日占用，避免先按账户分组再求和。"""
+    visible = visible_pool_ids(user, pool_id=pool_id)
+    if visible == []:
+        return select(literal(0))
+    deposits = deposit_amounts_query(visible, ledger_types=_visible_ledgers(user) if user is not None else None).subquery()
+    return select(func.coalesce(func.sum(deposits.c.held), 0))
+
+
 def deposit_held_total(
     session: Session,
     pool_id: int | None = None,
@@ -85,11 +94,7 @@ def deposit_held_total(
     user: CurrentUser | None = None,
 ) -> Decimal:
     """按资金账户的当日在押口径，汇总当前用户可见的押金。"""
-    visible = visible_pool_ids(user, pool_id=pool_id)
-    if visible == []:
-        return Decimal("0.00")
-    totals = deposit_totals_query(visible, ledger_types=_visible_ledgers(user) if user is not None else None).subquery()
-    return to_money(session.scalar(select(func.sum(totals.c.held))) or 0)
+    return to_money(session.scalar(deposit_held_query(pool_id, user=user)))
 
 
 def deposit_summary(session: Session, *, pool_id: int | None, user: CurrentUser) -> dict:

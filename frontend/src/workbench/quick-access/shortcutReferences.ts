@@ -18,19 +18,16 @@ export async function prepareShortcutReferences(ids: ReadonlySet<string>, valid:
   if (recentlyPrepared?.(key)) return;
   const current = captureReadScope();
   let failed = false;
-  const tasks: Array<() => Promise<unknown>> = [employeesApi.list, loadOptionSets];
+  const tasks: Array<() => Promise<unknown>> = [
+    () => orderFormFieldsApi.preloadShortcuts(scopes), employeesApi.list, loadOptionSets,
+  ];
   if (ids.has("studio") || ids.has("deposit")) tasks.push(poolsApi.list);
-  tasks.push(() => orderFormFieldsApi.preloadShortcuts(scopes));
 
-  // 给实际点击和首屏查询留出连接，慢请求不阻塞其他资料。
-  async function worker() {
-    while (valid()) {
-      const task = tasks.shift();
-      if (!task) return;
-      try { await task(); } catch { failed = true; }
-    }
+  // 建单配置优先。后台只占一个请求位，避免与库存和导航预读同时争抢连接。
+  for (const task of tasks) {
+    if (!valid() || !current()) return;
+    try { await task(); } catch { failed = true; }
   }
-  await Promise.all([worker(), worker(), worker()]);
   if (!failed && valid() && current()) {
     const until = performance.now() + 30_000;
     recentlyPrepared = target => target === key && performance.now() < until && current();

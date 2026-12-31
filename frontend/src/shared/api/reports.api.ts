@@ -9,10 +9,10 @@ type ReportPeriodParams = { from?: string; to?: string };
 type ReportPageParams = { limit?: number; offset?: number; sort_desc?: boolean };
 export type ReportExportParams = ReportPeriodParams & { team_id?: number; game?: string; channel?: string; keyword?: string; order_type?: string; allocation_status?: string; desktop_columns?: boolean; mine?: boolean; all_people?: boolean; user_id?: number; sort_desc?: boolean };
 
-function getFreshReport<T>(url: string, params?: ReportPeriodParams): Promise<T> {
+function getFreshReport<T>(url: string, params?: ReportPeriodParams, awaitFresh = false): Promise<T> {
   // 报表走共享 GET 缓存（SWR）：写操作会 clearApiCache，切回页面时缓存必已失效；
   // 切 Tab 因此不再强制回源阻塞。函数名保留 getFreshReport 以免触碰所有调用点。
-  const config: CacheAwareRequestConfig = { params, skipEmptyCache: true };
+  const config: CacheAwareRequestConfig = { params, skipEmptyCache: true, ...(awaitFresh && { awaitFresh }) };
   return api.get<T>(url, config).then((response) => response.data);
 }
 
@@ -31,7 +31,7 @@ const reportPaths = {
 export function peekReport<K extends keyof typeof reportPaths>(
   key: K, params?: Record<string, boolean | string | number | undefined>,
 ) {
-  return peekFreshGet(reportPaths[key], params) as Awaited<ReturnType<typeof reportsApi[K]>> | undefined;
+  return peekFreshGet(reportPaths[key], params, key === "analysis" ? "swr-preview" : 0) as Awaited<ReturnType<typeof reportsApi[K]>> | undefined;
 }
 
 export const reportsApi = {
@@ -58,7 +58,7 @@ export const reportsApi = {
     getFreshReport<DataCenterSummary>(reportPaths.dataCenter, params),
   analysis: (dimension: AnalysisDimension, params: ReportPeriodParams & { team_id?: number } & ReportPageParams) => {
     const query = { ...params, dimension };
-    return getFreshReport<AnalysisRow[] | (PageResponse<AnalysisRow> & { buyer_months?: { month: string; count: number }[]; distinct_buyers?: number; cycle_months?: CycleMonth[]; loss_days?: LossDay[]; coverage?: { orders: number; profit: string; pending: number; unconfigured: number } })>(reportPaths.analysis, query);
+    return getFreshReport<AnalysisRow[] | (PageResponse<AnalysisRow> & { buyer_months?: { month: string; count: number }[]; distinct_buyers?: number; cycle_months?: CycleMonth[]; loss_days?: LossDay[]; coverage?: { orders: number; profit: string; pending: number; unconfigured: number } })>(reportPaths.analysis, query, true);
   },
   stockGroups: (params: ReportPeriodParams & { stock_group: StockGroup }) => {
     const query = { ...params, dimension: "stock" };

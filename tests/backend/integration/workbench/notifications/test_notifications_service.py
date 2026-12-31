@@ -409,7 +409,13 @@ def test_deposit_reminders_use_outstanding_balance_and_current_pool_access(seede
     assert len(inbox(user, "deposit")) == 2
     assert inbox(user, "funds") == inbox(user, "deposit")
     assert not inbox(denied, "funds")
-    assert any("70.00" in item.message and item.is_pinned for item in inbox(user, "latest"))
+    latest = inbox(user, "latest")
+    assert any("70.00" in item.message and item.is_pinned for item in latest)
+    first, cursor = inbox_page(seeded_db, recipient_user_id=1, category="latest", cursor=None, limit=1, user=user)
+    assert cursor
+    second, end = inbox_page(seeded_db, recipient_user_id=1, category="latest", cursor=cursor, limit=1, user=user)
+    assert first + second == latest
+    assert end is None
     assert not inbox(denied, "deposit")
     assert not inbox(denied, "latest")
     from app.workbench.notifications.automation import resolve_completed_reminders

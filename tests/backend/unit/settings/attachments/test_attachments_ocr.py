@@ -142,13 +142,14 @@ def test_local_payment_photos():
     assert not missed
 
 
-def test_proof_candidates_exclude_ads_balances_and_supporting_images():
+def test_proof_candidates_keep_trade_and_deposit_amounts_without_ads_or_balances():
     for text, expected in [
-        ("余额 明细 详情\n+11288.00\n¥11290.67", (("11288.00",), False)),
-        ("转账成功\n¥2200.00\n支付有礼\n22元\n满220元可用", (("2200.00",), False)),
-        ("已成交\n交付 流程\n¥2840.50", ((), True)),
-        ("新增押金占用\n¥200.00", ((), True)),
-        ("¥300.00\n¥1550.00", (("300.00", "1550.00"), False)),
+        ("余额 明细 详情\n+11288.00\n¥11290.67", ("11288.00",)),
+        ("转账成功\n¥2200.00\n支付有礼\n22元\n满220元可用", ("2200.00",)),
+        ("已成交\n交付 流程\n¥2840.50", ("2840.50",)),
+        ("新增押金占用\n* 占用 金额\n200.00 元\n押金凭证\n¥200.00\n¥3.80", ("200.00",)),
+        ("新增押金占用\n¥200.00", ("200.00",)),
+        ("¥300.00\n¥1550.00", ("300.00", "1550.00")),
     ]:
         assert ocr.proof_candidates(ocr.OcrResult(text, ocr._extract_amounts(text))) == expected
 

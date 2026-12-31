@@ -99,14 +99,14 @@ it("PC 凭证核对分列显示订单、流水、日期与账户，操作在同�
   expect(document.querySelector(".ant-pagination")).toBeNull();
 });
 
-it("单笔流水保留原差额，辅助图单列且不自动核实", async () => {
+it("单笔流水逐图展示转账和成交金额，保留差额且不自动核实", async () => {
   vi.mocked(proofChecksApi.list).mockResolvedValueOnce({ items: [{ ...row,
-    proof_files: [{ id: 1, file_name: "转账", amounts: ["4815.00"] },
-      { id: 2, file_name: "成交", amounts: [], auxiliary: true }],
+    proof_files: [{ id: 1, file_name: "转账", amounts: ["1974.50"] },
+      { id: 2, file_name: "成交", amounts: ["2840.50"] }],
   }], total: 1 });
   renderLight(<ProofCheckPanel number={row.flow_no} clear={vi.fn()} />, { user: "admin" });
-  expect(await screen.findByText(/图1 4,?815.00/)).toBeVisible();
-  expect(screen.getByText("图2 辅助图，未计入")).toBeVisible();
+  expect(await screen.findByText(/图1 1,?974\.50/)).toBeVisible();
+  expect(screen.getByText(/图2 2,?840\.50/)).toBeVisible();
   expect(screen.getByText("凭证合计")).toBeVisible();
   expect(screen.getByText("¥315.00")).toBeVisible();
   expect(proofChecksApi.process).not.toHaveBeenCalled();

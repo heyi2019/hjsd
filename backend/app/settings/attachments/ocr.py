@@ -198,11 +198,18 @@ def recognize_amount(image: str) -> OcrResult:
     return OcrResult(first_text, ())
 
 
-def proof_candidates(result: OcrResult) -> tuple[tuple[str, ...], bool]:
+def proof_candidates(result: OcrResult) -> tuple[str, ...]:
     """后台核对单独过滤非交易信息，不提升录入时的自动回填置信度。"""
     lines = [re.sub(r"\s+", "", line) for line in result.text.splitlines()]
-    if ("已成交" in lines and "交付流程" in lines) or any("新增押金占用" in line for line in lines):
-        return (), True
+    # 表单的金额字段下方可能嵌有原凭证缩略图及广告，优先取明确标注的金额。
+    for index, line in enumerate(lines):
+        if re.match(r"^[*＊]?(?:占用金额|实收金额)", line):
+            for field in lines[index:index + 2]:
+                values = _extract_amounts(field)
+                if len(values) == 1 and values[0] in result.amounts:
+                    return values
+                if values:
+                    break
     kept = []
     for raw, line in zip(result.text.splitlines(), lines):
         if kept and re.search(r"支付有礼|本月消费|累计消费|平均单价|满减券|一键领", line):
@@ -215,11 +222,11 @@ def proof_candidates(result: OcrResult) -> tuple[tuple[str, ...], bool]:
             kept.append(raw)
 
     if not result.amounts or not _extract_amounts(result.text):
-        return result.amounts, False
+        return result.amounts
     # 余额明细下方常有另一行无标签的账户余额。
     if "余额明细详情" in lines and kept and re.fullmatch(r"[+−-][\d,]+\.\d{2}", kept[0]):
         kept = kept[:1]
     if "账单详情" in lines and "服务费" in lines and kept and re.fullmatch(r"[+−-][\d,]+\.\d{2}", kept[0]):
         kept = kept[:1]
     values = _extract_amounts("\n".join(kept))
-    return tuple(v for v in result.amounts if v in values), False
+    return tuple(v for v in result.amounts if v in values)

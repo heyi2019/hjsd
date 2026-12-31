@@ -37,10 +37,9 @@ def scan_one(db: Session) -> bool:
     if item is None:
         return False
     bind_team(db, item.team_id)
-    auxiliary = False
     try:
         payload = attachment_path(item).read_bytes()
-        amounts, auxiliary = proof_candidates(recognize_amount(base64.b64encode(payload).decode("ascii")))
+        amounts = proof_candidates(recognize_amount(base64.b64encode(payload).decode("ascii")))
     except Validation as exc:
         # 引擎缺失时暂停重试，不能将部署故障记成每笔凭证异常。
         if isinstance(exc.__cause__, FileNotFoundError):
@@ -49,7 +48,7 @@ def scan_one(db: Session) -> bool:
     except NotFound:
         amounts = ()
     record_audit(db, action=SCAN, entity_type="cashflow", entity_id=item.entity_id,
-                 after={"attachment_id": item.id, "amounts": list(amounts), "auxiliary": auxiliary})
+                 after={"attachment_id": item.id, "amounts": list(amounts)})
     return True
 
 

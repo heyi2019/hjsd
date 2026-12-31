@@ -153,7 +153,6 @@ class ProofFileOut(BaseModel):
     id: int
     file_name: str
     amounts: list[str]
-    auxiliary: bool = False
 
 
 class ProofCheckOut(BaseModel):

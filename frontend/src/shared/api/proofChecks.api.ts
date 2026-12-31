@@ -7,7 +7,7 @@ export type ProofCheck = {
   flow_no: string; amount: string; occurred_on: string; pool_id: number; pool_name: string;
   ledger_type: "STUDIO" | "BUSINESS"; order_id: number | null; account_id: number | null; order_no: string | null;
   proof_amount: string | null; difference: string | null; issues: ProofIssue[];
-  proof_files: { auxiliary?: boolean; id: number; file_name: string; amounts: string[] }[];
+  proof_files: { id: number; file_name: string; amounts: string[] }[];
   version: string; scanned_at?: string | null; read_at?: string | null; notified: boolean; reviewed_by: string | null; reviewed_at: string | null; reason: string | null;
 };
 const path = "/reconciliations/proof-checks";

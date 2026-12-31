@@ -541,7 +541,7 @@ def test_proof_ignores_same_order_rebate_even_when_difference_matches(seeded_db,
     assert proof_checks(seeded_db, viewer) == [row]
 
 
-def test_proof_multi_image_total_excludes_supporting_screenshots(seeded_db, tmp_path, monkeypatch):
+def test_proof_multi_image_total_includes_trade_and_deposit_screenshots(seeded_db, tmp_path, monkeypatch):
     from dataclasses import replace
     from app.finance.reconciliation import proof_scan
     from app.finance.reconciliation.proof_checks import proof_checks
@@ -551,7 +551,7 @@ def test_proof_multi_image_total_excludes_supporting_screenshots(seeded_db, tmp_
     viewer = replace(_user(), permissions=ALL_PERMS | {"cashflow.read", "reconciliation.read"})
     results = iter([OcrResult("已成交\n交付流程\n¥2840.50", ("2840.50",)),
                     OcrResult("¥1000.00", ("1000.00",)), OcrResult("¥2000.00", ("2000.00",)),
-                    OcrResult("¥200.00", ("200.00",))])
+                    OcrResult("新增押金占用\n¥200.00", ("200.00",))])
     monkeypatch.setattr(proof_scan, "recognize_amount", lambda _: next(results))
     flow = create_cashflow(
         seeded_db, pool_id=1, occurred_on=TODAY, direction="IN", ledger_type="BUSINESS",
@@ -561,13 +561,13 @@ def test_proof_multi_image_total_excludes_supporting_screenshots(seeded_db, tmp_
     for _ in range(4):
         assert proof_scan.scan_one(seeded_db)
     row, = proof_checks(seeded_db, viewer)
-    assert row["proof_amount"] == "3200.00" and row["difference"] == "300.00"
-    assert row["proof_files"][-1]["auxiliary"]
-    flow.amount = Decimal("3200.00")
+    assert row["proof_amount"] == "6040.50" and row["difference"] == "3140.50"
+    assert row["proof_files"][-1]["amounts"] == ["2840.50"]
+    flow.amount = Decimal("6040.50")
     seeded_db.flush()
     assert not proof_checks(seeded_db, viewer)
     for item in seeded_db.scalars(select(Attachment).where(Attachment.id != row["proof_files"][-1]["id"],
                                                          Attachment.entity_id == flow.flow_no)):
         item.deleted_at = item.created_at
     seeded_db.flush()
-    assert proof_checks(seeded_db, viewer)[0]["issues"] == ["unreadable"]
+    assert proof_checks(seeded_db, viewer)[0]["proof_amount"] == "2840.50"

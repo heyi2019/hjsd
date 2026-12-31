@@ -260,16 +260,31 @@ def run_selected(cache, module, title, cwd, args, env, runner, check, *, verifie
             print('后端补测原因 无法解析依赖，执行原清单', flush=True)
             return runner(cwd, args, env)
         misses = {}
+        original_keys = keys
 
         def release_aliases():
             if title != '后端选测' or not hasattr(module, 'warm_receipt'):
                 return {}
-            return evidence['release_aliases'](root, tree, context['commit'], keys, identity, neutral,
+            return evidence['release_aliases'](root, tree, context['commit'], original_keys, identity, neutral,
                                                module.warm_receipt, release_sha=env.get('E2E_RELEASE_SHA'))
 
+        from_full = set()
+        recover = None
+        if title == '后端选测' and case_migrations is not None and hasattr(module, 'warm_receipt'):
+            keys = evidence['offline_keys'](root, tree, keys, identity, neutral, calendar.get('offline'))
+
+            def recover_full(pending):
+                from_full.update(evidence['full_contract_hits'](
+                    root, tree, context['commit'], pending, identity, neutral, module))
+                return from_full
+            recover = recover_full
+
         hits = evidence['lookup'](folder, keys, legacy_runtimes, neutral_runtime=neutral_runtime,
-                                  aliases=release_aliases, runtime_aliases=runtime_aliases,
+                                  aliases=release_aliases, runtime_aliases=runtime_aliases, recover=recover,
                                   past=past, day_reasons=day_reasons, migrations=migrations, misses=misses)
+        if from_full:
+            check()
+            evidence['save'](module, folder, keys, from_full)
         report_sections('后端文件', {p: p for p in files}, hits, misses)
         if (legacy_runtimes or past) and hits:
             # 已完整校验旧键，转存为稳定键，后续调用无需同一工具进程。

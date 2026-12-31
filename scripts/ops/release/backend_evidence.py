@@ -3,8 +3,10 @@ import ast
 from collections import Counter
 from functools import lru_cache
 import json
+import re
 import runpy
 import subprocess
+import sys
 from pathlib import Path
 
 
@@ -1213,6 +1215,98 @@ def scan_inputs(source):
     return ast.get_docstring(parsed), (markers, calls)
 
 
+SPECIAL_COMMAND = {'cwd': '<ROOT>', 'args': ['bash', 'scripts/ops/test-local.sh', '-q']}
+
+
+def offline_keys(root, tree, keys, identity, neutral, offline):
+    """只收窄已审查的离线脚本契约。部署脚本、测试夹具和导入闭包仍由文件证据核验。"""
+    if not offline or identity[0] != '后端选测' or identity[3] != SPECIAL_COMMAND:
+        return keys
+    inputs = runtime_inputs(root, tree, identity)
+    for name in EVIDENCE | {'VERSION', RUNNER, 'backend/scripts/performance_server.py'}:
+        inputs.pop(name, None)
+    inputs.update({p: tree[p] for p in tree if p.endswith('/conftest.py') and p.startswith('tests/backend/')})
+    current = runtime_digest(root, tree, identity)
+    result = dict(keys)
+    registered = {'tests/backend/unit/system/release/' + name for name in CONTRACTS}
+    for path, row in keys.items():
+        if path not in registered:
+            continue
+        day = 'neutral' if neutral and row['环境或运行配置'] != current else 'day'
+        result[path] = {**row, '环境或运行配置': digest(['offline-contract-v1', offline[day], identity[3], inputs])}
+    return result
+
+
+def full_contract_hits(root, tree, commit, keys, identity, neutral, module):
+    """仅从同环境的已核验全量阶段提取未受影响的专项。缺少文件凭据或存在更新尝试时补测。"""
+    if identity[0] != '后端选测' or identity[3] != SPECIAL_COMMAND or not neutral:
+        return set()
+    # 保留策略、备份恢复专项只读取模拟版本；仅限下方受控差异，不能泛化到部署脚本变化。
+    reviewed = RELEASE_CHECKS | {'release/test_image_retention.py', 'release/test_release_backup_contract.py'}
+    candidates = set(keys) & {'tests/backend/unit/system/' + name for name in reviewed}
+    if not candidates:
+        return set()
+
+    def git(*args):
+        return subprocess.check_output(['git', *args], cwd=root, timeout=15, stderr=subprocess.DEVNULL).decode()
+
+    try:
+        cache = module.shared_directory()
+        for rev in git('rev-list', '--first-parent', '--max-count=24', commit).splitlines()[1:]:
+            receipt = module.warm_receipt(rev)
+            if not receipt.is_file():
+                continue
+            saved = json.loads(receipt.read_text())
+            if '后端选测' in saved['stages']:
+                break
+            ref = saved['stages'].get('后端全量')
+            if not ref:
+                continue
+            if not isinstance(ref, dict) or not re.fullmatch('[0-9a-f]{64}', ref['key']):
+                break
+            proof = json.loads((cache / 'entries' / (ref['key'] + '.json')).read_text())
+            command = {'cwd': '<ROOT>/backend', 'args': [sys.executable, 'run_regression.py', 'ci',
+                                                          '--backend-only', '--parallel']}
+            if (proof['key'] != ref['key'] or proof['stage'] != '后端全量' or proof['command'] != command or 'warm_source' in proof
+                    or proof['context']['commit'] != rev or saved['commit'] != rev
+                    or proof['context']['environment'] != identity[1] or module.digest(proof) != ref['digest']):
+                break
+            old = {p: meta for row in git('ls-tree', '-rz', rev).split('\0') if row
+                   for meta, p in [row.split('\t', 1)]}
+            changed = {p for p in old.keys() | tree.keys() if old.get(p) != tree.get(p)}
+            gate_test = 'tests/backend/unit/system/release/test_release_gate_cache.py'
+            allowed = VERSION_PATHS | EVIDENCE | {gate_test, 'scripts/ops/release/web_evidence.py',
+                                                   'docs/testing/测试预热规范.md', 'docs/testing/测试用例库.csv',
+                                                   'docs/testing/测试用例库.md'}
+            if not changed <= allowed or any(not t.get(p, '').startswith('100644 blob ')
+                                              for p in changed for t in (old, tree)):
+                break
+            module.validate_evidence(proof, root, rev, saved['version'], saved['plan'])
+            sources = {p: git('show', f'{rev}:{p}') for p in changed if p.endswith('.py')}
+            if gate_test in changed:
+                before, after = scan_inputs(sources[gate_test]), scan_inputs((root / gate_test).read_bytes())
+                if before[0] != after[0]:
+                    candidates.discard('tests/backend/unit/system/testing/test_promise_declaration.py')
+                if before[1] != after[1]:
+                    candidates.discard('tests/backend/unit/system/testing/test_db_channel.py')
+            original = proofs(root, old, candidates, ['后端全量', identity[1], saved['version'], command],
+                              neutral, sources=sources)
+            hits = set()
+            for path, expected in original.items():
+                file = cache / 'backend-full-v1' / (digest(path) + '.json')
+                if not file.is_file():
+                    continue
+                data = json.loads(file.read_text())
+                if data.get('inputs') == expected and data.get('digest') == digest([path, expected]):
+                    hits.add(path)
+            if hits:
+                print(f'后端专项复用全量来源 {rev[:9]}，逐文件核验通过 {len(hits)} 个', flush=True)
+            return hits
+    except (OSError, KeyError, TypeError, ValueError, SyntaxError, subprocess.SubprocessError):
+        return set()
+    return set()
+
+
 def release_aliases(root, tree, commit, keys, identity, neutral, receipt, *, release_sha=None):
     """仅用祖先树重建旧通过键。环境、命令、文件集合及未审查的输入须保持一致。"""
     candidates = {p for p in keys if p.startswith('tests/backend/unit/system/')
@@ -1281,8 +1375,8 @@ def release_aliases(root, tree, commit, keys, identity, neutral, receipt, *, rel
     return aliases
 
 
-def lookup(folder, keys, legacy_runtimes=(), *, neutral_runtime=None, past=(), day_reasons=None, migrations=None, misses=None, aliases=None, runtime_aliases=None):
-    hits, reasons = {}, Counter()
+def lookup(folder, keys, legacy_runtimes=(), *, neutral_runtime=None, past=(), day_reasons=None, migrations=None, misses=None, aliases=None, runtime_aliases=None, recover=None):
+    hits, reasons, pending = {}, Counter(), {}
     restored = 0
     for name, key in keys.items():
         path = folder / (digest(name) + '.json')
@@ -1342,6 +1436,13 @@ def lookup(folder, keys, legacy_runtimes=(), *, neutral_runtime=None, past=(), d
             pass
         except (ValueError, KeyError, TypeError, OSError, StopIteration):
             reason = '记录损坏'
+        pending[name] = reason
+    if recover and pending:
+        for name in recover(pending):
+            if name in pending:
+                hits[name] = keys[name]
+                del pending[name]
+    for name, reason in pending.items():
         if misses is not None:
             misses[name] = reason
         reasons[reason] += 1

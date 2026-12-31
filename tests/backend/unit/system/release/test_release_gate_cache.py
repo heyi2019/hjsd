@@ -189,6 +189,7 @@ def test_gate_cache_ignores_invocation_labels_but_keeps_execution_constraints(tm
         assert three.lookup('后端选测', tmp_path, ['test']) is None
 
 
+
 @pytest.mark.parametrize('cached', [('后端全量',), ('前端全量',), ('后端全量', '前端全量')])
 def test_browser_resume_rechecks_original_cached_full_stages(tmp_path, monkeypatch, cached):
     """模拟先缓存一端或两端，再发生浏览器失败，按失败声明行续跑。"""
@@ -1782,6 +1783,58 @@ def test_backend_dependency_proofs_follow_imports_and_fixtures(tmp_path):
                                            lambda sha: tmp_path / sha).get(target)
 
     assert replay() == previous[target]
+    command = {'cwd': '<ROOT>', 'args': ['bash', 'scripts/ops/test-local.sh', '-q']}
+    selected = ['后端选测', 'env', '1.0.1', command]
+    projected = {'day': 'env', 'neutral': 'stable'}
+    def scoped(inputs, test=target, identity=selected):
+        row = {'环境或运行配置': evidence['runtime_digest'](repo, inputs, identity)}
+        return evidence['offline_keys'](repo, inputs, {test: row}, identity, None, projected)[test]
+    shared = {**current_tree, 'scripts/ops/release/backend_evidence.py': 'a'}
+    assert scoped(shared) == scoped({**shared, 'scripts/ops/release/backend_evidence.py': 'b'})
+    assert scoped(shared) != scoped({**shared, 'backend/requirements.lock.txt': 'new'})
+    assert scoped(shared) != scoped({**shared, 'tests/backend/conftest.py': 'new'})
+    reader = target.replace('test_deploy_migration_contract', 'test_release_gate_cache')
+    assert scoped(shared, reader) != scoped({**shared, 'scripts/ops/release/backend_evidence.py': 'b'}, reader)
+    assert scoped(shared) != scoped(shared, identity=[*selected[:3], {'args': ['pytest', '-k', 'one']}])
+
+    # 较近全量可补足过期的专项，要求校验完整报告、环境、文件签名及源提交。
+    from types import SimpleNamespace
+    import sys
+    module = cache_module()
+    def offline(env):
+        calendar = {}
+        module.environment_digests(tmp_path, env, backend_calendar=calendar)
+        return calendar['offline']
+    knobs = dict.fromkeys(('GOMAXPROCS', 'HEIJIN_E2E_CONCURRENCY', 'HEIJIN_RELEASE_PARALLEL',
+                           'RAYON_NUM_THREADS', 'VITEST_MAX_WORKERS'), '2')
+    assert offline(knobs) == offline({})
+    assert offline(dict(knobs, TZ='UTC')) != offline({})
+    assert offline(dict(knobs, PYTEST_ADDOPTS='-x')) != offline({})
+
+    cache = module.shared_directory()
+    full_command = {'cwd': '<ROOT>/backend', 'args': [sys.executable, 'run_regression.py', 'ci',
+                                                      '--backend-only', '--parallel']}
+    full_id = ['后端全量', 'env', '1.0.0', full_command]
+    proof = {'context': {'commit': base, 'environment': 'env'}, 'stage': '后端全量',
+             'key': '1' * 64, 'command': full_command}
+    ref = {'key': proof['key'], 'digest': module.digest(proof)}
+    module.atomic_json(cache / 'entries' / (proof['key'] + '.json'), proof)
+    module.atomic_json(module.warm_receipt(base), {'commit': base, 'version': '1.0.0', 'plan': {},
+                                                  'stages': {'后端全量': ref}})
+    checked = []
+    stub = SimpleNamespace(shared_directory=module.shared_directory, warm_receipt=module.warm_receipt,
+                           digest=module.digest, validate_evidence=lambda *args: checked.append(args))
+    def full_hits(inputs, candidate=selected):
+        return evidence['full_contract_hits'](repo, inputs, 'HEAD', {target}, candidate, 'stable', stub)
+    assert not full_hits(current_tree)
+    evidence['save'](module, cache / 'backend-full-v1', proofs(repo, old, {target}, full_id, 'stable'), {target})
+    assert full_hits(current_tree) == {target} and checked[-1][0] == proof
+    assert not full_hits(current_tree, ['后端选测', 'different', *selected[2:]])
+    assert not full_hits({**current_tree, 'deploy/start.sh': 'other'})
+    assert not full_hits(current_tree, [*selected[:3], {'args': ['pytest', '-x']}])
+    module.atomic_json(cache / 'entries' / (proof['key'] + '.json'), dict(proof, tampered=True))
+    assert not full_hits(current_tree)
+
     assert replay('different') != previous[target]
     assert replay(command='other') != previous[target]
     (repo / 'deploy/start.sh').write_text('false')

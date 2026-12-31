@@ -124,6 +124,12 @@ def environment_digests(root: Path, environment: dict, *, diagnostics=None, back
     legacy = dict(inputs, env={**env, **channels}) if channels else None
     if backend_calendar is not None:
         # 后端及 Web 逐项凭据共用。用本机相同环境重算旧键，绝不从缓存读取并信任环境。
+        # 只提供给登记过的离线发布契约。其他测试和整阶段签名保留实际执行环境。
+        scheduling = {'GOMAXPROCS', 'RAYON_NUM_THREADS', 'VITEST_MAX_WORKERS',
+                      'HEIJIN_E2E_CONCURRENCY', 'HEIJIN_RELEASE_PARALLEL'}
+        offline = dict(inputs, env={k: v for k, v in env.items() if k not in scheduling})
+        backend_calendar['offline'] = {'day': digest(offline),
+                                       'neutral': digest({k: v for k, v in offline.items() if k != 'day'})}
         backend_calendar['neutral'] = digest({k: v for k, v in inputs.items() if k != 'day'})
         backend_calendar['previous'] = [
             digest(dict(snapshot, day=(today - timedelta(days=n)).isoformat()))

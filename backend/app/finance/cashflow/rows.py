@@ -1,11 +1,13 @@
 """资金流水统一明细结构。"""
 from typing import Any
 
+from sqlalchemy import Row
+
 from app.domain.trade_models.cashflow import Cashflow
 from app.shared.orders.order_amounts import is_deposit_loss_flow
 
 
-def flow_row(flow: Cashflow, order_no: str | None) -> dict[str, Any]:
+def flow_row(flow: Cashflow | Row, order_no: str | None) -> dict[str, Any]:
     """明细行的统一结构；列表与工作室面板共用，避免两处字段慢慢漂移。"""
     source = flow.source_type
     return {

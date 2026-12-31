@@ -58,15 +58,20 @@ def cashflow_page(
         .limit(limit).offset(offset).subquery("page")
     )
     # 汇总始终有一行，即使当前页为空也能返回正确的笔数和金额。
+    # 响应只使用投影字段，避免百条页面逐行构造 ORM 实例。
     stmt = (
-        select(Cashflow, Order.order_no, reversal_exists().label("is_reversed"),
+        select(Cashflow.id, Cashflow.flow_no, Cashflow.pool_id, Cashflow.occurred_on,
+               Cashflow.created_at, Cashflow.ledger_type, Cashflow.accounting_attribute,
+               Cashflow.category, Cashflow.direction, Cashflow.amount, Cashflow.source_type,
+               Cashflow.entry_source, Cashflow.source_id, Cashflow.reviewed_by, Cashflow.reviewed_at,
+               Cashflow.order_id, Cashflow.note, Cashflow.form_extra, Cashflow.created_by,
+               Cashflow.operator_user_ids, Order.order_no, reversal_exists().label("is_reversed"),
                totals.c.flow_count, totals.c.count_in, totals.c.count_out, totals.c.income, totals.c.expense)
         .select_from(totals)
         .outerjoin(page, true())
         .outerjoin(Cashflow, Cashflow.id == page.c.id)
         .outerjoin(Order, Order.id == Cashflow.order_id)
         .order_by(order(Cashflow.occurred_on), order(Cashflow.id))
-        .execution_options(populate_existing=True)
     )
     if include_proof_files or include_proof_hint:
         # 仅对本页已授权的流水取凭证索引，不展开一对多关联，避免影响合计和分页。
@@ -84,9 +89,10 @@ def cashflow_page(
     rows = session.execute(stmt).all()
     items = []
     for row in rows:
-        if row.Cashflow is None:
+        if row.id is None:
             continue
-        item = {**flow_row(row.Cashflow, row.order_no), "is_reversed": row.is_reversed}
+        item = flow_row(row, row.order_no)
+        item["is_reversed"] = row.is_reversed
         if include_proof_files:
             item.update(proof_files=row.proof_files or [], has_proof=bool(row.proof_files))
         elif include_proof_hint:

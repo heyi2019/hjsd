@@ -18,6 +18,7 @@ from sqlalchemy import select
 
 from app.business.inventory.account_create import create_account
 from app.domain.foundation import AuditLog
+from app.core.errors import Validation
 from app.domain.trade_models.installment import Installment
 from app.domain.trade_models.order import Order, OrderEvent
 from app.domain.trade_models.cashflow import OrderProfitAllocation
@@ -854,3 +855,69 @@ def test_remainder_goes_to_last_staff_by_id(seeded_db):
     view = get_allocations_view(seeded_db, order_id)
     amounts = {row["user_id"]: Decimal(row["allocation_amount"]) for row in view["items"]}
     assert amounts == {1: Decimal("50.00"), 2: Decimal("250.00"), None: Decimal("200.00")}
+
+
+@pytest.mark.parametrize("kind,mode,stock,profit", [
+    ("HS", "SELF", "RECOVERY", "50.03"), ("HS", "SELF", "RECOVERY", "-50.03"),
+    ("TH", "DISTRIBUTION", "PICKUP", "50.03"), ("TH", "DISTRIBUTION", "PICKUP", "-50.03"),
+    ("DG", "DISTRIBUTION", "CONSIGNMENT", "50.03"),
+])
+def test_new_order_operator_and_share_consistency(seeded_db, kind, mode, stock, profit):
+    """新单入库、售出和运营分工，盈利与亏损的尾差、对账、工资、本人收益和审计一致。"""
+    from app.business.profit_allocation.candidates import allocation_candidates
+    from app.core.security import CurrentUser
+    from app.finance.payroll.periods import commission_period_for_day
+    from app.finance.payroll.reading import period_commissions
+    from app.operations.reports.commission import personal_commission_total
+
+    db = seeded_db
+    day = date(2026, 12, 18)
+    account = create_account(db, game_account="fresh-share", business_mode=mode, inventory_type=stock, actor="seeduser1")
+    order = create_order(db, order_type=kind, owner_id=1, trade_date=day, actor="seeduser1", account_id=account.id)
+    order.form_extra = {"business_responsible_ids": [2], "sell_responsible_ids": [3], "operation_responsible_ids": [2]}
+    db.flush()
+    cost = 0 if kind == "DG" else 100
+    events = [("BUY", cost, 2)] if cost else []
+    events.append(("SELL", Decimal(profit) + cost, 3))
+    for action, amount, uid in events:
+        event, flow = post_event(db, order.id, event_type=action, amount=Decimal(amount),
+                                 occurred_on=day, actor="seeduser1", pool_id=1)
+        assert event.operator_user_ids == flow.operator_user_ids == [uid]
+    people = allocation_candidates(db, order)
+    assert people == {"BUY": [2], "SELL": [3], "OPERATION": [2], "COMPANY": []}
+    items = [{"allocation_type": action, "employee_ids": people[action], "allocation_rate": rate}
+             for action, rate in [("BUY", "20"), ("SELL", "23"), ("OPERATION", "0")]]
+    with pytest.raises(Validation, match="必须包含"):
+        policy_allocations.set_allocations(db, order.id, items=items[:1])
+    assert allocation_candidates(db, order) == people
+    policy_allocations.set_allocations(db, order.id, items=items, actor="seeduser1")
+    db.commit()
+    view = get_allocations_view(db, order.id)
+
+    def by_employee(rows, key):
+        amounts = {}
+        for row in rows:
+            uid = row["user_id"]
+            amounts[uid] = amounts.get(uid, Decimal(0)) + Decimal(row[key])
+        return amounts
+
+    totals = by_employee(view["items"], "allocation_amount")
+    expected = {2: Decimal("18.51"), 3: Decimal("11.51"), None: Decimal("20.01")} if Decimal(profit) > 0 else {
+        2: Decimal("-13.51"), 3: Decimal("-11.51"), None: Decimal("-25.01")}
+    assert totals == expected
+    assert sum(totals.values()) == Decimal(profit)
+    report = commission_reconciliation(db, order_id=order.id)
+    assert by_employee(report["order_groups"][0]["orders"], "profit_base") == totals
+    assert {r["user_id"]: (r["profit_base"], r["order_count"]) for r in report["people_summary"]} == {
+        uid: (totals[uid], 1) for uid in (2, 3)}
+
+    period = commission_period_for_day(db, day, previous=False)
+    payroll = period_commissions(db, period)
+    salaries = {r["user_id"]: Decimal(r["profit"]) for r in payroll["items"]}
+    for uid in [2, 3]:
+        user = CurrentUser.build(id=uid, username=f"seeduser{uid}", roles=["ADMIN"], owner_scope="ALL")
+        assert personal_commission_total(db, user=user, from_date=day, to_date=day) == salaries[uid] == totals[uid]
+    logs = db.scalars(select(AuditLog).where(AuditLog.entity_id == order.order_no,
+        AuditLog.action == "PROFIT_ALLOCATION_SET")).all()
+    assert len(logs) == 1
+    assert {r["user_id"]: Decimal(r["delta"]) for r in logs[0].after_json["share_changes"]} == totals

@@ -48,13 +48,31 @@ def test_salary_payment_serializes_with_order_allocation(v1_engine, concurrency_
             order_id, user_id, pool_id = order.id, person.id, pool.id
             session.commit()
         reached = Event()
-        def rewrite():
+        def rewrite(revision=None):
             with factory() as session:
                 def on_sql(_conn, _cursor, statement, _params, _context, _many):
                     if "from orders" in statement.lower() and "for update" in statement.lower():
                         reached.set()
                 event.listen(session.connection(), "before_cursor_execute", on_sql)
-                set_allocations(session, order_id, items=allocations, actor="pytest")
+                set_allocations(session, order_id, items=allocations, actor="pytest", expected_revision=revision)
+
+        # 两名编辑者从同一版本出发。等待订单锁的一方必须读到赢家的新版本。
+        from app.business.profit_allocation.view import get_allocations_view
+        from app.core.write_revision import write_revision
+        with factory() as first, ThreadPoolExecutor(max_workers=1) as executor:
+            revision = write_revision(get_allocations_view(first, order_id))
+            set_allocations(first, order_id, expected_revision=revision, actor="first",
+                            items=[{"user_id": user_id, "allocation_amount": "300"}])
+            future = executor.submit(rewrite, revision)
+            try:
+                assert reached.wait(10)
+                with pytest.raises(TimeoutError):
+                    future.result(timeout=0.3)
+            finally:
+                first.commit()
+            with pytest.raises(Conflict, match="分润配置"):
+                future.result(timeout=10)
+            reached.clear()
 
         with factory() as first, ThreadPoolExecutor(max_workers=1) as executor:
             from app.finance.payroll.periods import payroll_period

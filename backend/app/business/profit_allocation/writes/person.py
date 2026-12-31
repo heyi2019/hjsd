@@ -27,6 +27,7 @@ def set_person_allocations(
     actor: str,
     profit: Decimal,
     rule: MatchedRule | None = None,
+    new_sale: bool = False,
     company_rate_override: Decimal | None = None,
 ) -> list[dict[str, Any]]:
     """按人分润：姓名 + 比例或金额（二者都选填，同一行不可同时填）。"""
@@ -140,7 +141,7 @@ def set_person_allocations(
         created.append(company)
     company.allocation_rate = company_rate
     company.allocation_amount = Decimal("0")
-    return replace_allocations(session, order, created, actor=actor, profit=profit, company_rate=company_rate, rule=rule)
+    return replace_allocations(session, order, created, actor=actor, profit=profit, company_rate=company_rate, rule=rule, new_sale=new_sale)
 
 
 __all__ = ["set_person_allocations"]

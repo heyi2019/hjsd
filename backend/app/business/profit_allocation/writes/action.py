@@ -30,6 +30,7 @@ def set_action_allocations(
     actor: str = "system",
     profit: Decimal,
     rule: MatchedRule | None = None,
+    new_sale: bool = False,
     company_rate: Decimal,
     remainder_recipient: Mapping[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
@@ -153,7 +154,7 @@ def set_action_allocations(
             allocation_amount=Decimal("0") if allocation_type == "COMPANY" else to_money(item.get("allocation_amount") or 0),
         )
         created.append(row)
-    return replace_allocations(session, order, created, actor=actor, profit=profit, company_rate=company_rate, rule=rule)
+    return replace_allocations(session, order, created, actor=actor, profit=profit, company_rate=company_rate, rule=rule, new_sale=new_sale)
 
 
 __all__ = ["set_action_allocations"]

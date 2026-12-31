@@ -241,7 +241,7 @@ def set_allocations(
         )
         if typed:
             result = set_action_allocations(
-                session, order, items=normalized_items, actor=actor, profit=order_profit, rule=rule,
+                session, order, items=normalized_items, actor=actor, profit=order_profit, rule=rule, new_sale=new_sale,
                 company_rate=configured_rate, remainder_recipient=remainder_recipient,
             )
         else:
@@ -253,7 +253,7 @@ def set_allocations(
                 company_rate=configured_rate, typed=False,
             )
             result = set_person_allocations(
-                session, order, items=normalized_items, actor=actor, profit=order_profit, rule=rule,
+                session, order, items=normalized_items, actor=actor, profit=order_profit, rule=rule, new_sale=new_sale,
                 company_rate_override=company_override if rule_one else configured_rate,
             )
     except Exception:

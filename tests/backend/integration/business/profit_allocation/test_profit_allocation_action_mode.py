@@ -457,5 +457,77 @@ def test_profit_change_locked_and_rebate_visibility(seeded_db, seeded_client, mo
             continue
         change = next(r for r in rows if rebate.rebate_no in r["reason"])
         assert change["after"]["locked"]
+        assert all(line["delta"] == "0.00" for line in change["after"]["share_changes"])
         assert change["before"]["allocations"] == change["after"]["allocations"]
         assert (change["before"]["profit"], change["after"]["profit"]) == ("500.00", "550.00")
+
+
+@pytest.mark.parametrize("grouped", [True, False])
+def test_repeated_allocation_preserves_revision_and_one_audit(seeded_client, seeded_db, headers, grouped):
+    """重复提交同一份配置不重建明细、不追加审计，带旧版本的修改仍拒绝。"""
+    oid = _order_with_profit(seeded_db)
+    url = f"/api/orders/{oid}/profit-allocations"
+    body = {"items": [{"user_id": 1, "allocation_rate": "60"}]}
+    if grouped:
+        body = {"amounts_changed": False, "rates_changed": True, "items": [
+            {"allocation_type": kind, "employee_ids": [1], "allocation_rate": "20"}
+            for kind in ("BUY", "SELL", "OPERATION")]}
+    revision = seeded_client.get(url, headers=headers).json()["revision"]
+    first = seeded_client.put(url, headers=headers, json=body)
+    assert first.status_code == 200, first.text
+    assert seeded_client.put(url, headers=headers, json={**body, "expected_revision": revision}).status_code == 409
+    replay = seeded_client.put(url, headers=headers, json=body)
+    assert replay.status_code == 200, replay.text
+    assert replay.json()["revision"] == first.json()["revision"]
+    assert replay.json()["items"] == first.json()["items"]
+    logs = seeded_db.scalars(select(AuditLog).where(AuditLog.entity_id == seeded_db.get(Order, oid).order_no,
+        AuditLog.action == "PROFIT_ALLOCATION_SET")).all()
+    assert len(logs) == 1
+
+
+def test_new_sale_reconfirmation_after_refund(seeded_db, seeded_client, headers):
+    """回库暂停分润，再售后按整单收支核算，同配置首次重新确认留痕一次。"""
+    from uuid import uuid4
+
+    oid = _order_with_profit(seeded_db)
+    order = seeded_db.get(Order, oid)
+    items = [{"user_id": 1, "allocation_rate": "60"}]
+    policy_allocations.set_allocations(seeded_db, oid, items=items)
+    sale = seeded_db.scalar(select(OrderEvent).where(OrderEvent.order_id == oid, OrderEvent.event_type == "SELL"))
+    response = seeded_client.post(f"/api/orders/{oid}/events", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
+        "event_type": "CANCEL", "amount": "200", "occurred_on": D.isoformat(), "offset_event_id": sale.id,
+        "pool_id": 1, "reason": "退款回库", "finalize_sale_cancel": True,
+    })
+    assert response.status_code == 201, response.text
+    assert not commission_reconciliation(seeded_db, order_id=oid)["order_groups"]
+    with pytest.raises(Validation):
+        policy_allocations.set_allocations(seeded_db, oid, items=items)
+    post_event(seeded_db, oid, event_type="SELL", amount=Decimal("400"), occurred_on=date(2026, 12, 1),
+               actor="pytest", pool_id=1, operator_user_ids=[2])
+    for _ in range(2):
+        policy_allocations.set_allocations(seeded_db, oid, items=items)
+    report = commission_reconciliation(seeded_db, order_id=oid)["order_groups"]
+    assert len(report) == 1 and report[0]["profit_base"] == Decimal("700")
+    logs = seeded_db.scalars(select(AuditLog).where(AuditLog.entity_id == order.order_no,
+        AuditLog.action == "PROFIT_ALLOCATION_SET").order_by(AuditLog.id)).all()
+    assert len(logs) == 2 and logs[-1].after_json["profit"] == "700.00"
+
+
+def test_saved_share_after_operator_edit(seeded_client, seeded_db, headers):
+    """操作人修改刷新候选并拒绝旧表单，已确认的分润人员保留到主动调整。"""
+    oid = _order_with_profit(seeded_db)
+    items = [{"allocation_type": action, "employee_ids": [1], "allocation_rate": "20"}
+             for action in ("BUY", "SELL", "OPERATION")]
+    policy_allocations.set_allocations(seeded_db, oid, items=items)
+    seeded_db.commit()
+    url = f"/api/orders/{oid}/profit-allocations"
+    old = seeded_client.get(url, headers=headers).json()
+    response = seeded_client.patch(f"/api/orders/{oid}/execution-edit", headers=headers, json={
+        "events": [], "orders": [{"order_id": oid, "expected": {"form_extra": {"business_responsible_ids": [1], "sell_responsible_ids": [1]}},
+        "form_extra": {"business_responsible_ids": [2], "sell_responsible_ids": [3]}}]})
+    assert response.status_code == 200, response.text
+    view = seeded_client.get(url, headers=headers).json()
+    assert view["action_candidates"]["BUY"] == [2] and view["action_candidates"]["SELL"] == [3]
+    assert view["items"] == old["items"]
+    assert seeded_client.put(url, headers=headers, json={
+        "items": items, "amounts_changed": False, "expected_revision": old["revision"]}).status_code == 409

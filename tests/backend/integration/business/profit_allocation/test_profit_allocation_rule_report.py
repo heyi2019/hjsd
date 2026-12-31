@@ -387,6 +387,14 @@ def test_ledger_locked_allocations_skip_recalculation_and_keep_live_profit(
     assert Decimal(lock.snapshot["profit"]) == Decimal("700.00")
     assert Decimal(lock.snapshot["amounts"]["1"]) == Decimal("420.00")
     profits, distributed = [], []
+    match_rules = ledger_status.rules_for_orders
+    snapshots = []
+
+    def record_matching(db, orders, **kwargs):
+        snapshots.append(kwargs.get("lock_snapshots"))
+        return match_rules(db, orders, **kwargs)
+
+    monkeypatch.setattr(ledger_status, "rules_for_orders", record_matching)
     aggregate = ledger_status.order_cashflow_profit_by_order
     distribute = ledger_status.distribution_for_rule
 
@@ -418,6 +426,7 @@ def test_ledger_locked_allocations_skip_recalculation_and_keep_live_profit(
     assert pending.status_code == 200, pending.text
     assert pending.json()["total"] == pending.json()["summary"]["total_count"] == 0
     assert profits == distributed == [active]
+    assert snapshots[-1] == {}
     view = get_allocations_view(seeded_db, latest)
     assert not view["allocation_allowed"]
     assert {r["user_id"]: Decimal(r["allocation_amount"]) for r in view["items"]} == {None: 280, 1: 420}
@@ -428,11 +437,13 @@ def test_ledger_locked_allocations_skip_recalculation_and_keep_live_profit(
     seeded_db.get(Order, latest).status = "INSTALLMENT"
     seeded_db.flush()
     distributed.clear()
+    snapshots.clear()
     filtered = seeded_client.get("/api/orders", headers=headers, params=params)
     assert filtered.status_code == 200, filtered.text
     assert filtered.json()["total"] == filtered.json()["summary"]["total_count"] == 2
     assert filtered.json()["items"][0]["id"] == older
     assert distributed == [active, older]
+    assert snapshots[0] is None
 
 
 @pytest.mark.parametrize("field", ["allocation_amount", "allocation_rate"])

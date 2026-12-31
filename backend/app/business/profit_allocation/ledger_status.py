@@ -42,7 +42,7 @@ class LedgerAllocations:
     available_rules: list[ProfitAllocationRule] | None = None
 
     def load_basis(self, db: Session, orders: Sequence[Order | AllocationCandidate], *,
-                   entry_dates: dict[int, date] | None = None) -> None:
+                   entry_dates: dict[int, date] | None = None, lock_snapshots: dict[int, dict] | None = None) -> None:
         missing = [order for order in orders if order.id not in self.profits]
         if not missing:
             return
@@ -67,7 +67,8 @@ class LedgerAllocations:
         if self.available_rules is None:
             self.available_rules = list_rules(db)
         self.rules.update(rules_for_orders(
-            db, missing, profits=self.profits, sale_dates=dates, available_rules=self.available_rules, entry_dates=entry_dates,
+            db, missing, profits=self.profits, sale_dates=dates, available_rules=self.available_rules,
+            entry_dates=entry_dates, lock_snapshots=lock_snapshots,
         ))
 
 
@@ -135,26 +136,32 @@ def matching_allocation_orders(
     candidates = narrowed.outerjoin(PayrollOrderLock, PayrollOrderLock.order_id == Order.id).with_only_columns(
         Order.id, Order.order_no, Order.order_type, Order.status, Order.profit_rule_id,
         Installment.status, sale_date_column,
-        has_rows if status == "pending" else true(), settled, maintain_column_froms=True,
+        has_rows if status == "pending" else true(), settled, PayrollOrderLock.id, maintain_column_froms=True,
     ).execution_options(yield_per=_FETCH_SIZE)
     eligible: list[AllocationCandidate] = []
     assigned: list[AllocationCandidate] = []
     locked: set[int] = set()
-    for oid, number, kind, state, rule_id, contract, sale_date, assigned_row, is_settled in session.execute(candidates):
+    needs_snapshot = False
+    for row in session.execute(candidates):
+        oid, number, kind, state, rule_id, contract, sale_date, assigned_row, is_settled, lock_id = row
         if allocation_block_reason(state, contract, final_with_profit=sale_date is not None) is not None:
             continue
         if sale_date and basis.sale_dates is not None:
             basis.sale_dates[oid] = sale_date
         order = AllocationCandidate(oid, number, kind, state, rule_id)
         eligible.append(order)
+        # 完整的已结算售出单跳过重算。旧快照和最终取消单仍须按原绑定读取。
+        if lock_id is not None and (state == "CANCELLED" or (assigned_row and not is_settled)):
+            needs_snapshot = True
         if assigned_row and is_settled:
             locked.add(oid)
         elif assigned_row:
             assigned.append(order)
     cancelled = [order for order in eligible if order.status == "CANCELLED"]
+    # 候选查询已确认本批重算单均无锁时，省去二次快照查询。后续分页仍自行读取锁。
+    recalculate = [*cancelled, *(order for order in assigned if order.status != "CANCELLED")] if cancelled else assigned
+    basis.load_basis(session, recalculate, lock_snapshots=None if needs_snapshot else {})
     if cancelled:
-        # 已分配单与最终取消单共用一次利润、规则和入库日期批查。
-        basis.load_basis(session, [*cancelled, *(order for order in assigned if order.status != "CANCELLED")])
         zero = {order.id for order in cancelled if not basis.profits[order.id]}
         eligible = [order for order in eligible if order.id not in zero]
         assigned = [order for order in assigned if order.id not in zero]

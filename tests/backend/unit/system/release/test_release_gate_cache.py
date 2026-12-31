@@ -1763,6 +1763,19 @@ def test_backend_dependency_proofs_follow_imports_and_fixtures(tmp_path):
     perf_keys('new', migrations=migrated, performance=versions)
     old_group = evidence['digest']({tool: 'old'})
     assert any(row.get('夹具与专项依赖') == old_group for row in migrated[one])
+    # 已登记的动态资源与服务端指纹分开验证。仅移除旧巡检入口，不能丢掉资源变化。
+    dynamic = 'tests/backend/integration/customers/wechat/test_wechat_followups.py'
+    (tmp_path / dynamic).parent.mkdir(parents=True)
+    (tmp_path / dynamic).write_text('def test_db(client, path): open(path); client.get(path)')
+    def dynamic_options(blob):
+        candidates = {}
+        inputs = {**tree, dynamic: 'case', tool: 'new', 'desktop/customers/data.txt': blob}
+        proofs(tmp_path, inputs, {dynamic}, runtime, 'neutral', migrations={}, performance=versions,
+               case_migrations=candidates)
+        return [row for row, _, _ in candidates[dynamic]]
+    before, after = dynamic_options('old'), dynamic_options('changed')
+    assert before[0]['服务端及数据库夹具'] == after[0]['服务端及数据库夹具']
+    assert before[0]['动态依赖范围'] != after[0]['动态依赖范围']
     (tmp_path / one).write_text(tree[one])
     (tmp_path / two).write_text(tree[two])
 
@@ -1943,6 +1956,38 @@ def test_backend_dependency_proofs_follow_imports_and_fixtures(tmp_path):
     assert scan('def test_a(): pass') == scan('def test_a(): assert True')
     assert scan('"""new"""')[0] != scan('"""old"""')[0]
     assert scan('@pytest.mark.db\ndef test_a(): pass')[1] != scan('def test_a(): pass')[1]
+
+    # 队列跨过两个工具提交仍能重建旧扫描输入；未知脚本和夹具改动不允许迁移。
+    doc = 'tests/backend/unit/system/contracts/test_document_contract.py'
+    guard = 'tests/backend/unit/system/testing/test_db_channel.py'
+    for name in (reader, doc, guard):
+        (repo / name).parent.mkdir(parents=True, exist_ok=True)
+        (repo / name).write_text('def test_a(): pass')
+    (repo / guard).write_text('def test_a(): pass\ndef test_live(request): return request.session.items')
+    baseline = snapshot()
+    (repo / reader).write_text('def test_a(): assert True')
+    snapshot()
+    (repo / reader).write_text('def test_a(): assert 1')
+    head = snapshot()
+    history = evidence['tooling_history'](repo, 'HEAD')
+    assert len(history) == 2
+    def migrated_cases():
+        options = {}
+        pending = proofs(repo, head, {guard, doc, reader}, runtime, 'neutral')
+        evidence['add_tooling_cases'](repo, head, pending, runtime, evidence['tooling_history'](repo, 'HEAD'), options)
+        return options
+    options = migrated_cases()
+    assert reader not in options and guard in options
+    assert options[guard][-1][1] == {'test_a'}
+    prior, eligible, _ = options[doc][-1]
+    assert prior['跨目录契约输入'] == digest(baseline)
+    assert 'test_http_permission_index_matches_registered_dependencies' not in eligible
+    (repo / reader).write_text('@pytest.mark.db\ndef test_a(): pass')
+    head = snapshot()
+    assert guard not in migrated_cases()
+    (repo / 'deploy/start.sh').write_text('unknown')
+    head = snapshot()
+    assert not migrated_cases()
 
     # 跨日只复用无时钟依赖的文件，间接调用和夹具也要参与判断。
     calendar = {}

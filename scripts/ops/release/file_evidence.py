@@ -199,12 +199,13 @@ def run_selected(cache, module, title, cwd, args, env, runner, check, *, verifie
                           for meta, p in [row.split('\t', 1)]}
             except (OSError, UnicodeError, subprocess.SubprocessError):
                 pass  # 首次提交和浅检出只核对当前树。
-        history = ()
+        history = origins = ()
         if case_migrations is not None:
             cases = runpy.run_path(str(Path(__file__).with_name('backend_cases.py')), run_name='warm_backend_cases')
             case_folder = folder.with_name(folder.name + '-cases-v1')
             if parent:
-                history = evidence['business_history'](root, context['commit'], cases['origins'](case_folder, files))
+                origins = cases['origins'](case_folder, files)
+                history = evidence['business_history'](root, context['commit'], origins)
         performance = evidence['performance_versions'](root, tree, context['commit']) if folder.is_dir() else ()
         keys = evidence['proofs'](root, tree, files, identity, neutral, day_reasons, history=history, performance=performance,
                                   parent=parent, migrations=migrations, case_migrations=case_migrations,
@@ -279,8 +280,11 @@ def run_selected(cache, module, title, cwd, args, env, runner, check, *, verifie
         env = dict(env, PYTHONPATH=os.pathsep.join(filter(None, (
             env.get('PYTHONPATH'), str(Path(__file__).resolve().parent)))))
     if env.get('HEIJIN_COMMIT_WARMUP') == '1':
-        case_plan = cases['prepare'](root, case_folder,
-                                     {p: keys[p] for p in pending}, cache.run_dir, case_migrations, runtime_aliases,
+        pending_keys = {p: keys[p] for p in pending}
+        if parent:
+            tooling = evidence['tooling_history'](root, context['commit'], origins)
+            evidence['add_tooling_cases'](root, tree, pending_keys, identity, tooling, case_migrations)
+        case_plan = cases['prepare'](root, case_folder, pending_keys, cache.run_dir, case_migrations, runtime_aliases,
                                      calendar_cases=calendar_cases, previous_days=previous_days)
         case_plan['origin'] = context['commit']
         calendar_cases.clear()  # 释放只在交接核验时需要的调用图。

@@ -1274,7 +1274,8 @@ def proofs(root, tree, files, identity, neutral=None, reasons=None, *, parent=No
         group, field = legacy_groups.get(path), '夹具与专项依赖'
         if '服务端及数据库夹具' in inputs:
             group, field = server, '服务端及数据库夹具'
-        if performance and group is not None and '动态依赖范围' not in inputs:
+        # 显式登记的动态输入独立保留，只重建服务端组。整树动态兜底不能拆。
+        if performance and group is not None and ('动态依赖范围' not in inputs or group is server):
             snapshot = {p: prior.get(p, tree[p]) for p in group}
             for oid in performance:
                 yield {**inputs, field: digest({**snapshot, PERFORMANCE_SERVER: oid})}
@@ -1357,6 +1358,104 @@ def release_candidates(keys, changed=()):
     if 'scripts/ops/local_release.py' in changed:
         reviewed = reviewed - LOCAL_CONTRACTS
     return set(keys) & {'tests/backend/unit/system/' + name for name in reviewed}
+
+
+# 仅审查过的预热实现、专项测试和说明文件。增删、改名、夹具及未知输入均停止回查。
+WARM_INPUTS = EVIDENCE | {
+    'scripts/ops/release/backend_cases.py', 'scripts/ops/release/web_evidence.py',
+    'frontend/scripts/testing/shared-ui-impact.mjs', 'docs/testing/测试预热规范.md', 'docs/接口授权索引.md',
+    'tests/backend/unit/system/release/test_release_gate_cache.py',
+    'tests/backend/unit/system/release/test_release_local_contract.py',
+}
+
+
+def tooling_history(root, commit, origins=()):
+    """只回查纯工具变更的完整祖先快照。历史文件仅供重建指纹，绝不执行。"""
+    def git(*args):
+        return subprocess.check_output(['git', *args], cwd=root, text=True, timeout=10, stderr=subprocess.DEVNULL)
+
+    result = []
+    try:
+        bases = git('rev-list', '--first-parent', f'--max-count={EvidenceHistory.limit + 1}', commit).splitlines()[1:]
+        for rev in sorted(set(origins) - set(bases) - {commit}):
+            if re.fullmatch('[0-9a-f]{40}', rev) and git('merge-base', rev, commit).strip() == rev:
+                bases.append(rev)
+        for rev in bases:
+            raw = git('diff', '--raw', '--no-abbrev', '--no-renames', '-z', rev, commit)
+            fields = raw.rstrip('\0').split('\0') if raw else []
+            prior = {}
+            for meta, name in zip(fields[::2], fields[1::2], strict=True):
+                mode, current, oid, _, status = meta.split()
+                if name not in WARM_INPUTS or (mode, current, status) != (':100644', '100644', 'M'):
+                    break
+                prior[name] = '100644 blob ' + oid
+            else:
+                if prior and prior not in result:
+                    result.append(prior)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        pass
+    return result
+
+
+def add_tooling_cases(root, tree, keys, identity, snapshots, migrations):
+    """只为已审查的读盘方式重建旧输入。用例仍须匹配原签名、运行环境和通过记录。"""
+    documents = 'tests/backend/unit/system/contracts/test_document_contract.py'
+    ocr = 'tests/backend/unit/settings/attachments/test_attachments_ocr.py'
+    reviewed = {'tests/backend/unit/system/' + name for name in (
+        'release/test_public_release_security.py', 'release/test_release_backup_contract.py',
+        'testing/test_manifest_parity.py', 'test_settings.py', *('testing/' + name for name in SCANS))}
+    reviewed = keys.keys() & (reviewed | {documents, ocr})
+    if not reviewed:
+        return
+    # 读取本轮收集结果的测试不能仅凭旧源码复用，尤其是自动夹具修改后。
+    collection_safe = {}
+    for path in reviewed:
+        if Path(path).name in SCANS:
+            module = ast.parse((root / path).read_bytes())
+            collection_safe[path] = {
+                node.name for node in module.body if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+                and not any(isinstance(item, ast.Attribute) and item.attr == 'session'
+                            for item in ast.walk(node))}
+    for prior in snapshots:
+        if not prior.keys() <= WARM_INPUTS or not prior.keys() <= tree.keys():
+            continue
+        candidates = reviewed - prior.keys()
+        snapshot = {**tree, **prior}
+        try:
+            sources = {}
+            for name, meta in prior.items():
+                if not name.endswith('.py'):
+                    continue
+                sources[name] = subprocess.check_output(
+                    ['git', 'cat-file', 'blob', meta.split()[2]], cwd=root, timeout=5, stderr=subprocess.DEVNULL)
+                if name.startswith('tests/'):
+                    exclude_changed_scans(candidates, sources[name], (root / name).read_bytes())
+            # 旧源码可能引用不同文件。按旧 AST 重建闭包，不用当前集合替换对象号。
+            scans = {p for p in candidates if '引用依赖' in keys[p]}
+            previous = proofs(root, snapshot, scans, identity, sources=sources) if scans else {}
+        except (OSError, KeyError, ValueError, SyntaxError, RecursionError, subprocess.SubprocessError):
+            continue
+        whole = digest(snapshot)
+        for path in candidates:
+            inputs = {k: v for k, v in keys[path].items() if k != '测试文件'}
+            allowed = collection_safe.get(path)
+            if path in previous:
+                inputs = {k: v for k, v in previous[path].items() if k != '测试文件'}
+                inputs['环境或运行配置'] = keys[path]['环境或运行配置']
+            elif path == ocr and '动态依赖范围' in inputs and len(inputs) == 2:
+                # 私人图片由样本门禁另行核验，不能凭仓库版本证明未变。
+                inputs['动态依赖范围'] = whole
+                allowed = {n.name for n in ast.parse((root / path).read_bytes()).body
+                           if isinstance(n, ast.FunctionDef) and n.name != 'test_local_payment_photos'}
+            elif '跨目录契约输入' in inputs:
+                inputs['跨目录契约输入'] = whole
+                if path == documents:
+                    allowed = {'test_documented_endpoints_are_registered', 'test_documented_role_permissions_match_backend',
+                               'test_dictionary_matches_orm_tables_and_columns', 'test_dictionary_tracks_active_migration_chain',
+                               'test_review_and_pr_follow_migration_and_permission_contracts'}
+            else:
+                continue
+            migrations.setdefault(path, []).append((inputs, allowed, set()))
 
 
 def scan_inputs(source):

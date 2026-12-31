@@ -379,7 +379,8 @@ def browser_cases(root: Path, base: str, commit: str, browser: list[str], specs:
 
 # 这些文件不改变服务运行代码；跨端读取、测试清单和发布执行器仍按专项验证。
 RELEASE_TESTS = 'tests/backend/unit/system/release'
-WEB_SCHEDULER = {'frontend/scripts/testing/test-full-sharded.mjs', 'frontend/scripts/testing/warm-reporter.mjs',
+WEB_SCHEDULER = {'frontend/scripts/testing/warm-case-runner.mjs',
+                 'frontend/scripts/testing/test-full-sharded.mjs', 'frontend/scripts/testing/warm-reporter.mjs',
                  'scripts/ops/release/web_evidence.py', 'scripts/ops/release/warm_scheduler.py'}
 RELEASE_SUPPORT = WEB_SCHEDULER | {
                    'scripts/ops/release/backend_cases.py', 'scripts/ops/release/evidence_store.py',

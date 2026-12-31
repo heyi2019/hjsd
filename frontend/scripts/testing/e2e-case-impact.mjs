@@ -30,7 +30,7 @@ function cases(file) {
     if (!callback || !(ts.isArrowFunction(callback) || ts.isFunctionExpression(callback))) return;
     skeleton += file.text.slice(offset, callback.getStart(file)) + "\0";
     offset = callback.end;
-    entries.push({ line: line(file, node), text: callback.getText(file) });
+    entries.push({ line: line(file, node), text: callback.getText(file), callback });
     return false;
   });
   return { entries, skeleton: skeleton + file.text.slice(offset) };
@@ -100,16 +100,18 @@ function callers(path, source) {
 }
 
 if (process.argv[2] === "--warm-keys") {
-  const { createHash } = await import("node:crypto");
-  const hash = text => createHash("sha256").update(text).digest("hex");
+  const { caseInputs } = await import("./shared-ui-impact.mjs");
   const keys = {};
   for (const path of JSON.parse(readFileSync(0, "utf8"))) {
     const text = readFileSync(path, "utf8");
-    const { entries, skeleton } = cases(parse(path, text));
+    const file = parse(path, text);
+    const { entries } = cases(file);
+    const split = caseInputs(file, entries.map(item => item.callback));
+    if (!split || /\beval\s*\(/.test(text)) continue;
     if (/describe\.serial|mode\s*:\s*["']serial/.test(text)) continue;
     const lines = {};
-    for (const { line, text: body } of entries) (lines[line] ??= []).push(hash(body));
-    keys[path] = { common: hash(skeleton), lines };
+    entries.forEach(({ line }, i) => (lines[line] ??= []).push(split.bodies[i]));
+    keys[path] = { common: split.common, lines };
   }
   process.stdout.write(JSON.stringify(keys));
 } else {

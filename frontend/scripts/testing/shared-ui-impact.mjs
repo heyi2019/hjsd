@@ -3,7 +3,72 @@ import { existsSync, lstatSync, readFileSync } from "node:fs";
 import { dirname, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import postcss from "postcss";
+import { createHash } from "node:crypto";
 import ts from "typescript";
+
+// 模块初始化和钩子始终共享。仅将局部、非导出的函数体分给实际引用它们的回调。
+export function caseInputs(source, callbacks) {
+  const hash = value => createHash("sha256").update(value).digest("hex");
+  const helpers = new Map();
+  for (const node of source.statements) {
+    if (!ts.isFunctionDeclaration(node) || !node.name || !node.body || node.modifiers?.some(
+      mod => mod.kind !== ts.SyntaxKind.AsyncKeyword)) continue;
+    if (helpers.has(node.name.text)) return null;
+    helpers.set(node.name.text, node.body);
+  }
+  const masks = new Set([...callbacks, ...helpers.values()]);
+  const references = node => {
+    const names = new Set();
+    function visit(child) {
+      if (child !== node && masks.has(child)) return;
+      if (ts.isIdentifier(child) && helpers.has(child.text) &&
+          !(ts.isFunctionDeclaration(child.parent) && child.parent.name === child)) names.add(child.text);
+      ts.forEachChild(child, visit);
+    }
+    visit(node);
+    for (const name of names) ts.forEachChild(helpers.get(name), visit);
+    return [...names].sort().map(name => [name, helpers.get(name).getText(source)]);
+  };
+  let common = "", offset = 0;
+  for (const node of [...masks].sort((a, b) => a.pos - b.pos)) {
+    if (node.pos < offset) return null;
+    common += source.text.slice(offset, node.getStart(source)) + "\0";
+    offset = node.end;
+  }
+  common += source.text.slice(offset);
+  const shared = references(source);
+  return {
+    common: hash(shared.length ? JSON.stringify([common, shared]) : common),
+    bodies: callbacks.map(node => {
+      const refs = references(node);
+      return hash(refs.length ? JSON.stringify([node.getText(source), refs]) : node.getText(source));
+    }),
+  };
+}
+
+// 动态声明和重名用例交给运行器整文件核验。
+export function testBodies(name, text) {
+  const source = ts.createSourceFile(name, text, ts.ScriptTarget.Latest, true);
+  if (source.parseDiagnostics.length || /\beval\s*\(/.test(text)) return null;
+  const cases = new Map();
+  let invalid = false;
+  function visit(node) {
+    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) &&
+        ["it", "test"].includes(node.expression.text) && ts.isExpressionStatement(node.parent)) {
+      const [title, fn] = node.arguments;
+      if (!title || !ts.isStringLiteral(title) || !fn || !ts.isArrowFunction(fn) ||
+          cases.has(title.text) || node.arguments.length !== 2) invalid = true;
+      else cases.set(title.text, fn);
+      return;
+    }
+    ts.forEachChild(node, visit);
+  }
+  visit(source);
+  if (invalid || !cases.size) return null;
+  const split = caseInputs(source, [...cases.values()]);
+  if (!split) return null;
+  return { common: split.common, cases: Object.fromEntries([...cases.keys()].map((key, i) => [key, split.bodies[i]])) };
+}
 
 const cardSuite = "tests/frontend/module/shared/ui/lists/ListPanelCard.test.tsx";
 const atomSuite = "tests/frontend/module/shared/ui/ui.atoms.test.tsx";
@@ -350,6 +415,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     const scopedDeps = {};
     const previewDeps = {};
     const styleDeps = {};
+    const bodies = {};
     const sharedReader = [...setup].some(file => external.has(file));
     for (const test of JSON.parse(readFileSync(0, "utf8"))) {
       if (!graph.has(test)) throw Error("测试未纳入依赖图 " + test);
@@ -368,6 +434,10 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
         apiDeps[test] = api.filter(p => files.has(p));
       }
       const traced = local.filter(p => files.has(p));
+      if (apiDeps[test] && ![...files].some(p => broad.has(p))) {
+        const split = testBodies(test, readFileSync(resolve(root, test), "utf8"));
+        if (split) bodies[test] = split;
+      }
       if (!sharedReader && ![...files].some(p => dynamic.has(p))) imports[test] = traced;
       if ([...files].some(p => broad.has(p))) {
         deps[test] = local;
@@ -375,7 +445,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
         deps[test] = traced;
       }
     }
-    process.stdout.write(JSON.stringify({ local, deps, imports, externalTests, calendarFree, auditTests, styles, styleDeps, preview, previewDeps, scoped, scopedDeps, api, apiDeps }));
+    process.stdout.write(JSON.stringify({ local, deps, imports, bodies, externalTests, calendarFree, auditTests, styles, styleDeps, preview, previewDeps, scoped, scopedDeps, api, apiDeps }));
   } else if (args[0] === "--pages") {
     const { smokeTests } = await import("./test-layers.mjs");
     const suites = sharedUiImpact(process.argv[2], new Set(), new Set(args.slice(1)), true);

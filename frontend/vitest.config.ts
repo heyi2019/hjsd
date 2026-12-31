@@ -84,6 +84,7 @@ export default defineConfig({
     },
   },
   test: {
+    ...(warmup && process.env.HEIJIN_VITEST_CASES ? { runner: here("./scripts/testing/warm-case-runner.mjs") } : {}),
     environment: "jsdom",
     globals: true,
     // 提交预检的 node_modules 链接到主工作区。隔离模块缓存，避免并行运行时互相清空。

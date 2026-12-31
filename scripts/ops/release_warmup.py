@@ -18,6 +18,7 @@ import tempfile
 import time
 import xml.etree.ElementTree as ET
 from statistics import median
+from contextlib import contextmanager
 
 import local_release as release
 
@@ -145,22 +146,53 @@ def check_documents(commit, version, plan):
     print(f'文档契约：{len(cases)} 项通过，不签发发布凭据', flush=True)
 
 
+@contextmanager
+def queue_lock(state):
+    with (state / 'queue.lock').open('a') as stream:
+        fcntl.flock(stream, fcntl.LOCK_EX)
+        yield
+
+
 class WarmProgress:
     def __init__(self, state, commit, plan):
         self.state, self.commit = state, commit
-        self.parallel = release.parallel_gates_enabled(plan)
+        self.parallel = os.environ.get('HEIJIN_WARM_PARALLEL', '1') == '1' and not plan.get('resume')
         self.history = state / 'durations.json'
         self.scope = CACHE.digest([self.parallel, plan['mode'], plan.get('backend_special', False),
                                    plan.get('tooling_only', False), plan.get('e2e_mode'),
                                    *[len(plan.get(k, [])) for k in ('backend_paths', 'frontend_paths', 'e2e_paths')]])
         self.handed_off = False
-        self.finish_web = False
         try:
             self.samples = json.loads(self.history.read_text())
             if not isinstance(self.samples, dict):
                 self.samples = {}
         except (OSError, ValueError):
             self.samples = {}
+
+    def superseded(self):
+        try:
+            latest = json.loads((self.state / 'pending.json').read_text())['commit']
+            return latest != self.commit and queued_descendant(self.state, self.commit, latest)
+        except (OSError, TypeError, KeyError, ValueError):
+            return False
+
+    @contextmanager
+    def lane(self, title):
+        name = 'browser' if title == '浏览器 E2E' else 'backend' if title.startswith('后端') else 'frontend'
+        # 每路从领取到结果落盘独占。新候选只等待自己的上一批，过期排队者不执行。
+        with (self.state / (name + '.lock')).open('a') as stream:
+            fcntl.flock(stream, fcntl.LOCK_EX)
+            if self.superseded():
+                self.handed_off = True
+                yield False
+                return
+            marker = self.state / (name + '.json')
+            CACHE.atomic_json(marker, dict(commit=self.commit, title=title, started=time.time(), pid=os.getpid()))
+            print(f'预热接管 {title} {self.commit[:9]}', flush=True)
+            try:
+                yield True
+            finally:
+                marker.unlink(missing_ok=True)
 
     def estimate(self, remaining):
         values = [self.samples.get(self.scope + title) for title in remaining]
@@ -178,18 +210,16 @@ class WarmProgress:
                 self.samples[key] = [seconds, *self.samples.get(key, [])[:4]]
                 CACHE.atomic_json(self.history, self.samples)
             eta = self.estimate(remaining)
-            CACHE.atomic_json(self.state / 'progress.json', dict(commit=self.commit, finished=title,
-                              remaining=remaining, seconds=eta, updated=time.time()))
-            self.finish_web = bool({'前端全量', '前端选测', '浏览器 E2E'}.intersection(remaining))
-            in_batch = self.parallel and title.removesuffix('（失败）') in release.WARM_TESTS
-            if not remaining or self.finish_web or (in_batch and release.WARM_TESTS.intersection(remaining)):
-                # 先收齐在途文件和用例证据，再让最新候选重新核验。旧候选不继续构建。
-                return False
-            latest = json.loads((self.state / 'pending.json').read_text())['commit']
-            if (latest != self.commit and re.fullmatch('[a-f0-9]{40}', latest)
-                    and queued_descendant(self.state, self.commit, latest)):
+            with queue_lock(self.state):
+                stale = self.superseded()
+                if not stale:
+                    CACHE.atomic_json(self.state / 'progress.json', dict(commit=self.commit, finished=title,
+                                      remaining=remaining, seconds=eta, updated=time.time()))
+            if stale:
                 self.handed_off = True
-                print(f'已完成 {title}，保留通过记录，后续检查交给 {latest[:9]}', flush=True)
+                if remaining:
+                    print(f'已完成 {title}，保留通过记录，其余任务由新提交接管', flush=True)
+                return bool(remaining)
         except (OSError, TypeError, ValueError, KeyError):
             pass  # 调度信息不完整时继续当前批次。
         return self.handed_off
@@ -430,11 +460,15 @@ def snapshot(base, commit, output, *, ocr_source=None):
                 with tarfile.open(fileobj=archive) as data:
                     data.extractall(folder, filter='data')
             release.build_images(Path(folder), ['', ''], cache_only=True)
-    CACHE.atomic_json(output / 'passed.json', context)
-    if version == previous:
-        # 凭据仍绑定测试计划中的业务基准，不能当作已核验实际部署树的正式发布凭据。
-        cache = cache_for(commit, version, plan)
-        cache.publish_warmup(release.gate_commands(plan, selection_dir=cache.run_dir))
+    with queue_lock(output.parent):
+        if progress.superseded():
+            print('候选已更新，保留逐项结果，不签发本轮凭据', flush=True)
+            return
+        CACHE.atomic_json(output / 'passed.json', context)
+        if version == previous:
+            # 凭据仍绑定测试计划中的业务基准，不能当作已核验实际部署树的正式发布凭据。
+            cache = cache_for(commit, version, plan)
+            cache.publish_warmup(release.gate_commands(plan, selection_dir=cache.run_dir))
 
 
 def checkout(source, root, commit):
@@ -456,7 +490,7 @@ def checkout(source, root, commit):
 
 def worker(commit):
     with (STATE / 'worker.lock').open('a') as stream, release.candidate_lock(commit):
-        fcntl.flock(stream, fcntl.LOCK_EX)
+        fcntl.flock(stream, fcntl.LOCK_SH)
         if release.git('rev-parse', 'HEAD') != commit or release.git('branch', '--show-current') != 'dev':
             print('已有更新提交，跳过排队任务')
             return
@@ -559,6 +593,13 @@ def main():
                         print(f"已完成 {progress['finished']}，剩余 {len(progress['remaining'])} 阶段，{eta}")
         except (KeyError, ValueError, OSError, TypeError):
             pass
+        for lane in ('backend', 'frontend', 'browser'):
+            try:
+                active = json.loads((STATE / (lane + '.json')).read_text())
+                os.kill(active['pid'], 0)
+                print(f"{active['title']} 正在运行 {active['commit'][:9]}")
+            except (KeyError, ValueError, OSError, TypeError):
+                pass
         print(log)
         lines = log.read_text(errors='replace').splitlines() if log.exists() else []
         for line in lines:
@@ -571,10 +612,13 @@ def main():
             return
         env = hook_environment()
         print('提交预检已排队：' + str(log), flush=True)
+        with queue_lock(STATE):
+            if release.git('rev-parse', 'HEAD') != commit:
+                return
+            CACHE.atomic_json(STATE / 'pending.json', {'commit': commit})
         with log.open('a') as stream:
             subprocess.Popen([sys.executable, '-u', str(ENTRY), 'run', commit], cwd=ROOT, env=env,
                              start_new_session=True, stdin=subprocess.DEVNULL, stdout=stream, stderr=subprocess.STDOUT)
-        CACHE.atomic_json(STATE / 'pending.json', {'commit': commit})
     else:
         worker(args.args[0] if args.args else commit)
 

@@ -197,6 +197,10 @@ def runtime_aliases(root, tree, commit, identity, neutral, previous=(), *, paren
         aliases = {digest([current, {**common, 'AGENTS.md': oid}]) for oid in versions if oid}
         aliases.update(digest([current, {**common, **inputs}]) for inputs in selectors if inputs)
         aliases.update(digest([current, {**common, PERFORMANCE_SERVER: oid}]) for oid in performance)
+        # 选测调度器源码不是业务运行环境。仅回查真实父树，导入或读取它的专项仍核对文件指纹。
+        if identity[0] == '后端选测' and parent and all(
+                t.get(p, '').startswith('100644 blob ') for t in (tree, parent) for p in EVIDENCE):
+            aliases.add(digest([current, {**common, **{p: parent[p] for p in EVIDENCE}}]))
         result[digest([current, common])] = aliases
     return result
 

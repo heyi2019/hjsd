@@ -1188,7 +1188,7 @@ def gate_environment(cache_module) -> dict:
         base_env.pop(key, None)
     for key in ("PYTHONPATH", "DATABASE_URL", "TEST_DATABASE_URL", "E2E_DATABASE_URL", "BASE_URL", "BASELINE_DB",
                 "HEIJIN_COMMIT_WARMUP", "HEIJIN_WARM_QUEUE", "HEIJIN_BROWSER_REPORT", "HEIJIN_WEB_REPORT",
-                "HEIJIN_WEB_PLAN", "HEIJIN_E2E_SHARDS", "TEST_CHANGED_PATHS", "TEST_CHANGED_PATHS_FILE", "HEIJIN_UI_GUARD_DIR"):
+                "HEIJIN_WEB_PLAN", "HEIJIN_VITEST_CASES", "HEIJIN_WARM_PARALLEL", "HEIJIN_E2E_SHARDS", "TEST_CHANGED_PATHS", "TEST_CHANGED_PATHS_FILE", "HEIJIN_UI_GUARD_DIR"):
         base_env.pop(key, None)
     base_env["TEST_REDIS_URL"] = "redis://127.0.0.1:6389/0"
     return base_env
@@ -2084,9 +2084,12 @@ def execute_gates(commit: str, version: str, plan: dict | None, versions: dict |
             args = [arg for arg in args if arg != '--parallel']
             opts = child_env.get('PYTEST_ADDOPTS', '')
             child_env = dict(child_env, PYTEST_ADDOPTS=(opts + f' -n {WARM_WORKERS} --dist=loadfile').strip())
-        elif warm and 'scripts/ops/test-local.sh' in args and '-n' in args:
+        elif warm and 'scripts/ops/test-local.sh' in args:
             args = list(args)
-            args[args.index('-n') + 1] = str(WARM_WORKERS)
+            if '-n' in args:
+                args[args.index('-n') + 1] = str(WARM_WORKERS)
+            elif child_env.get('HEIJIN_WARM_QUEUE'):
+                args.extend(['-n', str(WARM_WORKERS), '--dist=loadfile'])
         return run_serial_gate(cwd, args, child_env)
 
     partial = (cache_enabled and (warm or mode == 'incremental' or (mode == 'selected' and plan.get('severity') == 'P0'))
@@ -2107,12 +2110,14 @@ def execute_gates(commit: str, version: str, plan: dict | None, versions: dict |
                 # 仅测试子进程启用逐项清单与结果报告，构建、锁校验和恢复演练不受影响。
                 child_env = dict(child_env, HEIJIN_COMMIT_WARMUP='1')
             if partial and title in {'前端全量', '前端选测', '浏览器 E2E'}:
+                if warm and getattr(checkpoint, 'state', None):
+                    marker = 'browser-handoff.json' if title == '浏览器 E2E' else 'frontend-handoff.json'
+                    child_env['HEIJIN_WARM_QUEUE'] = json.dumps([str(checkpoint.state), commit, str(run_dir / marker)])
                 web = runpy.run_path(str(Path(__file__).with_name('release') / 'web_evidence.py'), run_name='warm_' + title)
                 test_locations[title] = web['run_web'](
                     cache, cache_module, title, cwd, stage_args(title, cwd, args), child_env, run_serial_gate, check_candidate)
             elif partial and title in {'后端全量', '后端选测'}:
-                if (title == '后端全量' and getattr(checkpoint, 'state', None)
-                        and not getattr(checkpoint, 'finish_web', False)):
+                if warm and getattr(checkpoint, 'state', None):
                     child_env['HEIJIN_WARM_QUEUE'] = json.dumps(
                         [str(checkpoint.state), commit, str(run_dir / 'handoff.json')])
                 selected = runpy.run_path(str(Path(__file__).with_name('release') / 'file_evidence.py'), run_name='warm_backend')
@@ -2224,11 +2229,19 @@ def execute_gates(commit: str, version: str, plan: dict | None, versions: dict |
     stagger_full = mode == "full" and not GATE_PREVIEW["overlap_full_suites"]()
     parallel = not warm and not partial and parallel_gates_enabled(plan)
     tests = [title for title in by_title if title in WARM_TESTS]
-    overlap = (warm or partial) and parallel_gates_enabled(plan) and len(tests) > 1
+    enabled = getattr(checkpoint, 'parallel', parallel_gates_enabled(plan)) if warm else parallel_gates_enabled(plan)
+    overlap = (warm or partial) and enabled and len(tests) > 1
     warm_label = f'预热并行（每路最多 {WARM_WORKERS} 个 worker）' if warm else '发布增量核验 '
 
     def execute_title(title):
-        run_step(title, lambda: run_command(title))
+        if warm and title in WARM_TESTS and hasattr(checkpoint, 'lane'):
+            with checkpoint.lane(title) as current:
+                if not current:
+                    statuses[title] = '已交接'
+                    return
+                run_step(title, lambda: run_command(title))
+        else:
+            run_step(title, lambda: run_command(title))
 
     def batch_results(batch):
         # 仅测试并发，进度、交接与失败判定由主线程按完成顺序处理。
@@ -2275,9 +2288,11 @@ def execute_gates(commit: str, version: str, plan: dict | None, versions: dict |
                         if not warm or not 0 < exc.returncode < 128 or title in reused:
                             raise
                         check_candidate()
-                        marker = 'handoff.json' if title == '后端全量' else 'frontend-handoff.json'
-                        if (title in {'后端全量', '前端全量', '前端选测'} and checkpoint
-                                and (run_dir / marker).is_file() and checkpoint(title[:2] + '文件交接', durations, remaining.copy())):
+                        marker = 'handoff.json' if title.startswith('后端') else 'frontend-handoff.json'
+                        if title == '浏览器 E2E':
+                            marker = 'browser-handoff.json'
+                        if (title in WARM_TESTS and checkpoint
+                                and (run_dir / marker).is_file() and checkpoint(title + '交接', durations, remaining.copy())):
                             statuses[title] = '已交接'
                             failures.pop(title, None)
                             if first_failure:
@@ -2293,6 +2308,9 @@ def execute_gates(commit: str, version: str, plan: dict | None, versions: dict |
                 checkpoint('预热失败' if first_failure else '前端生产构建', durations, [])
             if first_failure:
                 raise first_failure
+            if warm and getattr(checkpoint, 'handed_off', False):
+                handed_off = True
+                return [], ''
         if parallel:
             run_step("前端生产构建", lambda: run_command("前端生产构建"))
         # 测试失败不触碰生产快照。每个成功候选仍用当时的真实数据验证一次。

@@ -275,7 +275,7 @@ def run_selected(cache, module, title, cwd, args, env, runner, check, *, verifie
     flags = ['-o', 'junit_family=xunit1', f'--junitxml={report}']
     if verified_ocr and env.get('HEIJIN_COMMIT_WARMUP') == '1':
         flags.extend([f'--deselect={verified_ocr}', f'--deselect=../{verified_ocr}'])
-    if title == '后端全量' and env.get('HEIJIN_WARM_QUEUE'):
+    if env.get('HEIJIN_WARM_QUEUE'):
         flags.extend(['-p', 'warm_scheduler'])
         env = dict(env, PYTHONPATH=os.pathsep.join(filter(None, (
             env.get('PYTHONPATH'), str(Path(__file__).resolve().parent)))))

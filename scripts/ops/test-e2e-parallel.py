@@ -311,9 +311,17 @@ def main() -> int:
         print(f"E2E 并发上限：{limit}，总分片：{count}（{reason}）", flush=True)
         shards = [specs] if count == 1 else schedule_specs(specs, weights, count, limit)
         processes = []
+        queue = os.environ.get("HEIJIN_WARM_QUEUE") if os.environ.get("HEIJIN_BROWSER_REPORT") else None
+        handoff = False
         try:
             for index in range(count):
                 limit = wait_for_slot(processes, count, limit)
+                if queue and os.environ.get("HEIJIN_COMMIT_WARMUP") == "1":
+                    runpy.run_path(str(ROOT / "scripts/ops/release/warm_scheduler.py"), run_name="__main__")
+                    if Path(json.loads(queue)[2]).exists():
+                        handoff = True
+                        print(f"E2E 交接，等待已启动的 {index} 个分片，剩余 {count - index} 个留给新提交", flush=True)
+                        break
                 test_list = work / f"specs-{index}.txt"
                 test_list.write_text("\n".join(shards[index]) + "\n", encoding="utf-8")
                 env = os.environ.copy()
@@ -345,7 +353,9 @@ def main() -> int:
             stop_shards(processes)
             raise
 
-        reports = [list((work / f"blob-{index}").glob("*.zip")) for index in range(count)]
+        if not processes:
+            return 1
+        reports = [list((work / f"blob-{index}").glob("*.zip")) for index in range(len(processes))]
         if any(len(shard_reports) != 1 for shard_reports in reports):
             print(f"分片报告不完整：各分片报告数量 {[len(items) for items in reports]}", file=sys.stderr)
             return 1
@@ -361,6 +371,8 @@ def main() -> int:
         destination = os.environ.get("HEIJIN_BROWSER_REPORT")
         if destination and os.environ.get("HEIJIN_COMMIT_WARMUP") == "1" and report.exists():
             shutil.copyfile(report, destination)
+        if handoff:
+            return 1  # 只保留已合并并逐条核对的通过记录，不能签发整轮通过凭据。
         if full and not merged.returncode and not any(results):
             verify_full_run(expected, evidence['cases'](json.loads(report.read_text())))
             print(f"全量核对：计划 {len(expected)}，全部通过", flush=True)

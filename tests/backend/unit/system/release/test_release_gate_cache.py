@@ -2357,11 +2357,40 @@ def test_warm_queue_yields_only_between_stages_to_newer_dev(tmp_path, monkeypatc
     monkeypatch.setenv('HEIJIN_RELEASE_PARALLEL', '1')
     batch = warm.WarmProgress(tmp_path, current, dict(plan, e2e_mode="all"))
     times = {'后端选测': 9, '前端选测': 5, '浏览器 E2E': 7, '前端生产构建': 4}
-    assert not batch('前端选测', times, ['后端选测', '浏览器 E2E', '前端生产构建'])
-    assert not batch('浏览器 E2E', times, ['后端选测', '前端生产构建'])
+    assert batch('前端选测', times, ['后端选测', '浏览器 E2E', '前端生产构建'])
+    assert batch('浏览器 E2E', times, ['后端选测', '前端生产构建'])
     assert batch('后端选测', times, ['前端生产构建'])
     batch('前端生产构建', times, [])
     assert batch.estimate(list(times)) == 13
+
+    # 发布进程的串行配置不能阻塞提交预热。旧后端仍持锁时，新提交的另两路先接管。
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+    monkeypatch.setenv('HEIJIN_RELEASE_PARALLEL', '0')
+    monkeypatch.delenv('HEIJIN_WARM_PARALLEL', raising=False)
+    (tmp_path / 'pending.json').unlink()
+    older, newer = [warm.WarmProgress(tmp_path, sha, plan) for sha in (current, later)]
+    assert newer.parallel
+    start = threading.Event()
+    def take(title):
+        start.set()
+        with newer.lane(title) as acquired:
+            return acquired
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        with older.lane('后端选测') as acquired:
+            assert acquired
+            warm.CACHE.atomic_json(tmp_path / 'pending.json', {'commit': later})
+            waiting = pool.submit(take, '后端全量')
+            assert start.wait(3)
+            assert pool.submit(take, '前端全量').result(3)
+            assert pool.submit(take, '浏览器 E2E').result(3)
+            assert not waiting.done()
+            with older.lane('前端选测') as stale:
+                assert not stale
+            assert older.handed_off
+        assert waiting.result(3)
+    assert not list(tmp_path.glob('backend.json'))
+
 
 
 def test_warm_handoff_keeps_passed_stages_without_publishing_receipt(tmp_path, monkeypatch):
@@ -2719,6 +2748,43 @@ def test_web_warm_dependencies_and_case_identity(tmp_path, capsys):
     tree = {a: '1', b: '2', source: '3', 'setup': '4'}
     deps = {a: [a, source], b: [b]}
     graph = dict(local=[a, b, source], deps=deps, externalTests=[b])
+
+    # 同一辅助函数的间接调用放到对应回调。共享钩子、重名和动态用例须保守处理。
+    inspect = """
+        import { testBodies } from './frontend/scripts/testing/shared-ui-impact.mjs';
+        const split = text => testBodies('sample.test.ts', text);
+        const source = "function value(){return 1} function use(){return value()} " +
+                       "it('a', () => use()); it('b', () => 2)";
+        const shared = "beforeEach(() => value()); ";
+        const update = source.replace('return 1', 'return 3');
+        console.log(JSON.stringify([split(source), split(update), split(shared + source), split(shared + update),
+          split(source.replace("'b'", "'a'")), split("it(name, () => 1)")]));
+    """
+    original, updated, shared, changed, duplicate, dynamic = json.loads(subprocess.check_output(
+        ['node', '--input-type=module', '-e', inspect], cwd=_repo.REPO_ROOT, text=True))
+    assert original['common'] == updated['common']
+    assert original['cases']['a'] != updated['cases']['a'] and original['cases']['b'] == updated['cases']['b']
+    assert shared['common'] != changed['common'] and duplicate is None and dynamic is None
+    case_inputs = {}
+    def vitest_cases(version, module, callbacks):
+        graph = dict(local=[a, source], deps={a: [a, source]}, imports={a: [a, source]},
+                     externalTests=[], bodies={a: callbacks})
+        scope['frontend_keys']({a: version, source: module}, graph, 'env', case_keys=case_inputs)
+        return case_inputs[a]
+    baseline = vitest_cases('v1', 'lib', original)
+    assert sum(baseline[k] == v for k, v in vitest_cases('v2', 'lib', updated).items()) == 1
+    assert all(baseline[k] != v for k, v in vitest_cases('v1', 'changed', original).items())
+
+    def browser_scope(value):
+        spec = tmp_path / 'scope.spec.ts'
+        spec.write_text(f'function helper(){{return {value}}}\n'
+                        'test("a", () => helper());\ntest("b", () => 2);')
+        raw = subprocess.check_output(['node', 'frontend/scripts/testing/e2e-case-impact.mjs', '--warm-keys'],
+                                      cwd=_repo.REPO_ROOT, input=json.dumps([str(spec)]), text=True)
+        return json.loads(raw)[str(spec)]
+    prior, revised = browser_scope(1), browser_scope(2)
+    assert prior['common'] == revised['common']
+    assert prior['lines']['2'] != revised['lines']['2'] and prior['lines']['3'] == revised['lines']['3']
 
     # 同时检查真实 TypeScript 导入图：固定样式读取与启动脚本的测试应区别处理。
     business = 'tests/frontend/module/workbench/WorkbenchPage.test.tsx'
@@ -3140,8 +3206,8 @@ def test_web_incremental_preserves_unaffected_files_and_cases(tmp_path, monkeypa
     state = warm.WarmProgress(tmp_path, 'a'*40, {'mode': 'full'})
     warm.CACHE.atomic_json(tmp_path / 'pending.json', {'commit': 'b'*40})
     monkeypatch.setattr(warm, 'queued_descendant', lambda *args: True)
-    assert not state('前端类型检查', {}, ['前端全量', '浏览器 E2E', '前端生产构建'])
-    assert not state('前端全量', {}, ['浏览器 E2E', '前端生产构建'])
+    assert state('前端类型检查', {}, ['前端全量', '浏览器 E2E', '前端生产构建'])
+    assert state('前端全量', {}, ['浏览器 E2E', '前端生产构建'])
     assert state('浏览器 E2E', {}, ['前端生产构建'])
     # 只认当前环境的逐项指纹。旧键不升级，已撤回的通过记录不得复活。
     context = {'environment': 'stable', 'version': '1.2.3'}

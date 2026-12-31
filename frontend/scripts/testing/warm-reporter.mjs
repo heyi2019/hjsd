@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
@@ -7,8 +8,12 @@ export default class WarmReporter {
   actual = [];
   passed = [];
   next = 0;
+  cases = {};
+  reused = 0;
   onInit(ctx) {
     this.ctx = ctx;
+    this.plan = process.env.HEIJIN_VITEST_CASES;
+    this.rows = this.plan ? JSON.parse(readFileSync(this.plan, "utf8")) : {};
     this.report = process.env.HEIJIN_WEB_REPORT;
     delete process.env.HEIJIN_WEB_REPORT;
     this.expected = JSON.parse(process.env.HEIJIN_WEB_EXPECTED ?? "null");
@@ -36,7 +41,32 @@ export default class WarmReporter {
     const file = relative(this.ctx.config.root, mod.moduleId);
     this.actual.push(file);
     const tests = [...mod.children.allTests()];
-    if (mod.state() === "passed" && tests.length && tests.every(t => t.result().state === "passed")) {
+    const reused = new Set();
+    const row = this.rows[file];
+    if (row) {
+      const key = createHash("sha256").update(file).digest("hex");
+      const receipt = this.plan + "." + key;
+      if (existsSync(receipt)) {
+        const ids = JSON.parse(readFileSync(receipt, "utf8"));
+        for (const test of tests) {
+          if (ids.includes(test.id) && row.reuse.includes(test.name) && test.result().state === "skipped") {
+            reused.add(test.id);
+          }
+        }
+        if (ids.length !== reused.size || ids.length !== row.reuse.length) {
+          this.invalid = true;
+          throw new Error("前端用例复用与收集清单不符 " + file);
+        }
+        this.reused += reused.size;
+        // 套件级钩子失败不能给其中的节点补签。
+        const clean = !mod.errors().length && [...mod.children.allSuites()].every(suite => !suite.errors().length);
+        this.cases[file] = clean
+          ? tests.filter(t => reused.has(t.id) || t.result().state === "passed").map(t => t.name)
+          : [];
+      }
+    }
+    if (mod.state() === "passed" && tests.length &&
+        tests.every(t => t.result().state === "passed" || reused.has(t.id))) {
       this.passed.push(file);
     }
     if (!this.queue || Date.now() < this.next) return;
@@ -63,6 +93,10 @@ export default class WarmReporter {
       console.log(`预热清单核对：计划 ${this.expected.length}，执行 ${this.actual.length}，通过 ${this.passed.length}`);
     }
     if (!errors.length && (reason !== "interrupted" || this.cancelled)) {
+      if (this.plan) {
+        writeFileSync(this.report + ".cases", JSON.stringify(this.cases));
+        console.log("前端文件内用例复用 " + this.reused + " 条");
+      }
       writeFileSync(this.report, JSON.stringify(this.passed));
     }
   }

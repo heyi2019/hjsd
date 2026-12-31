@@ -119,6 +119,7 @@ SYSTEM_TESTS = 'tests/frontend/unit/system/'
 # 仅负责 Vitest 选测、分片和清单报告，不参与 Playwright 或业务模块加载。
 VITEST_TOOLS = {
     'frontend/scripts/testing/test-full-sharded.mjs': SYSTEM_TESTS + 'test-full-sharded-scheduling.test.ts',
+    'frontend/scripts/testing/warm-case-runner.mjs': SYSTEM_TESTS + 'test-full-sharded-scheduling.test.ts',
     'frontend/scripts/testing/warm-reporter.mjs': SYSTEM_TESTS + 'test-full-sharded-scheduling.test.ts',
     'frontend/scripts/testing/test-changed.mjs': SYSTEM_TESTS + 'test-changed.test.ts',
 }
@@ -127,6 +128,7 @@ READER_INPUTS = {
     SYSTEM_TESTS + 'vite.config.test.ts': ('docs/版本管理.md',),
     SYSTEM_TESTS + 'playwright.config.test.ts': ('docs/版本管理.md',),
     SYSTEM_TESTS + 'release-workflow.test.ts': (),
+    SYSTEM_TESTS + 'performance-startup.test.ts': ('frontend/scripts/testing/performance/',),
     SYSTEM_TESTS + 'test-full-sharded-scheduling.test.ts': (),
     SYSTEM_TESTS + 'test-changed.test.ts': ('frontend/scripts/testing/shared-ui-impact.mjs',),
     SYSTEM_TESTS + 'ui-guards.test.ts': ('backend/app/domain/enums.py', 'docs/UI设计'),
@@ -160,7 +162,7 @@ PREVIEW = runpy.run_path(str(Path(__file__).resolve().parents[1] / 'e2e_test_sco
 LAYERS = 'frontend/scripts/testing/test-layers.mjs'
 
 
-def frontend_keys(tree, graph, identity, *, legacy=False):
+def frontend_keys(tree, graph, identity, *, legacy=False, case_keys=None):
     """依赖图确定静态引用，额外核验读盘和子进程调用。"""
     if not isinstance(graph['externalTests'], list):
         raise ValueError('缺少可校验的读盘清单')
@@ -215,6 +217,10 @@ def frontend_keys(tree, graph, identity, *, legacy=False):
         if traced is None:
             files = set(files).union(graph.get('mirrors', {}).get(p, ()))
         inputs[p] = [shared, tree[p], digest({d: tree[d] for d in files}), readers.get(p)]
+        split = graph.get('bodies', {}).get(p)
+        if case_keys is not None and split and traced is not None and p not in external:
+            base = digest([shared, p, split['common'], readers.get(p), {d: tree[d] for d in files if d != p}])
+            case_keys[p] = {name: digest([base, name, body]) for name, body in split['cases'].items()}
     return {p: digest([p, values]) for p, values in inputs.items()}, inputs
 
 
@@ -575,7 +581,8 @@ def run_web(cache, module, title, cwd, args, env, runner, check):
             if (root / 'tests/config/catalog.py').is_file():
                 index = runpy.run_path(str(catalog))['AssociationIndex'](root)
                 data['mirrors'] = index.mirror_dependencies(data['local'], files)
-            keys, fingerprints = frontend_keys(tree, data, identity)
+            case_keys = {}
+            keys, fingerprints = frontend_keys(tree, data, identity, case_keys=case_keys)
     except (OSError, subprocess.SubprocessError, KeyError, TypeError, ValueError) as exc:
         print(f'{title}凭据无法核对，执行原计划：{exc}', flush=True)
         return runner(cwd, args, env)
@@ -637,6 +644,20 @@ def run_web(cache, module, title, cwd, args, env, runner, check):
     if browser:
         return run_cases(module, receipt, keys, hits, expected, evidence, directory, cwd, args, env, runner, check, fingerprints)
 
+    if env.get('HEIJIN_COMMIT_WARMUP') == '1' and case_keys:
+        plan = directory / 'vitest-cases.json'
+        folder = receipt.parent / 'vitest-cases'
+        rows = {}
+        for path in keys.keys() - hits.keys():
+            if path not in case_keys:
+                continue
+            record = folder / (digest(path) + '.json')
+            old = (read_results(record) or {}).get('passed', {})
+            rows[path] = {'keys': case_keys[path], 'reuse': [name for name, key in case_keys[path].items()
+                                                           if old.get(name) == key]}
+        if rows:
+            module.atomic_json(plan, rows)
+            env = dict(env, HEIJIN_VITEST_CASES=str(plan))
     return run_frontend(cache, module, receipt, keys, hits, fingerprints, directory,
                         full, cwd, args, env, runner, check)
 
@@ -696,6 +717,17 @@ def run_frontend(cache, module, receipt, keys, hits, fingerprints, directory, fu
             _store['verify_execution'](pending, passed)
         except ValueError as error:
             raise subprocess.CalledProcessError(1, args) from error
+    if env.get('HEIJIN_VITEST_CASES'):
+        plans = json.loads(Path(env['HEIJIN_VITEST_CASES']).read_text())
+        seen = set()
+        for report in directory.glob('*.json.cases'):
+            for path, names in json.loads(report.read_text()).items():
+                if path in seen or path not in plans or not isinstance(names, list) or len(names) != len(set(names)):
+                    raise ValueError('前端用例清单不符')
+                seen.add(path)
+                valid = {name: plans[path]['keys'][name] for name in names}
+                module.atomic_json(receipt.parent / 'vitest-cases' / (digest(path) + '.json'),
+                                   {'passed': valid, 'digest': digest(valid)})
     verified = {**hits, **{p: keys[p] for p in passed}}
     if marker.exists():
         failure = failure or subprocess.CalledProcessError(1, args)

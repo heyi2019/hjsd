@@ -25,12 +25,12 @@ test("普通员工(employee)看不到经营中心与资金中心导航", { tag: 
 });
 
 // 每次均从新文档取得会话，避免用上一个角色保留的页签或汇总做断言。
-async function openAs(page: Page, path: string, permissions: string[], ownerScope = "SELF") {
+async function openAs(page: Page, path: string, permissions: string[], ownerScope = "SELF", role = "CUSTOM_REVIEW") {
   const user = uiResponse("auth/me", new URLSearchParams()) as object;
   await page.goto("about:blank");
   await page.unroute("**/api/auth/me*");
   await page.route("**/api/auth/me*", route => route.fulfill({
-    json: { ...user, role: "CUSTOM_REVIEW", permissions, owner_scope: ownerScope },
+    json: { ...user, role, permissions, owner_scope: ownerScope },
   }));
   await page.goto("/#/" + path);
 }
@@ -205,4 +205,40 @@ test("PC 和 H5 分润直达按查看与管理权限区分读取、编辑及取�
     await expect(cancel).toBeVisible();
     expect(requests).toEqual(["GET", "GET"]);
   }
+});
+
+test("PC 和 H5 经办人打开本人凭证提醒仅标记已读", { tag: "@mock-ui" }, async ({ page }) => {
+  const read = ["notification.read", "finance.center", "finance.read", "reconciliation.read", "cashflow.read"];
+  const row = {
+    flow_no: "SR00015", ledger_type: "BUSINESS", pool_id: 1, pool_name: "测试账户",
+    amount: "4500.00", proof_amount: "4815.00", difference: "315.00",
+    issues: ["mismatch"], proof_files: [], version: "v1", notified: false, occurred_on: "2026-12-01",
+    reviewed_at: null, reviewed_by: null, reason: null,
+  };
+  let reads = 0;
+  await page.route("**/api/reconciliations/proof-checks?*", r => r.fulfill({ json: { items: [row], total: 1 } }));
+  await page.route("**/api/reconciliations/proof-checks/SR00015/read", r => {
+    reads++;
+    return r.fulfill({ json: { ok: true, read_at: "2026-12-31T17:50:00" } });
+  });
+  for (const width of [1366, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await openAs(page, "workbench", read, "SELF", "OPERATOR");
+    const notice = page.locator(".notification__proof:visible").filter({ hasText: row.flow_no }).first();
+    await expect(notice).toContainText("金额不符");
+    await notice.scrollIntoViewIfNeeded();
+    const layout = await notice.evaluate(el => {
+      const rect = el.getBoundingClientRect();
+      const summary = getComputedStyle(el.querySelector(".notification__proof-summary")!);
+      return { inside: rect.left >= 0 && rect.right <= innerWidth, font: parseFloat(summary.fontSize), gap: parseFloat(summary.columnGap) };
+    });
+    expect(layout.inside).toBe(true);
+    expect(layout.font).toBeGreaterThanOrEqual(12);
+    expect(layout.gap).toBeGreaterThan(0);
+    await notice.click();
+    await expect(page).toHaveURL(/proof=SR00015/);
+    await expect(page.getByText("待核实凭证")).toBeVisible();
+    await expect(page.getByRole("button", { name: /核实无误|通知核实/ })).toHaveCount(0);
+  }
+  expect(reads).toBe(2);
 });

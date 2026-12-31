@@ -2,8 +2,9 @@ import type { NotificationItem } from "@/shared/api/types/common";
 import type { useSession } from "@/shared/state/session";
 import type { NotificationCategory } from "@/shared/api/notifications.api";
 
-export function notificationCategories(can: ReturnType<typeof useSession>["can"], mobile: boolean) {
-  const canCheckProof = can("finance.read") && can("reconciliation.read") && can("reconciliation.resolve")
+export function notificationCategories(can: ReturnType<typeof useSession>["can"], mobile: boolean, role: string) {
+  const canCheckProof = can("finance.read") && can("reconciliation.read")
+    && (can("reconciliation.resolve") || (role === "operator" && can("notification.read")))
     && (can("cashflow.read") || can("cashflow.read.studio"));
   const tabs: { key: NotificationCategory; label: string; allowed: boolean }[] = [
     { key: "latest", label: "最新消息", allowed: true },

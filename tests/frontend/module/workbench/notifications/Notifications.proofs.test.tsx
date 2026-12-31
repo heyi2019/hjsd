@@ -76,7 +76,17 @@ it("凭证消息正文保存失败留在原位，重试成功才进入单笔核�
   feedback.mockRestore();
 });
 
-it("缺少核实权限时工作台不查询凭证异常笔数", async () => {
+it("业务经办人可读本人凭证异常，点击只记个人已读并定位流水", async () => {
+  const navigate = vi.fn();
+  vi.mocked(proofChecksApi.list).mockResolvedValueOnce(proofPage);
+  renderLight(<Notifications onPartyNavigate={navigate} />, { user: "operator" });
+  fireEvent.click(await screen.findByRole("button", { name: /ZC00438/ }));
+  await waitFor(() => expect(navigate).toHaveBeenCalledWith("/funds?tab=reconciliations&proof=ZC00438"));
+  expect(proofChecksApi.markRead).toHaveBeenCalledTimes(1);
+  expect(proofChecksApi.process).not.toHaveBeenCalled();
+});
+
+it("经营查看人无核实权限时工作台不查询凭证异常笔数", async () => {
   renderLight(<WorkbenchPage onWorkbenchNavigate={vi.fn()} />, { user: "viewer" });
   await waitFor(() => expect(workbenchApi.summary).toHaveBeenCalled());
   await act(async () => { await Promise.resolve(); });

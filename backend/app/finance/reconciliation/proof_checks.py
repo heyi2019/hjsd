@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from app.core.actor import actor_name
 from app.core.errors import Conflict, PermissionDenied, Validation
 from app.core.money import ZERO, to_money
-from app.core.security import CurrentUser
+from app.core.security import ROLE_OPERATOR, CurrentUser
 from app.domain.attachments import Attachment
 from app.domain.foundation import AuditLog, Pool
 from app.domain.notifications import Notification
@@ -23,7 +23,7 @@ from app.shared.audit import record_audit
 from app.shared.notification_writes import create_notifications
 from app.domain.users import User
 from app.settings.auth.session import current_for_account
-from app.shared.user_identity import former_active_user_ids
+from app.shared.user_identity import former_active_user_ids, own_actor_names
 
 from .proof_scan import SCAN
 
@@ -37,6 +37,10 @@ Action = Literal["notify", "confirm"]
 def can_check(user: CurrentUser) -> bool:
     return user.has("finance.read") and user.has("reconciliation.read") and user.has_any(
         ("cashflow.read", "cashflow.read.studio"))
+
+
+def _own_proofs_only(user: CurrentUser) -> bool:
+    return ROLE_OPERATOR in user.roles and not user.has("reconciliation.resolve")
 
 
 def _scope(row):
@@ -66,7 +70,7 @@ def _candidates(db, user, numbers=None):
         OrderFormField.required, ~OrderFormField.is_custom,
     )).all())
     stmt = select(
-        Cashflow.id, Cashflow.flow_no, Cashflow.pool_id, Pool.name.label("pool_name"),
+        Cashflow.id, Cashflow.created_by, Cashflow.flow_no, Cashflow.pool_id, Pool.name.label("pool_name"),
         Cashflow.ledger_type, Cashflow.occurred_on, Cashflow.amount, Cashflow.direction,
         Cashflow.order_id, Order.order_type, Order.order_no, Order.account_id, Cashflow.created_at,
         Cashflow.source_type, Cashflow.source_id, Cashflow.entry_source, Cashflow.category,
@@ -97,6 +101,7 @@ def _candidates(db, user, numbers=None):
     else:
         stmt = stmt.where(attached)
     stmt = _apply_cashflow_filters(stmt, session=db, user=user)
+    creators = own_actor_names(db, user) if _own_proofs_only(user) else None
     groups = {}
     owners = defaultdict(set)
     for row in db.execute(stmt.order_by(Cashflow.id.desc(), Attachment.id)):
@@ -108,6 +113,9 @@ def _candidates(db, user, numbers=None):
             # 一次划转两条腿共用一份凭证。
             source = ("transfer", row.source_id) if row.source_type == "TRANSFER" else ("flow", row.id)
             owners[row.sha256].add(source)
+        # 重复图仍在原授权范围内判定，只将本人录入的流水送入分页、详情和已读校验。
+        if creators is not None and row.created_by not in creators:
+            continue
         if numbers is None or row.flow_no in numbers:
             groups.setdefault(row.flow_no, []).append(row)
     return groups, owners
@@ -216,6 +224,8 @@ def proof_check_page(db: Session, user: CurrentUser, *, reviewed=False, flow_num
 
 
 def mark_proof_read(db: Session, user: CurrentUser, number: str, version: str, reviewed: bool):
+    if not user.has("reconciliation.resolve") and not (_own_proofs_only(user) and user.has("notification.read")):
+        raise PermissionDenied("无权标记凭证提醒已读")
     # 按用户串行校验版本和已读记录，重复点击不追加审计，也不核销异常。
     db.scalar(select(User.id).where(User.id == user.id).with_for_update())
     rows = proof_checks(db, user, reviewed=reviewed, flow_numbers={number})

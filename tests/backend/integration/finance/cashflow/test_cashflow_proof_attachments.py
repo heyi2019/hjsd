@@ -571,3 +571,59 @@ def test_proof_multi_image_total_includes_trade_and_deposit_screenshots(seeded_d
         item.deleted_at = item.created_at
     seeded_db.flush()
     assert proof_checks(seeded_db, viewer)[0]["proof_amount"] == "2840.50"
+
+
+def test_operator_proof_inbox_only_own_flows_and_personal_read(seeded_db, seeded_client, tmp_path, monkeypatch):
+    from dataclasses import replace
+    from app.domain.enums import AuditAction
+    from app.finance.reconciliation import proof_scan
+    from app.settings.attachments.ocr import OcrResult
+    from app.settings.auth.session import get_current_user
+    from app.shared.audit import record_audit
+
+    monkeypatch.setattr("app.settings.attachments.files._storage_root", lambda: tmp_path)
+    monkeypatch.setattr(proof_scan, "recognize_amount", lambda _: OcrResult("", ("125.00",)))
+    operator = replace(_user(), id=10, username="pytest", roles=("OPERATOR",),
+                       permissions=ALL_PERMS | {"cashflow.read", "reconciliation.read", "notification.read"})
+    reviewer = replace(_user(), roles=("ADMIN",), permissions=operator.permissions | {"reconciliation.resolve"})
+
+    def register(user, color):
+        flow = create_cashflow(
+            seeded_db, pool_id=1, occurred_on=TODAY, direction="IN", ledger_type="BUSINESS",
+            category="OTHER", amount=Decimal("100"), actor=user.username, user=user,
+            proof_images=[_png_data_url(color)],
+        )
+        assert proof_scan.scan_one(seeded_db)
+        return flow.flow_no
+
+    mine = register(operator, "blue")
+    other = register(reviewer, "red")
+    url = "/api/reconciliations/proof-checks"
+    current = reviewer
+    seeded_client.app.dependency_overrides[get_current_user] = lambda: current
+    rows = {row["flow_no"]: row for row in seeded_client.get(url).json()["items"]}
+    assert set(rows) == {mine, other}
+    current = operator
+    assert seeded_client.get(url + "/count").json()["total"] == 1
+    assert seeded_client.get(url + "?limit=1").json()["items"][0]["flow_no"] == mine
+    assert seeded_client.get(url, params={"flow_no": other}).json()["items"] == []
+    assert seeded_client.post(f"{url}/{other}/read", json={"version": rows[other]["version"]}).status_code == 409
+    payload = {"version": rows[mine]["version"]}
+    assert seeded_client.post(f"{url}/{mine}/read", json=payload).status_code == 200
+    assert seeded_client.get(url).json()["items"][0]["read_at"]
+    for action in ["confirm", "notify"]:
+        assert seeded_client.post(f"{url}/{mine}", json={**payload, "action": action}).status_code == 403
+    current = replace(operator, permissions=operator.permissions - {"notification.read"})
+    assert seeded_client.post(f"{url}/{mine}/read", json=payload).status_code == 403
+    current = reviewer
+    assert seeded_client.get(url, params={"flow_no": mine}).json()["items"][0]["read_at"] is None
+    assert seeded_client.post(f"{url}/{mine}", json={**payload, "action": "confirm"}).status_code == 200
+    current = operator
+    assert seeded_client.get(url).json()["total"] == 0
+    assert seeded_client.get(url + "?reviewed=true").json()["total"] == 1
+    current = replace(operator, username="renamed-operator")
+    for uid in [operator.id, 9]:
+        record_audit(seeded_db, action=AuditAction.USER_UPDATE, entity_type="user", entity_id=uid,
+                     actor=operator.username, before={"username": operator.username},
+                     after={"username": current.username if uid == operator.id else "someone-else"})
+        assert seeded_client.get(url + "?reviewed=true").json()["total"] == int(uid == operator.id)

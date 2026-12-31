@@ -63,7 +63,7 @@ class ProofRead(RequestModel):
 @router.post("/{flow_no}/read", response_model=dict[str, bool | datetime])
 def read_proof(
     flow_no: str, payload: ProofRead, db: Session = Depends(get_db),
-    user: CurrentUser = require_permissions("finance.read", "reconciliation.read", "reconciliation.resolve"),
+    user: CurrentUser = require_permissions("finance.read", "reconciliation.read"),
 ):
     read_at = mark_proof_read(db, user, flow_no, payload.version, payload.reviewed)
     return {"ok": True, "read_at": read_at}

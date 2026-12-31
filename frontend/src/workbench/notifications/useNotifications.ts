@@ -40,7 +40,7 @@ export function useNotifications({
   const [notificationError, setNotificationError] = useState<string | null>(null);
   const [notificationLoading, setNotificationLoading] = useState(true);
   const [requestedCategory, setCategory] = useState<NotificationCategory>("latest");
-  const { categories, canCheckProof } = notificationCategories(can, mobile);
+  const { categories, canCheckProof } = notificationCategories(can, mobile, role);
   const category = categories.some(item => item.key === requestedCategory) ? requestedCategory : "latest";
   const [retryItem, setRetryItem] = useState<NotificationItem | null>(null);
   const [reload, setReload] = useState(0);

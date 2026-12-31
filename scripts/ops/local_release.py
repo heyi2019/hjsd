@@ -1907,6 +1907,9 @@ def execute_gates(commit: str, version: str, plan: dict | None, versions: dict |
             return None
         if cache_enabled and title in by_title:
             cwd, args = by_title[title]
+            if warm and title in WARM_TESTS:
+                _, command = cache.key(title, cwd, args)
+                print(f'{title}阶段缓存核对：{cache.missing_reason(title, command)}', flush=True)
             cache.invalidate(title, cwd, args)
         print(f"\n==> {title}", flush=True)
         statuses[title] = "运行中"
@@ -2469,6 +2472,7 @@ def deploy_package(directory: Path, manifest: dict, production: dict[str, str]) 
         raise RuntimeError("部署命令已完成，但服务器发布记录无法读取；请先检查线上状态") from exc
     if release.get("version") != version or release.get("commit") != commit:
         raise RuntimeError("服务已更新，但服务器发布记录无法核对；请先检查线上状态")
+    save_warm_baseline(commit)
     try:
         call([sys.executable, "scripts/ops/release/record_release_published.py", version, "--at", release["published_at"]])
     except (subprocess.CalledProcessError, KeyError) as exc:
@@ -2478,13 +2482,20 @@ def deploy_package(directory: Path, manifest: dict, production: dict[str, str]) 
         call([*ssh_command(), "-o", "BatchMode=yes", SSH_TARGET, "python3", "-c", shlex.quote(cleanup)])
     except subprocess.CalledProcessError:
         print(f"警告：发布已完成，临时目录未清理：{stage}", file=sys.stderr)
-    baseline = ROOT / 'outputs/local-release/warm/base'
-    if baseline.is_file():
-        try:
-            baseline.write_text(commit)
-        except OSError:
-            print("提交预检基准未更新，请重新安装提交钩子", flush=True)
     print("本地发布记录已更新；请提交并同步版本记录。", flush=True)
+
+
+def warm_baseline_file():
+    """同一远端仓库与生产目标的各个检出共用已验证部署基准。"""
+    cache = gate_cache_module()
+    origin = git('remote', 'get-url', 'origin').strip()
+    return cache.shared_directory() / 'production-baselines' / (cache.digest([origin, SSH_TARGET]) + '.json')
+
+
+def save_warm_baseline(commit):
+    if not re.fullmatch(r'[a-f0-9]{40}', commit):
+        raise ValueError('生产提交无效')
+    gate_cache_module().atomic_json(warm_baseline_file(), {'commit': commit})
 
 
 def available_direct_addresses(preferred: str) -> list[str]:

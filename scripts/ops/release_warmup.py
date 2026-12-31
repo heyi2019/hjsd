@@ -311,13 +311,40 @@ def report_handoff(folder, plan):
                 print(f'阶段交接 {label}：来源 {origin[:9]} 覆盖 {total} 个{unit}，本轮专项另计', flush=True)
 
 
+def active_baseline():
+    # 排队任务获得 worker 锁以后读取。保留旧安装的本地基准作为首次发布前的来源。
+    shared = release.warm_baseline_file()
+    try:
+        base = json.loads(shared.read_text())['commit']
+    except FileNotFoundError:
+        base = (STATE / 'base').read_text().strip()
+    if not isinstance(base, str) or not re.fullmatch('[a-f0-9]{40}', base):
+        raise ValueError('无效基准')
+    return base
+
+
+def comparison_baseline(base, commit):
+    # dev 可与隔离升版提交分叉。仅当唯一分叉内容是已核验的升版记录时比较其业务父树。
+    common = release.git('merge-base', base, commit).strip()
+    if common == base:
+        return base
+    version = release.git('show', f'{base}:VERSION').strip()
+    parent = CACHE.version_parent(ROOT, base, version)
+    if parent and parent[0] == common:
+        return common
+    raise ValueError('候选遗漏线上业务提交，请同步生产基准')
+
+
 def snapshot(base, commit, output, *, ocr_source=None):
     if release.git('rev-parse', 'HEAD') != commit or release.git('status', '--porcelain'):
         raise ValueError('预检快照不一致')
     version = release.git('show', f'{commit}:VERSION').strip()
-    previous = release.git('show', f'{base}:VERSION').strip()
-    plan = release.warm_test_plan(commit, {'commit': base}, document_scope=documents_only)
-    if plan.get('base') != base or not plan.get('paths'):
+    comparison = comparison_baseline(base, commit)
+    previous = release.git('show', f'{comparison}:VERSION').strip()
+    plan = release.warm_test_plan(commit, {'commit': comparison}, document_scope=documents_only)
+    if comparison != base:
+        print(f'线上部署基准 {base[:9]}，升版前业务基准 {comparison[:9]}', flush=True)
+    if plan.get('base') != comparison or not plan.get('paths'):
         raise ValueError('请刷新线上基准')
     changes = plan.get('warm_paths', plan['paths'])
     if plan.get('warm_previous'):
@@ -405,6 +432,7 @@ def snapshot(base, commit, output, *, ocr_source=None):
             release.build_images(Path(folder), ['', ''], cache_only=True)
     CACHE.atomic_json(output / 'passed.json', context)
     if version == previous:
+        # 凭据仍绑定测试计划中的业务基准，不能当作已核验实际部署树的正式发布凭据。
         cache = cache_for(commit, version, plan)
         cache.publish_warmup(release.gate_commands(plan, selection_dir=cache.run_dir))
 
@@ -432,15 +460,13 @@ def worker(commit):
         if release.git('rev-parse', 'HEAD') != commit or release.git('branch', '--show-current') != 'dev':
             print('已有更新提交，跳过排队任务')
             return
-        base = (STATE / 'base').read_text().strip()
-        if not re.fullmatch('[a-f0-9]{40}', base):
-            raise ValueError('无效基准')
+        base = active_baseline()
         version = release.git('show', f'{commit}:VERSION').strip()
         parent = CACHE.version_parent(ROOT, commit, version)
         if parent and CACHE.warm_receipt(parent[0]).is_file():
             print('仅升版，正式打包时核验父提交预热结果并补跑未命中的检查')
             return
-        paths = release.release_diff_paths(base, commit)
+        paths = release.release_diff_paths(comparison_baseline(base, commit), commit)
         if not paths or paths == ['docs/版本管理.md']:
             print('无差异或基准不明确，不生成凭据')
             return

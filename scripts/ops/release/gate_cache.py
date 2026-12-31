@@ -75,7 +75,7 @@ def command_descriptor(root: Path, run_dir: Path, cwd: Path, args: list[str]) ->
 
 
 def environment_digests(root: Path, environment: dict, *, diagnostics=None, backend_calendar=None) -> tuple[str, str | None]:
-    ignored = {'BASELINE_DB', '_', 'SHLVL', 'PWD', 'OLDPWD', 'TERM_SESSION_ID'} | INVOCATION_LABELS
+    ignored = {'BASELINE_DB', '_', 'SHLVL', 'PWD', 'OLDPWD', 'TERM_SESSION_ID', 'HEIJIN_RELEASE_GATE_CACHE_DIR'} | INVOCATION_LABELS
     def local_path(value):
         # 仅归一化本次 checkout 的路径；外部工具和其他环境变量保持原值。
         return value.replace(str(root) + os.sep, '<ROOT>' + os.sep)
@@ -104,6 +104,8 @@ def environment_digests(root: Path, environment: dict, *, diagnostics=None, back
                   'python': 'Python 版本', 'platform': '系统', 'cpu_count': 'CPU 数量',
                   'day': '日期', 'timezone': '时区'}
         diagnostics.update({labels[key]: digest(value) for key, value in inputs.items()})
+        for label, fields in (('环境变量', env), ('依赖', dependencies), ('解释器', executables)):
+            diagnostics.update({f'{label} {name}': digest(value) for name, value in fields.items()})
     stable = digest(inputs)
     # 用相同依赖快照和当前工具通道核对旧记录，不从历史记录反推或替换配置。
     channels = {key: os.environ[key] for key in TOOL_CHANNELS if key in os.environ}
@@ -536,7 +538,7 @@ class GateCache:
                 raise RuntimeError('无法持久化检查失效状态，请检查阶段缓存目录权限') from exc
             try:
                 atomic_json(self.directory.parent / 'last-stage' / f'{digest(title)}.json',
-                            {'context': self.context, 'command': command, 'groups': self.environment_groups})
+                            {'context': self.context, 'command': command, 'groups': self.environment_groups, 'diagnostic_schema': 2})
             except OSError:
                 pass  # 诊断索引不参与成功证据判定。
 
@@ -548,8 +550,10 @@ class GateCache:
             changed = [label for key, label in labels.items() if previous['context'][key] != self.context[key]]
             groups = previous.get('groups')
             if isinstance(groups, dict) and labels['environment'] in changed:
-                changed.extend(name + '变化' for name, value in self.environment_groups.items()
-                               if name in groups and groups[name] != value)
+                changed.extend(name + '变化' for name in sorted(groups.keys() | self.environment_groups.keys())
+                               if groups.get(name) != self.environment_groups.get(name)
+                               and (name in groups and name in self.environment_groups
+                                    or previous.get('diagnostic_schema') == 2))
             if previous['command'] != command:
                 changed.append('阶段命令变化')
             return '；'.join(changed) or '旧结果已作废或通过证据缺失'

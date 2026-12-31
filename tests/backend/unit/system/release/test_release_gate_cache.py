@@ -2512,3 +2512,40 @@ def test_web_incremental_preserves_unaffected_files_and_cases(tmp_path, monkeypa
     with pytest.raises(ValueError, match='计划外'):
         web['run_frontend'](cache, module, receipt, stable, {second: stable[second]}, inputs, tmp_path,
                             False, tmp_path, ['npm', 'run', 'test:unit', '--', first], {}, unexpected, lambda: None)
+
+
+def test_worker_reads_latest_deployed_baseline_and_checks_version_only_fork(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(_repo.REPO_ROOT / 'scripts/ops'))
+    import release_warmup as warm
+
+    shared = tmp_path / 'production.json'
+    monkeypatch.setattr(warm, 'STATE', tmp_path)
+    monkeypatch.setattr(warm.release, 'warm_baseline_file', lambda: shared)
+    module = cache_module()
+    groups = {}
+    first_digest = module.environment_digests(
+        tmp_path, {'HEIJIN_RELEASE_GATE_CACHE_DIR': '/tmp/a', 'APP_MODE': 'a'}, diagnostics=groups)[0]
+    assert module.environment_digest(
+        tmp_path, {'HEIJIN_RELEASE_GATE_CACHE_DIR': '/tmp/b', 'APP_MODE': 'a'}) == first_digest
+    assert module.environment_digest(tmp_path, {'APP_MODE': 'b'}) != first_digest
+    assert '环境变量 APP_MODE' in groups
+    assert '环境变量 HEIJIN_RELEASE_GATE_CACHE_DIR' not in groups
+
+    first, deployed, candidate = 'a' * 40, 'b' * 40, 'c' * 40
+    (tmp_path / 'base').write_text(first)
+    assert warm.active_baseline() == first
+    warm.release.save_warm_baseline(deployed)
+    assert warm.active_baseline() == deployed
+
+    def git(*args):
+        if args == ('merge-base', deployed, candidate):
+            return first
+        assert args == ('show', deployed + ':VERSION')
+        return '1.8.0'
+
+    monkeypatch.setattr(warm.release, 'git', git)
+    monkeypatch.setattr(warm.CACHE, 'version_parent', lambda *args: (first, '1.7.21'))
+    assert warm.comparison_baseline(deployed, candidate) == first
+    monkeypatch.setattr(warm.CACHE, 'version_parent', lambda *args: None)
+    with pytest.raises(ValueError, match='遗漏线上业务提交'):
+        warm.comparison_baseline(deployed, candidate)

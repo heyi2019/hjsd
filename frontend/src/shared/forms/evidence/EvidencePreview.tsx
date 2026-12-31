@@ -1,3 +1,4 @@
+import { useImageTapClose } from "@/shared/hooks/useImagePreview";
 import { CloseOutlined, RotateLeftOutlined, RotateRightOutlined, SwapOutlined, ZoomInOutlined, ZoomOutOutlined } from "@ant-design/icons";
 import { Image } from "antd";
 import "./EvidencePreview.css";
@@ -8,10 +9,11 @@ const minScale = 1;
 const maxScale = 50;
 
 export function EvidencePreview({ source, onClose }: { source: string; onClose: () => void }) {
+  const imageRender = useImageTapClose(onClose);
   if (!source) return null;
   if (isEvidenceVideo(source)) return <AccountEvidenceVideo src={source} onClose={onClose} />;
   return <span hidden><Image src={source} alt="凭证图片" preview={{
-    visible: true, minScale, maxScale, rootClassName: "evidence-preview",
+    visible: true, imageRender, minScale, maxScale, rootClassName: "evidence-preview",
     onVisibleChange: visible => { if (!visible) onClose(); },
     closeIcon: <CloseOutlined aria-label="关闭凭证预览" />,
     toolbarRender: (_, { actions, transform }) => (

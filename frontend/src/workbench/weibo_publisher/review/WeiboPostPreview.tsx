@@ -1,3 +1,4 @@
+import { useImagePreview } from "@/shared/hooks/useImagePreview";
 import { Image, Typography } from "antd";
 import { useState } from "react";
 import { PermissionButton } from "@/shared/ui/PermissionButton";
@@ -22,6 +23,7 @@ function PreviewText({ text }: { text: string }) {
 }
 
 export function WeiboPostPreview({ copy, images, warning, pending }: Props) {
+  const preview = useImagePreview();
   const single = images.length === 1;
   const grid = [2, 4].includes(images.length) ? "weibo-post__grid weibo-post__grid--pair" : "weibo-post__grid";
   return <aside className="weibo-post" aria-label="微博图文预览">
@@ -36,7 +38,7 @@ export function WeiboPostPreview({ copy, images, warning, pending }: Props) {
       : !images.length ? <Typography.Text type="secondary">尚未选择配图</Typography.Text>
       : <>
         <div className={single ? "weibo-post__single" : grid}>
-          <Image.PreviewGroup>
+          <Image.PreviewGroup preview={preview}>
             {images.map((src, index) => <Image key={index} src={src} width="100%" preview={{ maxScale: 32 }}
               alt={single ? "拼图预览" : `预览配图 ${index + 1}`} />)}
           </Image.PreviewGroup>

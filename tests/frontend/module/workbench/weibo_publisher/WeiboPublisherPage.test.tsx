@@ -382,6 +382,10 @@ it("微博图文预览同步编辑和选图，折叠长文并拦截商户编号"
   fireEvent.click(await screen.findByText("生成预览"));
   const card = within(await screen.findByLabelText("微博图文预览"));
   expect(await card.findByAltText("拼图预览")).toBeTruthy();
+  fireEvent.click(card.getByAltText("拼图预览"));
+  await waitFor(() => expect(document.querySelector(".ant-image-preview-img")).toBeVisible());
+  fireEvent.click(document.querySelector(".ant-image-preview-img")!);
+  await waitFor(() => expect(document.querySelector(".ant-image-preview-img")).not.toBeVisible());
   expect(card.queryByText(/详情请私信/)).toBeNull();
   fireEvent.click(card.getByText("展开全文"));
   expect(card.getByText(/详情请私信/)).toBeTruthy();

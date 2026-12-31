@@ -1,3 +1,4 @@
+import { useImagePreview } from "@/shared/hooks/useImagePreview";
 import { DetailLoading } from "@/shared/ui/PageLoading";
 import { Descriptions, Image, Typography } from "antd";
 import { useEffect, useState } from "react";
@@ -17,6 +18,7 @@ export function AiFinderDetail({ item, fullscreen = false, mobile = false, onVer
   mobile?: boolean;
   onVerified: (detail: Detail) => void;
 }) {
+  const preview = useImagePreview();
   const [detail, setDetail] = useState<Detail | null>(null);
   const [error, setError] = useState<ReturnType<typeof normalizeError> | null>(null);
   const [loading, setLoading] = useState(true);
@@ -68,7 +70,7 @@ export function AiFinderDetail({ item, fullscreen = false, mobile = false, onVer
         <Typography.Paragraph type="secondary" className="ai-finder__detail-desc">{detail.description}</Typography.Paragraph>
       )}
       {detail.screenshots.length > 0 && (
-        <Image.PreviewGroup>
+        <Image.PreviewGroup preview={preview}>
           <div className="ai-finder__shots">
             {detail.screenshots.map((url, index) => (
               <Image key={`${url}-${index}`} src={url} width={80} height={80} className="ai-finder__shot" />

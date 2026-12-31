@@ -40,6 +40,9 @@ describe("OrderDetailImageGallery", () => {
     fireEvent.click(screen.getByAltText("图片 1"));
     await waitFor(() => expect(loadOriginal).toHaveBeenCalledWith(0));
     await waitFor(() => expect(document.querySelector(".ant-image-preview-img")).toHaveAttribute("src", "data:image/png;base64,original"));
+    fireEvent.click(document.querySelector(".ant-image-preview-img")!);
+    expect(document.querySelector(".ant-image-preview-img")).toBeNull();
+    expect(screen.getByAltText("图片 1")).toBeVisible();
   });
   it("切换到使用同一缩略图的另一订单时可以立即查看新订单原图", async () => {
     const images = ["shared"];

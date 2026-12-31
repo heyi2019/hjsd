@@ -1,3 +1,4 @@
+import { useImagePreview } from "@/shared/hooks/useImagePreview";
 import { HelpHint } from "@/shared/ui/HelpHint";
 import "./CatalogImages.css";
 import { ListPagination } from "@/shared/ui/lists/ListPagination";
@@ -29,6 +30,7 @@ function CatalogPreview({ id }: { id: number }) {
 }
 
 function CatalogImage({ id }: { id: number }) {
+  const preview = useImagePreview();
   const pending = useRef<AbortController>();
   useEffect(() => () => pending.current?.abort(), [id]);
   const load = useCallback(() => {
@@ -46,7 +48,7 @@ function CatalogImage({ id }: { id: number }) {
     return () => URL.revokeObjectURL(url);
   }, [data]);
   if (error) return <ErrorBanner error={error} retrying={loading} onRetry={() => void reload()} />;
-  return src ? <Image src={src} width={144} alt={`参考图 ${id}`} /> : <small>加载参考图…</small>;
+  return src ? <Image preview={preview} src={src} width={144} alt={`参考图 ${id}`} /> : <small>加载参考图…</small>;
 }
 
 export function CatalogImages({ entry, title, onPending, back, changed, onDirty }: {

@@ -1,3 +1,4 @@
+import { useImagePreview } from "@/shared/hooks/useImagePreview";
 import { useEffect, useState } from "react";
 import { Alert, Image } from "antd";
 import { PermissionButton } from "@/shared/ui";
@@ -31,6 +32,7 @@ function UploadPreview({ file, onMove }: { file: File; onMove?: (target: number)
 }
 
 function StitchPreview({ result }: { result: Blob }) {
+  const preview = useImagePreview();
   const [url, setUrl] = useState("");
   useEffect(() => {
     const src = URL.createObjectURL(result);
@@ -38,7 +40,7 @@ function StitchPreview({ result }: { result: Blob }) {
     return () => URL.revokeObjectURL(src);
   }, [result]);
   return url ? <section className="art-stitch-preview" aria-label="拼图预览">
-    <Image src={url} alt="拼接后的长图" preview={{ maxScale: 32 }} />
+    <Image src={url} alt="拼接后的长图" preview={{ ...preview, maxScale: 32 }} />
     <div><strong>拼图预览</strong><small>点击放大查看</small></div>
     <PermissionButton permission="artwork.use" type="primary" href={url} download="长拼图.png">下载长图</PermissionButton>
   </section> : null;

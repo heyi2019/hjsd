@@ -92,6 +92,8 @@ test("提号建单选择已有合作方，回执丢失后重试只扣一次款",
   const loadedParty = page.waitForResponse((response) => response.url().endsWith(`/counterparties/${party.id}`) && response.request().method() === "GET");
   await page.getByRole("option").filter({ hasText: party.counterparty_no }).click();
   expect((await loadedParty).status()).toBe(200);
+  // 收到响应头时，合作方资料可能尚未写回表单。等待建单校验实际使用的值。
+  await expect(modal.locator("#supplier_nickname")).toHaveValue(supplier);
 
   const keys: Array<string | null> = [];
   // 同时中断核单响应，验证手动重试沿用原草稿。

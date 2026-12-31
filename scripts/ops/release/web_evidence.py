@@ -231,13 +231,13 @@ def scheduling_keys(root, commit, tree, identity, graph, expected, parts=None):
         return {}
 
 
-def style_keys(root, commit, tree, identity, graph):
+def style_keys(root, commit, tree, identity, graph, *, legacy=False, change=None):
     """只替换有引用图的业务样式，使用当前候选其余输入核对原通过指纹。"""
     styles = graph.get('styles', [])
     if not styles:
         return {}
     try:
-        change = subprocess.check_output(
+        change = change or subprocess.check_output(
             ['git', 'log', '--first-parent', '-1', '--format=%H', commit, '--', *styles],
             cwd=root, stderr=subprocess.DEVNULL, text=True, timeout=10).strip()
         if not re.fullmatch('[a-f0-9]{40}', change):
@@ -249,7 +249,7 @@ def style_keys(root, commit, tree, identity, graph):
         if not touched or any(not snapshot.get(p, '').startswith('100644 blob ')
                               for p in touched for snapshot in (tree, old)):
             return {}
-        prior, _ = frontend_keys({**tree, **old}, graph, identity)
+        prior, _ = frontend_keys({**tree, **old}, graph, identity, legacy=legacy)
         return {test: prior[test] for test, deps in graph['styleDeps'].items()
                 if test in prior and not touched.intersection(deps)}
     except (OSError, KeyError, ValueError, subprocess.SubprocessError):
@@ -362,6 +362,7 @@ def run_web(cache, module, title, cwd, args, env, runner, check):
     def unaffected_keys():
         # 升级时只接受按当前候选完整输入重新计算后仍匹配的旧记录。
         if browser:
+            yield browser_keys(root, tree, identity, expected, parts=parts, training=False)
             yield browser_keys(root, tree, identity, expected, parts=parts, legacy=True)
             # 旧版将 Vitest 引用图脚本计入 Playwright 公共键。仅回查该脚本上个对象。
             try:
@@ -377,7 +378,18 @@ def run_web(cache, module, title, cwd, args, env, runner, check):
             yield shared_browser_keys(root, ctx['commit'], tree, identity, expected, parts)
         else:
             yield frontend_keys(tree, data, identity, legacy=True)[0]
-            yield style_keys(root, ctx['commit'], tree, identity, data)
+            # 分批选测后每个文件的最后一次通过可能来自不同提交。始终与当前树比较累计差异。
+            styles = data.get('styles', [])
+            if styles:
+                try:
+                    history = subprocess.check_output(
+                        ['git', 'log', '--first-parent', '-4', '--format=%H', ctx['commit'], '--', *styles],
+                        cwd=root, text=True, stderr=subprocess.DEVNULL, timeout=10).splitlines()
+                except (OSError, subprocess.SubprocessError):
+                    history = []
+                for change in history:
+                    for legacy in (False, True):
+                        yield style_keys(root, ctx['commit'], tree, identity, data, legacy=legacy, change=change)
         yield scheduling_keys(root, ctx['commit'], tree, identity, data, expected, parts)
 
     hits = consume(receipt, keys, fingerprints, module=module, browser=browser, paths=paths,
@@ -459,7 +471,7 @@ def browser_parts(root, tree):
         input=json.dumps(sorted(specs)), text=True, timeout=30))
 
 
-def browser_keys(root, tree, identity, expected, *, fingerprints=None, parts=None, legacy=False):
+def browser_keys(root, tree, identity, expected, *, fingerprints=None, parts=None, legacy=False, training=True):
     specs = {p for p in tree if p.startswith('tests/e2e/') and p.endswith('.spec.ts')}
     scope = runpy.run_path(str(root / 'scripts/ops/e2e_test_scope.py'))
     select = scope['select']
@@ -475,6 +487,10 @@ def browser_keys(root, tree, identity, expected, *, fingerprints=None, parts=Non
         'frontend/src/workbench/artwork/screenshots/ScreenshotEditor.tsx': workbench,
         'frontend/src/customers/wechat/media/WechatMedia.tsx': (scope['SMOKE_SPEC'],),
     }
+    if training:
+        # 样图学习库只经设置页的训练面板加载，保留设置导航和工作台入口验证。
+        for name in ('AiTrainingPanel.css', 'TrainingLearningLibrary.tsx'):
+            previews['frontend/src/settings/ai_training/' + name] = (scope['SMOKE_SPEC'], scope['ORDER_IMPORT'])
     shared, scoped = {}, {p: {} for p in specs}
     for path, oid in tree.items():
         # 按当前选择器重算业务映射。执行器、配置、规格正文和回调仍独立核验。

@@ -2309,6 +2309,16 @@ def test_web_warm_dependencies_and_case_identity(tmp_path, capsys):
     assert not scope['style_keys'](tmp_path, 'HEAD', fresh, 'env', dict(traced, styleDeps={a: [style]}))
     mixed = scope['style_keys'](tmp_path, 'HEAD', {**fresh, source: 'changed'}, 'env', traced)
     assert mixed[a] != previous[a]
+    earlier = git('rev-parse', 'HEAD')
+    (tmp_path / style).write_text('.local { color: green }')
+    git('commit', '-qm', 'green', '--', style)
+    later = snapshot('HEAD')
+    assert scope['style_keys'](tmp_path, 'HEAD', later, 'env', traced, change=earlier) == {a: previous[a]}
+    assert not scope['style_keys'](tmp_path, 'HEAD', later, 'env', dict(traced, styleDeps={a: [style]}), change=earlier)
+    # 局部样式与缓存规则同时变化时，旧版文件仍须证明不引用该样式。
+    daily = scope['DAILY_BROWSER']
+    old = scope['frontend_keys']({**snapshot('HEAD^^'), daily: 'v1'}, traced, 'env', legacy=True)[0]
+    assert scope['style_keys'](tmp_path, 'HEAD', {**fresh, daily: 'v1'}, 'env', traced, legacy=True, change=earlier) == {a: old[a]}
 
     def keys(**updates):
         return scope['frontend_keys']({**tree, **updates}, graph, 'env')[0]
@@ -2556,6 +2566,13 @@ def test_web_incremental_preserves_unaffected_files_and_cases(tmp_path, monkeypa
                                    'env', rows, parts={})
     old_image, new_image = preview_browser('old'), preview_browser('new')
     assert {key for key in old_image if old_image[key] != new_image[key]} == {web['digest'](('chromium', spec))}
+    image = 'frontend/src/settings/ai_training/TrainingLearningLibrary.tsx'
+    def training_keys(value):
+        order_import = 'tests/e2e/settings/order-import.spec.ts'
+        rows = {('chromium', p): ((p.removeprefix('tests/e2e/'), 1, 1, p), {}) for p in (login, spec, order_import)}
+        return web['browser_keys'](_repo.REPO_ROOT, {login: 'login', spec: 'smoke', order_import: 'import', image: value},
+                                   'env', rows, parts={})
+    assert len(training_keys('old').items() & training_keys('new').items()) == 1
     before = browser({spec: 'v1'})
     def case_inventory(names):
         chosen = {('chromium', name): (('system/smoke.spec.ts', line, 1, name), {})
@@ -2621,6 +2638,13 @@ def test_worker_reads_latest_deployed_baseline_and_checks_version_only_fork(tmp_
     monkeypatch.setattr(warm.release, 'warm_baseline_file', lambda: shared)
     module = cache_module()
     groups = {}
+    profile = 'CODEX_PERMISSION_PROFILE'
+    launch = {profile: ':danger-full-access', 'APP_MODE': 'a'}
+    assert module.execution_environment(launch) == {'APP_MODE': 'a'}
+    assert profile in launch
+    for value in ('restricted', 'unknown', 'workspace:danger-full-access'):
+        constrained = {**launch, profile: value}
+        assert module.execution_environment(constrained) == constrained
     first_digest = module.environment_digests(
         tmp_path, {'HEIJIN_RELEASE_GATE_CACHE_DIR': '/tmp/a', 'APP_MODE': 'a'}, diagnostics=groups)[0]
     assert module.environment_digest(

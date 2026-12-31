@@ -624,6 +624,8 @@ test("提号分期自动逾期并延期后收款交付，资金和利润按实�
   const supplierLoaded = page.waitForResponse((response) => response.url().endsWith(`/counterparties/${supplierRecord.id}`) && response.request().method() === "GET");
   await page.getByTitle(`${supplierRecord.counterparty_no} · 延期供货方-${suffix}`, { exact: true }).click();
   expect((await supplierLoaded).status()).toBe(200);
+  // 收到响应头时，合作方资料可能尚未写回表单。等待建单校验实际使用的值。
+  await expect(create.locator("#supplier_nickname")).toHaveValue(`延期供货方-${suffix}`);
   const created = page.waitForResponse(r => new URL(r.url()).pathname === "/api/orders" && r.request().method() === "POST");
   await create.getByRole("button", { name: "创建订单" }).click();
   const createResponse = await created;

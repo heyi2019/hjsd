@@ -37,7 +37,12 @@ INVOCATION_LABELS = TOOL_CHANNELS | frozenset({'CODEX_TOOL_CALL_ID', 'CODEX_THRE
 
 def execution_environment(environment: dict) -> dict:
     """调用关联标签不进入测试进程；权限、网络及未知变量继续保留。"""
-    return {key: value for key, value in environment.items() if key not in INVOCATION_LABELS}
+    child = {key: value for key, value in environment.items() if key not in INVOCATION_LABELS}
+    # 本地无沙箱启动器有时额外注入默认标签。仅从实际子进程移除此精确值，
+    # 不改父进程、受限配置、网络或身份变量，仍以完整子进程环境计算指纹。
+    if child.get('CODEX_PERMISSION_PROFILE') == ':danger-full-access':
+        child.pop('CODEX_PERMISSION_PROFILE')
+    return child
 
 
 def digest(value) -> str:

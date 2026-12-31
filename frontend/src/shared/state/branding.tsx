@@ -47,7 +47,7 @@ function updateDocument({ name, logo }: Branding) {
   }
 }
 
-export function BrandingProvider({ children }: { children: ReactNode }) {
+export function BrandingProvider({ children, initialWait }: { children: ReactNode; initialWait?: () => Promise<void> | undefined }) {
   const [branding, setBranding] = useState(initialBranding);
   const request = useLatestRequest();
   useEffect(() => {
@@ -61,12 +61,15 @@ export function BrandingProvider({ children }: { children: ReactNode }) {
       if (document.hidden) return;
       const { token, signal } = request.startRead();
       // 同一轮聚焦和恢复可见事件合并为一次请求。
-      await Promise.resolve();
+      // 仅首次品牌读取给工作台汇总让行。恢复、跨标签和保存均不等待。
+      const first = initial;
+      const wait = first ? initialWait?.() : undefined;
+      initial = false;
+      await wait;
       if (!request.isCurrent(token)) return;
       try {
         const response = brandingApi.read(signal);
-        if (initial) brandingEntry.offer(response, () => request.isCurrent(token));
-        initial = false;
+        if (first) brandingEntry.offer(response, () => request.isCurrent(token));
         const next = await response;
         if (request.isCurrent(token)) apply(next);
       } catch {
@@ -91,7 +94,7 @@ export function BrandingProvider({ children }: { children: ReactNode }) {
       stopForeground();
       window.removeEventListener(connectionRestored, refresh);
     };
-  }, [request]);
+  }, [request, initialWait]);
   useEffect(() => { updateDocument(branding); }, [branding]);
   return <BrandingContext.Provider value={branding}>{children}</BrandingContext.Provider>;
 }

@@ -351,8 +351,8 @@ it("PC 离开工作台后仅准备未访问的订单和客户，资金仍在打�
   }
 });
 
-it("工作台后台订单在途时客户预取最多再等 300ms，提前完成即放行，离开取消", async () => {
-  const { scheduleNavigationPreviews } = await import("@/app/pagePrefetch");
+it("工作台后台订单在途时列配置与客户预取最多再等 300ms，提前完成即放行，离开取消", async () => {
+  const { scheduleNavigationPreviews, warmNavigationLists } = await import("@/app/pagePrefetch");
   await import("@/app/navigationPreview");
   const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
   vi.useFakeTimers();
@@ -368,11 +368,18 @@ it("工作台后台订单在途时客户预取最多再等 300ms，提前完成�
         await vi.advanceTimersByTimeAsync(1);
         await vi.dynamicImportSettled();
         expect(ordersApi.listPage).toHaveBeenCalledTimes(1);
-        await vi.advanceTimersByTimeAsync(798);
+        await vi.advanceTimersByTimeAsync(700);
+        vi.mocked(listColumnsApi.all).mockClear();
+        let active = true;
+        const columns = warmNavigationLists(["funds"], () => true, () => active);
+        await vi.advanceTimersByTimeAsync(98);
+        expect(listColumnsApi.all).not.toHaveBeenCalled();
         expect(customersApi.page).not.toHaveBeenCalled();
-        if (mode === "leave") cancel?.();
+        if (mode === "leave") { active = false; cancel?.(); }
         if (mode !== "timeout") finish();
-        await vi.advanceTimersByTimeAsync(mode === "finish" ? 1 : 201);
+        await vi.advanceTimersByTimeAsync(mode === "finish" ? 1 : 202);
+        await columns;
+        expect(vi.mocked(listColumnsApi.all).mock.calls.filter(([scope]) => scope === "FUND_POOLS")).toHaveLength(mode === "leave" ? 0 : 1);
         await vi.dynamicImportSettled();
         expect(customersApi.page).toHaveBeenCalledTimes(mode === "leave" ? 0 : 1);
       } finally {

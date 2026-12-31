@@ -243,6 +243,9 @@ export function prefetchOnIntent(key: string, can: Can, visited = false) {
 
 // 只预热配置，不提前拉业务记录。使用按账号和团队隔离的短期 GET 缓存，
 // 避免空闲时的失败或迟到响应改变已挂载列表的配置状态。
+// 列配置预热与首批库存、台账共享连接，主动导航不经过此队列。
+let previewBatch: { current: () => boolean; task: Promise<void> } | undefined;
+
 export async function warmNavigationLists(visible: string[], can: Can, current: () => boolean) {
   const scopes: string[] = [];
   if (visible.includes("business") && can("inventory.read")) scopes.push("INVENTORY");
@@ -250,6 +253,8 @@ export async function warmNavigationLists(visible: string[], can: Can, current: 
   if (visible.includes("business") && can("order.read")) scopes.push("LEDGER");
   if (visible.includes("funds") && can("finance.overview.read")) scopes.push("FUND_POOLS");
   if (!scopes.length || !current()) return;
+  if (previewBatch?.current()) await boundedWait(previewBatch.task, 300);
+  if (!current()) return;
   const { listColumnsApi } = await import("../shared/api/orders-api/list-columns");
   for (const scope of scopes) {
     if (!current()) return;
@@ -337,6 +342,10 @@ export function scheduleNavigationPreviews(
         }
         return prepareFirst();
       });
+      const batch = { current, task: firstRead };
+      previewBatch = batch;
+      const clear = () => { if (previewBatch === batch) previewBatch = undefined; };
+      void firstRead.then(clear, clear);
     } else if (first.includes("ledger") && inventoryEntryRead?.current()) {
       void inventoryEntryRead.task.then(() => prepareFirst());
     } else prepareFirst();

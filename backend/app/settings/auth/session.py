@@ -151,7 +151,8 @@ def _resolve_identity(request: Request, authorization: str | None, x_dev_user: s
 def require_permissions(*codes: str, require_all: bool = True):
     """权限依赖工厂：`user: CurrentUser = Depends(require_permissions("pool.manage"))`。"""
 
-    def dependency(user: CurrentUser = Depends(get_current_user)) -> CurrentUser:
+    # 登录查库仍在线程池。这里只检查已解析的权限集合，避免持有连接再次排队。
+    async def dependency(user: CurrentUser = Depends(get_current_user)) -> CurrentUser:
         missing = [code for code in codes if not user.has(code)]
         should_fail = missing if require_all else len(missing) == len(codes)
         if should_fail:

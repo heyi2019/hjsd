@@ -452,6 +452,16 @@ def test_team_isolation_orm_cache_aggregate_and_writes(db: Session):
     db.add_all([first, second, Customer(customer_no="CUS0000", display_name="待归属")])
     db.flush()
     a, b = first.id, second.id
+    teams = select(Team.id).order_by(Team.id)
+    bind_team(db, a)
+    assert list(db.scalars(teams)) == [a]
+    assert list(db.scalars(teams)) == [a]
+    bind_team(db, a, organization=True)
+    assert list(db.scalars(teams)) == [a, b]
+    bind_team(db, b)
+    assert list(db.scalars(teams)) == [b]
+    bind_team(db, None)
+    assert list(db.scalars(teams)) == [a, b]
     bind_team(db, b)
     other = Customer(customer_no="CUS0001", display_name="乙")
     db.add(other)

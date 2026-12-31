@@ -252,6 +252,19 @@ describe("AppearancePanel：默认浅色主题", () => {
   });
 });
 
+it("工作台首次品牌读取让行期间，保存会取消尚未发出的旧读取", async () => {
+  const { BrandingProvider, announceBranding: saved } = await vi.importActual<typeof import("@/shared/state/branding")>("@/shared/state/branding");
+  let release!: () => void;
+  const wait = new Promise<void>(resolve => { release = resolve; });
+  const page = render(<BrandingProvider initialWait={() => wait}><div /></BrandingProvider>);
+  await act(async () => { await Promise.resolve(); });
+  expect(brandingApi.read).not.toHaveBeenCalled();
+  act(() => saved(DEFAULT_BRANDING));
+  await act(async () => { release(); });
+  expect(brandingApi.read).not.toHaveBeenCalled();
+  page.unmount();
+});
+
 it("品牌首次聚焦不补读，真正切回窗口只刷新一次，跨标签变更仍立即读取", async () => {
   const { BrandingProvider } = await vi.importActual<typeof import("@/shared/state/branding")>("@/shared/state/branding");
   const page = render(<BrandingProvider><div /></BrandingProvider>);

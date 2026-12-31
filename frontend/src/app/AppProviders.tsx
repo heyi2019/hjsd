@@ -5,6 +5,7 @@ import { AppFeedbackBridge } from "../shared/ui/appFeedback";
 import zhCN from "antd/locale/zh_CN";
 import "dayjs/locale/zh-cn";
 import { GlassProvider } from "../shared/state/glass";
+import { summaryHeadStart } from "../workbench/overview/summaryEntry";
 import { BrandingProvider } from "../shared/state/branding";
 import { ThemeProvider, useTheme } from "../shared/state/theme";
 import { StyleProvider } from "@ant-design/cssinjs";
@@ -60,7 +61,7 @@ function ThemedApp({ children }: { children: React.ReactNode }) {
 
 export function AppProviders({ children }: { children: React.ReactNode }) {
   // 独立演示站使用内置标识，不能请求员工站的配置接口。
-  const content = import.meta.env.MODE === "guest" ? children : <BrandingProvider>{children}</BrandingProvider>;
+  const content = import.meta.env.MODE === "guest" ? children : <BrandingProvider initialWait={summaryHeadStart}>{children}</BrandingProvider>;
   return (
     <StyleProvider transformers={antdStyleTransformers}>
       <ThemeProvider><GlassProvider><ThemedApp>{content}</ThemedApp></GlassProvider></ThemeProvider>

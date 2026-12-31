@@ -6,7 +6,8 @@ from fastapi import Query
 from app.core.schemas import MAX_DATABASE_ID
 
 
-def installment_filters(
+# 仅组装已校验的参数，列表和合计均无需为此切换工作线程。
+async def installment_filters(
     keyword: str | None = Query(default=None),
     inst_no: str | None = Query(default=None, min_length=1, max_length=64),
     status: str | None = Query(default=None),

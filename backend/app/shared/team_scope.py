@@ -11,6 +11,7 @@ from app.domain.base import TeamOwnershipMixin
 from app.domain.users import Team, User
 
 _SCOPE = "erp_team_id"
+_READ_FILTERS = "erp_team_read_filters"
 _PLATFORM = "erp_platform_organization"
 _PLATFORM_ACTOR = "erp_platform_actor_id"
 
@@ -21,6 +22,7 @@ def current_team(db: Session) -> int | None:
 
 def reset_scope(db: Session) -> None:
     """鉴权前清理上一请求的范围，尤其是复用同一事务的调用方。"""
+    db.info.pop(_READ_FILTERS, None)
     db.info.pop(_SCOPE, None)
     db.info.pop(_PLATFORM, None)
     db.info.pop(_PLATFORM_ACTOR, None)
@@ -47,6 +49,7 @@ def bind_team(db: Session, team_id: int | None, *, organization: bool = False, a
             if obj in db.dirty or obj in db.deleted:
                 raise PermissionDenied("存在未完成的其他工作室写入")
             db.expunge(obj)
+    db.info.pop(_READ_FILTERS, None)
     db.info.update({_SCOPE: team_id, _PLATFORM: organization,
                     _PLATFORM_ACTOR: actor.id if actor and actor.is_super_admin else None})
 
@@ -95,13 +98,18 @@ def _restrict_queries(state):
         return
     if not state.is_select or not state.is_orm_statement:
         return
-    filters = [with_loader_criteria(TeamOwnershipMixin, lambda row: row.team_id == key,
-                                    include_aliases=True, propagate_to_loaders=False)]
-    if not state.session.info.get(_PLATFORM):
-        filters.extend((
-            with_loader_criteria(User, cast(User.team_ids, JSONB).contains([key]), include_aliases=True),
-            with_loader_criteria(Team, Team.id == key, include_aliases=True),
-        ))
+    # 只在当前绑定期复用 ORM 条件，不缓存查询结果。重新绑定或解除范围时丢弃。
+    info = state.session.info
+    filters = info.get(_READ_FILTERS)
+    if filters is None:
+        filters = (with_loader_criteria(TeamOwnershipMixin, lambda row: row.team_id == key,
+                                        include_aliases=True, propagate_to_loaders=False),)
+        if not info.get(_PLATFORM):
+            filters += (
+                with_loader_criteria(User, cast(User.team_ids, JSONB).contains([key]), include_aliases=True),
+                with_loader_criteria(Team, Team.id == key, include_aliases=True),
+            )
+        info[_READ_FILTERS] = filters
     state.statement = state.statement.options(*filters)
 
 

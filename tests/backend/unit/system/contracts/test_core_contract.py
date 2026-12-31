@@ -132,6 +132,21 @@ class TestSecurityScopes:
         assert admin.has_any(["customer.read", "no.such.perm"]) is True
         assert admin.has_any(["no.such.perm"]) is False
 
+    def test_permission_dependency(self):
+        import asyncio
+
+        from app.core.errors import PermissionDenied
+        from app.settings.auth.session import require_permissions
+
+        admin = CurrentUser.build(id=1, username="admin", roles=[ROLE_ADMIN])
+        codes = ("customer.read", "no.such.perm")
+        assert asyncio.run(require_permissions(*codes, require_all=False).dependency(admin)) is admin
+        with pytest.raises(PermissionDenied) as denied:
+            asyncio.run(require_permissions(*codes).dependency(admin))
+        assert denied.value.details["missing"] == ["no.such.perm"]
+        with pytest.raises(PermissionDenied):
+            asyncio.run(require_permissions("no.such.perm", require_all=False).dependency(admin))
+
     def test_build_rejects_unknown_role(self):
         """未知角色必须 fail-fast，不得静默降级为零权限用户（审查模式 4）。"""
         import pytest

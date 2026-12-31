@@ -373,11 +373,30 @@ def changed_functions(before, after):
                 continue
             if bindings and any(isinstance(n, ast.Name) and n.id in bindings for n in ast.walk(stmt)):
                 return None
+    def stable_cache(parsed, imports, func):
+        # functools.cache 只包装函数，不调用正文。拒绝同名重绑定、装饰器及签名变化。
+        if imports.get('cache') != (0, 'functools') or len(func.decorator_list) != 1:
+            return False
+        if not isinstance(func.decorator_list[0], ast.Name) or func.decorator_list[0].id != 'cache':
+            return False
+        for stmt in parsed.body:
+            if isinstance(stmt, ast.ImportFrom) and stmt.module == 'functools' and not stmt.level and any(
+                    a.name == 'cache' and not a.asname for a in stmt.names):
+                continue
+            if any(isinstance(n, ast.Name) and n.id == 'cache' and not isinstance(n.ctx, ast.Load)
+                   or isinstance(n, ast.alias) and (n.asname or n.name.split('.')[0]) in ('cache', '*')
+                   or getattr(n, 'name', None) == 'cache' for n in ast.walk(stmt)):
+                return False
+        return True
+
     for name in changed:
+        cached = (name in old and stable_cache(previous, old_imports, old[name])
+                  and stable_cache(current, new_imports, new[name])
+                  and ast.dump(old[name].args) == ast.dump(new[name].args))
         for node in (old.get(name), new[name]):
             if node is None:
                 continue
-            if node.decorator_list or any(isinstance(n, ast.Call) for param in (
+            if (node.decorator_list and not cached) or any(isinstance(n, ast.Call) for param in (
                     *node.args.defaults, *node.args.kw_defaults, node.returns,
                     *(a.annotation for a in [*node.args.posonlyargs, *node.args.args, *node.args.kwonlyargs]))
                     if param for n in ast.walk(param)):

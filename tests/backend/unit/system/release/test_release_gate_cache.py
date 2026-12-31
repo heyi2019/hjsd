@@ -1709,6 +1709,14 @@ def period(id): return date.today()
                                       input=text, text=True).strip()
         return '100644 blob ' + sha
 
+    # 仅接受原有 functools.cache 的函数正文变化，拒绝同名装饰器、重绑定和签名变更。
+    cached = b'from functools import cache\n@cache\ndef lookup(x): return x\n'
+    compare = evidence['changed_functions']
+    assert compare(cached, cached.replace(b'return x', b'return x + 1')) == ({'lookup'}, set())
+    assert compare(cached, cached.replace(b'(x)', b'(x, y)')) is None
+    for invalid in (cached.replace(b'functools', b'other'), cached.replace(b'@cache', b'cache = custom\n@cache')):
+        assert compare(invalid, invalid.replace(b'return x', b'return x + 1')) is None
+
     common = 'backend/app/shared/choices.py'
     (tmp_path / common).parent.mkdir(exist_ok=True)
     first = 'def stable(): return 1\ndef changed(): return 2\n'
@@ -1960,6 +1968,15 @@ def test_browser_chains_keep_finance_dependencies_and_reject_incomplete_mapping(
     (tmp_path / stable).write_text(prefix + '*\n')
     git('commit', '-qm', 'ambiguous', '--', stable)
     assert not scope['shared_callers'](tmp_path, 'HEAD~2', 'HEAD')
+    sale = scope['SALE_SHARED']
+    (tmp_path / sale).write_text('def period(): return 1\ndef stable(): return 2')
+    (tmp_path / stable).write_text('from app.shared.orders.order_sale import period as select_period')
+    (tmp_path / reader).write_text('def read():\n    from app.shared.orders.order_sale import stable\n    return stable()')
+    git('add', '--', sale, stable, reader)
+    git('commit', '-qm', 'sale')
+    (tmp_path / sale).write_text('def period(): return 2\ndef stable(): return 2')
+    git('commit', '-qm', 'period', '--', sale)
+    assert scope['shared_callers'](tmp_path, 'HEAD^', 'HEAD', sale) == [stable]
 
     # 改动浏览器清单后，旧标题映射不可继续抵扣未识别的流程。
     for path in (deposits, *scope['FINANCE_SPECS']):
@@ -2186,12 +2203,36 @@ def test_web_warm_dependencies_and_case_identity(tmp_path, capsys):
     # 同时检查真实 TypeScript 导入图：固定样式读取与启动脚本的测试应区别处理。
     business = 'tests/frontend/module/workbench/WorkbenchPage.test.tsx'
     tooling = 'tests/frontend/unit/system/test-changed.test.ts'
+    panel = 'tests/frontend/module/business/installments/InstallmentsPanel.actions.test.tsx'
+    style = 'frontend/src/business/installments/InstallmentsPanel.css'
     actual = json.loads(subprocess.check_output(
         ['node', 'frontend/scripts/testing/shared-ui-impact.mjs', str(_repo.REPO_ROOT), '--warm-dependencies'],
-        cwd=_repo.REPO_ROOT, input=json.dumps([business, tooling]), text=True, timeout=60))
+        cwd=_repo.REPO_ROOT, input=json.dumps([business, tooling, panel]), text=True, timeout=60))
     assert actual['externalTests'] == [tooling]
     assert tooling not in actual['imports'][business]
     assert business in actual['imports'][business]
+    assert style in actual['styles'] and style in actual['styleDeps'][panel]
+    assert tooling not in actual['styleDeps']
+    assert all('/shared/styles/' not in path for path in actual['styles'])
+    # 真实 Git 父树，仅未引用的文件可复用，直接读盘和无证据的文件继续补测。
+    def git(*args):
+        return subprocess.check_output(['git', '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid',
+                                        *args], cwd=tmp_path, text=True).strip()
+    git('init', '-q')
+    (tmp_path / style).parent.mkdir(parents=True)
+    for color in ('red', 'blue'):
+        (tmp_path / style).write_text('.local { color: ' + color + ' }')
+        git('add', '--', style)
+        git('commit', '-qm', color)
+    def snapshot(ref):
+        return {**tree, style: git('ls-tree', ref, '--', style).split('\t')[0]}
+    fresh = snapshot('HEAD')
+    traced = dict(graph, styles=[style], styleDeps={a: []})
+    previous = scope['frontend_keys'](snapshot('HEAD^'), traced, 'env')[0]
+    assert scope['style_keys'](tmp_path, 'HEAD', fresh, 'env', traced) == {a: previous[a]}
+    assert not scope['style_keys'](tmp_path, 'HEAD', fresh, 'env', dict(traced, styleDeps={a: [style]}))
+    mixed = scope['style_keys'](tmp_path, 'HEAD', {**fresh, source: 'changed'}, 'env', traced)
+    assert mixed[a] != previous[a]
 
     def keys(**updates):
         return scope['frontend_keys']({**tree, **updates}, graph, 'env')[0]
@@ -2357,8 +2398,17 @@ def test_web_incremental_preserves_unaffected_files_and_cases(tmp_path, monkeypa
     revised = keys(changed, graph, 'env')[0]
     assert revised[first] == original[first] and revised[second] != original[second]
     extra = 'tests/frontend/new.test.ts'
-    added = keys({**tree, extra: 'new'}, dict(graph, local=[*tree, extra]), 'env')[0]
-    assert added[first] == original[first]
+    def inventory(*files):
+        source = dict.fromkeys(files, 'same')
+        deps = {path: [path] for path in files}
+        return keys(source, dict(local=list(files), deps=deps, externalTests=[]), 'env')[0]
+    initial = inventory(first, second)
+    expanded = inventory(first, second, extra)
+    assert initial.items() < expanded.items()
+    assert inventory(second).items() < initial.items()
+    # 总数不变也要识别改名，不能用上次通过的数量替代当前路径。
+    renamed = inventory(first, extra)
+    assert initial.items() & renamed.items() == {(first, initial[first])}
     assert keys(tree, graph, 'other-env')[0][first] != original[first]
     # 配置测试用临时目录，目录契约只查后端目录存在性，UI 守卫实际读枚举和规范。
     system = 'tests/frontend/unit/system/'
@@ -2378,65 +2428,28 @@ def test_web_incremental_preserves_unaffected_files_and_cases(tmp_path, monkeypa
         change = reader_keys(**{path: 'new'})
         assert change[guards] != reader_keys()[guards] and change[workflow] == reader_keys()[workflow]
     assert reader_keys(**{'.github/workflows/main-ci-cd.yml': 'new'})[workflow] != reader_keys()[workflow]
-    # Python 选测入口只影响实际调用它的前端规则专项。用真实父树验证旧公共输入的交接。
+    # Python 选测入口只影响实际调用它的前端规则专项。
     selector, cache_script = web['SELECTOR'], web['WEB_CACHE']
     rule = system + 'test-changed.test.ts'
     tools = dict(local=[first, rule], deps={first: [first], rule: [rule]}, externalTests=[rule])
-    def git(*args):
-        return subprocess.check_output(['git', '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid',
-                                        *args], cwd=tmp_path, text=True).strip()
-    git('init', '-q')
     runner, reporter, changed = ['frontend/scripts/testing/' + name + '.mjs'
                                  for name in ('test-full-sharded', 'warm-reporter', 'test-changed')]
-    for version in ('old', 'new'):
-        for name in (selector, cache_script, runner, reporter, changed):
-            (tmp_path / name).parent.mkdir(exist_ok=True, parents=True)
-            (tmp_path / name).write_text(version)
-        git('add', '--', selector, cache_script, runner, reporter, changed)
-        git('commit', '-qm', version)
-    def revision(ref):
-        rows = git('ls-tree', '-r', ref).splitlines()
-        return {first: 'v1', rule: 'v1', **{row.split('\t')[1]: row.split('\t')[0] for row in rows}}
-    prior, current = revision('HEAD^'), revision('HEAD')
+    prior = {first: 'v1', rule: 'v1', selector: 'old', cache_script: 'old'}
+    current = {**prior, selector: 'new', cache_script: 'new'}
     schedule = system + 'test-full-sharded-scheduling.test.ts'
     isolated = dict(local=[first, rule, schedule, second], deps={p: [p] for p in (first, rule, schedule, second)},
                     externalTests=[rule, schedule, second])
-    fixture = {**current, schedule: 's', second: 'b'}
+    fixture = {**current, schedule: 's', second: 'b', runner: 'r', reporter: 'p', changed: 'c'}
     original_keys = keys(fixture, isolated, 'env')[0]
     for script, affected in ((runner, schedule), (reporter, schedule), (changed, rule)):
         edited = keys({**fixture, script: 'edited'}, isolated, 'env')[0]
         assert {p for p in edited if edited[p] != original_keys[p]} == {affected, second}
-    historical = keys(prior, tools, 'env', old_runner=True)[0]
-    def recovered(snapshot):
-        return {p for candidate in web['prior_runner_keys'](tmp_path, 'HEAD', snapshot, 'env', tools, None)
-                for p, value in candidate.items() if historical[p] == value}
-    # 同时改选择器不允许借调度器迁移覆盖真实依赖。
-    assert recovered(current) == {first}
-    assert not recovered({**current, first: 'business edit'})
-    old_scripts = prior.copy()
-    prior.update({path: current[path] for path in (runner, reporter, changed)})
-    old_keys = keys(prior, tools, 'env', old_tools=True)[0]
-    def migrated(tree, env='env'):
-        return {p for candidate in web['prior_tool_keys'](tmp_path, 'HEAD', tree, env, tools, None)
-                for p, value in candidate.items() if old_keys[p] == value}
-    assert migrated(current) == {first}
-    assert not migrated({**current, first: 'edited'})
-    assert not migrated(current, 'other')
     stable = keys(current, tools, 'env')[0]
     assert {p for p, key in keys(prior, tools, 'env')[0].items() if stable[p] != key} == {rule}
     spec = 'tests/e2e/system/smoke.spec.ts'
     cases = {('chromium', name): (('system/smoke.spec.ts', line, 1, name), {})
              for line, name in enumerate(('one', 'two'), 1)}
     parts = {spec: dict(common='hooks', lines={'1': ['one'], '2': ['two']})}
-    original = web['browser_keys'](_repo.REPO_ROOT, {**old_scripts, spec: 'v1'}, 'env', cases,
-                                   parts=parts, old_runner=True)
-    scope = tmp_path / selector
-    scope.write_text('def select(paths, full): return "full", []')
-    def browser_history(**extra):
-        return list(web['prior_runner_keys'](tmp_path, 'HEAD', {**current, spec: 'v1', **extra},
-                                             'env', None, cases, parts))
-    assert original in browser_history()
-    assert original not in browser_history(**{'frontend/playwright.config.ts': 'changed'})
     monkeypatch.setattr(subprocess, 'check_output', lambda *a, **kw: json.dumps(parts))
     def browser(files):
         return web['browser_keys'](_repo.REPO_ROOT, files, 'env', cases)
@@ -2446,6 +2459,13 @@ def test_web_incremental_preserves_unaffected_files_and_cases(tmp_path, monkeypa
     for path in (runner, reporter, changed):
         assert browser({spec: 'v1', path: 'new'}) == browser({spec: 'v1', path: 'old'})
     before = browser({spec: 'v1'})
+    def case_inventory(names):
+        chosen = {('chromium', name): (('system/smoke.spec.ts', line, 1, name), {})
+                  for line, name in enumerate(names, 1)}
+        return web['browser_keys'](_repo.REPO_ROOT, {spec: 'v1'}, 'env', chosen, parts=parts)
+    assert before.items() < case_inventory(['one', 'two', 'added']).items()
+    assert case_inventory(['one']).items() < before.items()
+    assert before.items() & case_inventory(['one', 'renamed']).items() == case_inventory(['one']).items()
     after = browser({spec: 'v1', first: 'new', 'tests/backend/integration/a.py': 'x', 'docs/README.md': 'x'})
     assert after == before
     parts[spec]['lines']['2'] = ['changed']
@@ -2459,21 +2479,36 @@ def test_web_incremental_preserves_unaffected_files_and_cases(tmp_path, monkeypa
     assert not state('前端类型检查', {}, ['前端全量', '浏览器 E2E', '前端生产构建'])
     assert not state('前端全量', {}, ['浏览器 E2E', '前端生产构建'])
     assert state('浏览器 E2E', {}, ['前端生产构建'])
-    # 只迁移当前调用环境可核实的原始文件。新清单撤回已变更文件，未受影响项中断后仍可用。
-    from types import SimpleNamespace
+    # 只认当前环境的逐项指纹。旧键不升级，已撤回的通过记录不得复活。
     context = {'environment': 'stable', 'version': '1.2.3'}
-    cache = SimpleNamespace(context=context, legacy_environment='exact-old', root=tmp_path, plan={'base': 'base'})
     identity = web['web_identity']('前端选测', context)
     assert identity == web['web_identity']('前端全量', context)
     assert identity != web['web_identity']('前端全量', dict(context, environment='changed'))
     stable, inputs = keys(tree, graph, identity)
-    legacy = ['前端全量', 'exact-old', '1.2.3', 'base']
     receipt = tmp_path / 'current.json'
-    saved = tmp_path / (web['digest'](legacy) + '.json')
     module = cache_module()
-    web['save'](module, saved, keys(tree, graph, legacy, previous=True)[0])
-    web['migrate_web'](cache, module, receipt, tree, stable, inputs, graph, None)
-    assert web['read_results'](receipt)['passed'] == stable
-    assert web['consume'](receipt, {first: 'changed', second: stable[second]}, module=module) == {second: stable[second]}
-    web['migrate_web'](cache, module, receipt, tree, stable, inputs, graph, None)
+    web['save'](module, receipt, {first: 'obsolete', second: stable[second]}, inputs)
+    assert web['consume'](receipt, stable, module=module) == {second: stable[second]}
     assert web['read_results'](receipt)['passed'] == {second: stable[second]}
+    assert not web['consume'](receipt, {first: 'obsolete'}, module=module)
+    assert web['consume'](receipt, stable, module=module) == {second: stable[second]}
+
+    # 执行入口只传未命中路径。成功结果可直接供下一次全命中使用。
+    from types import SimpleNamespace
+    cache = SimpleNamespace(root=tmp_path, run_dir=tmp_path)
+    def run_selected(cwd, args, env):
+        assert json.loads(env['HEIJIN_WEB_EXPECTED']) == [first]
+        assert first in args and second not in args
+        assert f'--reporter={tmp_path}/frontend/scripts/testing/warm-reporter.mjs' in args
+        module.atomic_json(tmp_path / 'selected.json', [first])
+        return ['ok']
+    assert web['run_frontend'](cache, module, receipt, stable, {second: stable[second]}, inputs, tmp_path,
+                               False, tmp_path, ['npm', 'run', 'test:unit', '--', first, second], {},
+                               run_selected, lambda: None) == ['ok']
+    assert web['consume'](receipt, stable, module=module) == stable
+
+    def unexpected(cwd, args, env):
+        module.atomic_json(tmp_path / 'selected.json', [extra])
+    with pytest.raises(ValueError, match='计划外'):
+        web['run_frontend'](cache, module, receipt, stable, {second: stable[second]}, inputs, tmp_path,
+                            False, tmp_path, ['npm', 'run', 'test:unit', '--', first], {}, unexpected, lambda: None)

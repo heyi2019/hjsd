@@ -198,10 +198,16 @@ def needs_ui_smoke(paths: list[str]) -> bool:
 
 
 INSTALLMENT_SHARED = 'backend/app/shared/orders/installment_customers.py'
+SALE_SHARED = 'backend/app/shared/orders/order_sale.py'
+# 仅用于经函数差异证明的售出日期查询调用链。整份分润报表改动仍走完整判定。
+SALE_REPORTS = {'backend/app/operations/reports/' + name + '.py'
+                for name in ('analysis', 'commission', 'personnel_performance')}
 
 
-def shared_callers(root, base, commit):
-    """核验两个 Git 树中的分期共享查询和导入方。未解析的导入、注册或模块副作用不缩小范围。"""
+def shared_callers(root, base, commit, shared=INSTALLMENT_SHARED):
+    """核验两个 Git 树中的共享查询和导入方。未解析的导入、注册或模块副作用不缩小范围。"""
+    stem = Path(shared).stem
+    module = 'app.shared.orders.' + stem
     proof = runpy.run_path(str(Path(__file__).with_name('release') / 'backend_evidence.py'))
 
     def git(*args):
@@ -211,14 +217,14 @@ def shared_callers(root, base, commit):
         return git('show', f'{rev}:{path}')
 
     try:
-        old, new = (source(rev, INSTALLMENT_SHARED) for rev in (base, commit))
+        old, new = (source(rev, shared) for rev in (base, commit))
         changes = proof['changed_functions'](old, new)
         if not changes:
             return None
         changed, bindings = changes
         affected = changed | bindings
         for text in (old, new):
-            local = proof['calendar_calls'](ast.parse(text), INSTALLMENT_SHARED)
+            local = proof['calendar_calls'](ast.parse(text), shared)
             while True:
                 extra = {owner for owner, refs in local.items() if refs & affected}
                 if '' in extra or any('<dynamic>' in refs for refs in local.values()):
@@ -228,21 +234,21 @@ def shared_callers(root, base, commit):
                 affected.update(extra)
         callers = set()
         for rev in (base, commit):
-            paths = git('grep', '-lzF', 'installment_customers', rev, '--', 'backend/app/*.py')
+            paths = git('grep', '-lzF', stem, rev, '--', 'backend/app/*.py')
             for row in paths.decode().split('\0'):
                 if not row:
                     continue
                 path = row.split(':', 1)[1]
-                if path == INSTALLMENT_SHARED:
+                if path == shared:
                     continue
                 parsed = ast.parse(source(rev, path))
-                imports = [n for n in parsed.body if isinstance(n, ast.ImportFrom)
-                           and n.module == 'app.shared.orders.installment_customers' and not n.level]
+                imports = [n for n in ast.walk(parsed) if isinstance(n, ast.ImportFrom)
+                           and n.module == module and not n.level]
                 if not imports or any(a.name == '*' for n in imports for a in n.names):
                     return None
                 for n in ast.walk(parsed):
                     if n not in imports and isinstance(n, (ast.Import, ast.ImportFrom, ast.Constant)) and (
-                            'installment_customers' in ast.unparse(n)):
+                            stem in ast.unparse(n)):
                         return None
                 refs = set().union(*proof['calendar_calls'](parsed, path).values())
                 if '<dynamic>' in refs:

@@ -239,20 +239,23 @@ it("浏览器边界巡检变更定位到模拟站冒烟，沿用 E2E 选测", as
   }
 });
 
-it("双端页面、样式和守卫变更自动执行一次静态及浏览器验收，普通逻辑不附加浏览器", async () => {
-  for (const files of [
-    "frontend/src/customers/CustomersPage.tsx",
-    "frontend/H5/finance/overview/H5FundsOverview.css",
-    "frontend/scripts/ui/form_guard.mjs,frontend/scripts/ui/ux-boundaries.mjs",
-  ]) {
-    const plan = await selected(files);
-    expect(plan.match(/npm run guard/g)).toHaveLength(1);
-    expect(plan.match(/test:ui:audit/g)).toHaveLength(1);
-    expect(plan.indexOf("npm run guard")).toBeLessThan(plan.indexOf("test:ui:audit"));
-  }
-  expect(await selected("frontend/src/business/shared/businessSearch.ts")).not.toContain("test:ui:audit");
-  expect(await selected("frontend/scripts/ui/form_guard.mjs", "--release-test")).not.toContain("test:ui:audit");
-  expect(await selected("frontend/src/customers/CustomersPage.tsx", "--ci")).not.toContain("test:ui:audit");
+it.each([
+  "frontend/src/customers/CustomersPage.tsx",
+  "frontend/H5/finance/overview/H5FundsOverview.css",
+  "frontend/scripts/ui/form_guard.mjs,frontend/scripts/ui/ux-boundaries.mjs",
+])("页面、样式和守卫只验收一次且先静态后浏览器 %s", async files => {
+  const plan = await selected(files);
+  expect(plan.match(/npm run guard/g)).toHaveLength(1);
+  expect(plan.match(/test:ui:audit/g)).toHaveLength(1);
+  expect(plan.indexOf("npm run guard")).toBeLessThan(plan.indexOf("test:ui:audit"));
+}, 30000);
+
+it.each([
+  ["frontend/src/business/shared/businessSearch.ts"],
+  ["frontend/scripts/ui/form_guard.mjs", "--release-test"],
+  ["frontend/src/customers/CustomersPage.tsx", "--ci"],
+])("普通逻辑、发布和 CI 不附加浏览器巡检 %s", async (file, ...args) => {
+  expect(await selected(file, ...args)).not.toContain("test:ui:audit");
 }, 30000);
 
 it("规范和标准表变更都校验验收矩阵，单改文档不启动浏览器", async () => {

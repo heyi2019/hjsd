@@ -427,9 +427,9 @@ describe("ConfigCenterPanel", () => {
 
     const content = screen.getByTestId("center-content");
     expect(content.querySelectorAll(".ant-card")).toHaveLength(1);
-    expect(within(content).getByRole("heading", { name: "已配置业务提醒" })).toBeInTheDocument();
+    expect(within(content).getByRole("heading", { name: "消息通知设置" })).toBeInTheDocument();
     expect(within(content).queryByRole("heading", { name: "业务提醒" })).not.toBeInTheDocument();
-    for (const label of ["分润提醒", "库存提醒", "逾期提醒"]) {
+    for (const label of ["售出消息", "库存超期", "逾期提醒"]) {
       expect(await screen.findByText(label)).toBeInTheDocument();
     }
     for (const label of ["待配置", "已配置", "已修改"]) {

@@ -4,7 +4,8 @@ import { canEditCashflowAmount } from "./OrderDetail.shared";
 import { OrderProofFiles } from "./OrderProofFiles";
 import { DesktopOrderDetail, type DesktopOrderDetailSummary } from "./DesktopOrderDetail";
 import { ConfigProvider, Space, Tabs } from "antd";
-import { startTransition, useEffect, useMemo, useState, type ReactNode } from "react";
+import { AllocationFocus } from "./allocationFocus";
+import { startTransition, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useH5OrderEditScroll } from "@h5/business/shared/order_detail/useH5OrderEditScroll";
 import type { NormalizedError } from "../../../shared/api/client";
 import { H5ActionBar } from "@h5/shared/ui/H5ActionBar";
@@ -112,7 +113,8 @@ export function OrderDetailView({
   const mobile = useH5Viewport();
   const detailClass = mobile ? "order-detail" : "order-detail ui-desktop-detail-sections";
   const [cashflowBusy, setCashflowBusy] = useState(false);
-  const [desktopTab, setDesktopTab] = useState("finance");
+  const focusOrder = useContext(AllocationFocus);
+  const [desktopTab, setDesktopTab] = useState(focusOrder != null && focusOrder === cashflowOrderId ? "delivery" : "finance");
   const isEditing = Boolean(editing);
   const activeListings = useMemo(
     () => isEditing ? (detail?.orders ?? []).flatMap(activeConsignmentListings) : [],

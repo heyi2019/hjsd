@@ -16,7 +16,8 @@ from app.domain.options import OptionSet
 from app.shared.options.fixed_option_codes import REMINDER_CODE
 from app.domain.trade_models.order import Order
 from app.shared.scope import owner_scope_filter
-from app.shared.reminder_config import parse_reminder_config
+from app.shared.notification_rules import apply_template
+from app.shared.reminder_config import parse_reminder_config, read_reminder_config
 from .inventory import mask_inventory_costs
 from .pagination import InboxCursor, older_than, page_rows
 from .schemas import NotificationOut
@@ -78,10 +79,11 @@ def _latest_phases(session: Session, base, config: dict[str, Any], user=None, *,
     categories = {
         "profit_pending": (PROFIT_PENDING,),
         "profit_allocated": (),
-        "profit_modified": (PROFIT_REMOVED,),
+        "profit_removed": (PROFIT_REMOVED,),
+        "proof": ("PROOF_NOTIFY",),
         "inventory": (INVENTORY_AGING,),
-        "overdue": (INSTALLMENT_OVERDUE, INSTALLMENT_MISSED),
-        "due": (INSTALLMENT_DUE, INSTALLMENT_FOLLOWUP),
+        "overdue": (INSTALLMENT_OVERDUE,), "missed": (INSTALLMENT_MISSED,),
+        "due": (INSTALLMENT_DUE,), "followup": (INSTALLMENT_FOLLOWUP,),
         "deposit": (DEPOSIT_OUTSTANDING,),
     }
     ordinary_pins = []
@@ -131,14 +133,14 @@ def inbox_page(session: Session, *, recipient_user_id: int, category: str, curso
     position = InboxCursor.parse(category, cursor)
     overview = category in OVERVIEW_CATEGORIES
     base = _notification_query(recipient_user_id, category=category)
-    config, present = _overview_context(session, recipient_user_id) if overview else (None, None)
+    config, present = _overview_context(session, recipient_user_id) if overview else (read_reminder_config(session), None)
     # 待办全部属于受限业务类型，普通系统通知不能出现在待办列表。
     if category == "todo" and user is not None and not present:
         return [], None
     if user is not None:
         base = base.where(visibility_filter(session, user, config=config, category=category, present=present))
     allocation_by_number = {}
-    if config is not None:
+    if overview:
         base, priority = _latest_phases(session, base, config, user, todo=category == "todo",
                                       recipient_user_id=recipient_user_id, allocation_by_number=allocation_by_number, present=present)
     else:
@@ -152,5 +154,7 @@ def inbox_page(session: Session, *, recipient_user_id: int, category: str, curso
         describe_tasks(session, user, items, todo=category == "todo", allocation_by_number=allocation_by_number)
     elif items:
         mask_inventory_costs(items, set())
+    for item in items:
+        apply_template(item, config)
     next_cursor = position.encode(category, *rows[limit - 1]) if len(rows) > limit else None
     return items, next_cursor

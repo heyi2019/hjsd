@@ -942,7 +942,7 @@ def test_performance_gate_task_files_and_type_only_changes(monkeypatch, tmp_path
     assert set(gate['affected'](changes)) == set(gate['CENTERS'])
     assert gate['affected']([detail]) == ['business', 'customers', 'funds', 'operations', 'workbench']
     pages = gate['selected_pages']([detail], gate['affected']([detail]))
-    assert '分润对账' in pages['operations'] and '资金明细' in pages['funds']
+    assert '人员业绩' in pages['operations'] and '资金明细' in pages['funds']
     scenes = json.loads((gate['PERFORMANCE'] / 'scenes.json').read_text())
     assert all(set(labels) <= set(scenes[center][2]) for center, labels in pages.items())
     for invalid in ([], [''], [ledger, 'missing.ts']):
@@ -974,6 +974,10 @@ def test_performance_gate_page_selection_and_formal_coverage(tmp_path, monkeypat
     import runpy
     import sys
     gate = runpy.run_path(str(_repo.REPO_ROOT / 'scripts/ops/performance_gate.py'))
+    rules = {"backend/app/shared/notification_rules.py"}
+    assert gate["selected_pages"](rules, gate["affected"](rules))["settings"] == ["配置中心"]
+    assert "customers" not in gate["affected"](rules)
+    assert gate["ORDER_DETAIL_PAGES"]["operations"] == ["经营总览", "业务分析", "人员业绩"]
     paths = {'frontend/H5/finance/reconciliation/H5Reconciliation.tsx'}
     assert gate['selected_pages'](paths, ['funds']) == {'funds': ['对账', '新增对账']}
     assert gate['selected_pages'](paths | {'frontend/src/finance/FinancePage.tsx'}, ['funds']) == {}

@@ -53,7 +53,7 @@ export function ProfitNotificationModal({ mobile, selected, summary, onClose, on
         )}
       </FeatureModal>
       {/* 受控 Modal 必须与外层 Modal 兄弟渲染，不能嵌在 children（否则 ESC/遮罩/z-index/滚动锁互相干扰）。 */}
-      {detail && detailRead?.orderId === detail.order_id && <OrderDetailDialog initialRead={detailRead} orderId={detail.order_id} onClose={() => setDetailRead(null)} onPartyNavigate={onPartyNavigate} />}
+      {detail && detailRead?.orderId === detail.order_id && <OrderDetailDialog focusAllocation initialRead={detailRead} orderId={detail.order_id} onClose={() => setDetailRead(null)} onPartyNavigate={onPartyNavigate} />}
     </>
   );
 }

@@ -12,6 +12,7 @@ from app.domain.notifications import Notification
 from app.domain.trade_models.cashflow import OrderProfitAllocation
 from app.domain.trade_models.order import Order, OrderEvent
 from app.domain.users import User
+from app.shared.notification_rules import recipients as filter_recipients, rule_for
 from app.shared.notification_writes import create_notifications
 from app.shared.orders.profit_allocation import order_allocation_block_reason
 from app.shared.reminder_config import read_reminder_config
@@ -53,7 +54,10 @@ def notify_seller_to_allocate(
         actor_id = user_id_for_actor(session, actor)
         if actor_id is not None:
             candidates.add(int(actor_id))
-    recipients = sorted(_valid_user_ids(session, candidates))
+    rule = rule_for(config, "profit_pending")
+    if rule.get("audience") == "owner":
+        candidates = {order.owner_id} if order.owner_id else set()
+    recipients = sorted(filter_recipients(session, rule, _valid_user_ids(session, candidates)))
     if recipients:
         message = PENDING_MESSAGE.format(order_no=order.order_no)
         create_notifications(
@@ -72,7 +76,8 @@ def notify_profit_recipients(
     普通订单售出完成或分期结束后，保存分润时发送。
     """
     switch = "profit_modified_enabled" if previous_recipients is not None else "profit_allocated_enabled"
-    if order_allocation_block_reason(session, order) or not read_reminder_config(session)[switch]:
+    config = read_reminder_config(session)
+    if order_allocation_block_reason(session, order) or not (config[switch] or (previous_recipients and config["profit_removed_enabled"])):
         return 0
     rows = session.scalars(
         select(OrderProfitAllocation).where(OrderProfitAllocation.order_id == order.id)
@@ -83,6 +88,8 @@ def notify_profit_recipients(
         and (row.allocation_rate != 0 or row.allocation_amount != 0)
     }
     removed = (previous_recipients or set()) - recipient_ids
+    recipient_ids = filter_recipients(session, rule_for(config, switch.removesuffix("_enabled")), recipient_ids) if config[switch] else set()
+    removed = filter_recipients(session, rule_for(config, "profit_removed"), removed) if config["profit_removed_enabled"] else set()
     if recipient_ids and not new_revision:
         existing = set(session.scalars(select(Notification.recipient_user_id).where(
             Notification.recipient_user_id.in_(recipient_ids),

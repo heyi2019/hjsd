@@ -33,12 +33,20 @@ ORDER_DETAIL_PAGES = {
     "business": ["库存中心", "订单台账", "分期与回款"],
     "customers": ["客户档案", "合作方"],
     "funds": ["总览", "资金明细", "对账"],
-    "operations": ["每日经营", "订单利润", "人员业绩", "业绩排行榜", "业绩明细", "分润对账"],
+    "operations": ["经营总览", "业务分析", "人员业绩"],
     "workbench": ["最新消息", "售出消息", "库存消息", "合约消息", "资金消息"],
 }
 
 
 def detail_pages(path):
+    if path in {"backend/app/shared/notification_rules.py", "backend/app/shared/reminder_config.py"}:
+        return {"workbench": ORDER_DETAIL_PAGES["workbench"], "settings": ["配置中心"],
+                "business": ORDER_DETAIL_PAGES["business"], "funds": ["工资发放", "押金", "对账"],
+                "operations": ["业务分析", "人员业绩"]}
+    if path.startswith(("frontend/src/settings/config_center/business_rules/reminders/",
+                        "frontend/H5/settings/config_center/business_rules/H5Reminders.css",
+                        "frontend/src/settings/configCatalog.ts")):
+        return {"settings": ["配置中心", "业务字典"]}
     if path.startswith(("frontend/src/business/shared/order_detail/", "frontend/H5/business/shared/order_detail/")):
         return ORDER_DETAIL_PAGES
     return {}

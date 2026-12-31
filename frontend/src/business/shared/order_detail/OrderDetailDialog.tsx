@@ -1,3 +1,4 @@
+import { AllocationFocus } from "./allocationFocus";
 import { DetailLoading } from "@/shared/ui/PageLoading";
 import type { OrderDetailRead } from "./orderDetailRead";
 import "@/shared/ui/modals/RegistrationDesign.css";
@@ -21,14 +22,14 @@ import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { money } from "@/shared/lib/format";
 import { ErrorBanner } from "../../../shared/ui";
 
-export function OrderDetailDialog({ orderId, initialRead, onClose, onPartyNavigate, onChanged }: { orderId: number; initialRead?: OrderDetailRead; onClose: () => void; onPartyNavigate?: (path: string) => void; onChanged?: () => void }) {
+export function OrderDetailDialog({ orderId, focusAllocation, initialRead, onClose, onPartyNavigate, onChanged }: { orderId: number; focusAllocation?: boolean; initialRead?: OrderDetailRead; onClose: () => void; onPartyNavigate?: (path: string) => void; onChanged?: () => void }) {
   const mobile = useH5Viewport();
   const [heading] = useState(() => mobile ? initialRead?.heading ?? ordersApi.cachedOrderHeading?.(orderId) : null);
   const [detail, setDetail] = useState<AccountExecutionDetail | null>(null);
   const deferredDetail = useDeferredValue(mobile ? detail : null);
   // 手机摘要不需要员工名单。交付负责人和可编辑流水共用首次展开时读取的名单。
   const [employeeOrder, setEmployeeOrder] = useState<number | null>(null);
-  const { employees, error: employeeCause, loading: employeesLoading, reloadFresh } = useEmployeeOptions(!mobile || employeeOrder === orderId);
+  const { employees, error: employeeCause, loading: employeesLoading, reloadFresh } = useEmployeeOptions(!mobile || !!focusAllocation || employeeOrder === orderId);
   const employeeError = employeeCause ? normalizeError(employeeCause) : null;
   const requestEmployees = useCallback(() => setEmployeeOrder(orderId), [orderId]);
   const [loading, setLoading] = useState(true);
@@ -110,6 +111,7 @@ export function OrderDetailDialog({ orderId, initialRead, onClose, onPartyNaviga
     </div>
   ) : <DetailLoading message="正在加载订单详情…" />;
   return (
+    <AllocationFocus.Provider value={focusAllocation ? orderId : null}>
     <FeatureModal presentation="detail" open wrapClassName={mobile ? "order-detail-dialog h5-order-detail" : "order-detail-dialog registration-design desktop-form-dialog order-detail-design"} title={<OverlayTitle icon={<FileTextOutlined />}>订单详情</OverlayTitle>} onCancel={onClose} footer={null} width={mobile ? "100%" : 940} destroyOnHidden>
       {resolvedOrderId !== orderId || (loading && !detail) ? loadingContent : unbound ? <UnboundOrderDetail orderId={orderId} initialOrder={unbound} /> : error || !detail ? (
         <ErrorBanner error={{ message: error ?? "订单详情加载失败" }} onRetry={() => setAttempt((n) => n + 1)} />
@@ -133,5 +135,6 @@ export function OrderDetailDialog({ orderId, initialRead, onClose, onPartyNaviga
         </H5OrderEmployeesContext.Provider>
       )}</>}
     </FeatureModal>
+    </AllocationFocus.Provider>
   );
 }

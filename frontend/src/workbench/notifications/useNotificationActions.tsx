@@ -30,7 +30,7 @@ export function useNotificationActions(props: Options, inbox: Inbox, displayMess
   const { category, openNotification, ownerIsCurrent, selected, setSelected, notificationDetails, setReload } = inbox;
   const [editOrder, setEditOrder] = useState<{ orderId: number; accountId: number; owner: string }>();
   const { can, dataOwnerKey } = useSession();
-  const [detailOrder, setDetailOrder] = useState<{ id: number; owner: string }>();
+  const [detailOrder, setDetailOrder] = useState<{ id: number; owner: string; allocation?: boolean }>();
   const [task, setTask] = useState<{ item: NotificationItem; action: "pay" | "follow" | "list" | "release"; owner: string }>();
   useEffect(() => { setTask(undefined); setDetailOrder(undefined); }, [dataOwnerKey, props.active, category]);
   const actionsFor = (item: NotificationItem) => {
@@ -70,7 +70,7 @@ export function useNotificationActions(props: Options, inbox: Inbox, displayMess
     const options = actionsFor(item);
     const primary = options.length === 1 ? options[0].run : undefined;
     void openNotification(item, item.allocated_order_id && can("order.read")
-      ? () => setDetailOrder({ id: item.allocated_order_id!, owner: dataOwnerKey })
+      ? () => setDetailOrder({ id: item.allocated_order_id!, owner: dataOwnerKey, allocation: canViewOrderAllocation(can) })
       : primary);
   };
   const choices = selected ? actionsFor(selected) : [];
@@ -82,7 +82,7 @@ export function useNotificationActions(props: Options, inbox: Inbox, displayMess
 
   const dialogs = props.active !== false && ownerIsCurrent && <>
     {detailOrder && detailOrder.owner === dataOwnerKey && can("order.read") &&
-      <OrderDetail orderId={detailOrder.id} onClose={() => setDetailOrder(undefined)} onChanged={() => setReload(n => n + 1)} onPartyNavigate={props.onPartyNavigate} />}
+      <OrderDetail focusAllocation={detailOrder.allocation} orderId={detailOrder.id} onClose={() => setDetailOrder(undefined)} onChanged={() => setReload(n => n + 1)} onPartyNavigate={props.onPartyNavigate} />}
     {task?.owner === dataOwnerKey && task &&
       actionsFor(task.item).some(entry => entry.action === task.action) && <TaskDialog key={task.item.id + task.action} item={task.item} action={task.action}
         onClose={() => { setTask(undefined); setReload(n => n + 1); }} />}

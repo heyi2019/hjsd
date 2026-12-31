@@ -9,6 +9,7 @@ from app.domain.enums import DepositStatus
 from app.domain.notifications import Notification
 from app.domain.trade_models.deposit_rebate import Deposit
 from app.shared.deposit_amounts import outstanding_deposit_amount
+from app.shared.notification_rules import accepts, rule_for, still_notified
 from app.shared.scope import visible_pool_ids
 from app.shared.user_identity import actor_names
 from ._writes import ReminderSync, add_numbered_notifications
@@ -53,6 +54,9 @@ def sync_deposit_notifications_for_user(db: Session, user: CurrentUser, *, as_of
     if not user.has_any((PERM_DEPOSIT_READ, "deposit.read.studio")):
         return 0
     config = (sync or ReminderSync()).rules(db, user.id)
+    rule = rule_for(config, "deposit")
+    if not rule.get("enabled", True) or not accepts(rule, user):
+        return 0
     today = as_of or date.today()
     triggers = []
     if days := config["deposit_overdue_days"]:
@@ -62,6 +66,7 @@ def sync_deposit_notifications_for_user(db: Session, user: CurrentUser, *, as_of
     if not triggers:
         return 0
     notified = exists(select(Notification.id).where(
+        still_notified(rule),
         Notification.recipient_user_id == user.id, Notification.notification_type == DEPOSIT_OUTSTANDING,
         Notification.entity_type == "deposit", Notification.entity_id == cast(Deposit.id, String),
     ))
@@ -70,7 +75,7 @@ def sync_deposit_notifications_for_user(db: Session, user: CurrentUser, *, as_of
         Deposit.paid_amount > Deposit.returned_amount + Deposit.lost_amount,
         or_(*triggers), ~notified,
     ).order_by(Deposit.id)
-    if config["deposit_creator_only"]:
+    if config["deposit_creator_only"] or rule.get("audience") == "owner":
         stmt = stmt.where(Deposit.created_by.in_(actor_names(db, [user.username])))
     records = [(str(row.id), _deposit_message(row)) for row in db.scalars(stmt)]
     return add_numbered_notifications(db, user_id=user.id, notification_type=DEPOSIT_OUTSTANDING,

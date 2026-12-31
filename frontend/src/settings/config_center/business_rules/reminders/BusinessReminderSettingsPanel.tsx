@@ -6,6 +6,7 @@ import { EditOutlined } from "@ant-design/icons";
 import { Card, Checkbox, Form, Input, Space, Typography } from "antd";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { InventoryReminderRules } from "./InventoryReminderRules";
+import { policyError, type NoticeKey } from "./notificationPolicies";
 import { MessageReminderRules } from "./MessageReminderRules";
 import { useInlineEditorFocus } from "@/shared/hooks/useInlineEditorFocus";
 import { optionSetsApi } from "../../../../shared/api/options.api";
@@ -38,7 +39,7 @@ export function BusinessReminderSettingsPanel({ section, navigate }: {
   const [modified, setModified] = useState(false);
   // 开关通过 setFieldValue 更新时不会触发 onValuesChange。
   const switchState = Form.useWatch((v: BusinessReminderConfig) =>
-    JSON.stringify([v.profitNotificationsEnabled, v.latest]), { form, preserve: true });
+    JSON.stringify([v.profitNotificationsEnabled, v.latest, v.notificationRules, v.overdueInstallmentsEnabled, v.inventoryRepeatDays]), { form, preserve: true });
 
   const load = useCallback(async () => {
     const config = await optionSetsApi.get(BUSINESS_REMINDER_CONFIG_CODE);
@@ -49,7 +50,8 @@ export function BusinessReminderSettingsPanel({ section, navigate }: {
   }, [form]);
   const { data: loadedConfig, loading, error: loadError, reload } = useSettingsResource(load, { onError: handleLoadError });
   const switchesChanged = !!loadedConfig && switchState !== JSON.stringify([
-    loadedConfig.values.profitNotificationsEnabled, loadedConfig.values.latest,
+    loadedConfig.values.profitNotificationsEnabled, loadedConfig.values.latest, loadedConfig.values.notificationRules,
+    loadedConfig.values.overdueInstallmentsEnabled, loadedConfig.values.inventoryRepeatDays,
   ]);
   useFormDraft("提醒与界面配置", editing && (modified || switchesChanged));
   const editor = useRef<HTMLDivElement>(null);
@@ -58,7 +60,7 @@ export function BusinessReminderSettingsPanel({ section, navigate }: {
   const needsReload = Boolean(loadError) || write.error?.code === "VERSION_CONFLICT";
 
   useLayoutEffect(() => {
-    if (loadedConfig) { form.setFieldsValue(loadedConfig.values); setModified(false); }
+    if (loadedConfig) { form.setFieldValue("notificationRules", loadedConfig.values.notificationRules); form.setFieldsValue(loadedConfig.values); setModified(false); }
   }, [form, loadedConfig]);
 
   const reloadSection = useCallback(async () => {
@@ -69,9 +71,14 @@ export function BusinessReminderSettingsPanel({ section, navigate }: {
   const save = async (values: BusinessReminderConfig) => {
     if (!editing || !loadedConfig || loading || needsReload) return;
     await write.run(async () => {
+      const notificationRules = form.getFieldValue("notificationRules") ?? {};
+      for (const kind of Object.keys(notificationRules) as NoticeKey[]) {
+        const problem = policyError(kind, notificationRules[kind]);
+        if (problem) throw new Error(problem);
+      }
       await optionSetsApi.update(BUSINESS_REMINDER_CONFIG_CODE, {
         options: buildBusinessReminderOptions({ ...DEFAULT_BUSINESS_REMINDER_CONFIG, ...loadedConfig.values, ...values,
-          profitStartDate: loadedConfig.values.profitStartDate,
+          notificationRules, profitStartDate: loadedConfig.values.profitStartDate,
           latest: { ...loadedConfig.values.latest, ...form.getFieldValue("latest") } }),
         expected_options: loadedConfig.options,
       });
@@ -81,7 +88,7 @@ export function BusinessReminderSettingsPanel({ section, navigate }: {
     });
   };
 
-  const title = !section || section === "business-reminders" ? "已配置业务提醒"
+  const title = !section || section === "business-reminders" ? "消息通知设置"
     : SETTINGS_ITEMS.find(item => item.key === section)?.label;
   return (
     <Card className="glass business-reminder-settings" title={<h3 className="ui-card-heading">{title}</h3>}
@@ -92,6 +99,7 @@ export function BusinessReminderSettingsPanel({ section, navigate }: {
       <ErrorBanner error={error} onRetry={needsReload ? reloadSection : undefined} retrying={loading} />
       {!editing && loadedConfig && !loading && !error && <PermissionGate permission="option-set.reminders">
         <ReminderConfigTools saved={loadedConfig.values} apply={next => {
+          form.setFieldValue("notificationRules", next.notificationRules);
           form.setFieldsValue(next);
           setModified(true);
           setEditing(true);
@@ -173,7 +181,7 @@ export function BusinessReminderSettingsPanel({ section, navigate }: {
                 </Space>
               </Form.Item>
             </div>
-            {editing && <Space className="reminder-save-actions"><PermissionButton permission="option-set.reminders" type="primary" htmlType="submit" loading={write.pending}>保存配置</PermissionButton><PermissionButton permission="option-set.reminders" disabled={write.pending} onClick={() => { form.setFieldsValue(loadedConfig!.values); write.clearError(); setEditing(false); }}>取消</PermissionButton></Space>}
+            {editing && <Space className="reminder-save-actions"><PermissionButton permission="option-set.reminders" type="primary" htmlType="submit" loading={write.pending}>保存配置</PermissionButton><PermissionButton permission="option-set.reminders" disabled={write.pending} onClick={() => { form.setFieldValue("notificationRules", loadedConfig!.values.notificationRules); form.setFieldsValue(loadedConfig!.values); write.clearError(); setEditing(false); }}>取消</PermissionButton></Space>}
           </FieldConfigScope>
         </PermissionGate>
       </BusinessRegistrationForm></div>

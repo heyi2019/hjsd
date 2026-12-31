@@ -26,7 +26,7 @@ from app.workbench.notifications.profit_details import profit_details_for_notifi
 from app.workbench.notifications import query, schemas, service
 from .visibility import visibility_filter
 from app.workbench.notifications._writes import ReminderSync
-from app.workbench.notifications.automation import resolve_completed_reminders
+from app.workbench.notifications.automation import repeat_pending_allocations, resolve_completed_reminders
 from app.workbench.notifications.deposits import refresh_unread_deposit_amounts, sync_deposit_notifications_for_user
 from app.workbench.notifications.inventory import sync_inventory_notifications_for_user
 from app.workbench.notifications.installments import sync_overdue_installment_notifications_for_user
@@ -45,6 +45,7 @@ def sync_reminders(
     updated += inventory_updated
     created += installment_created
     created += sync_deposit_notifications_for_user(db, user, sync=sync)
+    created += repeat_pending_allocations(db, user, sync)
     resolved += resolve_completed_reminders(db, user, sync=sync)
     updated += refresh_unread_deposit_amounts(db, user)
     return {"created": created, **({"resolved": resolved} if resolved else {}), **({"updated": updated} if updated else {})}

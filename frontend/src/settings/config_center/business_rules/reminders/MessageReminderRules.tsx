@@ -1,94 +1,126 @@
-import { CalendarOutlined, ClockCircleOutlined, TeamOutlined, WalletOutlined, PartitionOutlined } from "@ant-design/icons";
 import { Checkbox, Form, InputNumber, Switch } from "antd";
+import { Fragment, useState } from "react";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
+import { H5Disclosure } from "@h5/shared/ui/H5Disclosure";
+import { LocalActionButton } from "@/shared/ui/LocalActionButton";
 import { useFieldConfig } from "@/shared/forms/configurable-field/context";
 import { isFieldActive } from "@/shared/forms/configurable-field/rules";
-import { latestOptions, profitReminderOptions, type BusinessReminderConfig } from "./businessReminderConfig";
-import { LatestSwitches, RuleLabel } from "./ReminderControls";
+import { profitReminderOptions, type BusinessReminderConfig, type ReminderGroup } from "./businessReminderConfig";
+import { noticeGroups, notices, type NoticeKey, type NoticePolicy } from "./notificationPolicies";
+import { NotificationRuleEditor } from "./NotificationRuleEditor";
 
-const profitGroups = {
-  profit_pending_enabled: "profit_pending",
-  profit_allocated_enabled: "profit_allocated",
-  profit_modified_enabled: "profit_modified",
-} as const;
+const inherited: Partial<Record<NoticeKey, ReminderGroup>> = {
+  followup: "due", missed: "overdue", profit_removed: "profit_modified",
+};
+
+function Thresholds({ kind }: { kind: NoticeKey }) {
+  if (kind === "due") return <span className="reminder-control">提前
+    <Form.Item name="installmentDueDays" noStyle><InputNumber controls={false} aria-label="分期提前天数" min={0} max={365}
+      precision={0} placeholder="关闭" suffix="天" /></Form.Item></span>;
+  if (kind === "deposit") return <div className="reminder-deposit">
+    <span className="reminder-control">预计退回日后满<Form.Item name="depositOverdueDays" noStyle>
+      <InputNumber controls={false} aria-label="押金逾期天数" min={1} max={365} precision={0} placeholder="关闭" suffix="天" />
+    </Form.Item></span>
+    <span className="reminder-control">无日期时在押满<Form.Item name="depositHoldingDays" noStyle>
+      <InputNumber controls={false} aria-label="押金占用天数" min={1} max={365} precision={0} placeholder="关闭" suffix="天" />
+    </Form.Item></span>
+  </div>;
+  if (kind === "inventory") return <Form.Item noStyle shouldUpdate>{({ getFieldValue }) => {
+    const days = getFieldValue("inventoryAgingDays");
+    return <span>{days ? "默认超过 " + days + " 天" : "默认关闭"}，分业务按库存预警设置</span>;
+  }}</Form.Item>;
+  return <span>{notices[kind][1]}</span>;
+}
+
+function NoticeRow({ kind, mobile }: { kind: NoticeKey; mobile: boolean }) {
+  const form = Form.useFormInstance<BusinessReminderConfig>();
+  const [expanded, setExpanded] = useState(false);
+  const [label, , audience] = notices[kind];
+  return <Form.Item noStyle shouldUpdate>{() => {
+    const rule: NoticePolicy = form.getFieldValue(["notificationRules", kind]) ?? {};
+    const update = (patch: NoticePolicy) => {
+      const next = { ...rule, ...patch };
+      form.setFieldValue(["notificationRules", kind], Object.fromEntries(Object.entries(next).filter(([, v]) => v !== undefined)));
+    };
+    const profit: string[] = form.getFieldValue("profitNotificationsEnabled") ?? [];
+    const legacy = profitReminderOptions.find(item => item.value === kind + "_enabled");
+    const enabled = legacy ? profit.includes(legacy.value) : kind === "overdue" ? form.getFieldValue("overdueInstallmentsEnabled")
+      : rule.enabled ?? (kind !== "profit_removed" || profit.includes("profit_modified_enabled"));
+    const toggle = (checked: boolean) => {
+      if (kind === "profit_modified" && form.getFieldValue(["notificationRules", "profit_removed", "enabled"]) == null) {
+        form.setFieldValue(["notificationRules", "profit_removed", "enabled"], enabled);
+      }
+      if (legacy) form.setFieldValue("profitNotificationsEnabled", checked ? [...profit, legacy.value] : profit.filter(key => key !== legacy.value));
+      else if (kind === "overdue") form.setFieldValue("overdueInstallmentsEnabled", checked);
+      else update({ enabled: checked });
+    };
+    const latest = form.getFieldValue("latest") ?? {};
+    const flags: string[] = latest[inherited[kind] ?? kind] ?? ["visible"];
+    const visible = rule.visible ?? flags.includes("visible");
+    const pin = rule.pinned ?? flags.includes("pinned");
+    const setFlag = (key: "visible" | "pinned", checked: boolean) => {
+      const child = (Object.keys(inherited) as NoticeKey[]).find(k => inherited[k] === kind);
+      if (child && form.getFieldValue(["notificationRules", child, key]) == null) {
+        form.setFieldValue(["notificationRules", child, key], flags.includes(key));
+      }
+      if (!latest[kind]) update({ [key]: checked });
+      else form.setFieldValue(["latest", kind as ReminderGroup], checked ? [...flags, key] : flags.filter(flag => flag !== key));
+    };
+    const ownerOnly = kind === "inventory" ? form.getFieldValue("inventoryOwnerOnly") :
+      kind === "deposit" ? form.getFieldValue("depositCreatorOnly") : ["due", "overdue"].includes(kind) && form.getFieldValue("installmentOwnerOnly");
+    const recipient = rule.audience === "roles" ? "指定角色" : rule.audience === "users" ? "指定人员"
+      : rule.audience === "operator" ? kind === "inventory" ? "业务操作人" : "售出操作人"
+      : ownerOnly || rule.audience === "owner" ? kind === "deposit" ? "登记人" : "订单负责人" : audience;
+    const repeat = kind === "inventory" ? form.getFieldValue("inventoryRepeatDays") : rule.repeat;
+    const frequency = repeat ? repeat === 1 ? "每天" : "每 " + repeat + " 天" : "一次";
+    const activeSwitch = <Switch aria-label={kind === "overdue" ? label : label + "提醒"} checked={enabled} onChange={toggle} />;
+    const showSwitch = <Switch aria-label={label + "显示在最新消息"} checked={visible} onChange={v => setFlag("visible", v)} />;
+    const pinSwitch = <Switch aria-label={label + "置顶"} disabled={!visible || undefined} checked={visible && pin} onChange={v => setFlag("pinned", v)} />;
+    const action = <LocalActionButton type="link" disabled={false} aria-label={label + "规则与模板"} onView={() => setExpanded(!expanded)}>
+      {expanded ? "收起" : "规则与模板"}</LocalActionButton>;
+    const editor = expanded && <NotificationRuleEditor kind={kind} rule={rule} update={update} />;
+    if (mobile) return <div className="notice-phone-row">
+      <div><strong>{label}</strong>{activeSwitch}</div><Thresholds kind={kind} />
+      <div className="muted"><span>{recipient} · {frequency}</span>{action}</div>
+      <div><label>最新消息 {showSwitch}</label><label>置顶 {pinSwitch}</label></div>{editor}
+    </div>;
+    return <><tr>
+      <th scope="row">{label}</th><td><Thresholds kind={kind} /></td>
+      <td>{recipient}<div className="muted">{frequency}</div></td>
+      <td>{activeSwitch}</td><td>{showSwitch}</td><td>{pinSwitch}</td><td>{action}</td>
+    </tr>{expanded && <tr><td colSpan={7}>{editor}</td></tr>}</>;
+  }}</Form.Item>;
+}
 
 export function MessageReminderRules() {
   const config = useFieldConfig();
-  const form = Form.useFormInstance<BusinessReminderConfig>();
+  const mobile = useH5Viewport();
   const profitActive = isFieldActive(config, "profitNotificationsEnabled");
+  const groups = noticeGroups.map(({ label, keys }) => {
+    const rows = keys.filter(key => key.startsWith("profit_") ? profitActive :
+      key !== "overdue" || isFieldActive(config, "overdueInstallmentsEnabled"));
+    if (!rows.length) return null;
+    const content = rows.map(key => <NoticeRow key={key} kind={key} mobile={mobile} />);
+    return mobile ? <H5Disclosure key={label} summary={label} className="h5-detail-group">{content}</H5Disclosure>
+      : <tbody key={label}><tr><th scope="rowgroup" colSpan={7}>{label}</th></tr>{content}</tbody>;
+  });
+  const general = <div className="notice-general">
+    <strong>接收范围</strong>
+    <div className="reminder-recipient-options">
+      <Form.Item name="inventoryOwnerOnly" valuePropName="checked" noStyle><Checkbox>库存仅订单负责人</Checkbox></Form.Item>
+      <Form.Item name="installmentOwnerOnly" valuePropName="checked" noStyle><Checkbox>分期仅订单负责人</Checkbox></Form.Item>
+      <Form.Item name="depositCreatorOnly" valuePropName="checked" noStyle><Checkbox>押金仅登记人</Checkbox></Form.Item>
+    </div>
+    <span className="muted">以上限制与单条规则同时生效，只影响新提醒。跟进与失约仅限本人登记的事项。</span>
+  </div>;
   return <>
-    {profitActive && <Form.Item name="profitNotificationsEnabled" hidden>
-      <Checkbox.Group options={[...profitReminderOptions]} />
-    </Form.Item>}
-    <table className="reminder-matrix" aria-label="业务提醒设置">
-      <thead><tr>
-        <th scope="col">提醒类型</th><th scope="col">触发条件</th>
-        {latestOptions.map(option => <th key={option.value} className="reminder-switch-cell" scope="col">
-          {option.value === "visible" ? <><span className="reminder-visible-prefix">显示在</span>最新消息</> : option.label}
-        </th>)}
-      </tr></thead>
-      {profitActive && <tbody>{profitReminderOptions.map(({ label, value }, index) => <tr key={value}>
-        {!index && <th scope="rowgroup" rowSpan={profitReminderOptions.length}>
-          <RuleLabel icon={<PartitionOutlined />} label="分润提醒" />
-        </th>}
-        <td><Form.Item shouldUpdate noStyle>{() => {
-          const current = form.getFieldValue("profitNotificationsEnabled") ?? [];
-          return <span className="reminder-control"><span>{label}</span>
-            <Switch aria-label={label + "提醒"} checked={current.includes(value)} checkedChildren="开启" unCheckedChildren="关闭"
-              onChange={checked => form.setFieldValue("profitNotificationsEnabled",
-                checked ? [...current, value] : current.filter((item: string) => item !== value))} />
-          </span>;
-        }}</Form.Item></td>
-        <LatestSwitches group={profitGroups[value]} label={label} />
-      </tr>)}</tbody>}
-      <tbody>
-        {isFieldActive(config, "overdueInstallmentsEnabled") && <tr>
-          <th scope="row"><RuleLabel icon={<ClockCircleOutlined />} label="逾期提醒" /></th>
-          <td><span className="reminder-control"><span>逾期后</span>
-            <Form.Item name="overdueInstallmentsEnabled" noStyle valuePropName="checked">
-              <Switch aria-label="逾期提醒" checkedChildren="开启" unCheckedChildren="关闭" />
-            </Form.Item>
-          </span></td>
-          <LatestSwitches group="overdue" label="逾期提醒" />
-        </tr>}
-        <tr>
-          <th scope="row"><RuleLabel icon={<CalendarOutlined />} label="分期到期"
-            hint="仅提醒未还清的在收期次。填 0 表示到期当天，留空关闭，不影响逾期提醒。" /></th>
-          <td><span className="reminder-control"><label htmlFor="installmentDueDays">提前</label>
-            <Form.Item name="installmentDueDays" noStyle>
-              <InputNumber controls={false} aria-label="分期提前天数" min={0} max={365} precision={0} placeholder="关闭" suffix="天" />
-            </Form.Item>
-          </span></td>
-          <LatestSwitches group="due" label="分期到期" />
-        </tr>
-        <tr>
-          <th scope="row"><RuleLabel icon={<WalletOutlined />} label="押金未退"
-            hint="仅提醒仍有在押余额的记录。两种日期条件分别生效，留空关闭对应条件。" /></th>
-          <td><div className="reminder-deposit">
-            <span className="reminder-control"><label htmlFor="depositOverdueDays">预计退回日后满</label>
-              <Form.Item name="depositOverdueDays" noStyle>
-                <InputNumber controls={false} aria-label="押金逾期天数" min={1} max={365} precision={0} placeholder="关闭" suffix="天" />
-              </Form.Item>
-            </span>
-            <span className="reminder-control"><label htmlFor="depositHoldingDays">无日期时在押满</label>
-              <Form.Item name="depositHoldingDays" noStyle>
-                <InputNumber controls={false} aria-label="押金占用天数" min={1} max={365} precision={0} placeholder="关闭" suffix="天" />
-              </Form.Item>
-            </span>
-          </div></td>
-          <LatestSwitches group="deposit" label="押金未退" />
-        </tr>
-      </tbody>
-    </table>
-    <section className="reminder-recipients" aria-label="接收范围">
-      <RuleLabel icon={<TeamOutlined />} label="接收范围" />
-      <div>
-        <div className="reminder-recipient-options">
-          <Form.Item name="inventoryOwnerOnly" valuePropName="checked" noStyle><Checkbox>库存仅订单负责人</Checkbox></Form.Item>
-          <Form.Item name="installmentOwnerOnly" valuePropName="checked" noStyle><Checkbox>分期仅订单负责人</Checkbox></Form.Item>
-          <Form.Item name="depositCreatorOnly" valuePropName="checked" noStyle><Checkbox>押金仅登记人</Checkbox></Form.Item>
-        </div>
-        <div className="reminder-note">未勾选时，有权查看对应记录的人员均可接收。修改只影响新提醒。</div>
-      </div>
-    </section>
+    {profitActive && <Form.Item name="profitNotificationsEnabled" hidden><Checkbox.Group options={[...profitReminderOptions]} /></Form.Item>}
+    <Form.Item name="overdueInstallmentsEnabled" hidden valuePropName="checked"><Switch /></Form.Item>
+    <p className="muted">分期提前 0 天表示当天提醒。分期、押金天数留空时关闭对应条件。关闭最新消息后保留置顶偏好。</p>
+    {mobile ? <div className="notice-phone-groups">{groups}<H5Disclosure className="h5-detail-group" summary="通用设置">{general}</H5Disclosure></div>
+      : <Fragment><table className="notice-matrix" aria-label="业务提醒设置">
+        <thead><tr>{["提醒类型", "触发条件", "接收对象与频率", "启用", "最新消息", "置顶", "配置"].map(title => <th key={title} scope="col">{title}</th>)}</tr></thead>
+        {groups}
+      </table><h4>通用设置</h4>{general}</Fragment>}
   </>;
 }

@@ -145,6 +145,13 @@ def _describe_profit(db, user, items, allocation_by_number):
     if missing:
         allocated.update((row.order_no, row.id) for row in matching_allocation_orders(
             db, select(Order).where(Order.order_no.in_(missing)), "allocated"))
+    targets = {item.entity_id for item in items if item.notification_type in (PROFIT_ALLOCATED, PROFIT_REMOVED)}
+    if targets and user.can_view_order_allocation():
+        # 收件箱已按来源订单范围过滤，仅为可查看整单分润的用户提供直达入口。
+        links = dict(db.execute(select(Order.order_no, Order.id).where(Order.order_no.in_(targets))).all())
+        for item in items:
+            if item.notification_type in (PROFIT_ALLOCATED, PROFIT_REMOVED):
+                item.allocated_order_id = links.get(item.entity_id)
     for item in items:
         if item.notification_type == PROFIT_ALLOCATED or (item.notification_type == PROFIT_PENDING and item.entity_id in allocated):
             item.completed_label = "已分配"

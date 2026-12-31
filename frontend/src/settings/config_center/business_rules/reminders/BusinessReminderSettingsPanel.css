@@ -209,3 +209,35 @@
 .business-reminder-settings form > .page-loading--compact ~ div {
   visibility: hidden;
 }
+
+.notice-matrix {
+  width: 100%;
+  border-collapse: collapse;
+  font: var(--font-body-s);
+  & :is(th, td) { padding: var(--space-2); text-align: start; border-block-end: var(--border-w) solid var(--reminder-line); }
+  & thead th { white-space: nowrap; background: var(--reminder-fill); color: var(--color-text-secondary); font: var(--font-table-header); }
+  & th[scope="rowgroup"] { color: var(--color-primary); padding-block-start: var(--space-4); }
+  & th[scope="row"] { font-weight: 600; }
+  & .reminder-control .ant-input-number-affix-wrapper { width: 6em; }
+  & th[scope="row"] { min-width: 5.5em; }
+  & .reminder-deposit { display: grid; gap: var(--space-2); }
+  & .reminder-control { flex-wrap: wrap; }
+  & .ant-btn-link { padding-inline: 0; }
+}
+.notice-editor, .notice-general {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  background: var(--reminder-fill);
+  border-radius: var(--radius-sm);
+  overflow-wrap: anywhere;
+}
+.notice-editor-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: var(--space-3);
+  & > div { display: grid; min-width: 0; gap: var(--space-2); align-content: start; }
+  & .ant-select { width: 100%; min-width: 0; }
+}
+.notice-preview { border-inline-start: 3px solid var(--color-primary); padding-inline: var(--space-3); }
+.business-reminder-settings .muted { color: var(--color-text-secondary); font: var(--font-caption); }

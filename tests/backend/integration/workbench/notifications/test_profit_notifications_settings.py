@@ -87,6 +87,42 @@ def test_profit_notification_setting_controls_new_messages_only(seeded_db):
         set_allocations(seeded_db, order.id, items=changed, actor="pytest")
         assert {item.id for item in messages(order)} == {item.id for item in updated}
 
+    configure("1")
+    settings.options = [*settings.options, {"value": "notify_profit_pending", "label": '{"audience":"users","users":[%s]}' % recipient_id}]
+    filtered = sell_and_allocate("filtered")
+    assert [item.notification_type for item in messages(filtered)] == [PROFIT_ALLOCATED]
+
+    from app.core.security import CurrentUser
+    from app.workbench.notifications.automation import resolve_completed_reminders
+    from app.workbench.notifications.query import inbox_page
+    settings.options = [*settings.options[:3], {"value": "notify_profit_pending", "label": '{"autoRead":true}'},
+                        {"value": "notify_profit_allocated", "label": '{"body":"已分润 {编号}"}'}]
+    seeded_db.flush()
+    seller = CurrentUser.build(id=seller_id, username="seeduser1", roles=["ADMIN"], owner_scope="ALL")
+    assert resolve_completed_reminders(seeded_db, seller) > 0
+    assert resolve_completed_reminders(seeded_db, seller) == 0
+    recipient = CurrentUser.build(id=recipient_id, username="seeduser2", roles=["ADMIN"], owner_scope="ALL")
+    rows, _ = inbox_page(seeded_db, recipient_user_id=recipient_id, category="sale", cursor=None, limit=50, user=recipient)
+    row = next(item for item in rows if item.entity_id == filtered.order_no)
+    assert row.message == f"已分润 {filtered.order_no}"
+    assert row.allocated_order_id == filtered.id
+    assert messages(filtered)[0].message != row.message
+
     configure("false")
     with pytest.raises(Validation, match="业务提醒开关配置无效"):
         sell_and_allocate("invalid")
+
+
+def test_notification_policy_validation_and_preview():
+    from types import SimpleNamespace
+    from datetime import datetime
+    from app.shared.notification_rules import parse_rule, apply_template
+
+    for raw in ('{"repeat":366}', '{"audience":"users","users":[]}', '{"body":"{密码}"}', '{"enabled":true}'):
+        with pytest.raises(Validation):
+            parse_rule("profit_pending", raw)
+    rule = parse_rule("profit_modified", '{"body":"{编号} {日期} {原文}"}')
+    item = SimpleNamespace(notification_type=PROFIT_ALLOCATED, entity_id="HS0001", title="订单分润已修改",
+                           message="已更新", created_at=datetime(2026, 10, 4))
+    apply_template(item, {"notification_rules": {"profit_modified": rule}})
+    assert item.message == "HS0001 2026-10-04 已更新"

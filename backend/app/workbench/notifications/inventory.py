@@ -14,7 +14,9 @@ from app.core.security import CurrentUser, PERM_INVENTORY_READ
 from app.domain.notifications import Notification
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.order import Order
+from app.shared.notification_rules import accepts, rule_for
 from app.shared.orders.amount_scope import complete_amount_scope
+from app.shared.orders.order_filters import mine_order_condition
 from app.shared.scope import owner_scope_filter
 from app.workbench.notifications import service
 from .schemas import NotificationOut
@@ -44,6 +46,9 @@ def sync_inventory_notifications_for_user(db: Session, user: CurrentUser, *, syn
 
     # 与同用户同步/已读操作串行，同时允许通知插入时的外键 KEY SHARE，避免与编号锁死锁。
     config = (sync or ReminderSync()).rules(db, user.id)
+    rule = rule_for(config, "inventory")
+    if not rule.get("enabled", True) or not accepts(rule, user):
+        return 0, 0
     days = config["inventory_aging_days"]
     overrides = config["inventory_days_by_type"]
     if days is None and not overrides:
@@ -61,8 +66,10 @@ def sync_inventory_notifications_for_user(db: Session, user: CurrentUser, *, syn
             Notification.read_at.is_(None), Notification.read_at > now_second() - timedelta(days=interval),
         ))
     stmt = inventory_ledger_query(db, user).add_columns(_cost_scope(db, user))
-    if config["inventory_owner_only"]:
+    if config["inventory_owner_only"] or rule.get("audience") == "owner":
         stmt = stmt.where(Order.owner_id == user.id)
+    if rule.get("audience") == "operator":
+        stmt = stmt.where(mine_order_condition(user.id))
     pairs = db.execute(stmt.add_columns(Notification).outerjoin_from(Account, Notification, previous).where(
         inventory_aging_filter(date.today(), days, overrides), Notification.read_at.is_(None),
     ).order_by(Account.id, Order.id))

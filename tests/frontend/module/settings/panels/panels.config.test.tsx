@@ -41,16 +41,40 @@ describe("BusinessReminderSettingsPanel", () => {
     await waitFor(() => expect(edit).toBeEnabled());
     const grid = within(screen.getByRole("table", { name: "业务提醒设置" }));
     expect(grid.getAllByRole("columnheader").map(cell => cell.textContent))
-      .toEqual(["提醒类型", "触发条件", "显示在最新消息", "置顶"]);
+      .toEqual(["提醒类型", "触发条件", "接收对象与频率", "启用", "最新消息", "置顶", "配置"]);
     const overdue = grid.getByRole("switch", { name: "逾期提醒" });
     expect(overdue).toBeDisabled();
     fireEvent.click(edit);
+    fireEvent.click(grid.getByRole("switch", { name: "已修改提醒" }));
+    expect(grid.getByRole("switch", { name: "分润已取消提醒" })).toBeChecked();
+    fireEvent.click(grid.getByLabelText("待配置规则与模板"));
+    fireEvent.change(grid.getByLabelText("待配置消息正文"), { target: { value: "订单 {编号}" } });
+    expect(grid.getByText("订单 HS0001")).toBeVisible();
     fireEvent.click(overdue);
     expect(overdue).not.toBeChecked();
     expect(grid.getByRole("switch", { name: "逾期提醒显示在最新消息" })).toBeChecked();
     expect(grid.getByRole("switch", { name: "待配置置顶" })).toBeChecked();
     fireEvent.click(screen.getByRole("button", { name: "取消" }));
     expect(overdue).toBeChecked();
+  });
+
+  it("保存分润通知模板与自动已读时保留未展开的资金消息规则", async () => {
+    const options = [{ value: "notify_proof", label: JSON.stringify({ visible: false }) }];
+    vi.mocked(optionSetsApi.get).mockResolvedValue({ options } as never);
+    vi.mocked(optionSetsApi.update).mockResolvedValue({} as never);
+    vi.mocked(orderFormFieldsApi.list).mockResolvedValue([]);
+    renderLight(<BusinessReminderSettingsPanel section="business-reminders" />, { user: "admin" });
+    const edit = await screen.findByRole("button", { name: "编辑" });
+    await waitFor(() => expect(edit).toBeEnabled());
+    fireEvent.click(edit);
+    fireEvent.click(screen.getByLabelText("待配置规则与模板"));
+    fireEvent.change(screen.getByLabelText("待配置消息正文"), { target: { value: "分润 {编号}" } });
+    fireEvent.click(screen.getByRole("switch", { name: "分润完成后自动已读" }));
+    fireEvent.click(screen.getByRole("button", { name: "保存配置" }));
+    await waitFor(() => expect(optionSetsApi.update).toHaveBeenCalledWith("BUSINESS_OVERVIEW_REMINDERS", {
+      expected_options: options, options: expect.arrayContaining([...options,
+        { value: "notify_profit_pending", label: JSON.stringify({ body: "分润 {编号}", autoRead: true }) }]),
+    }));
   });
 
   it("库存预警按在库天数预览三段边界，错误草稿不显示无效区间，取消恢复已存值", async () => {

@@ -171,9 +171,9 @@ export const SETTINGS_ITEMS: SettingsItemMeta[] = [
   {
     key: "business-reminders",
     draftGroup: "reminders",
-    label: "业务提醒",
+    label: "消息通知设置",
     navLabel: "消息通知",
-    summary: "分润、分期、押金提醒及接收范围",
+    summary: "售出、库存、合约、资金消息与模板",
     group: "PREFERENCES",
     permission: "option-set.reminders",
     entityTypes: [],

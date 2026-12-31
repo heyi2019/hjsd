@@ -1,3 +1,4 @@
+import { readPolicies, type Policies } from "./notificationPolicies";
 import type { OptionItem } from "../../../../shared/api/types/common";
 import { DEFAULT_INVENTORY_AGE_LEVELS, INVENTORY_AGE_LEVEL_KEYS, parseInventoryAgeLevels } from "@/shared/lib/inventory/inventoryAgeLevels";
 
@@ -25,6 +26,7 @@ export const inventoryOverrides = [
 ] as const;
 
 export interface BusinessReminderConfig {
+  notificationRules: Policies;
   profitStartDate: string;
   latest: Record<ReminderGroup, LatestOption[]>;
   inventoryAgingDays: number | null;
@@ -55,6 +57,7 @@ export interface BusinessReminderConfig {
 }
 
 export const DEFAULT_BUSINESS_REMINDER_CONFIG: BusinessReminderConfig = {
+  notificationRules: {},
   profitStartDate: "",
   latest: { profit_pending: ["visible", "pinned"], profit_allocated: ["visible"], profit_modified: ["visible"], inventory: ["visible"], overdue: ["visible"], due: ["visible"], deposit: ["visible"] },
   inventoryAgingDays: 7,
@@ -103,6 +106,7 @@ export function parseBusinessReminderConfig(options?: OptionItem[] | null): Busi
   const latest = (group: ReminderGroup) => latestOptions.map(({ value }) => value).filter((flag) =>
     enabled(values.get(`${group}_latest_${flag}`) ?? (group.startsWith("profit_") ? values.get(`profit_latest_${flag}`) : undefined), DEFAULT_BUSINESS_REMINDER_CONFIG.latest[group].includes(flag)));
   return {
+    notificationRules: readPolicies(values),
     profitStartDate: values.get("profit_start_date") ?? "",
     latest: { profit_pending: latest("profit_pending"), profit_allocated: latest("profit_allocated"), profit_modified: latest("profit_modified"), inventory: latest("inventory"), overdue: latest("overdue"), due: latest("due"), deposit: latest("deposit") },
     inventoryAgingDays: values.get("inventory_aging_days") === UNSET_INVENTORY_AGING_DAYS ? null : positiveInteger(values.get("inventory_aging_days"), 7),
@@ -135,6 +139,8 @@ export function parseBusinessReminderConfig(options?: OptionItem[] | null): Busi
 
 export function buildBusinessReminderOptions(config: BusinessReminderConfig): OptionItem[] {
   return [
+    ...Object.entries(config.notificationRules ?? {}).filter(([, rule]) => Object.keys(rule).length)
+      .map(([key, rule]) => ({ value: "notify_" + key, label: JSON.stringify(rule) })),
     ...(config.inventoryCostLimit ? [{ value: "inventory_cost_limit", label: config.inventoryCostLimit }] : []),
     ...(config.inventoryHsDays == null ? [] : [{ value: "inventory_hs_days", label: String(config.inventoryHsDays) }]),
     ...(config.inventoryThDays == null ? [] : [{ value: "inventory_th_days", label: String(config.inventoryThDays) }]),

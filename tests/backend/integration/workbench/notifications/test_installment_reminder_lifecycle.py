@@ -179,3 +179,28 @@ def test_due_notice_only_retires_when_recipient_gets_overdue_notice(seeded_db):
     assert {(r.recipient_user_id, r.notification_type) for r in rows if not r.read_at} == {
         (user.id, "INSTALLMENT_OVERDUE"), (other.id, "INSTALLMENT_DUE"),
     }
+
+
+def test_overdue_operator_and_read_interval(seeded_db):
+    from app.core.time import now_second
+
+    db = seeded_db
+    settings = OptionSet(code="BUSINESS_OVERVIEW_REMINDERS", label="提醒",
+                         options=[{"value": "notify_overdue", "label": '{"audience":"operator","repeat":2}'}])
+    db.add(settings)
+    order, _ = _schedule(db, 1)
+    user = _user()
+    assert _sync(db, user) == 0
+    order.form_extra = {"sell_responsible_ids": [user.id]}
+    db.flush()
+    assert _sync(db, user) == 1
+    notice, = _notifications(db)
+    notice.updated_by = user.username
+    notice.read_at = now_second() - timedelta(days=1)
+    db.flush()
+    assert _sync(db, user) == 0
+    notice.read_at = now_second() - timedelta(days=3)
+    db.flush()
+    assert _sync(db, user) == 1
+    assert _sync(db, user) == 0
+    assert len(_notifications(db)) == 2

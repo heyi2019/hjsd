@@ -15,6 +15,8 @@ from app.core.security import ROLE_OPERATOR, CurrentUser
 from app.domain.attachments import Attachment
 from app.domain.foundation import AuditLog, Pool
 from app.domain.notifications import Notification
+from app.shared.notification_rules import accepts, rule_for
+from app.shared.reminder_config import read_reminder_config
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.form_config import OrderFormField
 from app.domain.trade_models.order import Order
@@ -267,7 +269,11 @@ def handle_proof(db: Session, user: CurrentUser, number: str, action: Action, ve
         if len(recipient_user) != 1:
             raise Validation("无法唯一确定在职的流水录入人，未发送通知")
         account = recipient_user[0]
-        if not current_for_account(account, db).has("notification.read"):
+        target = current_for_account(account, db)
+        rule = rule_for(read_reminder_config(db), "proof")
+        if not rule.get("enabled", True) or not accepts(rule, target):
+            raise Validation("凭证通知已关闭或录入人不在接收范围内，未发送通知")
+        if not target.has("notification.read"):
             raise Validation("录入人没有首页消息查看权限，未发送通知")
         recipient = account.id
         notice, = create_notifications(

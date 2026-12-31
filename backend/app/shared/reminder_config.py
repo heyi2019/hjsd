@@ -12,6 +12,7 @@ from app.domain.options import OptionSet
 from app.domain.trade_models.form_config import OrderFormField
 from app.core.errors import Validation
 from app.core.money import to_money
+from app.shared.notification_rules import RULE_KEYS, parse_rule
 from app.shared.options.fixed_option_codes import REMINDER_CODE
 from app.shared.forms.form_field_value import field_is_required
 
@@ -84,7 +85,7 @@ def inventory_age_limits(options: list[dict] | None) -> tuple[int, int] | None:
 def validate_reminder_options(options: list[dict[str, str]], session: Session | None = None) -> None:
     """拒绝保存无效的提醒开关和库存提醒天数。"""
     levels = {item["value"]: item["label"] for item in options if item["value"] in INVENTORY_AGE_LEVEL_KEYS}
-    allowed = DISPLAY_TEXT_LIMITS.keys() | REMINDER_SWITCH_KEYS | REMINDER_DAY_KEYS | INVENTORY_AGE_LEVEL_KEYS | {
+    allowed = RULE_KEYS | DISPLAY_TEXT_LIMITS.keys() | REMINDER_SWITCH_KEYS | REMINDER_DAY_KEYS | INVENTORY_AGE_LEVEL_KEYS | {
         "inventory_aging_days", "inventory_cost_limit", "profit_start_date",
     }
     if any(item["value"] not in allowed or set(item) - {"value", "label"} for item in options):
@@ -92,6 +93,8 @@ def validate_reminder_options(options: list[dict[str, str]], session: Session | 
     if levels and _age_limits(levels) is None:
         raise Validation("库存预警天数须为整数，绿色上限小于黄色上限，且不超过 36500 天")
     for option in options:
+        if option["value"] in RULE_KEYS:
+            parse_rule(option["value"][7:], option["label"])
         limit = DISPLAY_TEXT_LIMITS.get(option["value"])
         if limit and (not option["label"].strip() or len(option["label"]) > limit or not option["label"].isprintable()):
             raise Validation(f"界面文案须为 1 至 {limit} 个可显示字符", details={"field": option["value"]})
@@ -133,7 +136,7 @@ def parse_reminder_config(row: OptionSet | None) -> dict[str, Any]:
     if aging_days is None and values.get("inventory_aging_days") != UNSET_INVENTORY_AGING_DAYS:
         aging_days = DEFAULT_REMINDERS["inventory_aging_days"]
 
-    return {
+    config = {
         "inventory_cost_limit": to_money(values["inventory_cost_limit"]) if values.get("inventory_cost_limit") else None,
         "inventory_aging_days": aging_days,
         "inventory_days_by_type": {
@@ -148,3 +151,12 @@ def parse_reminder_config(row: OptionSet | None) -> dict[str, Any]:
         **{key: _enabled(key, values.get(key, values.get("profit_notifications_enabled"))) for key in PROFIT_SWITCH_KEYS},
         "overdue_installments_enabled": _enabled("overdue_installments_enabled", values.get("overdue_installments_enabled")),
     }
+
+    rules = {key[7:]: parse_rule(key[7:], raw) for key, raw in values.items() if key in RULE_KEYS}
+    config["notification_rules"] = rules
+    for group, parent in (("profit_removed", "profit_modified"), ("followup", "due"), ("missed", "overdue"), ("proof", None)):
+        for flag in ("visible", "pinned"):
+            config[f"{group}_latest_{flag}"] = rules.get(group, {}).get(flag,
+                config.get(f"{parent}_latest_{flag}", flag == "visible"))
+    config["profit_removed_enabled"] = rules.get("profit_removed", {}).get("enabled", config["profit_modified_enabled"])
+    return config

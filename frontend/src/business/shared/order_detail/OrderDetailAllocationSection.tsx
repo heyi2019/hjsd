@@ -3,7 +3,8 @@ import { isAxiosError } from "axios";
 import { H5DetailTable } from "@h5/shared/ui/H5Detail/H5DetailTable";
 import { MoneyText } from "@/shared/ui/MoneyText";
 import { StatusTag } from "@/shared/ui/StatusTag";
-import { useEffect, useState } from "react";
+import { AllocationFocus } from "./allocationFocus";
+import { useContext, useEffect, useRef, useState } from "react";
 import { H5DetailFields } from "@h5/shared/ui/H5Detail/H5DetailFields";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { ALLOCATION_TYPE_LABEL } from "@/business/profit_allocation/allocationHelpers";
@@ -27,9 +28,10 @@ type Props = { orderId: number; employees?: OrderEmployeeOption[]; refreshKey: u
 export function OrderDetailAllocationSection(props: Props) {
   const { can, dataOwnerKey } = useSession();
   const mobile = useH5Viewport();
-  const [open, setOpen] = useState(false);
+  const focused = useContext(AllocationFocus) === props.orderId;
+  const [open, setOpen] = useState(focused);
   if (import.meta.env.MODE === "guest" || !canViewOrderAllocation(can)) return null;
-  return <OrderDetailSection title="分润信息" className="order-detail__section--allocation" mobileLazy
+  return <OrderDetailSection title="分润信息" className="order-detail__section--allocation" mobileLazy={!focused}
     aside={!mobile && <LocalActionButton type="link" aria-label={open ? "收起分润信息" : "展开分润信息"}
       onView={() => setOpen(!open)}>{open ? "收起" : "展开"}</LocalActionButton>}>
     {(mobile || open) && <AllocationDetails key={`${dataOwnerKey}:${props.orderId}`} {...props} />}
@@ -38,6 +40,8 @@ export function OrderDetailAllocationSection(props: Props) {
 
 function AllocationDetails({ orderId, employees, refreshKey }: Props) {
   const mobile = useH5Viewport();
+  const focused = useContext(AllocationFocus) === orderId;
+  const section = useRef<HTMLDivElement>(null);
   const fallback = useEmployeeOptions(employees == null);
   const names = employees ?? fallback.employees;
   const session = useRequestSession(refreshKey);
@@ -63,6 +67,11 @@ function AllocationDetails({ orderId, employees, refreshKey }: Props) {
     });
     return session.invalidate;
   }, [session, refreshKey, orderId, attempt]);
+  useEffect(() => {
+    if (!focused || !result) return;
+    const frame = requestAnimationFrame(() => section.current?.closest(".order-detail__section")?.scrollIntoView?.({ block: "nearest" }));
+    return () => cancelAnimationFrame(frame);
+  }, [focused, result]);
   const warning = error && <ErrorBanner error={result ? { ...error, message: "刷新失败，当前显示上次分润数据。" + error.message } : error}
     onRetry={() => setAttempt(value => value + 1)} />;
   if (!result) return warning ?? <DetailLoading compact message="正在加载分润信息…" />;
@@ -79,7 +88,7 @@ function AllocationDetails({ orderId, employees, refreshKey }: Props) {
       { key: "reason", label: "说明", value: result.allocation_block_reason, wide: true },
     ] : []),
   ];
-  return <Flex vertical gap="small" aria-busy={loading} className="order-detail__meta">
+  return <Flex ref={section} vertical gap="small" aria-busy={loading} className="order-detail__meta">
     {warning}
     {loading && <span role="status" className="muted">正在更新分润信息…</span>}
     {mobile ? <H5DetailFields fields={fields} /> :

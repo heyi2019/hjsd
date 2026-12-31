@@ -1,3 +1,4 @@
+import { notices } from "./notificationPolicies";
 import type { OptionItem } from "@/shared/api/types/common";
 
 const labels: Record<string, string> = {
@@ -18,11 +19,22 @@ for (const [key, label] of Object.entries({ profit_pending: "待配置分润", p
   labels[key + "_latest_pinned"] = label + "置顶";
 }
 
+for (const [key, [label]] of Object.entries(notices)) labels["notify_" + key] = label + "通知规则";
+
 export function reminderChanges(before: OptionItem[], after: OptionItem[]) {
   const old = new Map(before.map(item => [item.value, item.label]));
   const next = new Map(after.map(item => [item.value, item.label]));
   return [...new Set([...old.keys(), ...next.keys()])].filter(key => old.get(key) !== next.get(key)).map(key => {
     const show = (value?: string) => {
+      if (key.startsWith("notify_") && value) {
+        const descriptions: Record<string, string> = { enabled: "启用", visible: "最新消息", pinned: "置顶", autoRead: "自动已读",
+          audience: "接收范围", roles: "角色", users: "人员编号", repeat: "间隔天数", title: "标题", body: "正文" };
+        const choices: Record<string, string> = { operator: "操作人", owner: "负责人或登记人", default: "业务默认", roles: "指定角色", users: "指定人员" };
+        try {
+          return Object.entries(JSON.parse(value)).map(([name, field]) => (descriptions[name] ?? name) + " " +
+            (typeof field === "boolean" ? field ? "开启" : "关闭" : name === "audience" ? choices[String(field)] : String(field))).join("，");
+        } catch { return "历史配置"; }
+      }
       if (/^(auto_read_|audit_(action_code|entity_code|auto_count)$)|(_enabled|_only|_latest_visible|_latest_pinned)$/.test(key)) {
         if (value === "1" || value === "0") return value === "1" ? "开启" : "关闭";
       }

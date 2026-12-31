@@ -17,6 +17,8 @@ from app.domain.notifications import Notification
 from app.domain.trade_models.installment import Installment, InstallmentSchedule
 from app.domain.trade_models.order import Order
 from app.shared.orders.installment_overdue import FOLLOWUP_STATUSES, period_is_overdue
+from app.shared.notification_rules import accepts, rule_for, still_notified
+from app.shared.orders.order_filters import latest_sale_operator_matches
 from app.shared.scope import owner_scope_filter
 from app.shared.orders.installment_amounts import display_period, period_balance, period_unpaid
 from app.workbench.notifications.service import INSTALLMENT_DUE, INSTALLMENT_OVERDUE, INSTALLMENT_FOLLOWUP, INSTALLMENT_MISSED, mark_read_batch
@@ -34,7 +36,9 @@ def sync_overdue_installment_notifications_for_user(
     config = (sync or ReminderSync()).rules(db, user.id)
     now = now_second()
     today = as_of or now.date()
+    follow = rule_for(config, "followup")
     notified = exists(select(Notification.id).where(
+        still_notified(follow),
         Notification.recipient_user_id == user.id, Notification.notification_type == INSTALLMENT_FOLLOWUP,
         Notification.entity_id == cast(AuditLog.id, String),
     ))
@@ -42,23 +46,27 @@ def sync_overdue_installment_notifications_for_user(
         AuditLog.after_json["next_at"].as_string() <= now.isoformat(), ~notified,
     )
     followups = [(str(row.id), f"合约 {number} · 跟进时间 {row.after_json['next_at'][:16].replace('T', ' ')}")
-                 for row, number in db.execute(scheduled)]
+                 for row, number in db.execute(scheduled)] if follow.get("enabled", True) and accepts(follow, user) else []
     created = add_numbered_notifications(db, user_id=user.id, notification_type=INSTALLMENT_FOLLOWUP,
                                          title="催收跟进提醒", entity_type="installment_followup", records=followups) if followups else 0
-    missed_created, resolved, updated = _sync_missed(db, user, today)
+    missed_created, resolved, updated = _sync_missed(db, user, today, rule_for(config, "missed"))
     created += missed_created
     windows: list[int | None] = [None] if config["overdue_installments_enabled"] else []
     if config["installment_due_days"] is not None:
         windows.append(config["installment_due_days"])
     for lead in windows:
-        added, reopened = _sync_periods(db, user, config["installment_owner_only"], today, lead)
+        rule = rule_for(config, "overdue" if lead is None else "due")
+        if not rule.get("enabled", True) or not accepts(rule, user):
+            continue
+        owner_only = config["installment_owner_only"] or rule.get("audience") == "owner"
+        added, reopened = _sync_periods(db, user, owner_only, today, lead, rule)
         created += added
         updated += reopened
     resolved += _resolve_obsolete_periods(db, user)
     return created, resolved, updated + _refresh_period_amounts(db, user)
 
 
-def _sync_missed(db: Session, user: CurrentUser, today: date) -> tuple[int, int, int]:
+def _sync_missed(db: Session, user: CurrentUser, today: date, rule) -> tuple[int, int, int]:
     missed = missed_promises(db, user, today)
     pending = {
         str(row.id): f"合约 {item.inst_no} · 承诺日 {row.after_json['promised_on']} · 尚欠 {state['remaining']}"
@@ -71,9 +79,14 @@ def _sync_missed(db: Session, user: CurrentUser, today: date) -> tuple[int, int,
     resolved = [item.id for item in existing if item.read_at is None and item.entity_id not in pending]
     if resolved:
         mark_read_batch(db, resolved, recipient_user_id=user.id, actor="system")
-    sent = {item.entity_id for item in existing}
+    if not rule.get("enabled", True) or not accepts(rule, user):
+        return 0, len(resolved), 0
+    cutoff = now_second() - timedelta(days=rule["repeat"]) if rule.get("repeat") else None
+    latest = {item.entity_id: item for item in sorted(existing, key=lambda item: item.id)}
+    sent = {key for key, item in latest.items() if not cutoff or item.read_at is None
+            or item.updated_by == "system" or item.read_at > cutoff}
     updated = 0
-    for notice in existing:
+    for notice in latest.values():
         if notice.entity_id not in pending:
             continue
         if notice.read_at is None:
@@ -172,7 +185,7 @@ def _refresh_period_amounts(db: Session, user: CurrentUser) -> int:
                for notice, schedule, inst_no, order_no, down_payment in db.execute(stmt))
 
 
-def _sync_periods(db: Session, user: CurrentUser, owner_only: bool, today: date, lead: int | None) -> tuple[int, int]:
+def _sync_periods(db: Session, user: CurrentUser, owner_only: bool, today: date, lead: int | None, rule) -> tuple[int, int]:
     kind = INSTALLMENT_OVERDUE if lead is None else INSTALLMENT_DUE
     timing = period_is_overdue(InstallmentSchedule, today) if lead is None else (
         InstallmentSchedule.due_on.between(today, today + timedelta(days=lead))
@@ -185,6 +198,16 @@ def _sync_periods(db: Session, user: CurrentUser, owner_only: bool, today: date,
         Notification.entity_id == cast(InstallmentSchedule.id, String),
         _same_due_date(),
     )
+    if rule.get("repeat"):
+        # 同一期可能有多条已读历史。仅以最新通知判定再次提醒和自动恢复。
+        previous = aliased(Notification)
+        last = select(func.max(previous.id)).where(
+            previous.recipient_user_id == user.id, previous.notification_type == kind,
+            previous.entity_type == "installment_schedule",
+            previous.entity_id == cast(InstallmentSchedule.id, String), _same_due_date(previous),
+        ).correlate(InstallmentSchedule).scalar_subquery()
+        matching_period = and_(matching_period, Notification.id == last, or_(
+            Notification.updated_by == "system", still_notified(rule)))
     stmt = (
         select(InstallmentSchedule, Installment.inst_no, Order.order_no, Installment.down_payment, Notification)
         .select_from(InstallmentSchedule)
@@ -204,6 +227,8 @@ def _sync_periods(db: Session, user: CurrentUser, owner_only: bool, today: date,
         stmt = stmt.where(scope)
     if owner_only:
         stmt = stmt.where(Order.owner_id == user.id)
+    if rule.get("audience") == "operator":
+        stmt = stmt.where(latest_sale_operator_matches([user.id]))
     records = []
     reopened = 0
     for schedule, inst_no, order_no, down_payment, notice in db.execute(stmt):

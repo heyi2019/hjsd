@@ -11,6 +11,7 @@ from app.business.orders.inventory_dates import validate_inventory_dates
 from app.business.profit_allocation.notifications import notify_seller_to_allocate
 from app.business.profit_allocation.rules.matching import assign_sale_rule
 from app.business.shared.listing_state import require_unlisted_inventory
+from app.business.shared.trade_operators import TRADE_OPERATOR_FIELDS, event_operator_ids
 from app.core.errors import Validation
 from app.core.security import CurrentUser
 from app.core.time import now_second
@@ -95,6 +96,7 @@ def post_event(
     )
 
     order = lock_visible_order(session, order_id, user)
+    operator_user_ids = event_operator_ids(event_type, order.form_extra, operator_user_ids)
     can_reopen_for_buy = _assert_event_context(
         session,
         order,
@@ -215,6 +217,10 @@ def post_event(
     session.flush()
 
     if event_type == EventType.SELL.value:
+        # 退款回库再售时，上一笔分润留下的售出人不能覆盖本次明确选择。
+        field = TRADE_OPERATOR_FIELDS[event_type]
+        if field in (order.form_extra or {}) and operator_user_ids is not None:
+            order.form_extra = {**order.form_extra, field: operator_user_ids}
         assign_sale_rule(session, order, occurred_on)
         session.flush()
 

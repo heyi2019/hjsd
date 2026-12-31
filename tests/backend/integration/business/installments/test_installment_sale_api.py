@@ -83,6 +83,28 @@ class TestInstallmentsApi:
         assert response.status_code == 201, response.text
         assert not seeded_db.scalar(select(Cashflow.id).where(Cashflow.order_id == order.id, Cashflow.direction == "IN"))
 
+    @pytest.mark.parametrize("responsible,selected,expected", [([2], None, [2]), ([2], [3], [3]), (None, None, [])])
+    def test_stock_sale_down_payment_uses_sale_operator(self, seeded_client, seeded_db, headers,
+                                                       responsible, selected, expected):
+        """首付与售出操作人一致，无人时不能记给登记人。"""
+        account = _account(seeded_db, "sale-down-payment-operator")
+        order = _order(seeded_db, order_type="HS", account_id=account.id)
+        _buy(seeded_db, order.id, "100")
+        if responsible:
+            order.form_extra = {"sell_responsible_ids": responsible}
+        seeded_db.commit()
+        response = seeded_client.post("/api/installments/stock-sale", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
+            "order_id": order.id, "principal": "200", "down_payment": "50", "periods": 2,
+            "per_period": "75", "first_due_on": (TODAY + timedelta(days=30)).isoformat(), "paid_on": TODAY.isoformat(),
+            "pool_id": 1, "operator_user_ids": selected,
+        })
+        assert response.status_code == 201, response.text
+        sale = seeded_db.scalar(select(OrderEvent).where(OrderEvent.order_id == order.id, OrderEvent.event_type == "SELL"))
+        flow = seeded_db.scalar(select(Cashflow).where(Cashflow.order_id == order.id, Cashflow.category == "INSTALLMENT_PAYMENT"))
+        assert (sale.operator_user_ids or []) == (flow.operator_user_ids or []) == expected
+        from app.business.profit_allocation.candidates import allocation_candidates
+        assert allocation_candidates(seeded_db, order)["SELL"] == expected
+
     def test_stock_sale_automatic_down_payment_ignores_other_forms(self, seeded_client, seeded_db, headers):
         account = _account(seeded_db, "automatic-down-payment-fields")
         order = _order(seeded_db, order_type="HS", account_id=account.id)

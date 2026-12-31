@@ -23,9 +23,8 @@ from app.shared.orders.order_access import get_order
 from app.shared.orders.order_amounts import order_cashflow_profit
 from app.shared.orders.profit_allocation import order_allocation_block_reason
 from .writes.form_input import allocation_form_values
-from .candidates import allocation_override_flags, resolve_action_actor_ids
+from .candidates import ALLOCATION_OPERATOR_FIELDS, allocation_override_flags
 from .writes.action import set_action_allocations
-from .writes.action_rows import expand_action_form_rows
 from .listing import collect_allocations
 from .notifications import notify_profit_recipients
 from .writes.person import set_person_allocations
@@ -109,9 +108,7 @@ def _derive_form_extra(
     if typed and any(item.get("employee_ids") for item in typed):
         # 入库/售出默认覆盖，运营默认不覆盖（未配置时回退默认值）。
         override_flags = allocation_override_flags(session)
-        for kind, key in (("BUY", "business_responsible_ids"),
-                          ("SELL", "sell_responsible_ids"),
-                          ("OPERATION", "operation_responsible_ids")):
+        for kind, key in ALLOCATION_OPERATOR_FIELDS.items():
             if not override_flags[kind]:
                 continue
             submitted_extra[key] = list(dict.fromkeys(
@@ -136,31 +133,6 @@ def _company_override_for_rule_one(
     if override < 0 or override > 100:
         raise Validation("公司分润比例必须在 0% 到 100% 之间")
     return override, override
-
-
-def _prepare_action_items(
-    session: Session, order: Any, normalized_items: list[dict[str, Any]],
-    *, order_profit: Decimal, configured_rate: Decimal,
-    remainder_recipient: Mapping[str, Any] | None,
-) -> list[dict[str, Any]]:
-    if any(item.get("employee_ids") for item in normalized_items):
-        normalized_items = expand_action_form_rows(normalized_items, order_profit=order_profit, company_rate=configured_rate)
-    else:
-        candidates = resolve_action_actor_ids(session, order)
-        for item in normalized_items:
-            kind = str(item.get("allocation_type") or "").upper()
-            if item.get("user_id") is None and len(candidates.get(kind, [])) == 1:
-                item["user_id"] = candidates[kind][0]
-    if remainder_recipient is not None:
-        matching = [item for item in normalized_items if (
-            str(item.get("allocation_type") or "").upper() == remainder_recipient.get("allocation_type")
-            and item.get("user_id") == remainder_recipient.get("user_id")
-        )]
-        if len(matching) != 1:
-            raise Validation("余数接收人必须是已选择的分润人员")
-        last = matching[0]
-        normalized_items = [item for item in normalized_items if item is not last] + [last]
-    return complete_allocations(normalized_items, profit=order_profit, company_rate=configured_rate, typed=True)
 
 
 def _notify_allocation_change(
@@ -238,13 +210,9 @@ def set_allocations(
             normalized_items, typed, rule_one, configured_rate,
         )
         if typed:
-            normalized_items = _prepare_action_items(
-                session, order, normalized_items, order_profit=order_profit,
-                configured_rate=configured_rate, remainder_recipient=remainder_recipient,
-            )
             result = set_action_allocations(
                 session, order, items=normalized_items, actor=actor, profit=order_profit,
-                company_rate_override=company_override if rule_one else configured_rate,
+                company_rate=configured_rate, remainder_recipient=remainder_recipient,
             )
         else:
             if remainder_recipient is not None:

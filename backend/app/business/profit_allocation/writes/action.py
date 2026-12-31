@@ -1,6 +1,7 @@
 """按动作分润写路径：入库/售出/运营/公司四项，收益人绑定动作执行人。"""
 from __future__ import annotations
 
+from collections.abc import Mapping
 from decimal import Decimal
 from typing import Any
 
@@ -15,7 +16,7 @@ from app.domain.trade_models.cashflow import OrderProfitAllocation
 from app.domain.users import User
 
 from ..candidates import resolve_action_actor_ids
-from .action_rows import ACTION_TYPES
+from .action_rows import ACTION_TYPES, prepare_action_items
 from .persistence import replace_allocations
 from ..terms import validate_amount_directions
 
@@ -27,13 +28,18 @@ def set_action_allocations(
     items: list[dict[str, Any]],
     actor: str = "system",
     profit: Decimal,
-    company_rate_override: Decimal | None = None,
+    company_rate: Decimal,
+    remainder_recipient: Mapping[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
     """整单重设利润分配。**有效比例合计必须为 100%**（BAS-06-03）。"""
     if not items:
         raise Validation("利润分配不能为空", details={"field": "items"})
 
-    normalized_items = items
+    action_actor_ids = resolve_action_actor_ids(session, order)
+    normalized_items = prepare_action_items(
+        action_actor_ids, items, order_profit=profit, configured_rate=company_rate,
+        remainder_recipient=remainder_recipient,
+    )
     total = Decimal("0")
     total_amount = Decimal("0")
     user_ids: set[int] = set()
@@ -52,7 +58,6 @@ def set_action_allocations(
     present_types = {str(item["allocation_type"]).upper() for item in normalized_items}
     if present_types != ACTION_TYPES:
         raise Validation("利润分配必须包含入库、售出、运营和公司归属四项")
-    action_actor_ids = resolve_action_actor_ids(session, order)
     action_person_keys: set[tuple[str, int | None]] = set()
     for item in normalized_items:
         rate = to_money(item.get("allocation_rate") or 0)
@@ -74,11 +79,12 @@ def set_action_allocations(
             raise Validation("公司收益不绑定人员", details={"field": "user_id"})
         if allocation_type == "OPERATION" and item.get("user_id") is None and (rate != 0 or amount != 0):
             raise Validation("人员收益必须绑定人员", details={"field": "user_id"})
-        if allocation_type in {"BUY", "SELL"} and allocation_type not in action_actor_ids and item.get("user_id") is not None:
-            raise Validation(f"{allocation_type} 收益人必须绑定对应动作执行人", details={"field": "user_id"})
-        if allocation_type in {"BUY", "SELL"} and allocation_type in action_actor_ids:
+        if allocation_type in {"BUY", "SELL"}:
             candidates = action_actor_ids[allocation_type]
-            if item.get("user_id") is None:
+            if not candidates:
+                if item.get("user_id") is not None or rate or amount:
+                    raise Validation(f"{allocation_type} 动作执行人不存在，无法绑定收益人", details={"field": "user_id"})
+            elif item.get("user_id") is None:
                 # 只有唯一执行人时自动绑定；多人协作时为每人各录一行，不替用户猜。
                 if len(candidates) == 1:
                     item["user_id"] = candidates[0]
@@ -141,8 +147,8 @@ def set_action_allocations(
             user_id=int(item["user_id"]) if item.get("user_id") is not None else None,
             role=str(item["role"]).upper(),
             allocation_type=allocation_type,
-            allocation_rate=company_rate_override if allocation_type == "COMPANY" and company_rate_override is not None else to_money(item.get("allocation_rate") or 0),
-            allocation_amount=Decimal("0") if allocation_type == "COMPANY" and company_rate_override is not None else to_money(item.get("allocation_amount") or 0),
+            allocation_rate=company_rate if allocation_type == "COMPANY" else to_money(item.get("allocation_rate") or 0),
+            allocation_amount=Decimal("0") if allocation_type == "COMPANY" else to_money(item.get("allocation_amount") or 0),
         )
         created.append(row)
     return replace_allocations(session, order, created, actor=actor)

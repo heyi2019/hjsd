@@ -439,6 +439,7 @@ def test_inline_order_creates_inventory_in_one_request(seeded_client, seeded_db,
     payload = {
         "order_type": order_type, "trade_date": D.isoformat(),
         "account_snapshot": {"game_account": f"inline-api-{order_type}"},
+        "form_extra": {"business_responsible_ids": [2]},
     }
     if order_type != "DG":
         payload["initial_buy"] = {"pool_id": 1, "amount": "100", "occurred_on": D.isoformat()}
@@ -450,6 +451,15 @@ def test_inline_order_creates_inventory_in_one_request(seeded_client, seeded_db,
     assert account.inventory_type == inventory_type
     assert account.cost_amount == Decimal("110.00" if order_type != "DG" else "0.00")
 
+    from app.business.profit_allocation.candidates import allocation_candidates
+    order = seeded_db.get(Order, response.json()["id"])
+    assert allocation_candidates(seeded_db, order)["BUY"] == [2]
+    buy = seeded_db.scalar(select(OrderEvent).where(OrderEvent.order_id == order.id, OrderEvent.event_type == "BUY"))
+    if order_type == "DG":
+        assert buy is None
+    else:
+        flow = seeded_db.scalar(select(Cashflow).where(Cashflow.order_id == order.id, Cashflow.source_id == buy.event_no))
+        assert buy.operator_user_ids == flow.operator_user_ids == [2]
     if order_type != "DG":
         order_id = response.json()["id"]
         assert not seeded_db.scalars(

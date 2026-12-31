@@ -85,7 +85,7 @@ def _sold_order(session):
             occurred_on=date.today(),
             is_posted=True,
             created_at=datetime.now(),
-            created_by="seeduser1",
+            operator_user_ids=[1], created_by="seeduser1",
             updated_by="seeduser1",
         ),
         OrderEvent(
@@ -96,7 +96,7 @@ def _sold_order(session):
             occurred_on=date.today(),
             is_posted=True,
             created_at=datetime.now(),
-            created_by="seeduser1",
+            operator_user_ids=[1], created_by="seeduser1",
             updated_by="seeduser1",
         ),
     ])
@@ -117,7 +117,7 @@ def _compliant_items(*, buy_user=1, sell_user=1, operation_user=1, company_user=
     ]
 
 
-def _add_buy_event(session, order, *, created_by="seeduser1"):
+def _add_buy_event(session, order, *, created_by, operators):
     session.add(
         OrderEvent(
             event_no=f"EV-G{order.id}-{created_by}",
@@ -127,6 +127,7 @@ def _add_buy_event(session, order, *, created_by="seeduser1"):
             occurred_on=date.today(),
             is_posted=True,
             created_at=datetime.now(),
+            operator_user_ids=operators,
             created_by=created_by,
             updated_by=created_by,
         )
@@ -436,24 +437,22 @@ class TestPartiesLeadGuards:
 
 class TestPolicyAllocationGuards:
     def test_buy_actor_not_found(self, seeded_db):
-        # 543: BUY 动作执行人不是用户 -> 无法绑定收益人
+        # 入库人为空时不能绑定登记人。
         order = _sold_order(seeded_db)
-        _add_buy_event(seeded_db, order, created_by="ghostuser")  # 最新 BUY 事件执行人不是用户
+        _add_buy_event(seeded_db, order, created_by="seeduser1", operators=[])
         seeded_db.commit()
         items = _compliant_items()
         with pytest.raises(Validation, match="BUY 动作执行人不存在"):
             policy_allocations.set_allocations(seeded_db, order.id, items=items, actor="pytest")
 
     def test_sell_actor_not_found(self, seeded_db):
-        # 553: 售出动作执行人不是用户 -> 无法绑定收益人。
-        # 现行 resolve_action_actor_ids 优先取 SELL 事件的执行人；事件存在时合同分支
-        # （原「售出动作执行人不存在」）不再进入，故改用事件分支的同义校验。
+        # 售出人为空时不能绑定登记人。
         order = _sold_order(seeded_db)
         # 目标分支是「SELL 执行人不存在」；补重新买入避免连续 SELL 先命中利润成本守卫。
         seeded_db.add(OrderEvent(
             event_no=f"EV-REBUY-{order.id}", order_id=order.id, event_type="BUY",
             amount=Decimal("100"), occurred_on=date.today(), is_posted=True,
-            created_at=datetime.now(), created_by="seeduser1", updated_by="seeduser1",
+            created_at=datetime.now(), operator_user_ids=[1], created_by="seeduser1", updated_by="seeduser1",
         ))
         seeded_db.add(OrderEvent(
             event_no=f"EV-SOLD-GHOST-{order.id}",
@@ -506,7 +505,7 @@ class TestPolicyAllocationGuards:
     def test_buy_recipient_mismatch(self, seeded_db):
         # 594: 买号收益人必须绑定对应动作执行人（BUY 执行人是用户1，收益人给2）
         order = _sold_order(seeded_db)
-        _add_buy_event(seeded_db, order, created_by="seeduser1")  # 执行人 = 用户 1
+        _add_buy_event(seeded_db, order, created_by="seeduser2", operators=[1])
         seeded_db.commit()
         items = _compliant_items(buy_user=2)
         with pytest.raises(Validation, match="BUY 收益人必须绑定对应动作执行人"):

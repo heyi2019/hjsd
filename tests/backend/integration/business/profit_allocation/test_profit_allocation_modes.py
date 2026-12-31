@@ -196,16 +196,33 @@ def test_displayed_seller_candidate_matches_save_validation_when_operator_missin
     from app.business.profit_allocation.candidates import allocation_candidates, resolve_action_actor_ids
     order_id = _order_with_profit(seeded_db)
     order = seeded_db.get(Order, order_id)
-    event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.order_id == order_id, OrderEvent.event_type == "SELL"))
-    event.operator_user_ids = []
-    event.created_by = "seeduser2"
+    order.form_extra = {}
+    for action in seeded_db.scalars(select(OrderEvent).where(OrderEvent.order_id == order_id)):
+        action.operator_user_ids = []
+        action.created_by = "seeduser2"
     seeded_db.flush()
-    assert allocation_candidates(seeded_db, order)["SELL"] == resolve_action_actor_ids(seeded_db, order)["SELL"] == [2]
-    event.created_by = "missing-actor"
+    for kind in ("BUY", "SELL"):
+        assert allocation_candidates(seeded_db, order)[kind] == resolve_action_actor_ids(seeded_db, order)[kind] == []
+    assert all(not row["employee_ids"] for row in get_allocations_view(seeded_db, order_id)["form_rows"])
+
+
+def test_trade_operator_defaults_flow_to_events_cashflows_and_allocation(seeded_db):
+    """入库和售出事件、流水及分润默认取对应负责人，不取登记账号。"""
+    from app.business.profit_allocation.candidates import allocation_candidates
+
+    account = create_account(seeded_db, game_account="operator-defaults", business_mode="SELF",
+                             inventory_type="RECOVERY", actor="seeduser1")
+    order = create_order(seeded_db, order_type="HS", owner_id=1, trade_date=D,
+                         actor="seeduser1", account_id=account.id)
+    order.form_extra = {"business_responsible_ids": [2, 3], "sell_responsible_ids": [3]}
     seeded_db.flush()
-    assert allocation_candidates(seeded_db, order)["SELL"] == []
-    with pytest.raises(Validation, match="动作执行人不存在"):
-        resolve_action_actor_ids(seeded_db, order)
+    for kind, amount, people in [("BUY", "100", [2, 3]), ("SELL", "150", [3])]:
+        event, flow = post_event(seeded_db, order.id, event_type=kind, amount=Decimal(amount),
+                                 occurred_on=D, actor="seeduser1", pool_id=1)
+        assert event.operator_user_ids == flow.operator_user_ids == people
+        assert allocation_candidates(seeded_db, order)[kind] == people
+    order.form_extra = {"business_responsible_ids": [], "sell_responsible_ids": []}
+    assert allocation_candidates(seeded_db, order) == {"BUY": [], "SELL": [], "OPERATION": [], "COMPANY": []}
 
 
 def test_legacy_company_only_partial_rate_is_excluded_from_confirmed_total(seeded_db):
@@ -560,7 +577,7 @@ def test_allocation_candidates_follow_order_responsibles_and_events(seeded_db, s
     assert candidates == {"BUY": [2], "SELL": [2], "OPERATION": [], "COMPANY": []}
     sell.operator_user_ids = []
     seeded_db.flush()
-    # 没有操作人时，候选应与保存校验一样回退到事件创建人。
+    # 没有操作人时，展示与保存都留空。
     from app.business.profit_allocation.candidates import resolve_action_actor_ids
     assert get_allocations_view(seeded_db, order_id, user=user)["action_candidates"]["SELL"] == resolve_action_actor_ids(seeded_db, order)["SELL"]
 

@@ -93,6 +93,7 @@ def pay(
             pool_id=require_pool_id(pool_id), note=note, operator_user_ids=operator_user_ids,
             proof_images=proof_images, user=user, sale_proofs=sale_proofs,
             validate_form_fields=validate_form_fields, form_extra=form_extra,
+            sale_down_payment=not validate_form_fields and schedule.period_no == 0,
         )
         session.add(operation)
         session.flush()
@@ -145,7 +146,7 @@ def post_schedule_payment(
     session: Session, installment: Installment, order: Order, schedule: InstallmentSchedule, *,
     overdue: set[int], money: Decimal, paid_on: date, actor: str, pool_id: int, note: str | None,
     operator_user_ids: list[int] | None, proof_images: list[str] | None, user: CurrentUser | None,
-    sale_proofs: list[str] | None = None, validate_form_fields: bool = False,
+    sale_proofs: list[str] | None = None, validate_form_fields: bool = False, sale_down_payment: bool = False,
     form_extra: Mapping[str, Any] | None = None,
 ) -> BusinessOperationOperator:
     """逐期入账并审计。返回新流水的操作人快照，由调用方在本事务统一写入。"""
@@ -160,7 +161,10 @@ def post_schedule_payment(
     accounting_attribute = accounting_attribute_for_order_event(
         order.order_type, EventType.SELL.value
     )
-    ids = resolve_operator_ids(session, actor=actor, operator_user_ids=operator_user_ids)
+    # 自动首付沿用售出事件，即使无人也不把登记账号写入流水。独立收款和结清保留原规则。
+    ids = [] if sale_down_payment and not operator_user_ids else resolve_operator_ids(
+        session, actor=actor, operator_user_ids=operator_user_ids,
+    )
     flow = create_cashflow(
         session,
         pool_id=pool_id,

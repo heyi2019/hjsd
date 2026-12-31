@@ -4,11 +4,13 @@
 """
 from __future__ import annotations
 
+from collections.abc import Mapping
 from decimal import Decimal, ROUND_DOWN, ROUND_HALF_UP
 from typing import Any
 
 from app.core.errors import Validation
 from app.core.money import to_money
+from .remainder import complete_allocations
 from ..terms import company_amount_for, validate_amount_directions
 
 ACTION_TYPES = {"BUY", "SELL", "OPERATION", "COMPANY"}
@@ -60,16 +62,15 @@ def expand_action_form_rows(
             )
             for row in rows
         ]
-    required = {"BUY", "SELL", "OPERATION", "COMPANY"}
     by_type: dict[str, dict[str, Any]] = {}
     for row in rows:
         kind = str(row.get("allocation_type") or "").upper()
-        if kind not in required:
+        if kind not in ACTION_TYPES:
             raise Validation("分润配置只允许入库、售出、运营、公司四项")
         if kind in by_type:
             raise Validation("分润配置每项只能有一行")
         by_type[kind] = row
-    if set(by_type) != required:
+    if set(by_type) != ACTION_TYPES:
         raise Validation("分润配置必须包含入库、售出、运营、公司四项")
 
     parsed: dict[str, dict[str, Any]] = {}
@@ -133,4 +134,28 @@ def expand_action_form_rows(
     return expanded
 
 
-__all__ = ["ACTION_TYPES", "expand_action_form_rows"]
+def prepare_action_items(
+    candidates: dict[str, list[int]], normalized_items: list[dict[str, Any]],
+    *, order_profit: Decimal, configured_rate: Decimal,
+    remainder_recipient: Mapping[str, Any] | None,
+) -> list[dict[str, Any]]:
+    if any(item.get("employee_ids") for item in normalized_items):
+        normalized_items = expand_action_form_rows(normalized_items, order_profit=order_profit, company_rate=configured_rate)
+    else:
+        for item in normalized_items:
+            kind = str(item.get("allocation_type") or "").upper()
+            if item.get("user_id") is None and len(candidates.get(kind, [])) == 1:
+                item["user_id"] = candidates[kind][0]
+    if remainder_recipient is not None:
+        matching = [item for item in normalized_items if (
+            str(item.get("allocation_type") or "").upper() == remainder_recipient.get("allocation_type")
+            and item.get("user_id") == remainder_recipient.get("user_id")
+        )]
+        if len(matching) != 1:
+            raise Validation("余数接收人必须是已选择的分润人员")
+        last = matching[0]
+        normalized_items = [item for item in normalized_items if item is not last] + [last]
+    return complete_allocations(normalized_items, profit=order_profit, company_rate=configured_rate, typed=True)
+
+
+__all__ = ["ACTION_TYPES", "expand_action_form_rows", "prepare_action_items"]

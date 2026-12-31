@@ -54,11 +54,11 @@ def execute_stock_sale(db: Session, payload: StockSaleIn, user: CurrentUser) -> 
         adjust_final_period=payload.adjust_final_period, first_due_on=payload.first_due_on,
         actor=_actor(user), user=user, note=payload.note,
         schedule=payload.schedule,
-        operator_user_ids=payload.operator_user_ids,
+        operator_user_ids=sale.operator_user_ids,
     )
     if payload.down_payment > 0:
         inst_pay(db, item.id, amount=payload.down_payment, paid_on=payload.paid_on, period_no=0,
-                 pool_id=payload.pool_id, actor=_actor(user), operator_user_ids=payload.operator_user_ids,
+                 pool_id=payload.pool_id, actor=_actor(user), operator_user_ids=sale.operator_user_ids,
                  validate_form_fields=False, user=user, sale_proofs=payload.proof_images)
     attach_sale_business_proofs(db, payload.order_id, payload.business_proof_images, user)
     return item

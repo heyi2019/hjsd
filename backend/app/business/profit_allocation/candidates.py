@@ -5,12 +5,10 @@ from collections.abc import Sequence
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, load_only
 
+from app.business.shared.trade_operators import TRADE_OPERATOR_FIELDS
 from app.core.errors import Validation
-from app.domain.enums import OrderType
 from app.shared.orders.order_filters import order_id_in
-from app.shared.user_identity import user_ids_for_actors
 from app.domain.trade_models.form_config import OrderFormField
-from app.domain.trade_models.installment import Installment
 from app.domain.trade_models.order import Order, OrderEvent
 from app.domain.users import User
 
@@ -24,16 +22,7 @@ def _ids(value: object) -> list[int]:
 # 分润各档位「覆盖」开关：允许时，分润保存会把选中的人回写为订单操作人（入库/售出
 # 会联动台账/库存的操作人展示），前端据此放开下拉为全量在职员工；不允许则锁定为
 # 动作执行人候选。
-_OVERRIDE_FIELD_KEYS = {
-    "BUY": "business_responsible_ids",
-    "SELL": "sell_responsible_ids",
-    "OPERATION": "operation_responsible_ids",
-}
-_OVERRIDE_DEFAULTS = {
-    "business_responsible_ids": True,
-    "sell_responsible_ids": True,
-    "operation_responsible_ids": False,
-}
+ALLOCATION_OPERATOR_FIELDS = {**TRADE_OPERATOR_FIELDS, "OPERATION": "operation_responsible_ids"}
 
 
 def allocation_override_flags(session: Session) -> dict[str, bool]:
@@ -45,65 +34,52 @@ def allocation_override_flags(session: Session) -> dict[str, bool]:
         )
     }
     return {
-        kind: configured.get(key, _OVERRIDE_DEFAULTS[key])
-        for kind, key in _OVERRIDE_FIELD_KEYS.items()
+        kind: configured.get(key, kind in TRADE_OPERATOR_FIELDS)
+        for kind, key in ALLOCATION_OPERATOR_FIELDS.items()
     }
 
 
-_ACTION_KEYS = {"BUY": "business_responsible_ids", "SELL": "sell_responsible_ids"}
-
-
-def resolve_action_actor_ids(
-    session: Session, order: Order, *, strict: bool = True, posted_events: Sequence[OrderEvent] | None = None
-) -> dict[str, list[int]]:
-    """保存分润只需查缺少表单负责人的最新入库、售出事件。"""
-    if posted_events is None:
-        missing = [kind for kind, key in _ACTION_KEYS.items() if not _ids((order.form_extra or {}).get(key))]
+def resolve_action_actor_ids(session: Session, order: Order, *, strict: bool = True) -> dict[str, list[int]]:
+    """只有未设置负责人字段才查历史事件，明确清空的字段保留为空。"""
+    missing = [kind for kind, key in TRADE_OPERATOR_FIELDS.items() if key not in (order.form_extra or {})]
+    events = []
+    if missing:
         latest_ids = select(func.max(OrderEvent.id)).where(
             OrderEvent.order_id == order.id, OrderEvent.event_type.in_(missing),
             OrderEvent.is_posted.is_(True),
         ).group_by(OrderEvent.event_type)
-        posted_events = session.scalars(select(OrderEvent).where(OrderEvent.id.in_(latest_ids))).all() if missing else []
-    return _action_actors(session, [order], posted_events, strict=strict)[order.id]
+        events = session.scalars(select(OrderEvent).options(load_only(
+            OrderEvent.id, OrderEvent.order_id, OrderEvent.event_type, OrderEvent.operator_user_ids,
+        )).where(OrderEvent.id.in_(latest_ids))).all()
+    return _action_actors(session, [order], events, strict=strict)[order.id]
 
 
 def _action_actors(
     session: Session, orders: Sequence[Order], events: Sequence[OrderEvent], *, strict: bool,
 ) -> dict[int, dict[str, list[int]]]:
-    """按表单负责人、最新动作操作人、登记账号的顺序解析，不混用在职与历史人员。"""
-    configured = {(order.id, kind): _ids((order.form_extra or {}).get(key))
-                  for order in orders for kind, key in _ACTION_KEYS.items()}
+    """按表单负责人、最新动作操作人的顺序解析，不混用在职与历史人员。"""
+    configured = {(order.id, kind): _ids(order.form_extra[field])
+                  for order in orders for kind, field in TRADE_OPERATOR_FIELDS.items()
+                  if field in (order.form_extra or {})}
     latest: dict[tuple[int, str], OrderEvent] = {}
     for item in events:
+        if item.event_type not in TRADE_OPERATOR_FIELDS:
+            continue
         key = (item.order_id, item.event_type)
-        if item.is_posted and key in configured and not configured[key]:
-            if key not in latest or item.id > latest[key].id:
-                latest[key] = item
+        if key not in latest or item.id > latest[key].id:
+            latest[key] = item
 
     operators = {key: _ids(action.operator_user_ids) for key, action in latest.items()}
     ids = {uid for group in configured.values() for uid in group}
     ids.update(uid for group in operators.values() for uid in group)
     users = dict(session.execute(select(User.id, User.is_active).where(User.id.in_(ids))).all()) if ids else {}
 
-    missing_sales = [order.id for order in orders if not configured[order.id, "SELL"]
-                     and (order.id, "SELL") not in latest]
-    contracts = dict(session.execute(select(Installment.order_id, Installment.created_by).where(
-        order_id_in(Installment.order_id, missing_sales), Installment.contract_type == "STOCK_SALE",
-        Installment.status != "CANCELLED",
-    )).all()) if missing_sales else {}
-    fallback = {action.created_by for key, action in latest.items()
-                if not any(uid in users for uid in operators[key])}
-    fallback.update(contracts.values())
-    fallback.update(order.created_by for order in orders if not configured[order.id, "BUY"]
-                    and (order.id, "BUY") not in latest and order.order_type in OrderType.values())
-    creators = user_ids_for_actors(session, list(fallback))
-
     result = {}
     for order in orders:
         actors = {}
-        for kind, field in _ACTION_KEYS.items():
+        for kind, field in TRADE_OPERATOR_FIELDS.items():
             key = (order.id, kind)
-            if configured[key]:
+            if key in configured:
                 active = [uid for uid in configured[key] if users.get(uid)]
                 if strict and len(active) != len(configured[key]):
                     raise Validation(
@@ -111,24 +87,8 @@ def _action_actors(
                         details={"field": field, "user_ids": configured[key]},
                     )
                 actors[kind] = active
-            elif key in latest:
-                action = latest[key]
-                people = [uid for uid in operators[key] if uid in users]
-                if not people and action.created_by in creators:
-                    people = [creators[action.created_by]]
-                if not people and strict:
-                    raise Validation(
-                        f"{kind} 动作执行人不存在，无法绑定收益人",
-                        details={"event_id": action.id, "actor": action.created_by},
-                    )
-                actors[kind] = people
-            elif kind == "SELL" and order.id in contracts:
-                actor_id = creators.get(contracts[order.id])
-                if actor_id is None and strict:
-                    raise Validation("售出动作执行人不存在，无法绑定收益人")
-                actors[kind] = [actor_id] if actor_id is not None else []
-            elif kind == "BUY" and order.order_type in OrderType.values() and order.created_by in creators:
-                actors[kind] = [creators[order.created_by]]
+            else:
+                actors[kind] = [uid for uid in operators.get(key, ()) if uid in users]
         result[order.id] = actors
     return result
 
@@ -155,13 +115,16 @@ def allocation_candidates_by_order(session: Session, orders: Sequence[Order]) ->
         return {}
     # 已指定负责人时无需读取对应动作历史，未指定的运营动作保留完整时间顺序。
     filters = []
-    for kind, key in {**_ACTION_KEYS, "OPERATE": "operation_responsible_ids"}.items():
-        ids = [order.id for order in orders if not _ids((order.form_extra or {}).get(key))]
+    for kind, key in TRADE_OPERATOR_FIELDS.items():
+        ids = [order.id for order in orders if key not in (order.form_extra or {})]
         if ids:
             filters.append((OrderEvent.event_type == kind) & order_id_in(OrderEvent.order_id, ids))
+    operation_ids = [order.id for order in orders if not _ids((order.form_extra or {}).get("operation_responsible_ids"))]
+    if operation_ids:
+        filters.append((OrderEvent.event_type == "OPERATE") & order_id_in(OrderEvent.order_id, operation_ids))
     events = session.scalars(select(OrderEvent).options(load_only(
-        OrderEvent.id, OrderEvent.order_id, OrderEvent.event_type, OrderEvent.is_posted,
-        OrderEvent.operator_user_ids, OrderEvent.created_by,
+        OrderEvent.id, OrderEvent.order_id, OrderEvent.event_type,
+        OrderEvent.operator_user_ids,
     )).where(
         OrderEvent.is_posted.is_(True), or_(*filters),
     ).order_by(OrderEvent.occurred_on, OrderEvent.id)).all() if filters else []
@@ -172,8 +135,7 @@ def allocation_candidates_by_order(session: Session, orders: Sequence[Order]) ->
             operations.setdefault(item.order_id, []).append(item)
     return {
         order.id: {
-            "BUY": actors[order.id].get("BUY", []),
-            "SELL": actors[order.id].get("SELL", []),
+            **actors[order.id],
             "OPERATION": operation_operator_ids(operations.get(order.id, []), order.form_extra),
             "COMPANY": [],
         }

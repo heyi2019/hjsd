@@ -121,6 +121,48 @@ def test_action_actors_load_with_bounded_user_queries(seeded_db):
     assert resolve_action_actor_ids(seeded_db, order, strict=False) == {"BUY": [], "SELL": [1]}
 
 
+def test_action_save_resolves_operators_once_and_respects_cleared_fields(seeded_db, monkeypatch):
+    """逐行分润保存只解析一次操作人，明确清空后展示和保存均不查历史动作。"""
+    from sqlalchemy import event
+    from app.business.profit_allocation.candidates import allocation_candidates, resolve_action_actor_ids
+    from app.business.profit_allocation.writes import action
+
+    order_id = _order_with_profit(seeded_db)
+    order = seeded_db.get(Order, order_id)
+    order.form_extra = {"business_responsible_ids": [1]}
+    seeded_db.flush()
+    calls = []
+
+    def resolve(*args, **kwargs):
+        calls.append(order_id)
+        return resolve_action_actor_ids(*args, **kwargs)
+
+    monkeypatch.setattr(action, "resolve_action_actor_ids", resolve)
+    rows = policy_allocations.set_allocations(seeded_db, order_id, items=[
+        {"allocation_type": "BUY", "role": "BUYER", "allocation_rate": "30"},
+        {"allocation_type": "SELL", "role": "SALES", "allocation_rate": "30"},
+        {"allocation_type": "OPERATION", "role": "SERVICE", "allocation_rate": "0"},
+    ])
+    assert calls == [order_id]
+    assert [row["user_id"] for row in rows if row["allocation_type"] in {"BUY", "SELL"}] == [1, 1]
+    order.form_extra = {"business_responsible_ids": [], "sell_responsible_ids": [], "operation_responsible_ids": [2]}
+    seeded_db.flush()
+    queries = []
+
+    def capture(_conn, _cursor, statement, _parameters, _context, _many):
+        if "from order_events" in statement.lower():
+            queries.append(statement)
+
+    connection = seeded_db.connection()
+    event.listen(connection, "before_cursor_execute", capture)
+    try:
+        assert resolve_action_actor_ids(seeded_db, order) == {"BUY": [], "SELL": []}
+        assert allocation_candidates(seeded_db, order) == {"BUY": [], "SELL": [], "OPERATION": [2], "COMPANY": []}
+    finally:
+        event.remove(connection, "before_cursor_execute", capture)
+    assert not queries
+
+
 def test_action_allocation_rejects_stale_draft_then_recovers_after_expense(seeded_db, seeded_client, headers):
     """按动作配置的固定分润超额后，可通过分润表单重新配置并恢复对账。"""
     from app.finance.cashflow.writes.create import create_cashflow

@@ -100,7 +100,7 @@ class TestProfitAllocation:
             {"allocation_type": "COMPANY", "user_id": None, "role": "OWNER", "allocation_rate": "40"},
         ]
         with pytest.raises(Validation, match="同一动作下同一人员不可重复分润"):
-            set_action_allocations(seeded_db, order, items=items, profit=to_money("0"))
+            set_action_allocations(seeded_db, order, items=items, profit=to_money("0"), company_rate=to_money("40"))
 
     def test_allocation_rejects_multiple_company_rows(self, seeded_db):
         """公司行仍然只能有一行。"""
@@ -140,10 +140,11 @@ class TestProfitAllocation:
     def _sold_order(seeded_db):
         order = TestProfitAllocation._order(seeded_db)
         order.status = "COMPLETED"
+        order.form_extra = {"business_responsible_ids": [1]}
         seeded_db.add(OrderEvent(
             event_no=f"{order.order_no}-TEST-SELL", order_id=order.id, event_type="SELL",
             amount=0, occurred_on=date(2026, 6, 1), is_posted=True,
-            created_by="seeduser1", updated_by="seeduser1",
+            operator_user_ids=[1], created_by="seeduser1", updated_by="seeduser1",
         ))
         seeded_db.flush()
         return order
@@ -227,7 +228,7 @@ class TestProfitAllocation:
                 amount=100,
                 occurred_on=date(2026, 6, 1),
                 is_posted=True,
-                created_by="seeduser1",
+                operator_user_ids=[1], created_by="seeduser1",
                 updated_by="seeduser1",
             )
         )
@@ -261,7 +262,7 @@ class TestProfitAllocation:
                 amount=100,
                 occurred_on=date(2026, 6, 1),
                 is_posted=True,
-                created_by="seeduser1",
+                operator_user_ids=[1], created_by="seeduser1",
                 updated_by="seeduser1",
             ),
             OrderEvent(
@@ -295,10 +296,11 @@ class TestProfitAllocation:
 
     def test_sale_completion_binds_seller_for_allocation(self, seeded_db):
         order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 6, 1), actor="seeduser1")
+        order.form_extra = {"business_responsible_ids": [1]}
         items = [{"allocation_type": kind, "user_id": 1 if kind == "OPERATION" else None, "role": "OWNER", "allocation_rate": 25} for kind in ("BUY", "SELL", "OPERATION", "COMPANY")]
         with pytest.raises(Exception, match="订单售出完成后才能配置分润"):
             policy_allocations.set_allocations(seeded_db, order.id, items=items)
-        post_event(seeded_db, order.id, pool_id=1, event_type="SELL", amount="100", portion="PROFIT", occurred_on=date(2026, 6, 1), actor="seeduser2")
+        post_event(seeded_db, order.id, pool_id=1, event_type="SELL", amount="100", portion="PROFIT", occurred_on=date(2026, 6, 1), actor="seeduser1", operator_user_ids=[2])
         policy_allocations.set_allocations(seeded_db, order.id, items=items)
         by_type = {item["allocation_type"]: item for item in get_allocations_view(seeded_db, order.id)["items"]}
         assert by_type["SELL"]["user_id"] == 2

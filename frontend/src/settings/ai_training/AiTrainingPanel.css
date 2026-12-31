@@ -47,6 +47,8 @@
   padding: var(--space-3);
   overflow-wrap: anywhere;
 }
+.ai-training-tabs .training-image-open { min-width: 0; border: 0; padding: 0; background: transparent; cursor: zoom-in; }
+.ai-training-tabs .training-image-open:disabled { cursor: progress; }
 .ai-training-tabs .training-image img { width: 100%; height: 180px; object-fit: contain; }
 .ai-training-tabs .training-image summary { cursor: pointer; }
 .ai-training-tabs .training-text-pair { margin-top: var(--space-2); }

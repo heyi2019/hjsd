@@ -169,9 +169,10 @@ it("获客纠正与评测分别筛选，共用最新样本且保留各页签搜�
 
 it("样图与描述学习库在页签内展示并按各自列表偏好请求分页", async () => {
   const get = vi.spyOn(api, "get").mockImplementation(async path => {
+    if (path.startsWith("/artwork/assets/8/content")) return { data: new Blob(["test"], { type: "image/png" }) };
     if (path === "/artwork/jobs/18") return { data: { result: { techniques: ["保持人物居中"] } } };
     if (path.startsWith("/artwork/samples")) return { data: { total: 1, items: [
-      { id: 18, created_at: "2026-12-10T08:00", created_by: "甲", status: "SUCCEEDED", kind: "LEARN" },
+      { id: 18, preview_id: 8, created_at: "2026-12-10T08:00", created_by: "甲", status: "SUCCEEDED", kind: "LEARN" },
     ] } };
     if (path.startsWith("/artwork/description-training")) return { data: { total: 101, items: [
       { id: 19, original: "原始内容", target: path.includes("offset=100") ? "第二页成稿" : "第一版成稿", enabled: true },
@@ -181,6 +182,12 @@ it("样图与描述学习库在页签内展示并按各自列表偏好请求分�
   const view = render(<MemoryRouter><AiTrainingPanel feature="artwork" /></MemoryRouter>);
   fireEvent.click(screen.getByRole("tab", { name: "样图学习库" }));
   const techniques = await screen.findByText("布局与裁剪技巧");
+  expect(get.mock.calls.some(([path]) => path === "/artwork/assets/8/content")).toBe(false);
+  fireEvent.click(screen.getByRole("button", { name: "查看样图原图 8" }));
+  await waitFor(() => expect(document.querySelector(".ant-image-preview-img")).toBeVisible());
+  expect(get.mock.calls.filter(([path]) => path === "/artwork/assets/8/content")).toHaveLength(1);
+  fireEvent.click(document.querySelector(".ant-image-preview-img")!);
+  expect(document.querySelector(".ant-image-preview-img")).toBeNull();
   expect(techniques).toHaveClass("h5-detail-trigger");
   expect(techniques.closest("details")).not.toHaveAttribute("open");
   expect(get.mock.calls.some(([path]) => path === "/artwork/jobs/18")).toBe(false);

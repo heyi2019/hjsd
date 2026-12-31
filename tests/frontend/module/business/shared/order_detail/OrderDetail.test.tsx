@@ -405,7 +405,17 @@ describe("OrderDetail", () => {
     expect(screen.getByRole("button", { name: "更多资料" })).toHaveAttribute("aria-expanded", "false");
     expect(screen.queryByText("68213579")).not.toBeInTheDocument();
     expect(screen.getByText("acc-1")).toBeVisible();
-    expect(screen.getByRole("button", { name: "查看业务凭证" })).toBeVisible();
+    vi.spyOn(ordersApi, "proofFiles").mockResolvedValue([{ id: 88, file_name: "业务凭证-1.png" }, { id: 89, file_name: "业务凭证-2.mp4" }]);
+    const read = vi.spyOn(ordersApi, "proofDownload").mockResolvedValue(new Blob(["image"], { type: "image/png" }));
+    fireEvent.click(screen.getByRole("button", { name: "查看业务凭证" }));
+    expect(await screen.findByText("下载业务凭证-1.png")).toBeVisible();
+    expect(screen.getByText("播放业务凭证-2.mp4")).toBeVisible();
+    expect(read).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText("预览业务凭证-1.png"));
+    await waitFor(() => expect(document.querySelector(".ant-image-preview-img")).toBeVisible());
+    expect(read).toHaveBeenCalledWith(88);
+    fireEvent.click(document.querySelector(".ant-image-preview-img")!);
+    expect(document.querySelector(".ant-image-preview-img")).toBeNull();
 
     rerender(view(2));
     await settleFieldConfig();

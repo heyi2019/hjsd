@@ -1,11 +1,14 @@
+import { EvidencePreview } from "@/shared/forms/evidence/EvidencePreview";
+import { useAsyncAction } from "@/shared/hooks/useAsyncAction";
+import { useRequestSession } from "@/shared/hooks/useLatestRequest";
 import { H5Disclosure } from "@h5/shared/ui/H5Disclosure";
 import { Card, Empty, Skeleton, Space, Typography } from "antd";
 import { ListCard } from "@/shared/ui/lists/ListCard";
 import { FilteredListEmpty } from "@/shared/ui/lists/FilteredListEmpty";
 import { usePageCorrection } from "@/shared/hooks/usePageCorrection";
-import { type ElementRef, useCallback, useRef, useState } from "react";
+import { type ElementRef, useEffect, useCallback, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { artworkRead, type DescriptionSample, type Detail, type Library } from "@/shared/api/artwork.api";
+import { artworkImage, artworkRead, type DescriptionSample, type Detail, type Library } from "@/shared/api/artwork.api";
 import { useSettingsResource } from "@/shared/state/useSettingsResource";
 import { ErrorBanner, PermissionButton, Select } from "@/shared/ui";
 import { AssetImage, jobLabel } from "@/workbench/artwork/ArtworkMedia";
@@ -20,10 +23,30 @@ function Techniques({ id }: { id: number }) {
   return <div>{techniques?.length ? techniques.map((text, index) => <p key={index}>{text}</p>) : "暂无学习技巧"}</div>;
 }
 
+function LearningPreview({ id }: { id: number }) {
+  const [source, setSource] = useState("");
+  const session = useRequestSession(id);
+  const action = useAsyncAction();
+  useEffect(() => () => { if (source) URL.revokeObjectURL(source); }, [source]);
+  const open = () => action.run(async () => {
+    const { token, signal } = session.startRead();
+    const blob = await artworkImage(id, false, signal);
+    if (session.isCurrent(token)) setSource(URL.createObjectURL(blob));
+  });
+  return <>
+    <button className="training-image-open" type="button" aria-label={`查看样图原图 ${id}`}
+      disabled={action.pending} aria-busy={action.pending} onClick={() => void open()}>
+      <AssetImage id={id} preview />
+    </button>
+    {action.error && <ErrorBanner error={action.error} onRetry={() => void open()} />}
+    {source && <EvidencePreview source={source} onClose={() => setSource("")} />}
+  </>;
+}
+
 function LearningImage({ item }: { item: Library["items"][number] }) {
   const [open, setOpen] = useState(false);
   return <article className="training-image">
-    {item.preview_id && <AssetImage id={item.preview_id} preview />}
+    {item.preview_id && <LearningPreview key={item.preview_id} id={item.preview_id} />}
     <strong>#{item.id} · {jobLabel(item)}</strong>
     <Typography.Text type="secondary">{item.created_by} · {item.created_at.slice(0, 16).replace("T", " ")}</Typography.Text>
     {item.status === "SUCCEEDED" && <H5Disclosure summary="布局与裁剪技巧" onOpenChange={setOpen}>

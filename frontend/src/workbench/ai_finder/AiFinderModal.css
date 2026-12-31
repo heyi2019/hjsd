@@ -97,7 +97,9 @@
   border-radius: 8px;
 }
 
+.ai-finder__cover { flex: none; align-self: flex-start; border: 0; background: transparent; padding: 0; cursor: zoom-in; }
 .ai-finder__thumb {
+  display: block;
   width: 88px;
   height: 88px;
   object-fit: cover;

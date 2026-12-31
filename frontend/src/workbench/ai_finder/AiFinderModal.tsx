@@ -1,3 +1,4 @@
+import { EvidencePreview } from "@/shared/forms/evidence/EvidencePreview";
 import { HelpHint } from "@/shared/ui/HelpHint";
 import { FeatureModal } from "@/shared/ui/modals/FeatureModal";
 import { useOverlayFocusReturn } from "@/shared/hooks/useOverlayFocusReturn";
@@ -17,6 +18,16 @@ import { AiFinderConditions } from "./AiFinderConditions";
 import "./AiFinderModal.css";
 
 const EXAMPLES = ["王者荣耀 安卓QQ 3000以内 皮肤多", "和平精英 苹果微信 段位高", "光遇 1000以内"];
+
+function FinderCover({ src, title }: { src: string; title: string }) {
+  const [open, setOpen] = useState(false);
+  return <>
+    <button type="button" className="ai-finder__cover" aria-label={`预览封面 ${title}`} onClick={() => setOpen(true)}>
+      <img className="ai-finder__thumb" src={src} alt="" />
+    </button>
+    {open && <EvidencePreview source={src} onClose={() => setOpen(false)} />}
+  </>;
+}
 
 function FinderIcon() {
   const paint = useId();
@@ -213,7 +224,7 @@ export function AiFinderModal({ open, onClose, mobile }: { open: boolean; mobile
                   return (
                     <div key={item.id} className={`ai-finder__card${expanded ? " ai-finder__card--expanded" : ""}`}>
                       <div className="ai-finder__card-row">
-                        {item.image && <img className="ai-finder__thumb" src={item.image} alt="" />}
+                        {item.image && <FinderCover key={item.image} src={item.image} title={item.title} />}
                         <div className="ai-finder__detail">
                           <div className="ai-finder__card-head">
                             <Typography.Text strong>{item.title}</Typography.Text>

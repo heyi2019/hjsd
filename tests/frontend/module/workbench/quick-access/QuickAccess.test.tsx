@@ -232,7 +232,7 @@ describe("QuickAccess 快捷入口", () => {
   it("模糊要求待核实时不显示百分百命中", async () => {
     vi.mocked(aiFinderApi.search).mockResolvedValue({
       filters: { game: "王者荣耀", platform: null, region: null, price_min: null, price_max: null, keywords: ["皮肤多", "全英雄"], exclude_keywords: [] },
-      items: [{ id: 1, title: "安卓QQ", price: "1888", sub_title: "皮肤数: 499", skin_count: 499, image: null, source_url: "", match_score: null, matched_conditions: ["游戏:王者荣耀"], missed_conditions: [], unverified_conditions: ["皮肤多", "全英雄"] }],
+      items: [{ id: 1, title: "安卓QQ", price: "1888", sub_title: "皮肤数: 499", skin_count: 499, image: "cover.png", source_url: "", match_score: null, matched_conditions: ["游戏:王者荣耀"], missed_conditions: [], unverified_conditions: ["皮肤多", "全英雄"] }],
       scanned: 1, matched: 1, ai_parsed: true, notice: null,
     });
     renderLight(<QuickAccess />, { user: "employee" });
@@ -245,6 +245,10 @@ describe("QuickAccess 快捷入口", () => {
     expect(within(dialog).queryByText(/命中 100%/)).not.toBeInTheDocument();
     expect(within(dialog).getByText(/皮肤数: 499/)).toBeInTheDocument();
     expect(within(dialog).getByText("皮肤数量：499")).toBeInTheDocument();
+    await ui.click(within(dialog).getByRole("button", { name: "预览封面 安卓QQ" }));
+    await waitFor(() => expect(document.querySelector(".ant-image-preview-img")).toHaveAttribute("src", "cover.png"));
+    fireEvent.click(document.querySelector(".ant-image-preview-img")!);
+    expect(document.querySelector(".ant-image-preview-img")).toBeNull();
     expect(aiFinderApi.detail).not.toHaveBeenCalled();
     vi.mocked(aiFinderApi.detail).mockResolvedValueOnce({
       id: 1, game: "王者荣耀", area: "安卓QQ", server: "", price: "1888", status: "", title: "", description: "",

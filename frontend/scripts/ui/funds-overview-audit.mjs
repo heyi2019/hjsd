@@ -1,6 +1,6 @@
 import { chromium } from "playwright";
 
-const rounds = Number(process.argv[2] ?? 3);
+const rounds = Number(process.argv[2] ?? 1);
 const account = process.argv.includes("--account");
 const direct = process.argv.includes("--direct");
 const https = process.argv.includes("--https");

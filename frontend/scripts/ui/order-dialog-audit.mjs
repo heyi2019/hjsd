@@ -1,7 +1,8 @@
+import { deviceOf, evaluate } from "../testing/performance/metrics.mjs";
 import { chromium } from "playwright";
 
 // 仅使用本地 E2E 身份。订单编号只在页面内核对，输出不含业务字段。
-const rounds = Number(process.argv[2] ?? 3);
+const rounds = Number(process.argv[2] ?? 1);
 if (!Number.isInteger(rounds) || rounds < 1) throw new Error("需要正整数轮次");
 const inspectSections = process.argv.includes("--sections");
 const commission = process.argv.includes("--commission");
@@ -329,6 +330,13 @@ try {
           result.stage = occupation ? "占用订单取数异常" : profile ? "档案关联订单取数异常" : "资金明细直达订单取数异常";
           result.error = "RequestCountError";
           process.exitCode = 1;
+        }
+        if (!result.error && result.dialog != null) {
+          result.grades = {
+            dialog: evaluate("dialog", deviceOf(width), result.dialog),
+            summary: evaluate("summary", deviceOf(width), result.summary),
+            detail: evaluate("detail", deviceOf(width), result.sections),
+          };
         }
         console.log(JSON.stringify(result));
         delayed?.cancel();

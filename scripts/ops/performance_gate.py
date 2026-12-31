@@ -16,8 +16,9 @@ from math import isfinite
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-CENTERS = {"business": "业务", "customers": "客户", "funds": "资金", "operations": "经营",
-           "settings": "设置", "workbench": "工作台"}
+PERFORMANCE = ROOT / "frontend/scripts/testing/performance"
+CENTERS = {key: scene[0] for key, scene in json.loads((PERFORMANCE / "scenes.json").read_text()).items()}
+POLICY = json.loads((PERFORMANCE / "metrics.json").read_text())
 INPUTS = ["frontend", "desktop/workbench", "backend/app", "backend/scripts/performance_server.py", "backend/alembic",
           "backend/requirements.txt", "backend/requirements.lock.txt", "VERSION", "docs/版本管理.md",
           "package.json", "package-lock.json", "patches"]
@@ -97,6 +98,7 @@ def sample(folder, targets, rounds, out, baseline=None, *, pages=None, dist=None
     if baseline:
         args.extend(["--baseline", str(baseline)])
     env = {**os.environ, "ERP_PERFORMANCE_GATE": "1", "ERP_ENV_FILE": str(ROOT / ".env")}
+    env["ERP_GATE_HISTORICAL"] = "1" if folder.name == "before" else "0"
     env["ERP_GATE_PAGES"] = json.dumps(pages or {}, ensure_ascii=False)
     env.pop("ERP_GATE_BUILD_DIR", None)
     if dist:
@@ -130,7 +132,7 @@ def measurements(rows, targets, rounds, candidate=True):
             expected.discard((key[0], key[1], row["round"]))
         value = row.get("ready" if key[3].startswith("弹窗") else "data")
         missing_shell = key[3] != "冷启动" and row.get("shell") is None
-        if row["errors"] or missing_shell or value is None or not isfinite(value) or any(
+        if row["errors"] or missing_shell or value is None or not isfinite(value) or value < 0 or any(
             q.get("failed") or q.get("status") != 200 for q in row["requests"]
         ):
             raise ValueError("失败或缺测：" + "/".join(key))
@@ -162,10 +164,8 @@ def findings(before, after):
     issues = {}
     for key, samples in after.items():
         phase = key[-1]
-        limit = 300 if phase.startswith("弹窗") else 200 if phase == "回访" else 500
-        if phase == "冷启动":
-            limit = 800 if key[0] == "PC" else 1200
-        now = statistics.median(samples)
+        limit = POLICY["targets"][POLICY["phases"][phase]][key[0]]
+        now = statistics.median(samples) if before else max(samples)
         prior = statistics.median(before[key]) if key in before else None
         reasons = []
         if now > limit:
@@ -273,7 +273,7 @@ def daily(folder, parent, base, targets, pages, fresh):
         out, issues = hit
         warn_daily(issues)
         print("复用同一候选双端检查记录，未构建、未巡检", out)
-        return
+        return out
     # 强制复测或缓存失效后，即使本轮中断，也不能再命中旧的通过记录。
     pointer.unlink(missing_ok=True)
     out = Path(tempfile.mkdtemp(prefix="gate-", dir=parent))
@@ -286,8 +286,9 @@ def daily(folder, parent, base, targets, pages, fresh):
     build = folder.parent / "built"
     rows = sample(folder, targets, 1, out / "after", pages=pages, dist=dist if built else None, build=build)
     issues = findings({}, measurements(rows, targets, 1))
-    evidence = dict(base=base, candidate=key, targets=targets, pages=pages, rounds=1,
-                    reused_build=built, issues=issues, warnings=list(issues), blocking=[])
+    diagnostics = json.loads((out / "after/audit.json").read_text()).get("diagnostics", [])
+    evidence = dict(base=base, diagnostics=diagnostics, candidate=key, targets=targets, pages=pages, rounds=1,
+                    reused_build=built, issues=issues, warnings=list(issues) + [item["id"] for item in diagnostics], blocking=[])
     (out / "gate.json").write_text(json.dumps(evidence, ensure_ascii=False, indent=2))
     warn_daily(issues)
     if not built:
@@ -301,6 +302,7 @@ def daily(folder, parent, base, targets, pages, fresh):
     tmp.write_text(json.dumps(record))
     tmp.replace(pointer)
     print("双端单轮检查完成", "复用构建" if built else "构建一次")
+    return out
 
 
 def install():
@@ -351,6 +353,8 @@ def main():
     with tempfile.TemporaryDirectory(prefix="erp-gate-") as temp:
         old, new = Path(temp) / "before", Path(temp) / "after"
         snapshot(new, candidate)
+        if (policy := (new / AUDIT).with_name("metrics.json")).exists():
+            POLICY.update(json.loads(policy.read_text()))
         if args.formal:
             out = Path(tempfile.mkdtemp(prefix="gate-", dir=parent)) / "10"
             snapshot(old, base)
@@ -370,7 +374,13 @@ def main():
             import fcntl
             with (parent / ".daily.lock").open("a") as lock:
                 fcntl.flock(lock, fcntl.LOCK_EX)
-                daily(new, parent, base, targets, pages, args.fresh)
+                out = daily(new, parent, base, targets, pages, args.fresh)
+                diagnostics = json.loads((out / "gate.json").read_text()).get("diagnostics", [])
+                if diagnostics:
+                    print(f"接口或诊断警告 {len(diagnostics)} 项，详见 {out}/after/report.md", file=sys.stderr)
+                if not args.staged:
+                    subprocess.run(["node", str(PERFORMANCE / "publish.mjs"),
+                                    str(out / "after")], cwd=ROOT, check=True)
     if args.staged and (git("write-tree") != candidate or git("rev-parse", "HEAD") != base):
         raise ValueError("待提交内容变化，请重新检查")
 

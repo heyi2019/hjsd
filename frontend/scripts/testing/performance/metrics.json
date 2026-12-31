@@ -1,0 +1,22 @@
+{
+  "grades": {"excellent": 0.7, "pass": 1.5},
+  "minimumSamples": {"50": 2, "95": 30, "99": 100},
+  "targets": {
+    "press": {"PC": 50, "H5": 50},
+    "navigation": {"PC": 100, "H5": 100},
+    "dialog": {"PC": 100, "H5": 100},
+    "return": {"PC": 100, "H5": 100},
+    "summary": {"PC": 200, "H5": 300},
+    "firstRow": {"PC": 300, "H5": 500},
+    "detail": {"PC": 500, "H5": 800},
+    "startup": {"PC": 800, "H5": 1200},
+    "firstContent": {"PC": 500, "H5": 500},
+    "retained": {"PC": 200, "H5": 200},
+    "editable": {"PC": 300, "H5": 300},
+    "api": {"PC": 200, "H5": 200}
+  },
+  "phases": {"进入":"firstContent","首访":"firstContent","回访":"retained","弹窗首开":"editable","弹窗重开":"editable","冷启动":"startup"},
+  "sql": {"sql": 20, "dbMs": 100, "slowestMs": 50, "checkoutMs": 50},
+  "cls": 0.1,
+  "blankMs": 100
+}

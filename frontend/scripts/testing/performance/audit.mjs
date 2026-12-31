@@ -9,7 +9,10 @@ import { parseArgs } from "node:util";
 import { chromium } from "playwright";
 import { build, preview } from "vite";
 import { centers, sweep } from "./scenarios.mjs";
-import { report } from "./report.mjs";
+import { gaps } from "./coverage.mjs";
+import { publish } from "./publish.mjs";
+import { policy } from "./metrics.mjs";
+import { analyze, report } from "./report.mjs";
 
 const root = fileURLToPath(new URL("../../../../", import.meta.url));
 const { values } = parseArgs({ options: {
@@ -18,7 +21,7 @@ const { values } = parseArgs({ options: {
   dist: { type: "string" }, help: { type: "boolean" },
 } });
 if (values.help) {
-  console.log("node frontend/scripts/testing/performance/audit.mjs [--rounds 10] [--centers business,funds] [--lag 300] [--out 新目录] [--baseline 上轮/audit.json] [--dist 已构建目录]");
+  console.log("node frontend/scripts/testing/performance/audit.mjs [--rounds 1] [--centers business,funds] [--lag 300] [--out 新目录] [--baseline 上轮/audit.json] [--dist 已构建目录]");
   process.exit(0);
 }
 const rounds = Number(values.rounds), lag = Number(values.lag);
@@ -27,7 +30,7 @@ if (!Number.isSafeInteger(rounds) || rounds < 1 || !Number.isSafeInteger(lag) ||
     targets.some(id => !Object.hasOwn(centers, id))) throw Error("请检查轮数、板块或延迟参数");
 const baseline = values.baseline && JSON.parse(await readFile(resolve(values.baseline), "utf8"));
 const pages = process.env.ERP_PERFORMANCE_GATE === "1" ? JSON.parse(process.env.ERP_GATE_PAGES ?? "{}") : {};
-const config = { ...(Object.keys(pages).length ? { pages } : {}), version: process.env.ERP_PERFORMANCE_GATE === "1" ? 2 : 1, rounds, lag, targets };
+const config = { ...(Object.keys(pages).length ? { pages } : {}), version: 3, policy, rounds, lag, targets };
 if (baseline && JSON.stringify(baseline.config) !== JSON.stringify(config)) throw Error("基线的版本、轮数、延迟和板块顺序必须一致");
 const out = resolve(values.out ?? `outputs/performance/${Date.now()}`);
 const dist = values.dist && resolve(values.dist);
@@ -60,16 +63,25 @@ try {
       if (/^AUDIT_PORT=\d+$/.test(line)) accept("http://127.0.0.1:" + line.split("=")[1]);
     });
   });
-  const options = { targets, pages, lag, origin, secret, api: await startup };
+  const options = { variants: rounds > 1 ? new Map() : null, targets, pages, lag, origin, secret, api: await startup };
   browser = await chromium.launch();
   for (let round = 1; round <= rounds; round++) {
     await Promise.all([false, true].map(mobile => sweep(browser, options, mobile, round, rows)));
     console.log(`第 ${round}/${rounds} 轮，累计 ${rows.length} 次观察`);
-    await writeFile(resolve(out, "audit.json"), JSON.stringify({ config, rows }, null, 2));
-    await writeFile(resolve(out, "report.md"), report(rows, baseline?.rows, config));
+    const missing = gaps(rows, { ...config, rounds: round });
+    const { pages: observations, requests } = analyze(rows);
+    const results = [...observations, ...requests].map(({ row, request, ...result }) => result);
+    const diagnostics = results.filter(r => r.warnings.length || (r.metric === "api" && r.excess > 0));
+    const evidence = { config, sampledAt: new Date().toISOString(), rows, results, diagnostics, missing };
+    await writeFile(resolve(out, "audit.json"), JSON.stringify(evidence, null, 2));
+    await writeFile(resolve(out, "report.md"), report(rows, baseline?.rows, config) +
+      (missing.length ? "\n## 缺测\n\n" + missing.join("、") + "\n" : ""));
+    const historical = process.env.ERP_GATE_HISTORICAL === "1" && rounds > 1;
+    if (missing.length || results.some(r => r.failed && !(historical && r.grade === "失败" &&
+      r.warnings.every(x => ["加载提示重复","回访重现骨架","同参 GET 重复"].includes(x))))) process.exitCode = 1;
   }
   console.log(resolve(out, "report.md"));
-  if (rows.some(row => row.errors.length || row.requests.some(q => q.status !== 200 || q.failed))) process.exitCode = 1;
+  if (!process.exitCode && !dist && process.env.ERP_PERFORMANCE_GATE !== "1") await publish(out);
 } finally {
   api?.kill();
   await browser?.close();

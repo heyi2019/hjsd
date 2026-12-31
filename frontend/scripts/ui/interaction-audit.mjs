@@ -1,3 +1,4 @@
+import { deviceOf, evaluate } from "../testing/performance/metrics.mjs";
 import { chromium } from "playwright";
 
 const tabs = width => ({
@@ -136,7 +137,8 @@ try {
           try {
             await page.waitForTimeout(150);
             row.pressMs = await page.evaluate(() => window.pressMs);
-            row.feedback = row.pressMs == null ? "missing" : row.pressMs > 50 ? "slow" : "ok";
+            row.pressGrade = evaluate("press", deviceOf(width), row.pressMs);
+            row.feedback = row.pressMs == null ? "missing" : row.pressGrade.excess > 0 ? "slow" : "ok";
           } finally {
             if (touch) await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
             else await page.mouse.up();
@@ -148,7 +150,8 @@ try {
         else await locator.click();
         await page.waitForFunction(() => window.result !== null);
         row.ms = await page.evaluate(() => window.result);
-        row.status = row.ms > 100 ? "slow" : "ok";
+        row.grade = evaluate(ledgerDetail ? "dialog" : "navigation", deviceOf(width), row.ms);
+        row.status = row.grade.excess > 0 ? "slow" : "ok";
         if (ledgerDetail) {
           const result = await page.waitForFunction(() => window.orderTimes?.sectionsMs != null, null, { timeout: 6000 });
           await result.dispose();
@@ -161,7 +164,8 @@ try {
         if (listOnly) {
           const result = await page.waitForFunction(() => window.listResult, null, { timeout: 6000 });
           Object.assign(row, await result.jsonValue());
-          if (row.status === "ok" && row.listMs > (width <= 640 ? 500 : 300)) row.status = "slow-list";
+          row.listGrade = evaluate("firstRow", deviceOf(width), row.listMs);
+          if (row.status === "ok" && row.listGrade.excess > 0) row.status = "slow-list";
         }
         await page.waitForTimeout(350);
       } catch (error) {

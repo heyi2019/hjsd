@@ -29,6 +29,19 @@ def serve():
     current = ContextVar("request_sql", default=None)
     secret = os.environ.pop("ERP_AUDIT_KEY")
 
+    # 仅在本机只读探针进程计时。连接获取包含排队、建连及存活检查。
+    connect = engine.pool.connect
+
+    def timed_connect():
+        start = perf_counter()
+        try:
+            return connect()
+        finally:
+            if (stats := current.get()) is not None:
+                stats["checkout"] = max(stats["checkout"], perf_counter() - start)
+
+    engine.pool.connect = timed_connect
+
     @event.listens_for(engine, "before_cursor_execute")
     def start_query(conn, cursor, statement, params, context, many):
         context.audit_start = perf_counter()
@@ -36,21 +49,25 @@ def serve():
     @event.listens_for(engine, "after_cursor_execute")
     def finish_query(conn, cursor, statement, params, context, many):
         if (stats := current.get()) is not None:
-            stats[0] += 1
-            stats[1] += perf_counter() - context.audit_start
+            elapsed = perf_counter() - context.audit_start
+            stats["count"] += 1
+            stats["total"] += elapsed
+            stats["slowest"] = max(stats["slowest"], elapsed)
 
     @app.middleware("http")
     async def measure(request, call_next):
         if (request.method != "GET" or not request.url.path.startswith("/api/")
                 or request.headers.get("x-audit-key") != secret):
             return Response(status_code=403)
-        stats = [0, 0.0]
+        stats = dict(count=0, total=0.0, slowest=0.0, checkout=0.0)
         token = current.set(stats)
         start = perf_counter()
         try:
             response = await call_next(request)
-            response.headers["x-audit-sql"] = str(stats[0])
-            response.headers["x-audit-db-ms"] = f"{stats[1] * 1000:.2f}"
+            response.headers["x-audit-sql"] = str(stats["count"])
+            response.headers["x-audit-db-ms"] = f"{stats['total'] * 1000:.2f}"
+            response.headers["x-audit-slowest-ms"] = f"{stats['slowest'] * 1000:.2f}"
+            response.headers["x-audit-checkout-ms"] = f"{stats['checkout'] * 1000:.2f}"
             response.headers["x-audit-ms"] = f"{(perf_counter() - start) * 1000:.2f}"
             return response
         finally:

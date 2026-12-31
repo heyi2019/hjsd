@@ -871,6 +871,52 @@ def test_daily_performance_gate_reuses_only_verified_candidate(tmp_path, monkeyp
         assert not (out / 'daily-cache.json').exists()
 
 
+def test_performance_report_grades_coverage_and_merge():
+    """性能单轮逐项分级、覆盖缺口、数据库预算与附件分区保护。"""
+    import subprocess
+    subprocess.run(['node', '--input-type=module', '-e', """
+        import assert from 'node:assert/strict';
+        import { readFileSync } from 'node:fs';
+        import { evaluate, policy, sqlWarnings, stats } from './metrics.mjs';
+        import { report, analyze } from './report.mjs';
+        import { gaps, centers } from './coverage.mjs';
+        import { mergeReport } from './publish.mjs';
+        const docs = readFileSync('../../../../docs/性能场景清单.md','utf8');
+        for (const [center,path,labels] of Object.values(centers))
+          assert.ok(docs.includes([center,'#/'+path,labels.join('、')].join(' | ')));
+        assert.deepEqual([70,100,150,151,null].map(x=>evaluate('dialog','PC',x).grade),
+          ['优秀','建议','及格','不及格','缺测']);
+        assert.equal(evaluate('firstRow','PC',301).excess,1);
+        assert.equal(evaluate('firstRow','H5',301).excess,0);
+        assert.equal(stats(Array(10).fill(1)).p95,null);
+        assert.equal(stats(Array.from({length:30},(_,i)=>i+1)).p95,29);
+        assert.equal(stats([...Array(99).fill(1),null]).p99,null);
+        assert.equal(stats(Array(100).fill(1)).p99,1);
+        assert.deepEqual(sqlWarnings(policy.sql),[]);
+        assert.equal(sqlWarnings({sql:21,dbMs:101,slowestMs:51}).length,4);
+        const cfg = {targets:['business'],pages:{business:['订单台账']},rounds:1,lag:0,version:3};
+        const rows = ['PC','H5'].flatMap(device=>['进入','首访','回访'].map(phase=>({
+          device,center:'业务',label:phase==='进入'?'业务':'订单台账',phase,round:1,
+          errors:[],requests:[],shell:3,data:12
+        })));
+        assert.deepEqual(gaps(rows,cfg),[]);
+        assert.equal(gaps(rows.filter((_,i)=>i!==1),cfg).length,1);
+        const request = {...policy.sql,path:'/api/a',serverMs:201,status:200};
+        rows[0].requests = [request,{...request,serverMs:20}];
+        const text = report(rows,null,cfg);
+        assert.doesNotMatch(text,/P50|P95|P99/);
+        assert.ok(text.includes('50.00%') && text.includes('/api/a #2'));
+        assert.equal(analyze(rows).requests[0].excess,1);
+        rows[0].data = null;
+        assert.equal(analyze(rows).pages[0].grade,'缺测');
+        const full = mergeReport('标题\\n## 待优化\\n人工记录','全站',true);
+        const partial = mergeReport(full,'局部',false);
+        assert.equal(mergeReport(partial,'局部',false),partial);
+        assert.ok(partial.includes('全站') && partial.endsWith('人工记录'));
+        assert.throws(()=>mergeReport('无边界','新的',true));
+    """], cwd=_repo.REPO_ROOT / 'frontend/scripts/testing/performance', check=True)
+
+
 def test_performance_gate_page_selection_and_formal_coverage(tmp_path, monkeypatch):
     """按页签选测，公共层扩大覆盖，正式对照独立运行两版十轮。"""
     import runpy

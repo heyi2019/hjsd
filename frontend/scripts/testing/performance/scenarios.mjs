@@ -1,17 +1,13 @@
 import { setTimeout as wait } from "node:timers/promises";
 import { observe } from "./observe.mjs";
 
-export const centers = {
-  business: ["业务", "business/inventory"], customers: ["客户", "customers"],
-  funds: ["资金", "funds"], operations: ["经营", "operations"],
-  settings: ["设置", "settings"], workbench: ["工作台", "workbench"],
-};
+import { centers } from "./coverage.mjs";
+export { centers };
 
 export async function sweep(browser, options, mobile, round, rows) {
-  const gate = process.env.ERP_PERFORMANCE_GATE === "1";
   const device = mobile ? "H5" : "PC";
   const page = await browser.newPage({
-    viewport: { width: mobile ? 390 : gate ? 1366 : 1440, height: 844 },
+    viewport: { width: mobile ? 390 : 1366, height: 844 },
     isMobile: mobile, hasTouch: mobile, serviceWorkers: "block",
   });
   page.setDefaultTimeout(6000);
@@ -32,9 +28,15 @@ export async function sweep(browser, options, mobile, round, rows) {
       return route.abort();
     }
     const entry = current;
-    // 查询串只在本次操作内比较，不写入结果。
+    // 查询串只在进程内比较，不写入结果。
     const key = url.pathname + url.search;
     const record = { path: url.pathname.replace(/\/[0-9][^/]*/g, "/:id") };
+    if (options.variants) {
+      const variants = options.variants.get(record.path) ?? new Map();
+      options.variants.set(record.path, variants);
+      if (!variants.has(key)) variants.set(key, variants.size + 1);
+      record.variant = variants.get(key);
+    }
     if (entry) {
       if (entry.keys.has(key)) { entry.duplicates++; record.repeated = true; }
       entry.keys.add(key);
@@ -50,6 +52,8 @@ export async function sweep(browser, options, mobile, round, rows) {
       record.status = response.status();
       record.sql = Number(headers["x-audit-sql"]);
       record.dbMs = Number(headers["x-audit-db-ms"]);
+      record.slowestMs = Number(headers["x-audit-slowest-ms"]);
+      record.checkoutMs = Number(headers["x-audit-checkout-ms"]);
       record.serverMs = Number(headers["x-audit-ms"]);
       if (options.lag) await wait(options.lag);
       await route.fulfill({ response });
@@ -70,7 +74,6 @@ export async function sweep(browser, options, mobile, round, rows) {
     }
   }
   const open = async locator => {
-    if (!gate) return locator.evaluate(el => el.click());
     if (mobile) {
       // Ant 页签通过 transform 横移，直接 tap 可能落在遮罩或相邻页签上。
       const scroll = await locator.evaluate(el => {
@@ -95,7 +98,7 @@ export async function sweep(browser, options, mobile, round, rows) {
   async function measure(center, label, phase, action, check, modal = false) {
     current = { device, round, center, label, phase, errors: [], requests: [], duplicates: 0, keys: new Set() };
     try {
-      await page.evaluate(observe, { label, modal, center, phase, click: gate && phase !== "进入" });
+      await page.evaluate(observe, { label, modal, center, phase, click: phase !== "进入" });
       await action();
       await settle();
       if (!(await check())) issue("目标未激活");
@@ -204,7 +207,7 @@ export async function sweep(browser, options, mobile, round, rows) {
     }
   }
   try {
-    if (gate && options.targets.includes("workbench")) {
+    if (options.targets.includes("workbench")) {
       current = { device, round, center: "工作台", label: "当期订单数", phase: "冷启动",
         errors: [], requests: [], duplicates: 0, keys: new Set() };
       const [response] = await Promise.all([

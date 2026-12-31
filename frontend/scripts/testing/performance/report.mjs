@@ -1,88 +1,141 @@
-function group(rows, key) {
-  const groups = new Map();
-  for (const row of rows) {
-    const id = key(row);
-    if (!groups.has(id)) groups.set(id, []);
-    groups.get(id).push(row);
+import { evaluate, policy, sqlWarnings, stats, valid } from "./metrics.mjs";
+
+const clean = x => String(x ?? "—").replace(/[|\r\n<]/g, " ").replaceAll(">", "＞");
+const line = cells => "| " + cells.map(clean).join(" | ") + " |";
+const head = labels => [line(labels), line(labels.map(() => "---"))];
+const name = r => [r.device, r.center, r.label, r.phase].map(clean).join(" · ");
+const rate = (n, total) => total ? (n * 100 / total).toFixed(2) + "%" : "—";
+const measurement = r => r.phase.startsWith("弹窗") ? r.ready : r.data;
+
+function flags(row) {
+  const items = [...row.errors];
+  if (row.skeletons > 1) items.push("加载提示重复");
+  if (row.phase === "回访" && row.segments?.some(s => s.type === "skeleton")) items.push("回访重现骨架");
+  if (row.blankMs >= policy.blankMs) items.push("疑似空白");
+  if (row.cls > policy.cls) items.push("布局偏移");
+  if (row.overflow) items.push("横向溢出");
+  if (row.duplicates) items.push("同参 GET 重复");
+  if (row.phase !== "冷启动" && !valid(row.shell)) items.push("未见主体");
+  if (row.requests.some(q => q.failed || q.status !== 200)) items.push("接口异常");
+  return items;
+}
+
+function sample(row, metric, value, errors, id) {
+  const result = metric ? evaluate(metric, row.device, value) : {};
+  const failed = !valid(value) || !metric || errors.length > 0;
+  const grade = !valid(value) || !metric ? "缺测" : failed ? "失败" : result.grade;
+  return { id, round: row.round, device: row.device, metric, value, limit: result.limit, grade,
+    excess: failed ? null : result.excess, failed, warnings: [...errors] };
+}
+
+// 同轮重复访问、同路径的不同请求分别编号，不能合并为多个统计样本。
+export function analyze(rows) {
+  const pages = [], requests = [], occurrences = new Map();
+  function next(round, id) {
+    const key = round + "/" + id;
+    const n = (occurrences.get(key) ?? 0) + 1;
+    occurrences.set(key, n);
+    return n === 1 ? id : id + " #" + n;
   }
-  return groups;
-}
-
-const clean = value => String(value).replace(/[|\r\n<>]/g, " ");
-const pageKey = row => [row.device, row.center, row.label, row.phase].map(clean).join(" · ");
-const numbers = values => values.filter(Number.isFinite).sort((a, b) => a - b);
-const percentile = values => values[Math.ceil(values.length * .95) - 1];
-function summary(rows, key) {
-  const values = numbers(rows.map(r => r[key]));
-  const n = values.length;
-  if (!n) return "—";
-  const median = (values[Math.floor(n / 2)] + values[Math.floor((n - 1) / 2)]) / 2;
-  const count = n < rows.length ? ` (${n}/${rows.length})` : "";
-  return `${Math.round(median)} / ${Math.round(percentile(values))}${count}`;
-}
-
-function metrics(now, before, keys) {
-  return keys.map(k => [before && summary(before, k), summary(now, k)].filter(Boolean).join(" → ")).join(" | ");
-}
-
-function warnings(row) {
-  const flags = [...row.errors];
-  if (row.skeletons > 1) flags.push("加载提示重复");
-  if (row.phase === "回访" && row.segments?.some(s => s.type === "skeleton")) flags.push("回访重现骨架");
-  if (row.blankMs >= 100) flags.push("疑似空白");
-  if (row.cls > .1) flags.push("布局偏移");
-  if (row.overflow) flags.push("横向溢出");
-  if (row.duplicates) flags.push("同参 GET 重复");
-  if (row.requests.some(q => q.status !== 200 || q.failed)) flags.push("接口异常");
-  if (row.requests.some(q => !Number.isFinite(q.sql))) flags.push("SQL 未采集");
-  if (row.phase === "冷启动") {
-    if (row.data > (row.device === "PC" ? 800 : 1200)) flags.push("超目标");
-    return flags;
+  for (const r of rows) {
+    const id = next(r.round, name(r));
+    const notices = flags(r);
+    const page = sample(r, policy.phases[r.phase], measurement(r),
+      notices.filter(x => !["疑似空白", "布局偏移", "横向溢出"].includes(x)), id);
+    page.warnings = notices;
+    page.row = r;
+    pages.push(page);
+    for (const q of r.requests) {
+      const path = q.path.split("?")[0] + (q.variant ? " 组" + q.variant : "");
+      const api = sample(r, "api", q.serverMs, q.failed || q.status !== 200 ? ["接口异常"] : [],
+        next(r.round, id + " · " + path));
+      api.warnings.push(...sqlWarnings(q));
+      api.request = q;
+      requests.push(api);
+    }
   }
-  if (row.shell == null) flags.push("未见主体");
-  const modal = row.phase.startsWith("弹窗");
-  const time = modal ? row.ready : row.data;
-  if (time == null) flags.push("缺测");
-  else if (time > (modal ? 300 : row.phase === "回访" ? 200 : 500)) flags.push("超目标");
-  return flags;
+  return { pages, requests };
+}
+
+function totals(samples, type, device) {
+  const rows = samples.filter(s => s.device === device);
+  const counts = ["优秀", "建议", "及格", "不及格"].map(g => rows.filter(r => r.grade === g).length);
+  const failed = rows.filter(s => s.failed).length;
+  return line([device, type, rows.length, ...counts, failed, rate(counts[0]+counts[1], rows.length),
+    stats(rows.filter(r => !r.failed).map(r => r.value)).max]);
+}
+
+const problem = s => s.failed || s.excess > 0 || s.warnings.length;
+const description = s => [s.grade, ...s.warnings].join("、");
+const fields = s => [s.value, s.limit, s.excess, description(s)];
+
+function dailyReport(data, prior) {
+  const { pages, requests } = data;
+  const all = [...pages, ...requests];
+  const warnings = all.filter(problem);
+  const lines = ["## 分端结果", "", "单位为毫秒。达标率按优秀与建议合计除以全部观察数计算。接口按每次 GET 独立计数，SQL 预算单列警告。",
+    "", ...head(["端","类型","次数","优秀","建议","及格","不及格","失败或缺测","耗时达标率","最大值"])];
+  for (const device of ["PC", "H5"]) lines.push(totals(pages,"页面与弹窗",device), totals(requests,"接口",device));
+  lines.push("", "## 本轮异常与警告", "");
+  if (!warnings.length) lines.push("已采样入口未发现异常或预算超标。");
+  else lines.push(...head(["场景或请求","实测","目标","超出","等级与复核项"]), ...warnings.map(s => line([s.id, ...fields(s)])));
+  const previous = new Map([...(prior?.pages ?? [])].map(s => [s.id,s.failed ? null : s.value]));
+  if (prior) {
+    lines.push("", "## 同条件对照", "", "仅对照页面操作。接口参数已脱敏，跨运行需另核参数。", "", ...head(["场景或请求","前","后","变化"]));
+    for (const s of pages) {
+      const before = previous.get(s.id);
+      lines.push(line([s.id, before, s.value, valid(before) && !s.failed ? +(s.value-before).toFixed(2) : "—"]));
+      previous.delete(s.id);
+    }
+    for (const [id, before] of previous) lines.push(line([id,before,"未覆盖","—"]));
+  }
+  lines.push("", "## 本轮明细", "", "<details><summary>页面与弹窗 · " + pages.length + " 次观察</summary>", "",
+    ...head(["端 · 中心 · 入口 · 阶段","指标","实测","目标","超出","等级与复核项","主体","数据","控件","GET","SQL","加载段","空白","CLS","含输入偏移"]));
+  for (const s of pages) {
+    const r = s.row;
+    lines.push(line([s.id, s.metric, ...fields(s), r.shell, r.data, r.ready, r.requests.length,
+      r.requests.every(q => valid(q.sql)) ? r.requests.reduce((n,q) => n+q.sql,0) : null,
+      r.skeletons, r.blankMs, r.cls?.toFixed(3), r.shift?.toFixed(3)]));
+  }
+  lines.push("", "</details>", "", "<details><summary>接口与 SQL · " + requests.length + " 次请求</summary>", "",
+    ...head(["场景 · 路径","实测","目标","超出","等级与复核项","SQL 条数","累计 SQL","最慢 SQL","获取连接"]));
+  for (const s of requests) {
+    const q = s.request;
+    lines.push(line([s.id,...fields(s),q.sql,q.dbMs,q.slowestMs,q.checkoutMs]));
+  }
+  return [...lines,"","</details>"];
+}
+
+function formalReport(data, prior, rounds) {
+  function grouped(set) {
+    const groups = new Map();
+    for (const s of [...set.pages, ...set.requests]) {
+      if (!groups.has(s.id)) groups.set(s.id, []);
+      groups.get(s.id).push(s);
+    }
+    return groups;
+  }
+  const lines = ["## 同场景多轮统计", "", "按端、入口、阶段与同轮出现次序分组。请求参数按本次运行的匿名组分开，跨版本不匹配匿名组。缺轮单列，失败不计入耗时。分位数样本不足时不判级。",
+    "", ...head(["场景","尝试","成功","失败","失败率","缺轮","最大","中位数","P50","P95","P99","目标","等级","基线中位数","基线 P95","复核"])];
+  const groups = grouped(data), old = prior ? grouped(prior) : new Map();
+  const summarize = samples => stats(samples.map(s => s.failed ? null : s.value));
+  for (const [id, samples] of groups) {
+    const s = samples[0], result = summarize(samples), before = summarize(s.request ? [] : old.get(id) ?? []);
+    const issues = new Set(samples.flatMap(r => r.warnings));
+    if (result.p95 != null && before.p95 != null && result.p95 > before.p95*1.1 && result.p95 > before.p95+20) issues.add("P95 回退待复核");
+    lines.push(line([id,samples.length,result.n,result.failed,rate(result.failed,samples.length),
+      rounds-samples.length,result.max,result.median,...[result.p50,result.p95,result.p99].map(x => x ?? "样本不足"),
+      s.limit,result.p95 != null && s.metric && !result.failed && samples.length === rounds ? evaluate(s.metric,s.device,result.p95).grade : "未判级",
+      before.median,before.p95,[...issues].join("、")]));
+  }
+  for (const id of old.keys()) if (!groups.has(id)) lines.push(line([id,"本轮未覆盖"]));
+  return lines;
 }
 
 export function report(rows, baseline, config) {
-  const pages = group(rows, pageKey), old = group(baseline ?? [], pageKey);
-  const lines = ["# ERP 双端性能巡检", "",
-    `本机开发库 · Chromium PC ${config.version === 2 ? 1366 : 1440}×844 / H5 390×844 触屏模拟 · 额外延迟 ${config.lag}ms · ${rows.length} 次观察`,
-    "", "数字按中位数 / P95 展示，时间单位为毫秒。箭头由基线指向本轮。括号为有效样本数 / 总数，— 表示没有采到。10 轮用于前后对照。正式 P95 判定须在规定条件下取得至少 30 个有效样本。",
-    "", "## 页面与弹窗", "",
-    "疑点按观察窗口统计。主体、数据和控件以 DOM 标志估算。布局偏移只在本次操作窗口累计。灰屏、缓存旧值及按钮真实交互需复查。",
-    "", "| 设备 · 板块 · 入口 · 场景 | 样本 | 主体 | 数据 | 控件 | GET | SQL | 加载段峰值 | 最长空白 ms | CLS / 含输入偏移峰值 | 复核项 |",
-    "|---|---:|---|---|---|---|---|---:|---:|---|---|"];
-  function enrich(batch) {
-    return batch?.map(r => ({ ...r, gets: r.requests.length,
-      sql: r.requests.reduce((n, q) => n + q.sql, 0) }));
-  }
-  for (const [id, batch] of [...pages].sort()) {
-    const flags = new Set(batch.flatMap(warnings));
-    if (baseline && !old.has(id)) flags.add("无基线");
-    const key = batch[0].phase.startsWith("弹窗") ? "ready" : "data";
-    const now = percentile(numbers(batch.map(r => r[key])));
-    const prior = percentile(numbers((old.get(id) ?? []).map(r => r[key])));
-    if (now > prior * 1.1 && now > prior + 20) flags.add("P95 回退待复测");
-    const peak = k => batch[0].phase === "冷启动" ? "—" : Math.max(...batch.map(r => r[k] ?? 0));
-    const decimal = k => batch[0].phase === "冷启动" ? "—" : peak(k).toFixed(3);
-    const values = metrics(enrich(batch), enrich(old.get(id)), ["shell", "data", "ready", "gets", "sql"]);
-    lines.push(`| ${id} | ${batch.length} | ${values} | ${peak("skeletons")} | ${peak("blankMs")} | ${decimal("cls")} / ${decimal("shift")} | ${[...flags].join("、")} |`);
-  }
-  for (const id of old.keys()) if (!pages.has(id)) lines.push(`| ${id} | 本轮未覆盖 |`);
-  const endpoints = data => group(data.flatMap(r => r.requests.map(q => ({ ...q, device: r.device }))),
-    q => clean(q.device + " " + q.path));
-  const previous = endpoints(baseline ?? []);
-  lines.push("", "## 接口", "", "同一路径合并不同参数，按单次请求统计。SQL 时间为游标执行总时长。服务端 P95 超过 200ms 标记复核。",
-    "", "| 设备与路径 | 次数 | 服务端 | SQL 条数 | SQL 时间 | 复核项 |", "|---|---:|---|---|---|---|");
-  for (const [id, batch] of [...endpoints(rows)].sort()) {
-    const flags = [];
-    if (percentile(numbers(batch.map(q => q.serverMs))) > 200) flags.push("P95");
-    if (batch.some(q => q.status !== 200)) flags.push("响应异常");
-    lines.push(`| ${id} | ${batch.length} | ${metrics(batch, previous.get(id), ["serverMs", "sql", "dbMs"])} | ${flags.join("、")} |`);
-  }
-  return lines.join("\n") + "\n";
+  const data = analyze(rows), prior = baseline && analyze(baseline);
+  return ["# ERP 双端性能巡检", "",
+    "本机只读开发库 · Chromium PC " + (config.version === 1 ? 1440 : 1366) + "×844 / H5 390×844 模拟 · 附加延迟 " + config.lag + " ms · " + config.rounds + " 轮",
+    "", "业务标记、保留内容和可编辑控件分别计时。未覆盖真机、其他角色、写入及专项交互，预览不能证明最新数据就绪。", "",
+    ...(config.rounds === 1 ? dailyReport(data,prior) : formalReport(data,prior,config.rounds)), ""].join("\n");
 }

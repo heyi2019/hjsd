@@ -1,7 +1,8 @@
+import { deviceOf, evaluate } from "../testing/performance/metrics.mjs";
 import { chromium } from "playwright";
 
 // 每次创建独立上下文，只放入本地 E2E 身份，不输出汇总值、查询参数和令牌。
-const rounds = Number(process.argv[2] ?? 3);
+const rounds = Number(process.argv[2] ?? 1);
 if (!Number.isInteger(rounds) || rounds < 1) throw new Error("需要正整数轮次");
 const throttled = process.argv.includes("--4g");
 const saveData = process.argv.includes("--save-data");
@@ -132,6 +133,7 @@ try {
           sample.error ??= "页面运行错误";
           process.exitCode = 1;
         }
+        if (!sample.error) sample.grade = evaluate("startup", deviceOf(width), sample.ready);
         console.log(JSON.stringify(sample));
         await page.context().close();
       }

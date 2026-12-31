@@ -1,9 +1,39 @@
-import { defineConfig, loadEnv, normalizePath } from "vite";
+import { execFileSync } from "node:child_process";
+import { cpSync, mkdirSync, readdirSync } from "node:fs";
+import { resolve } from "node:path";
+import { defineConfig, loadEnv, normalizePath, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import { bootAssetsPlugin } from "./scripts/bootAssetsPlugin";
 import { fileURLToPath } from "node:url";
 import { versionHistoryPlugin } from "./scripts/versionHistoryPlugin";
 import { loginStylesPlugin } from "./scripts/loginStylesPlugin";
+
+// 临时构建也要保留安装包下载。APFS 克隆允许单独修改产物，避免每次重复写入安装包。
+function clonePublicAssets(): Plugin {
+  let source = "";
+  return {
+    name: "clone-public-assets",
+    apply: "build",
+    configResolved(config) {
+      if (!config.publicDir || !config.build.copyPublicDir) return;
+      source = config.publicDir;
+      config.build.copyPublicDir = false;
+    },
+    generateBundle(options, _bundle, isWrite) {
+      if (!source || !isWrite || !options.dir) return;
+      const dest = resolve(options.dir);
+      const entries = readdirSync(source).map(name => resolve(source, name));
+      if (!entries.length) return;
+      mkdirSync(dest, { recursive: true });
+      try {
+        execFileSync("/bin/cp", ["-cRL", ...entries, dest]);
+      } catch {
+        // 跨卷或文件系统不支持克隆时，仍生成自包含的普通副本。
+        cpSync(source, dest, { recursive: true, dereference: true });
+      }
+    },
+  };
+}
 
 // 与 vitest.config.ts 保持同一套别名定义。两处分叉会让「测试能解析、构建不能」
 // 或反之，且症状是运行期才暴露。
@@ -83,6 +113,7 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [
+      process.platform === "darwin" && mode !== "guest" && clonePublicAssets(),
       mode !== "guest" && loginStylesPlugin(),
       mode !== "guest" && bootAssetsPlugin(here("./public/boot-recovery.js")),
       mode === "guest" && {

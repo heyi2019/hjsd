@@ -787,6 +787,36 @@ test("工具栏搜索排在日期和其他筛选条件之前", { tag: "@mock-ui"
   }
 });
 
+test("微信批量分析任务区使用区块间距", { tag: "@mock-ui" }, async ({ page }) => {
+  await page.route("**/api/wechat/conversations*", route => route.fulfill({ json: { items: [], total: 0, limit: 20, offset: 0 } }));
+  await page.setViewportSize({ width: 1366, height: 844 });
+  await page.goto("/#/workbench/acquisition");
+  const tasks = page.getByRole("region", { name: "批量分析任务" });
+  await expect(tasks).toBeVisible();
+  await expect(tasks).toHaveCSS("gap", standard.gaps.section[0] + "px", { timeout: 2000 });
+});
+
+test("对账就绪后提前加载弹窗代码和配置，点击前不请求对账预览", { tag: "@mock-ui" }, async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const requests: string[] = [];
+  const config: string[] = [];
+  page.on("request", request => {
+    const url = new URL(request.url());
+    requests.push(url.pathname);
+    if (url.searchParams.get("order_type_code") === "FUNDRECON") config.push(url.pathname);
+  });
+  await page.goto("/#/funds?tab=reconciliations");
+  const open = page.getByRole("button", { name: "新增对账", exact: true });
+  await expect(open).toBeEnabled();
+  await expect.poll(() => requests.some(path => /\/ReconciliationModal-[^/]+\.js$/.test(path)), { timeout: 4000 }).toBe(true);
+  const paths = ["/api/order-form-fields", "/api/order-form-fields/device-layouts", "/api/order-form-fields/section-labels"];
+  await expect.poll(() => [...config].sort(), { timeout: 2500 }).toEqual(paths);
+  expect(requests).not.toContain("/api/reconciliations/preview");
+  await open.click();
+  await expect(page.getByRole("dialog", { name: "新增资金对账" })).toBeVisible();
+  expect([...config].sort()).toEqual(paths);
+});
+
 test("工具栏搜索框同宽，窄窗与手机首行保留相邻控件", { tag: "@mock-ui" }, async ({ page }) => {
   await page.route("**/api/list-columns*", route => route.fulfill({ json: [{
     code: "LEDGER", label: "订单台账", columns: [{ key: "order_no", label: "订单号", locked: true, is_visible: true, sort_order: 0 }],

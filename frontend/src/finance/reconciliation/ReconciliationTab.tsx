@@ -171,7 +171,7 @@ function AccountReconciliation({ ctrl, active, pendingOnly }: { pendingOnly?: bo
         const correctable = row.adjust_balance && row.status === "RESOLVED";
         if (!open && !correctable) return null;
         const disabled = reconciliationsLoading || !fundsReady || !activePoolIds.has(row.pool_id);
-        return <Space wrap size={mobile ? 2 : "small"} className="reconciliation-actions">
+        return <Space wrap={mobile} size={mobile ? 2 : "small"} className="reconciliation-actions">
           {correctable && <PermissionButton permission="reconciliation.correct" size="small" disabled={disabled}
             onClick={() => setCorrection(row)}>更正余额</PermissionButton>}
           {open && !row.adjust_balance && <PermissionButton permission="reconciliation.calibrate" size="small" disabled={disabled}

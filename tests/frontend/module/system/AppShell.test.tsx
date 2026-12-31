@@ -620,6 +620,23 @@ async function renderShell(options: { user?: string; initialPath?: string; mobil
 }
 
 describe("AppShell：导航可达性（页签 ↔ 页面一一对应）", () => {
+  it("工作台冷启动的时段配置复用当期汇总的有限等待窗口", async () => {
+    const original = window.location.href;
+    window.history.replaceState(null, "", "#/workbench");
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      vi.mocked(workbenchApi.summary).mockReturnValue(new Promise(() => {}));
+      await renderShell({ user: "admin" });
+      expect(workbenchApi.summary).toHaveBeenCalled();
+      expect(workbenchApi.daySchedule).not.toHaveBeenCalled();
+      await act(async () => { await vi.advanceTimersByTimeAsync(150); });
+      expect(workbenchApi.daySchedule).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+      window.history.replaceState(null, "", original);
+    }
+  });
+
   it("电脑直接进入业务中心即读取当前场景，跨页面复用上传图，恢复原图时释放旧图", async ({ onTestFinished }) => {
     vi.setSystemTime(new Date(2026, 11, 16, 8, 0));
     const revoke = vi.fn();

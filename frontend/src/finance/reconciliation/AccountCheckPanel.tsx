@@ -3,6 +3,7 @@ import { H5DisclosureGroup } from "@h5/shared/ui/H5Disclosure";
 import { H5AccountHeading, H5AccountSummary } from "@h5/finance/reconciliation/H5Reconciliation";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { ReloadOutlined, SafetyCertificateOutlined } from "@ant-design/icons";
+import { DesktopToolbar } from "@/shared/ui/toolbar/DesktopToolbar";
 import { ToolbarSelect } from "@/shared/ui/toolbar/ToolbarSelect";
 import { SearchField } from "@/shared/ui/filters/SearchInput";
 import { Collapse, Descriptions, Empty, Flex, Skeleton } from "antd";
@@ -120,7 +121,7 @@ export function AccountCheckPanel({ active, onAccount, onTransferRepaired, onSet
     {active && data && <Flex vertical gap={0}>
       {mobile && period && <H5AccountHeading period={period} count={data.items.length} />}
       {data.items.length === 0 ? (mobile ? "暂无可见账户" : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无可见账户" />) : <>
-        {!mobile && <div className="account-check__tools">
+        {!mobile && <DesktopToolbar className="account-check__tools" criteria={<>
           <SearchField aria-label="核对账户搜索" placeholder="搜索账户名称" allowClear value={keyword} onChange={event => setKeyword(event.target.value)} />
           <ToolbarSelect aria-label="自动核对状态" placeholder="全部核对状态" allowClear value={status} onChange={setStatus}
             options={[{ value: "review", label: "需核查" }, { value: "matched", label: "账内一致" }]} />
@@ -128,7 +129,7 @@ export function AccountCheckPanel({ active, onAccount, onTransferRepaired, onSet
             <span>账户总数 {total}</span><span>账内一致 {matched}</span>
             <strong className={total > matched ? "account-check__invalid" : undefined}>需核查 {total - matched}</strong>
           </Flex>
-        </div>}
+        </>} />}
         {!mobile && <div className="account-check__columns" aria-hidden="true">
           <span>资金账户</span><span>系统余额（元）</span><span>核对状态</span><span>流水笔数</span>
         </div>}

@@ -57,3 +57,44 @@ it("无关联订单不显示更改，通知失败在当前确认框提示并保�
   expect(await dialog.findByText(/录入人已停用/)).toBeInTheDocument();
   expect(proofChecksApi.list).toHaveBeenCalledTimes(1);
 });
+
+it("按完整流水号搜索并清除，已核实页显示核实记录并隐藏写操作", async () => {
+  renderLight(<ProofCheckPanel clear={vi.fn()} />, { user: "admin" });
+  expect(await screen.findByText("金额不符")).toBeVisible();
+  expect(screen.getByText("¥315.00")).toBeVisible();
+  fireEvent.change(screen.getByRole("searchbox", { name: "搜索流水号" }), { target: { value: " sr00015 " } });
+  fireEvent.click(screen.getByLabelText("查询凭证流水"));
+  await waitFor(() => expect(proofChecksApi.list).toHaveBeenLastCalledWith(
+    expect.objectContaining({ flow_no: row.flow_no, offset: 0 }), expect.anything()));
+  fireEvent.click(screen.getByText("查看全部"));
+  await waitFor(() => expect(proofChecksApi.list).toHaveBeenLastCalledWith(
+    expect.objectContaining({ flow_no: undefined }), expect.anything()));
+  vi.mocked(proofChecksApi.list).mockResolvedValueOnce({ items: [{ ...row, reviewed_by: "小张", reason: "已查原图" }], total: 1 });
+  fireEvent.click(screen.getByRole("tab", { name: "已核实" }));
+  expect(await screen.findByText(/已查原图/)).toBeVisible();
+  expect(screen.queryByText("有误，去更改")).not.toBeInTheDocument();
+  expect(screen.queryByText("通知核实")).not.toBeInTheDocument();
+});
+
+it("单笔核对保留查看全部入口并省去列表查询和分页", async () => {
+  const clear = vi.fn();
+  renderLight(<ProofCheckPanel number={row.flow_no} clear={clear} />, { user: "admin" });
+  expect(await screen.findByText("核实无误")).toBeVisible();
+  expect(screen.queryByRole("searchbox")).toBeNull();
+  expect(screen.queryByRole("tab")).toBeNull();
+  expect(document.querySelector(".ant-pagination")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "查看全部" }));
+  expect(clear).toHaveBeenCalledOnce();
+});
+
+it("PC 凭证核对分列显示订单、流水、日期与账户，操作在同一行分组", async () => {
+  renderLight(<ProofCheckPanel clear={vi.fn()} />, { user: "admin" });
+  const action = await screen.findByText("核实无误");
+  for (const title of ["订单号", "流水号", "日期", "资金账户", "凭证", "操作"]) {
+    expect(screen.getByRole("columnheader", { name: title })).toBeVisible();
+  }
+  const group = action.closest(".ui-table-actions > .ant-space");
+  expect(group).toHaveTextContent("通知核实");
+  expect(group).toHaveTextContent("有误，去更改");
+  expect(document.querySelector(".ant-pagination")).toBeNull();
+});

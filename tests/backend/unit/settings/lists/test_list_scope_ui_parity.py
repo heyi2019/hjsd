@@ -50,6 +50,7 @@ PANEL_SOURCES: dict[str, str | tuple[str, str]] = {
     "CASHFLOW": "finance/cashflow/CashflowTab.tsx",
     "FUND_POOLS": "finance/overview/OverviewTab.tsx",
     "DEPOSITS": "finance/deposits/DepositSection.tsx",
+    "PROOF_CHECKS": "finance/reconciliation/ProofCheckPanel.tsx",
     "RECONCILIATIONS": "finance/reconciliation/ReconciliationTab.tsx",
     "STUDIO_COMPARISON": "finance/studio/StudioComparisonPanel.tsx",
     "STUDIO_CASHFLOW": "finance/studio/StudioExpensePanel.tsx",

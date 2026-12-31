@@ -56,6 +56,24 @@ DEPOSITS = ListScope(
     ),
 )
 
+PROOF_CHECKS = ListScope(
+    code="PROOF_CHECKS",
+    label="资金中心·凭证核对",
+    desktop_only=True,
+    columns=(
+        ListColumn("order_no", "订单号"),
+        ListColumn("flow_no", "流水号"),
+        ListColumn("occurred_on", "日期"),
+        ListColumn("pool_name", "资金账户"),
+        ListColumn("amount", "流水金额"),
+        ListColumn("proof_amount", "凭证金额"),
+        ListColumn("difference", "差额"),
+        ListColumn("issues", "异常类型"),
+        ListColumn("proof_files", "凭证"),
+        ListColumn("actions", "操作", default_fixed="right"),
+    ),
+)
+
 RECONCILIATIONS = ListScope(
     code="RECONCILIATIONS",
     label="资金中心·资金对账",

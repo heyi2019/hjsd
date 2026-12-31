@@ -49,6 +49,10 @@ const DepositModal = preloadablePage(() => import("./deposits/DepositModal").the
 const LossModal = preloadablePage(() => import("./deposits/DepositSettlementModals").then(module => ({ default: module.LossModal })));
 const ReleaseModal = preloadablePage(() => import("./deposits/DepositSettlementModals").then(module => ({ default: module.ReleaseModal })));
 const ReconciliationModal = preloadablePage(() => import("./reconciliation/modals/ReconciliationModal").then(module => ({ default: module.ReconciliationModal })));
+function warmReconciliationModal() {
+  prepareFundsForm("FUNDRECON");
+  return ReconciliationModal.preload();
+}
 const ResolveReconciliationModal = preloadablePage(() => import("./reconciliation/modals/ResolveReconciliationModal").then(module => ({ default: module.ResolveReconciliationModal })));
 const PayrollPanel = preloadablePage(() => import("./payroll/PayrollPanel").then(module => ({ default: module.PayrollPanel })));
 
@@ -219,6 +223,10 @@ function FinanceContent({ mobile, active, activeTab, requestedTab, allowed, reso
   const loadingTab = mobile ? mobileLoading : desktopLoading;
   const modules = activeTab === "cashflows" ? panelCode : mobile ? tabModules : desktopTabModules;
   const warmPanels = allowed.filter(key => key !== activeTab && modules[key]).map(key => modules[key]);
+  // 列表就绪后只预热弹窗和表单配置，余额预览仍在点击后请求。
+  if (activeTab === "reconciliations" && (can("reconciliation.create") || can("reconciliation.calibrate"))) {
+    warmPanels.unshift(warmReconciliationModal);
+  }
   const ready = activeTab === "overview" ? funds.fundsReady
     : activeTab === "cashflows" ? cashflow.cashflowsReady
     : activeTab === "deposits" ? deposit.depositsReady

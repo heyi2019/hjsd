@@ -2829,8 +2829,31 @@ def test_incremental_browser_scope_limits_pages_and_keeps_unknown_or_critical_fu
         assert plan(roles, changed)['e2e_mode'] == 'all'
 
 
-def test_p0_chain_scope_keeps_risk_and_independent_fallbacks(tmp_path, monkeypatch):
+def test_p0_chain_scope_keeps_risk_and_independent_fallbacks(tmp_path):
     """P0 业务链按已提交候选选测，验证公共组件、权限链、跨域资金与未知输入。"""
+    import signal
+
+    # macOS 上 xdist 多线程进程若在 fork 到 exec 之间阻塞，子命令自身的
+    # timeout 尚未开始。用绝对路径、无 cwd 的 posix_spawn 启动单线程探针。
+    command = [sys.executable, os.path.abspath(__file__), str(tmp_path)]
+    paths = [str(PROJECT_ROOT / 'tests/backend'), os.environ.get('PYTHONPATH')]
+    env = dict(os.environ, PYTHONOPTIMIZE='0', PYTHONPATH=os.pathsep.join(filter(None, paths)))
+    with subprocess.Popen(command, env=env, close_fds=sys.platform != 'darwin') as child:
+        try:
+            code = child.wait(timeout=120)
+        except BaseException:
+            try:
+                if os.name == 'posix' and os.getpgid(child.pid) == child.pid:
+                    os.killpg(child.pid, signal.SIGKILL)
+                else:
+                    child.kill()
+            except ProcessLookupError:
+                pass
+            raise
+        assert code == 0, f'P0 业务链选测探针退出码 {code}'
+
+
+def _verify_p0_chain(tmp_path, monkeypatch):
     import runpy
     release = runpy.run_path(str(PROJECT_ROOT / 'scripts/ops/local_release.py'))
     head = release['git']('rev-parse', 'HEAD')
@@ -2884,3 +2907,18 @@ def test_p0_chain_scope_keeps_risk_and_independent_fallbacks(tmp_path, monkeypat
     for unsafe in ('backend/app/settings/auth/session.py', 'backend/app/shared/orders/order_amounts.py',
                    'backend/alembic/versions/new.py', 'frontend/src/finance/shared/Missing.tsx'):
         assert plan(profit, unsafe)['mode'] == 'full'
+
+
+if __name__ == '__main__':
+    import faulthandler
+    from pathlib import Path
+
+    if os.name == 'posix':
+        import signal
+
+        os.setpgrp()
+        # 使用信号记录卡住的位置，不在启动 Git、Node 前创建看门狗线程。
+        faulthandler.register(signal.SIGALRM)
+        signal.alarm(100)
+    with pytest.MonkeyPatch.context() as patch:
+        _verify_p0_chain(Path(sys.argv[1]), patch)

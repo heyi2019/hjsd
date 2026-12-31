@@ -113,11 +113,12 @@ function ContractTable({
     const desktopColumns: typeof columns = columns.map(column => {
       if (mobile || column.hidden) return column;
       if (columnKey(column) === "inst_no") return { ...column, render: (_: unknown, row: Installment) =>
-        <PermissionButton permission="installment.read" type="link" onClick={() => setDetailContractId(row.id)}>{row.inst_no || "查看合约"}</PermissionButton> };
+        can("installment.read") ? <button type="button" className="contract-detail-link"
+          onClick={() => setDetailContractId(row.id)}>{row.inst_no || "查看合约"}</button> : null };
       if (columnKey(column) === "order" && can("order.read")) return { ...column, render: (_: unknown, row: Installment) => {
         const id = row.order.id ?? row.order_id;
         return Number.isSafeInteger(id) && id > 0 && row.order.order_no
-          ? <PermissionButton permission="order.read" type="link" onClick={() => dialog.current?.open(id)}>{row.order.order_no}</PermissionButton>
+          ? <button type="button" className="contract-detail-link" onClick={() => dialog.current?.open(id)}>{row.order.order_no}</button>
           : row.order.order_no || "—";
       } };
       return column;

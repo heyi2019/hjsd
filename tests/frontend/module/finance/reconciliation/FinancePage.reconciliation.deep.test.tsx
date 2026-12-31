@@ -292,7 +292,8 @@ describe("FinancePage：资金对账深覆盖", () => {
     await ui.click(screen.getByText("ZC00001"));
     await ui.click(await screen.findByRole("button", { name: "补录对端流水" }));
     const modal = await screen.findByRole("dialog", { name: "补录对端流水" }, { timeout: 10000 });
-    await pickSelect(modal, 0, /押金池/);
+    await ui.click(await within(modal).findByRole("combobox", { name: "对方账户" }));
+    await ui.click(await screen.findByTitle(/押金池/));
     await ui.type(within(modal).getByLabelText("补录原因"), "已核实");
     await ui.click(within(modal).getByRole("button", { name: "确认补录" }));
     expect(await screen.findByText("没有符合条件的账户")).toBeVisible();

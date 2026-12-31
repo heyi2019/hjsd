@@ -287,7 +287,9 @@ def test_in_transit_cost_excludes_order_deposit_across_reports(seeded_db):
     assert (center["in_transit_cost"], center["deposit_held"]) == (Decimal("3000"), Decimal("500"))
     from app.operations.reports.analysis import analysis_orders
     for dimension, stock_group in (("stock", "game"), ("stock", "channel"), ("age", "game")):
-        row, = analysis_report(seeded_db, dimension, today, today, None, stock_group=stock_group)
+        with count_selects(seeded_db) as queries:
+            row, = analysis_report(seeded_db, dimension, today, today, None, stock_group=stock_group)
+        assert sum(queries.values()) == 1, "在库范围和在途成本应从同一查询读取"
         if stock_group == "channel":
             assert row["key"] == "stock-channel"
         detail, = analysis_orders(seeded_db, dimension, row["key"], today, today, None, stock_group=stock_group)

@@ -4,7 +4,7 @@ import { preparePayrollEntry } from "../finance/payroll/payrollEntry";
 import { prepareAccountCheckEntry } from "../finance/reconciliation/accountCheckEntry";
 import { prepareOverviewEntry } from "../finance/overview/overviewEntry";
 import { prepareInboxEntry } from "../workbench/notifications/inboxEntry";
-import { prepareSummaryEntry } from "../workbench/overview/summaryEntry";
+import { prepareSummaryEntry, summaryHeadStart } from "../workbench/overview/summaryEntry";
 import { captureApiSession, captureReadScope } from "../shared/api/client";
 import { brandingEntry, scheduleEntry } from "../shared/state/settingsEntryRead";
 import { BusinessPeriodProvider, useBusinessPeriod } from "../shared/state/businessPeriod";
@@ -102,7 +102,7 @@ function AppContent() {
     firstPage.current = false;
     prefetchEntry(pathname, search, can, mobile);
   }, [signedIn, pathname, search, can, dataOwnerKey, mobile]);
-  const schedule = useSystemDaySchedule(signedIn ? dataOwnerKey : null);
+  const schedule = useSystemDaySchedule(signedIn ? dataOwnerKey : null, summaryHeadStart);
   const { period } = useDayPeriod(signedIn || mobile, schedule);
   const image = useDayImage(period, signedIn ? schedule[period].image : undefined);
   // 当前场景属于登录后的整套界面，不受路由、工作台是否挂载或主题变化影响。

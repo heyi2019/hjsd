@@ -29,18 +29,18 @@ StockGroup = Literal["game", "channel"]
 
 def _inventory_orders(session, dimension, from_date, to_date, user, *, stock_group: StockGroup = "game"):
     ids = report_stock_order_ids(session, date_from=from_date, date_to=to_date, user=user)
-    amounts = {}
-    for amount, order_id in session.execute(in_transit_cost_by_order_query().where(Cashflow.order_id.in_(ids))):
-        amounts[order_id] = amount
     today = date.today()
     group_column = Account.channel_region if stock_group == "channel" else Account.game_type
-    stmt = ids.with_only_columns(Order.id, Order.order_no, group_column, Account.inventory_entry_at)
-    for order_id, order_no, group, entry in session.execute(stmt):
+    # 可见范围只筛一次。没有非押金流水的在库订单也要计入数量和库龄。
+    stock = ids.with_only_columns(Order.id, Order.order_no, group_column, Account.inventory_entry_at).cte("report_stock")
+    costs = in_transit_cost_by_order_query().join(stock, Cashflow.order_id == stock.c.id).subquery()
+    stmt = select(stock, costs.c.cost).outerjoin(costs, costs.c.order_id == stock.c.id)
+    for order_id, order_no, group, entry, amount in session.execute(stmt):
         days = max(0, (today - entry.date()).days)
         bucket = next(label for end, label in [(7, "0–7 天"), (30, "8–30 天"), (60, "31–60 天"),
                                                (90, "61–90 天"), (10**9, "90 天以上")] if days <= end)
         name = (group or "未填写") if dimension == "stock" else bucket
-        yield name, dict(id=order_id, number=order_no, day=entry.date(), days=days, cost=amounts.get(order_id, ZERO))
+        yield name, dict(id=order_id, number=order_no, day=entry.date(), days=days, cost=amount if amount is not None else ZERO)
 
 
 def _inventory(orders, dimension):

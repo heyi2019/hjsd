@@ -97,7 +97,8 @@ function CustomersPageContent({
   }, [mobile, leadDetail?.pathname, counterpartyDetail?.pathname, customerDetail?.pathname]);
   const showingList = !mobile || !isH5CustomerDetail(pathname, can);
   // 只准备已授权的相邻页签代码和列配置，客户资料仍由选中的面板读取。
-  useIdlePreload(active && periodState.ready && showingList, allowed.filter(key => key !== activeTab).map(key => warmDirectory[key]));
+  // 手机上保留页签意图预取，避免首访百条档案时并发准备其他目录。
+  useIdlePreload(active && !mobile && periodState.ready && showingList, allowed.filter(key => key !== activeTab).map(key => warmDirectory[key]));
   const waitingForPeriod = active && !periodState.ready && !periodState.error;
   const directory = (
     <DataTableLoadingProvider preparing={waitingForPeriod}>

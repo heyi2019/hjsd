@@ -161,10 +161,8 @@
   outline-offset: -2px;
   background-color: color-mix(in srgb, var(--color-primary) 8%, var(--desk-fill));
 }
-.finance-desktop .reconciliation-panel .reconciliation-actions {
-  gap: var(--space-2);
-  align-items: center;
-}
+.finance-desktop .reconciliation-panel td.ui-table-actions > .reconciliation-actions { flex-wrap: nowrap; }
+.finance-desktop .reconciliation-panel .ant-table-cell { white-space: nowrap; }
 .finance-desktop .reconciliation-panel .ant-table-cell > .ui-money {
   display: block;
   text-align: right;

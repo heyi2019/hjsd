@@ -163,3 +163,15 @@
   border-top: var(--border-w) solid var(--color-border);
   overflow-wrap: anywhere;
 }
+
+.installment-contract-table .contract-detail-link {
+  min-height: var(--ui-control-height);
+  padding-inline: var(--space-3);
+  border: 1px solid transparent;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--color-primary-text);
+  font: inherit;
+  cursor: pointer;
+}
+.installment-contract-table .contract-detail-link:hover { text-decoration: underline; }

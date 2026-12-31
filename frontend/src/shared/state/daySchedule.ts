@@ -13,7 +13,7 @@ export function announceDaySchedule(schedule: DaySchedule) {
 }
 
 /** 整个登录会话只读一份服务端配置。前台每分钟校正，切回页面或重连时立即刷新。 */
-export function useSystemDaySchedule(owner: string | null) {
+export function useSystemDaySchedule(owner: string | null, initialWait?: () => Promise<void> | undefined) {
   const [schedule, setSchedule] = useState(defaultDaySchedule);
   const session = useRequestSession(owner);
   useEffect(() => {
@@ -27,7 +27,8 @@ export function useSystemDaySchedule(owner: string | null) {
       if (document.hidden) return;
       const token = session.start();
       // 同步触发的聚焦、恢复可见和重连只读取一次。保存或退出也会使排队的读取失效。
-      await Promise.resolve();
+      // 工作台首读与消息共用汇总的等待窗口，其他入口和定时刷新只让出一次微任务。
+      await (initial ? initialWait?.() : undefined);
       if (!session.isCurrent(token) || document.visibilityState === "hidden") return;
       try {
         const response = workbenchApi.daySchedule();
@@ -59,6 +60,6 @@ export function useSystemDaySchedule(owner: string | null) {
       window.removeEventListener(connectionRestored, load);
       document.removeEventListener("visibilitychange", load);
     };
-  }, [owner, session]);
+  }, [owner, session, initialWait]);
   return owner ? schedule : defaultDaySchedule;
 }

@@ -1,24 +1,7 @@
 .proof-check__switch { margin-block-end: var(--space-3); }
-.proof-check__line, .proof-check__toolbar, .proof-check__actions {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
-.proof-check__toolbar { gap: var(--space-2-half); }
-.proof-check__toolbar .ant-select { min-width: 112px; }
-.proof-check__toolbar .ant-btn-link, .proof-check__actions .ant-btn-link { padding-inline: var(--space-1); }
-.proof-check__hint {
-  padding-block: var(--space-3);
-  color: var(--color-text-secondary);
-  font: var(--font-caption);
-}
 .proof-check__row {
   display: grid;
   align-items: center;
-  gap: var(--space-3);
-  padding-block: var(--space-4);
-  border-top: var(--border-w) solid var(--color-border);
   overflow-wrap: anywhere;
 }
 .proof-check__body { display: grid; gap: var(--space-2); min-width: 0; }
@@ -32,12 +15,54 @@
 .proof-check__amounts > div { display: grid; gap: var(--space-1); }
 .proof-check__amounts .ui-money { font: var(--font-body-s); color: var(--color-text-primary); }
 .proof-check__difference .ui-money { color: var(--color-error); }
-.proof-check { container-type: inline-size; }
-@container (max-width: 440px) {
-  .proof-check__toolbar { gap: var(--space-1-half); }
-  .proof-check__toolbar .ant-select { max-width: 128px; }
+.proof-check__links, .proof-check__date { display: grid; justify-items: start; gap: var(--space-1); }
+.proof-check__links .ant-btn { padding: 0; height: auto; font-weight: 600; }
+.proof-check__links .funds-detail-link { text-decoration: none; }
+.proof-check__note { display: grid; gap: var(--space-1); }
+.proof-check__issues, .proof-check__files { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); }
+.proof-check__files { grid-column: 1 / -1; }
+
+.proof-check__amounts .ui-money { font-weight: 600; font-variant-numeric: tabular-nums; }
+
+.proof-check__heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: var(--space-2);
+  font-size: var(--fs-subheadline);
 }
-@container (min-width: 840px) {
-  .proof-check__row { grid-template-columns: minmax(200px, 1fr) minmax(300px, 1.4fr) minmax(300px, 1.15fr); }
-  .proof-check__actions { justify-content: flex-end; }
+.proof-check__heading .ant-btn { padding-inline-end: 0; }
+.proof-check__confirm { gap: var(--space-3); }
+.proof-check__confirm .proof-check__amounts,
+.proof-check__detail .proof-check__amounts {
+  padding: var(--space-3);
+  background: var(--brand-soft);
+  border-radius: var(--radius-md);
+}
+.proof-check__confirm .proof-check__amounts:has([data-long-amount]) {
+  grid-template-columns: 1fr;
+  & > div { display: flex; justify-content: space-between; }
+}
+.proof-check__detail .proof-check__row {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-3);
+  & :is(.proof-check__links, .proof-check__date) { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+  & :is(.proof-check__date, .proof-check__amounts, .proof-check__actions, .proof-check__body) { grid-column: 1 / -1; }
+  & .proof-check__actions { border-top: var(--border-w) solid var(--color-border); padding-top: var(--space-3); justify-content: end; }
+  & .proof-check__amounts .ui-money { font-size: var(--fs-headline); }
+}
+.proof-check .ant-table .proof-check__files {
+  --proof-tile-size: 52px;
+  max-width: 112px;
+  white-space: normal;
+}
+.proof-check .ui-datatable .ant-table :is(th, td).ant-table-cell { padding-inline: var(--space-2) !important; white-space: nowrap; }
+.proof-check .ant-table .proof-check__issues { flex-wrap: nowrap; }
+.proof-check .ant-table .proof-check__body { display: flex; gap: var(--space-2); max-width: 300px; white-space: normal; overflow-wrap: anywhere; }
+.proof-check .ant-table td.ui-table-actions > .proof-check__actions { flex-wrap: nowrap; }
+.proof-check .ant-table .ant-btn-link { padding-inline: 0; }
+.proof-check__detail .proof-check__row:has(.proof-check__files) {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  & .proof-check__files { grid-area: 1 / 1 / 4; max-width: 212px; }
+  & .proof-check__date, & .proof-check__amounts { grid-column: 2 / -1; }
 }

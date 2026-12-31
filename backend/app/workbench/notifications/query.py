@@ -132,6 +132,9 @@ def inbox_page(session: Session, *, recipient_user_id: int, category: str, curso
     overview = category in OVERVIEW_CATEGORIES
     base = _notification_query(recipient_user_id, category=category)
     config, present = _overview_context(session, recipient_user_id) if overview else (None, None)
+    # 待办全部属于受限业务类型，普通系统通知不能出现在待办列表。
+    if category == "todo" and user is not None and not present:
+        return [], None
     if user is not None:
         base = base.where(visibility_filter(session, user, config=config, category=category, present=present))
     allocation_by_number = {}

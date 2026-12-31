@@ -2,7 +2,7 @@
 from collections import Counter
 from datetime import date
 
-from sqlalchemy import Select, func, select
+from sqlalchemy import Select, func, null, select
 from sqlalchemy.orm import Session
 
 from app.business.profit_allocation.ledger_status import AllocationStatus, matching_allocation_orders
@@ -59,13 +59,13 @@ def order_status_counts(
     return {str(status): int(count) for status, count in session.execute(stmt).all()}
 
 
-def workbench_order_counts(
+def workbench_order_counts_query(
     session: Session,
     *,
     trade_date_from: date | None = None,
     trade_date_to: date | None = None,
     user: CurrentUser,
-) -> tuple[int, int, int | None]:
+) -> Select:
     """复用同一批可见订单。客户在独立子查询中去重，避免多角色放大订单数。"""
     # 按可见订单选最新售出，避免对全库历史售出排序。无售出记录的订单也要各保留一行。
     mine = mine_order_condition(user.id, sale_operators=OrderEvent.operator_user_ids)
@@ -73,10 +73,10 @@ def workbench_order_counts(
     scoped = scope_orders(stmt, session, user=user, mine=False,
                           trade_date_from=trade_date_from, trade_date_to=trade_date_to)
     visible = with_latest_posted_sale(scoped).cte("visible_orders")
-    counts = select(func.count(visible.c.id), func.count(visible.c.id).filter(visible.c.mine))
+    counts = select(func.count(visible.c.id).label("order_count"),
+                    func.count(visible.c.id).filter(visible.c.mine).label("personal_orders"))
     if not user.has(PERM_CUSTOMER_READ):
-        total, personal = session.execute(counts).one()
-        return int(total), int(personal), None
+        return counts.add_columns(null().label("customer_count"))
 
     customers = (
         select(func.count(Customer.id.distinct()))
@@ -87,8 +87,15 @@ def workbench_order_counts(
     scope = owner_scope_filter(Customer.owner_id, user, session)
     if scope is not None:
         customers = customers.where(scope)
-    total, personal, customer_count = session.execute(counts.add_columns(customers.scalar_subquery())).one()
-    return int(total), int(personal), int(customer_count)
+    return counts.add_columns(customers.scalar_subquery().label("customer_count"))
+
+
+def workbench_order_counts(
+    session: Session, *, user: CurrentUser, trade_date_from: date | None = None, trade_date_to: date | None = None,
+) -> tuple[int, int, int | None]:
+    stmt = workbench_order_counts_query(session, user=user, trade_date_from=trade_date_from, trade_date_to=trade_date_to)
+    total, personal, customers = session.execute(stmt).one()
+    return total, personal, customers
 
 
 def order_ledger_summary(

@@ -228,10 +228,15 @@ def test_workbench_order_counts_preserve_scope_in_one_aggregate(seeded_db):
                      or sql.startswith(("select orders.status, count(orders.id)", "select count(orders.id)"))]
     assert len(count_queries) == 1
     assert "order_customer_roles" in count_queries[0]
-    assert count_queries[0].count("from orders ") == 1
+    # 合并后的语句还包含独立库存和合约范围。订单计数自身仍只扫一次可见订单。
+    from app.business.orders.querying.query_summaries import workbench_order_counts_query
+    count_sql = " ".join(str(workbench_order_counts_query(
+        seeded_db, user=user, trade_date_from=date(2026, 11, 1), trade_date_to=date(2026, 11, 30),
+    ).compile(connection)).lower().split())
+    assert count_sql.count("from orders ") == 1
     assert count_queries[0].count("left outer join order_events") == 1
     assert "distinct on (orders.id)" in count_queries[0]
-    assert "join orders " not in count_queries[0]
+    assert "join orders " not in count_sql
     assert result["personal_customers"] == 0
 
     period = {"trade_date_from": date(2026, 11, 1), "trade_date_to": date(2026, 11, 30)}
@@ -348,11 +353,13 @@ def test_workbench_order_cards_use_the_current_period(seeded_client, seeded_db, 
 
     monkeypatch.setattr("app.workbench.overview.service.date", FixedDate)
 
-    def fake_workbench_order_counts(session, **kwargs):
-        calls.append(kwargs)
-        return 1, 1, None
+    from app.business.orders.querying.query_summaries import workbench_order_counts_query
 
-    monkeypatch.setattr("app.workbench.overview.service.workbench_order_counts", fake_workbench_order_counts)
+    def capture_order_counts(session, **kwargs):
+        calls.append(kwargs)
+        return workbench_order_counts_query(session, **kwargs)
+
+    monkeypatch.setattr("app.workbench.overview.service.workbench_order_counts_query", capture_order_counts)
 
     response = seeded_client.get("/api/workbench/summary", headers=headers)
 
@@ -595,3 +602,29 @@ def test_workbench_installment_counts_skip_amounts(seeded_db, monkeypatch):
     assert both["installments"] == result["installments"]
     assert both["inventory"] is not None and "cost_alert" not in both["inventory"]
     assert len(queries) == 1
+
+
+def test_workbench_cards_share_one_statement_without_customer_access(seeded_db):
+    """订单、分期、库存合并一次读取，缺少客户权限不访问客户表。"""
+    from sqlalchemy import event
+    from app.core.security import CurrentUser
+    from app.workbench.overview.service import workbench_summary
+
+    user = CurrentUser(id=1, username="staff", owner_scope="ALL",
+                       permissions=frozenset({"order.read", "inventory.read", "installment.read"}))
+    queries = []
+    connection = seeded_db.connection()
+
+    def record(_conn, _cursor, statement, *_args):
+        queries.append(statement.lower())
+
+    event.listen(connection, "before_cursor_execute", record)
+    try:
+        result = workbench_summary(seeded_db, user=user)
+    finally:
+        event.remove(connection, "before_cursor_execute", record)
+    assert len(queries) == 2
+    assert all(key in queries[-1] for key in ("visible_orders", "dashboard_stocks", "installment_schedules"))
+    assert "order_customer_roles" not in queries[-1]
+    assert result["personal_customers"] is None
+    assert result["orders"]["total_count"] == result["inventory"]["account_count"] == result["installments"]["total_count"] == 0

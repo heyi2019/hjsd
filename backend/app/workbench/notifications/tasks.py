@@ -31,23 +31,30 @@ def inventory_source():
 def pending_tasks(db, user, base, pending_numbers, present):
     """先限定可见记录，再按业务对象去重，最后才使用消息游标。"""
     kind, key = Notification.notification_type, Notification.entity_id
-    conditions = [
-        kind == "PROOF_NOTIFY",
-        and_(kind == PROFIT_PENDING, key.in_(pending_numbers)),
-        and_(kind == INVENTORY_AGING, select(Account.id).join(Order, Order.account_id == Account.id).where(
-            inventory_source(), open_inventory_order()).exists()),
-        and_(kind == DEPOSIT_OUTSTANDING, key.in_(select(cast(Deposit.id, String)).where(
-            Deposit.status != "CANCELLED", Deposit.paid_amount > Deposit.returned_amount + Deposit.lost_amount))),
-        and_(kind.in_(PERIODS), key.in_(select(cast(InstallmentSchedule.id, String)).join(
+    # present 来自同一接收人的类型查询。不存在的类型无需构造对应业务子查询。
+    conditions = []
+    if "PROOF_NOTIFY" in present:
+        conditions.append(kind == "PROOF_NOTIFY")
+    if pending_numbers:
+        conditions.append(and_(kind == PROFIT_PENDING, key.in_(pending_numbers)))
+    if INVENTORY_AGING in present and user.has("inventory.read"):
+        conditions.append(and_(kind == INVENTORY_AGING, select(Account.id).join(
+            Order, Order.account_id == Account.id).where(inventory_source(), open_inventory_order()).exists()))
+    if DEPOSIT_OUTSTANDING in present:
+        conditions.append(and_(kind == DEPOSIT_OUTSTANDING, key.in_(select(cast(Deposit.id, String)).where(
+            Deposit.status != "CANCELLED", Deposit.paid_amount > Deposit.returned_amount + Deposit.lost_amount))))
+    if user.has("installment.read") and present.intersection(PERIODS):
+        conditions.append(and_(kind.in_(PERIODS), key.in_(select(cast(InstallmentSchedule.id, String)).join(
             Installment, Installment.id == InstallmentSchedule.installment_id).where(
-            Installment.status.in_(FOLLOWUP_STATUSES), period_unpaid(InstallmentSchedule)))),
-    ]
+            Installment.status.in_(FOLLOWUP_STATUSES), period_unpaid(InstallmentSchedule)))))
     if user.has("installment.read") and INSTALLMENT_FOLLOWUP in present:
         conditions.append(and_(kind == INSTALLMENT_FOLLOWUP, key.in_(
             active_followups(db, user).with_only_columns(cast(AuditLog.id, String)))))
     if user.has("installment.read") and INSTALLMENT_MISSED in present:
         missed = [str(log.id) for log, _, _ in missed_promises(db, user, date.today())]
         conditions.append(and_(kind == INSTALLMENT_MISSED, key.in_(missed)))
+    if not conditions:
+        return select(Notification).where(false())
     latest = base.where(or_(*conditions)).with_only_columns(func.max(Notification.id)).group_by(
         Notification.entity_type, key).correlate(None)
     # latest 已包含收件人、权限和待办条件，按主键取回时无需重复展开。

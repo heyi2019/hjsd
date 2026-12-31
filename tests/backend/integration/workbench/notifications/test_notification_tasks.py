@@ -105,3 +105,25 @@ def test_sync_auto_reads_only_visible_settled_periods_once(seeded_db, seeded_cli
     assert str(partial.id) not in inbox("todo")
     audit = seeded_db.scalars(select(AuditLog).where(AuditLog.action == "REMINDER_AUTO_READ")).one()
     assert audit.after_json["notifications"] == {"INSTALLMENT_OVERDUE": [notices[str(first.id)].notification_no]}
+
+
+def test_todo_skips_absent_business_types(seeded_db, monkeypatch):
+    """仅凭证待办不查询库存、押金或分期，空类型不能放行普通通知。"""
+    from app.core.security import CurrentUser
+    from app.domain.notifications import Notification
+    from app.workbench.notifications.tasks import pending_tasks
+
+    user = CurrentUser.build(id=1, username="admin", roles=["ADMIN"])
+    base = select(Notification).where(Notification.recipient_user_id == user.id)
+    stmt = pending_tasks(seeded_db, user, base, [], {"PROOF_NOTIFY"})
+    sql = str(stmt.compile(seeded_db.get_bind())).lower()
+    assert "installment_schedules" not in sql and "deposits" not in sql and "accounts" not in sql
+    _make_unread(seeded_db, recipient_user_id=1)
+    assert not seeded_db.scalars(pending_tasks(seeded_db, user, base, [], set())).all()
+    from app.workbench.notifications import query
+
+    def unexpected_page(*args, **kwargs):
+        raise AssertionError("无业务提醒不应查询待办分页")
+
+    monkeypatch.setattr(query, "page_rows", unexpected_page)
+    assert query.inbox_page(seeded_db, recipient_user_id=1, category="todo", cursor=None, limit=10, user=user) == ([], None)

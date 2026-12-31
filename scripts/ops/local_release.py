@@ -681,6 +681,84 @@ def business_reuse_plan(module, full, source, ancestors, version, environment, p
     return full
 
 
+def version_warm_source(module, base, commit):
+    """剥离受控升版和线上记录合并，只允许业务树与预热提交完全相同。"""
+    version = git('show', f'{commit}:VERSION')
+    bump = module.version_parent(ROOT, commit, version)
+    source = bump[0] if bump else commit
+    if git('show', f'{source}:VERSION') != git('show', f'{base}:VERSION'):
+        return None
+    if bump and module.warm_receipt(source).is_file():
+        return source, base
+    parents = git('show', '-s', '--format=%P', source).split()
+    if len(parents) != 2:
+        return None
+    previous, published = parents
+    changes = release_diff_paths(previous, source)
+    if not changes or not set(changes) <= module.RELEASE_FILES:
+        return None
+    if git('diff', '--raw', published, source, '--', *sorted(module.RELEASE_FILES)):
+        return None
+    if published != base:
+        if release_diff_paths(base, published) != ['docs/版本管理.md']:
+            return None
+        old = git('show', f'{base}:docs/版本管理.md')
+        new = git('show', f'{published}:docs/版本管理.md')
+        fields = {'日期': r'\d{4}-\d{2}-\d{2}', '时间': r'\d{2}:\d{2}:\d{2}（北京时间）', '状态': '已发布'}
+        for label, value in fields.items():
+            prefix = f'**发布{label}：** '
+            new = re.sub('^' + re.escape(prefix) + value + '$', prefix + '待发布', new, count=1, flags=re.M)
+        if new != old:
+            return None
+    original = git('merge-base', previous, base)
+    if original != base:
+        prior = module.version_parent(ROOT, base, git('show', f'{base}:VERSION'))
+        if not prior or prior[0] != original:
+            return None
+    return previous, original
+
+
+def version_supplement(module, full, commit, pinned):
+    origin = version_warm_source(module, full['base'], commit)
+    if not origin:
+        return None
+    previous, base = origin
+    if not module.warm_receipt(previous).is_file():
+        return None
+    receipt = json.loads(module.warm_receipt(previous).read_text())
+    if not isinstance(receipt, dict) or not isinstance(receipt.get('stages'), dict):
+        return None
+    if not {'后端全量', '前端全量', '浏览器 E2E'} <= receipt['stages'].keys():
+        return None
+    browsers = set()
+    link = module.verified_history(ROOT, previous, base, git('show', f'{previous}:VERSION'),
+                                   gate_environment(module), gate_commands, release_diff_paths, browsers)
+    if previous not in browsers or (pinned is not None and pinned != link):
+        return None
+    settings = 'tests/backend/unit/system/test_settings.py'
+    auth = 'tests/backend/integration/settings/auth/test_auth_contract.py'
+    backend = []
+    for path in (settings, auth):
+        functions = ast.parse(git('show', f'{commit}:{path}')).body
+        targets = [f'{path}::{fn.name}' for fn in functions if isinstance(fn, ast.FunctionDef)
+                   and re.match(r'test_.*(version|release|publication|changelog)', fn.name)]
+        if not targets:
+            return None
+        backend.extend(targets)
+    frontend = git('grep', '-l', '-E', 'VERSION[?]raw|versionHistory|VersionUpdateNotice',
+                   commit, '--', 'tests/frontend/*.test.ts', 'tests/frontend/*.test.tsx')
+    files = sorted(line.split(':', 1)[1] for line in frontend.splitlines())
+    # 浏览器新增版本断言或共享版本依赖时，退回正常影响分析。
+    scan = subprocess.run(['git', 'grep', '-qiE', 'VERSION[?]raw|versionHistory|版本号|版本记录|版本更新|[.]app_version',
+                           commit, '--', 'tests/e2e'], cwd=ROOT)
+    if not files or scan.returncode != 1:
+        return None
+    return dict(mode='selected', severity=full['severity'], base=full['base'], paths=full['paths'],
+                warm_previous=link, warm_paths=release_diff_paths(previous, commit), warm_severity='P2',
+                impact_scope='版本号与发布记录', version_supplement=True, backend_special=True, frontend_incremental=True,
+                backend_paths=backend, frontend_paths=files, e2e_mode='none', e2e_paths=[])
+
+
 def warm_test_plan(commit: str, production: dict, *, pinned=None, document_scope=None) -> dict:
     coverage = _warm_coverage(commit, production, pinned=pinned, document_scope=document_scope)
     return incremental_execution(coverage)
@@ -700,6 +778,11 @@ def _warm_coverage(commit, production, *, pinned, document_scope):
     if not base or not full.get('paths'):
         return full
     module = gate_cache_module()
+    try:
+        if supplement := version_supplement(module, full, commit, pinned):
+            return supplement
+    except (KeyError, TypeError, AttributeError, OSError, ValueError, subprocess.SubprocessError):
+        return full
     try:
         version = git('show', f'{base}:VERSION').strip()
         actual = git('show', f'{commit}:VERSION').strip()
@@ -1514,7 +1597,9 @@ def gate_commands(plan: dict | None = None, *, selection_dir: Path = Path('.')) 
     if plan and plan.get('backend_special'):
         parallel = ['-n', '4', '--dist=loadfile'] if plan.get('scoped_sources') and len(plan['backend_paths']) >= 32 else []
         backend_test = ('后端选测', ROOT, ['bash', 'scripts/ops/test-local.sh', *plan['backend_paths'], *parallel, '-q'])
-    if frontend_selected and plan.get('frontend_tooling'):
+    if frontend_selected and plan.get('version_supplement'):
+        frontend_args = ['npm', 'exec', '--', 'vitest', 'run', *plan['frontend_paths']]
+    elif frontend_selected and plan.get('frontend_tooling'):
         frontend_args = ['npm', 'run', 'test:unit', '--', *plan['frontend_paths']]
     frontend_test = ("前端单元测试", frontend, ['npm', 'run', 'test:unit']) if unit else (
         "前端选测" if frontend_selected else "前端全量", frontend, frontend_args,
@@ -2005,7 +2090,8 @@ def execute_gates(commit: str, version: str, plan: dict | None, versions: dict |
         return run_serial_gate(cwd, args, child_env)
 
     partial = (cache_enabled and (warm or mode == 'incremental' or (mode == 'selected' and plan.get('severity') == 'P0'))
-               and not plan.get('fresh_checks') and not plan.get('resume') and not plan.get('finder_delta'))
+               and not plan.get('fresh_checks') and not plan.get('resume') and not plan.get('finder_delta')
+               and not plan.get('version_supplement'))
 
     def run_command(title: str) -> None:
         cwd, args = by_title[title]

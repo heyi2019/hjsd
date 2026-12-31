@@ -2671,3 +2671,36 @@ def test_worker_reads_latest_deployed_baseline_and_checks_version_only_fork(tmp_
     monkeypatch.setattr(warm.CACHE, 'version_parent', lambda *args: None)
     with pytest.raises(ValueError, match='遗漏线上业务提交'):
         warm.comparison_baseline(deployed, candidate)
+
+    # 线上只升版时允许合并记录后再升版，合并夹带业务代码或改写版本记录均拒绝。
+    merge, release = 'd' * 40, 'e' * 40
+    parents = {merge: f'{candidate} {deployed}', candidate: first}
+    versions = {release: '1.8.1', merge: '1.8.0', deployed: '1.8.0', candidate: '1.7.21'}
+    changes = ['VERSION', 'docs/版本管理.md']
+    record_diff = ''
+
+    def history(*args):
+        if args[0] == 'diff':
+            return record_diff
+        if args[0] == 'merge-base':
+            return first
+        if args[1] == '-s':
+            return parents[args[-1]]
+        return versions[args[1].split(':')[0]]
+
+    monkeypatch.setattr(warm.release, 'git', history)
+    monkeypatch.setattr(warm.release, 'release_diff_paths', lambda *args: changes)
+    monkeypatch.setattr(module, 'version_parent', lambda root, sha, version: {
+        release: (merge, '1.8.0'), deployed: (first, '1.7.21'),
+    }.get(sha))
+    source = warm.release.version_warm_source
+    assert source(module, deployed, merge) == (candidate, first)
+    assert source(module, deployed, release) == (candidate, first)
+    record_diff = 'changed'
+    assert source(module, deployed, release) is None
+    record_diff = ''
+    changes.append('backend/app/main.py')
+    assert source(module, deployed, release) is None
+    module.warm_receipt(merge).parent.mkdir(parents=True, exist_ok=True)
+    module.warm_receipt(merge).write_text('{}')
+    assert source(module, deployed, release) == (merge, deployed)

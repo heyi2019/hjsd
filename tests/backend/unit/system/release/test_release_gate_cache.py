@@ -2697,6 +2697,16 @@ def test_worker_reads_latest_deployed_baseline_and_checks_version_only_fork(tmp_
     assert module.environment_digest(tmp_path, {'APP_MODE': 'b'}) != first_digest
     assert '环境变量 APP_MODE' in groups
     assert '环境变量 HEIJIN_RELEASE_GATE_CACHE_DIR' not in groups
+    scratch = dict(launch, D=str(tmp_path), HEIJIN_SCRATCH_INDEX='temporary', CODEX_SCRATCH_DIR='other')
+    assert module.execution_environment(scratch) == {'APP_MODE': 'a'}
+    assert scratch['D'] == str(tmp_path)
+    calendar, baseline = {}, {}
+    assert module.environment_digests(tmp_path, scratch, backend_calendar=calendar,
+                                      diagnostics=groups)[0] == first_digest
+    module.environment_digests(tmp_path, launch, backend_calendar=baseline)
+    assert calendar == baseline and '环境变量 D' not in groups
+    for name in ('TMPDIR', 'TZ', 'TESSDATA_PREFIX', 'NODE_OPTIONS', 'PYTEST_ADDOPTS', 'UNKNOWN_SETTING'):
+        assert module.environment_digest(tmp_path, {**scratch, name: 'changed'}) != first_digest
 
     first, deployed, candidate = 'a' * 40, 'b' * 40, 'c' * 40
     (tmp_path / 'base').write_text(first)

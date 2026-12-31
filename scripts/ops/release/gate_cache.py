@@ -35,9 +35,15 @@ TOOL_CHANNELS = frozenset({
 INVOCATION_LABELS = TOOL_CHANNELS | frozenset({'CODEX_TOOL_CALL_ID', 'CODEX_THREAD_ID', 'CODEX_SESSION_ID'})
 
 
+# 提交隔离目录和调用方暂存标记不传给测试。TMPDIR、工具配置、权限及未知设置保留。
+SCRATCH_LABELS = frozenset({'D', 'SCRATCH_DIR', 'STAGING_INDEX', 'COMMIT_TMPDIR'})
+
+
 def execution_environment(environment: dict) -> dict:
-    """调用关联标签不进入测试进程；权限、网络及未知变量继续保留。"""
-    child = {key: value for key, value in environment.items() if key not in INVOCATION_LABELS}
+    """执行和指纹使用同一份环境，避免隐藏仍能改变测试行为的变量。"""
+    child = {key: value for key, value in environment.items()
+             if key not in INVOCATION_LABELS and key not in SCRATCH_LABELS
+             and not key.startswith(('HEIJIN_SCRATCH_', 'CODEX_SCRATCH_'))}
     # 本地无沙箱启动器有时额外注入默认标签。仅从实际子进程移除此精确值，
     # 不改父进程、受限配置、网络或身份变量，仍以完整子进程环境计算指纹。
     if child.get('CODEX_PERMISSION_PROFILE') == ':danger-full-access':
@@ -80,13 +86,13 @@ def command_descriptor(root: Path, run_dir: Path, cwd: Path, args: list[str]) ->
 
 
 def environment_digests(root: Path, environment: dict, *, diagnostics=None, backend_calendar=None) -> tuple[str, str | None]:
-    ignored = {'BASELINE_DB', '_', 'SHLVL', 'PWD', 'OLDPWD', 'TERM_SESSION_ID', 'HEIJIN_RELEASE_GATE_CACHE_DIR'} | INVOCATION_LABELS
+    ignored = {'BASELINE_DB', '_', 'SHLVL', 'PWD', 'OLDPWD', 'TERM_SESSION_ID', 'HEIJIN_RELEASE_GATE_CACHE_DIR'}
     def local_path(value):
         # 仅归一化本次 checkout 的路径；外部工具和其他环境变量保持原值。
         return value.replace(str(root) + os.sep, '<ROOT>' + os.sep)
     path_keys = {'PATH', 'VIRTUAL_ENV', 'PYTHON', 'NODE_PATH'}
     env = {key: local_path(value) if key in path_keys else value
-           for key, value in environment.items() if key not in ignored}
+           for key, value in execution_environment(environment).items() if key not in ignored}
     dependencies = {}
     for name in ('.env', 'backend/.env', '.env.test', 'node_modules/.package-lock.json'):
         path = root / name

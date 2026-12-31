@@ -75,6 +75,10 @@ def update_locked_rebate(
               "operator_user_ids": record.operator_user_ids, "form_extra": record.form_extra,
               "event_source_type": action_event.source_type, "event_source_id": action_event.source_id,
               "flow_source_id": flow.source_id}
+    repaired_link = _restore_rebate_links(locked)
+    if repaired_link:
+        # 同一事务内先恢复已核验的旧关联，让利润审计按修改前的金额读取完整链路。
+        session.flush()
     if amount is not None:
         record.amount = new_amount
     if collected_on is not None:
@@ -86,7 +90,6 @@ def update_locked_rebate(
     old_extra = dict(record.form_extra or {})
     if form_extra is not None:
         record.form_extra = validate_form_extra(session, order_type_code="INVREBATE", values=form_extra) or None
-    repaired_link = _restore_rebate_links(locked)
     action_event.amount = record.amount
     action_event.occurred_on = record.collected_on
     if collected_at is not None:

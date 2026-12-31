@@ -197,7 +197,9 @@ def test_concurrent_rebate_edits_keep_record_event_and_flow_consistent(v1_engine
             assert preloaded.amount == 100
             def before(_conn, _cursor, statement, _parameters, _context, _many):
                 sql = statement.lower()
-                if (("from rebate_records" in sql and "for update" in sql) or "from order_events" in sql
+                # 利润审计已持有订单写锁，第二笔先请求订单共享锁。
+                if (("from orders" in sql and "for share" in sql)
+                        or ("from rebate_records" in sql and "for update" in sql) or "from order_events" in sql
                         or ("from pools" in sql and "for no key update" in sql)):
                     if not reached.is_set():
                         reached.set()

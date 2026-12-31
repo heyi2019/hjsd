@@ -219,15 +219,19 @@ def test_inconsistent_rebate_links_visible_but_not_editable(seeded_client, seede
     action = seeded_db.scalar(select(OrderEvent).where(OrderEvent.source_type == "REBATE", OrderEvent.source_id == rebate.rebate_no))
     flow = seeded_db.scalar(select(Cashflow).where(Cashflow.source_type == "ORDER_EVENT", Cashflow.source_id == action.event_no))
     flow_id = flow.id
+    # 先提交有效业务，再用数据库写入模拟旧库异常，不经 ORM 利润审计制造错误账目。
+    seeded_db.commit()
     if mismatch == "duplicate":
         other_order_id = create_active_order(seeded_db, TODAY)
-        seeded_db.add(Cashflow(
+        seeded_db.execute(Cashflow.__table__.insert().values(
             flow_no="SR-OTHER-REBATE", pool_id=flow.pool_id, occurred_on=TODAY, order_id=other_order_id,
             direction="IN", category="REBATE", amount=Decimal("25"), source_type="ORDER_EVENT",
             source_id=action.event_no, created_by="pytest", updated_by="pytest",
         ))
     else:
-        (action if mismatch == "event" else flow).amount = Decimal("30")
+        target = action if mismatch == "event" else flow
+        table = target.__table__
+        seeded_db.execute(table.update().where(table.c.id == target.id).values(amount=Decimal("30")))
     seeded_db.commit()
     response = seeded_client.get(f"/api/orders/{order_id}/cashflow-details?scope=all", headers=headers)
     assert response.status_code == 200
@@ -273,6 +277,7 @@ def test_rebate_cashflow_edits_lock_rebate_once(seeded_client, seeded_db, header
 
 def test_order_cashflow_details_repair_legacy_rebate_links_from_audit(seeded_client, seeded_db, headers):
     from datetime import datetime
+    from app.domain.foundation import AuditLog
     from app.domain.trade_models.order import OrderEvent
 
     order_id = create_active_order(seeded_db, TODAY)
@@ -291,9 +296,16 @@ def test_order_cashflow_details_repair_legacy_rebate_links_from_audit(seeded_cli
     response = seeded_client.patch(f"/api/orders/{order_id}/cashflow-details/{flow.id}", headers=headers,
         json={"amount": "30", "created_at": row["created_at"], "operator_user_ids": [], "expected": expected})
     assert response.status_code == 200, response.text
+    # seeded_client 复用测试会话，显式提交触发利润审计的 before_commit。
+    seeded_db.commit()
     seeded_db.expire_all()
     assert seeded_db.get(OrderEvent, event.id).source_id == rebate.rebate_no
     assert seeded_db.get(Cashflow, flow.id).source_id == event.event_no
+    change = seeded_db.scalar(select(AuditLog).where(
+        AuditLog.action == "ORDER_PROFIT_CHANGE", AuditLog.reason.contains(rebate.rebate_no),
+    ).order_by(AuditLog.id.desc()))
+    assert change is not None
+    assert Decimal(change.after_json["profit"]) - Decimal(change.before_json["profit"]) == Decimal("5")
 
 
 @pytest.mark.parametrize("scope", ["all", "manual"])

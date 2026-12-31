@@ -907,9 +907,12 @@ class TestGetAndListOrders:
             stock = _order(seeded_db, form_extra={"business_responsible_ids": [user.id]})
             assert {item.id for item in list_orders(seeded_db, inventory_operator_ids=[user.id]).orders} == {stock.id}
         # 售出事件操作人是 users[0]，但覆盖字段 sell_responsible_ids 改成 users[1]。
-        overridden = _order(seeded_db, form_extra={"sell_responsible_ids": [users[1].id]})
+        overridden = _order(seeded_db)
         post_event(seeded_db, overridden.id, pool_id=1, event_type="BUY", amount="80.00", occurred_on=D, actor="pytest")
         post_event(seeded_db, overridden.id, pool_id=1, event_type="SELL", amount="100.00", occurred_on=D, actor="pytest", operator_user_ids=[users[0].id])
+        # 分润覆盖发生在售出后，售出时的显式选择会重置旧售出人。
+        overridden.form_extra = {**(overridden.form_extra or {}), "sell_responsible_ids": [users[1].id]}
+        seeded_db.flush()
         # 无覆盖值：回退售出事件操作人 users[0]。
         plain = _order(seeded_db)
         post_event(seeded_db, plain.id, pool_id=1, event_type="BUY", amount="80.00", occurred_on=D, actor="pytest")

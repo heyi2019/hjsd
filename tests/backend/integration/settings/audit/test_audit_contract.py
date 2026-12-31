@@ -8,7 +8,7 @@ actor / entity_id 过滤后命中」而不是总数相等。
 """
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 
 from sqlalchemy import event, select
 
@@ -16,7 +16,7 @@ from app.shared.audit import record_audit
 from app.domain.enums import AuditAction
 from app.domain.foundation import AuditLog
 
-TODAY = date.today()  # record_audit 显式写本地 now_second()，查询按本地日期边界过滤，须用真实当天
+TODAY = date.today()
 MARK = "AUDIT-CONTRACT"  # 本文件专属标记，避免与种子审计混淆
 
 
@@ -199,7 +199,9 @@ class TestAuditLogApi:
         empty = seeded_client.get("/api/audit-logs", params={"entity_types": "", "actor": "config-auditor"}, headers=headers)
         assert empty.status_code == 200 and empty.json()["total"] == 0
 
-    def test_pool_filter_includes_only_its_option_set_with_pagination(self, seeded_client, seeded_db, headers):
+    def test_pool_filter_includes_only_its_option_set_with_pagination(self, seeded_client, seeded_db, headers, monkeypatch):
+        # 用例收集与执行可能跨午夜，写入时间与过滤窗口使用同一天。
+        monkeypatch.setattr("app.shared.audit.now_second", lambda: datetime.combine(TODAY, datetime.min.time()))
         for entity_type, entity_id, actor in [
             ("Pool", "pool-1", "pool-auditor"),
             ("option_set", "POOL_TYPE", "pool-auditor"),
@@ -265,7 +267,9 @@ class TestAuditLogApi:
         assert listed.status_code == 200, listed.text
         assert listed.json()["items"][0]["request_id"] == request_id
 
-    def test_query_filters_and_pagination(self, seeded_client, seeded_db, headers):
+    def test_query_filters_and_pagination(self, seeded_client, seeded_db, headers, monkeypatch):
+        # 用例收集与执行可能跨午夜，写入时间与过滤窗口使用同一天。
+        monkeypatch.setattr("app.shared.audit.now_second", lambda: datetime.combine(TODAY, datetime.min.time()))
         _audit(
             seeded_db, action=AuditAction.ORDER_CREATE, actor="alice",
             entity_id=990001,
@@ -308,7 +312,7 @@ class TestAuditLogApi:
             AuditAction.EVENT_POST.value
         ]
 
-        # 时间范围（种子与本用例日志都在今天）
+        # 时间范围只依赖本用例写入的日志
         windowed = seeded_client.get(
             "/api/audit-logs",
             params={"from": TODAY.isoformat(), "to": TODAY.isoformat()},

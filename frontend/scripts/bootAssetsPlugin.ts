@@ -98,18 +98,19 @@ export function bootAssetsPlugin(recoveryPath: string): Plugin {
       }).join("");
       // 先安装恢复监听，再让身份模块与 React 并行。入口静态引用同一 URL，不会执行两次。
       const profile = modules.get("app/bootProfile.ts");
-      const profileTags = (html.match(dependencies) ?? []).map(tag =>
-        profile && tag.includes(`href="/${profile}"`)
-          ? `<script async type="module" crossorigin src="/${profile}" fetchpriority="high"></script>`
-          : tag);
+      const profileUrl = profile && initial.has("/" + profile) ? "/" + profile : undefined;
+      // 先声明入口必需的静态依赖，避免恢复脚本插入的路由预取排在 React 前面。
+      const entryDependencies = (html.match(dependencies) ?? []).filter(tag =>
+        !profileUrl || !tag.includes(`href="${profileUrl}"`));
       return html.replace(dependencies, "").replace(boot, () => [
         // 身份脚本没有 React 依赖，先排入下载队列。仍在恢复监听安装后执行。
-        ...(profile && initial.has("/" + profile)
-          ? [`<link rel="modulepreload" crossorigin href="/${profile}" fetchpriority="high">`] : []),
+        ...(profileUrl
+          ? [`<link rel="modulepreload" crossorigin href="${profileUrl}" fetchpriority="high">`] : []),
         `<link rel="modulepreload" crossorigin href="${entry}" fetchpriority="high">`,
         `<link rel="preload" as="style" crossorigin href="${style}">`,
+        ...entryDependencies,
         `<script src="/${recoveryAsset}" fetchpriority="high"${hints}></script>`,
-        ...profileTags,
+        ...(profileUrl ? [`<script async type="module" crossorigin src="${profileUrl}" fetchpriority="high"></script>`] : []),
       ].join("\n    "));
     },
   };

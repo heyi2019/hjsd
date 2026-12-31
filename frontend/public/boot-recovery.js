@@ -141,6 +141,7 @@
       files.push(...extra.split(" "));
       document.currentScript.dataset.workbenchExpanded = "true";
     }
+    const hints = document.createDocumentFragment();
     for (const [index, href] of files.entries()) {
       const link = document.createElement("link");
       // 样式只提前下载，仍由 Vite 在实际挂载时按依赖顺序应用。
@@ -151,7 +152,8 @@
       link.crossOrigin = "";
       link.fetchPriority = workbench && (!extra || index < 5) ? "auto" : "low";
       link.href = href;
-      document.head.append(link);
+      hints.append(link);
     }
+    document.head.append(hints);
   }
 })();

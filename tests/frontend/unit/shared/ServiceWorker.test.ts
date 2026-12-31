@@ -84,6 +84,7 @@ it("资金总览只在有令牌且非省流慢网时预取静态模块", () => {
       '<link id="login-styles" rel="stylesheet" data-src="/assets/login.css">', "text/html",
     );
     const script = page.createElement("script");
+    const append = vi.spyOn(page.head, "append");
     script.dataset.funds = "/assets/shell.js /assets/funds.js";
     for (const key of ["customers", "workbench", "ledger", "inventory"]) {
       script.dataset[key] = `/assets/${key}.js`;
@@ -97,6 +98,7 @@ it("资金总览只在有令牌且非省流慢网时预取静态模块", () => {
     });
     const style = page.querySelector<HTMLLinkElement>('link[href="/assets/workbench.css"]');
     if (token && ["", "#/", "#/workbench"].includes(hash) && !saveData && ["4g", "3g"].includes(effectiveType)) {
+      expect(append).toHaveBeenCalledTimes(1);
       expect(style?.rel).toBe("preload");
       expect(style?.as).toBe("style");
       expect(style?.crossOrigin).toBe("");

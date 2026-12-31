@@ -213,9 +213,13 @@ def load_list_batch(
     _load_page_metadata(db, orders, accounts, candidates, batch)
     # 分润筛选后只补本页缺失的依据。工资锁定单也按当前收支显示利润，人员分润沿用快照。
     basis = allocations if allocations is not None else batch.basis
-    # 普通台账已查入库时间，库存入口传入的账号投影则沿用原查询。
+    # 库存页只延迟加载图片。部分投影缺字段时仍走批量查询，避免逐行加载。
     entries = None
-    if accounts is None:
+    if accounts is None or all(
+        order.account_id in batch.accounts_by_id
+        and "inventory_entry_at" in vars(batch.accounts_by_id[order.account_id])
+        for order in candidates
+    ):
         entries = {
             order.id: account.inventory_entry_at.date() for order in candidates
             if (account := batch.accounts_by_id.get(order.account_id)) and account.inventory_entry_at is not None

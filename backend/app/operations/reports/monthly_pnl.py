@@ -91,16 +91,16 @@ def _period_orders(
         stmt = stmt.add_columns(
             Order.order_no, pending_installment_expression().label("pending"), Account.status.label("account_status"), Account.cost_amount,
         )
+    # 只有已售出、分期与取消单可能产生核算日或出库日。建单笔数仍单独统计全部状态。
+    stmt = stmt.where(Order.status.in_((OrderStatus.COMPLETED.value, OrderStatus.INSTALLMENT.value,
+                                        OrderStatus.CANCELLED.value)))
     if not group_by_day:
         return session.execute(period_order_query(
             session, stmt, from_date=from_date, to_date=to_date, user=user,
             include_unfinished_installments=include_sold_cost,
         ))
 
-    # 只有已售出、分期与取消单可能产生核算日或出库日。建单笔数仍单独统计全部状态。
     sale, recognized, outbound = _daily_dates[include_sold_cost]
-    stmt = stmt.where(Order.status.in_((OrderStatus.COMPLETED.value, OrderStatus.INSTALLMENT.value,
-                                        OrderStatus.CANCELLED.value)))
     dated = scoped_order_dates(session, stmt.outerjoin(sale, sale.c.order_id == Order.id).add_columns(
         recognized, outbound,
     ), user)

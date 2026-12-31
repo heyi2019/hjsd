@@ -1,3 +1,4 @@
+import { onForegroundReturn } from "../reload/foregroundReturn";
 import { brandingEntry } from "./settingsEntryRead";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { brandingApi, brandingManifestUrl, DEFAULT_BRANDING, logoUrl, validateBranding, type Branding } from "../api/branding.api";
@@ -81,16 +82,14 @@ export function BrandingProvider({ children }: { children: ReactNode }) {
     void refresh();
     window.addEventListener(changed, saved);
     window.addEventListener("storage", sync);
-    window.addEventListener("focus", refresh);
+    const stopForeground = onForegroundReturn(refresh);
     window.addEventListener(connectionRestored, refresh);
-    document.addEventListener("visibilitychange", refresh);
     return () => {
       brandingEntry.clear();
       window.removeEventListener(changed, saved);
       window.removeEventListener("storage", sync);
-      window.removeEventListener("focus", refresh);
+      stopForeground();
       window.removeEventListener(connectionRestored, refresh);
-      document.removeEventListener("visibilitychange", refresh);
     };
   }, [request]);
   useEffect(() => { updateDocument(branding); }, [branding]);

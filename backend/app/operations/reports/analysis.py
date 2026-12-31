@@ -8,6 +8,7 @@ from sqlalchemy import select
 
 from app.business.inventory.transit_cost import report_stock_order_ids, in_transit_cost_by_order_query
 from app.core.money import to_money
+from app.domain.enums import OrderStatus
 from app.domain.foundation import OrderTypeDef
 from app.domain.parties import Customer, OrderCustomerRole
 from app.shared.scope import owner_scope_filter
@@ -107,7 +108,11 @@ def _recognized_orders(session, dimension, from_date, to_date, user):
         stmt = stmt.outerjoin(Account, Account.id == Order.account_id)
     else:
         name = Order.order_type
-    if dimension == "customer":
+    if dimension == "risk":
+        # 未售在库订单不产生核算日。期间仍保留取消单，按最后有效事件核定归期和整单盈亏。
+        stmt = stmt.where(Order.status.in_((OrderStatus.COMPLETED.value, OrderStatus.INSTALLMENT.value,
+                                            OrderStatus.CANCELLED.value)))
+    if dimension in ("customer", "risk"):
         stmt = sale_period_candidates(stmt, from_date, to_date)
     orders = session.execute(period_order_query(
         session, stmt.add_columns(name.label("group_name")), from_date=from_date, to_date=to_date, user=user,

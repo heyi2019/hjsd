@@ -153,7 +153,8 @@ def matching_allocation_orders(
             assigned.append(order)
     cancelled = [order for order in eligible if order.status == "CANCELLED"]
     if cancelled:
-        basis.load_basis(session, cancelled)
+        # 已分配单与最终取消单共用一次利润、规则和入库日期批查。
+        basis.load_basis(session, [*cancelled, *(order for order in assigned if order.status != "CANCELLED")])
         zero = {order.id for order in cancelled if not basis.profits[order.id]}
         eligible = [order for order in eligible if order.id not in zero]
         assigned = [order for order in assigned if order.id not in zero]

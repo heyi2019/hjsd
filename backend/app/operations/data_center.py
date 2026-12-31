@@ -4,11 +4,12 @@ from __future__ import annotations
 from datetime import date
 from decimal import Decimal
 
-from sqlalchemy import func, select
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.core.money import to_money
 from app.core.security import CurrentUser
+from app.domain.trade_models.order import Order
 from app.finance.deposits.reads import deposit_held_query
 from app.business.orders.querying.query_summaries import order_status_counts_query
 from app.business.inventory.transit_cost import cost_pool_ids, in_transit_cost_query, report_stock_order_ids
@@ -34,13 +35,13 @@ def data_center_summary(
     # 三种范围分别聚合，避免订单、流水和押金互相连接放大金额。
     counts = order_status_counts_query(
         session, trade_date_from=from_date, trade_date_to=to_date, user=user,
-    ).subquery()
+    ).group_by(None).with_only_columns(
+        func.count(Order.id), func.count(Order.id).filter(Order.status.in_(("ACTIVE", "INSTALLMENT"))),
+        maintain_column_froms=True,
+    )
     stock = report_stock_order_ids(session, date_from=from_date, date_to=to_date, user=user)
     transit = in_transit_cost_query(stock, pool_ids=cost_pool_ids(user))
-    total = func.sum(counts.c.quantity)
-    active = total.filter(counts.c.status.in_(("ACTIVE", "INSTALLMENT")))
-    order_count, active_order_count, in_transit_cost, deposit_held = session.execute(select(
-        func.coalesce(total, 0), func.coalesce(active, 0),
+    order_count, active_order_count, in_transit_cost, deposit_held = session.execute(counts.add_columns(
         transit.scalar_subquery(), deposit_held_query(user=user).scalar_subquery(),
     )).one()
     pnl = period_pnl(

@@ -49,15 +49,16 @@ def test_startup_heap_keeps_runtime_gc_and_restores_owner(monkeypatch):
     heap = SimpleNamespace(get_freeze_count=lambda: 0, collect=lambda: calls.append("collect"),
                            freeze=lambda: calls.append("freeze"), unfreeze=lambda: calls.append("unfreeze"))
     monkeypatch.setattr(main, "gc", heap)
+    monkeypatch.setattr(main, "configure_mappers", lambda: calls.append("mappers"))
     enabled = gc.isenabled()
     with main.startup_heap():
-        assert calls == ["collect", "freeze"]
+        assert calls == ["mappers", "collect", "freeze"]
         assert gc.isenabled() == enabled
-    assert calls == ["collect", "freeze", "unfreeze"]
+    assert calls == ["mappers", "collect", "freeze", "unfreeze"]
     heap.get_freeze_count = lambda: 1
     with main.startup_heap():
         pass
-    assert len(calls) == 3
+    assert len(calls) == 4
 
 
 def test_api_routes_use_unversioned_prefix(app):

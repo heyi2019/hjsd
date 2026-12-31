@@ -2,7 +2,7 @@
 from collections import defaultdict
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, load_only
 
 from app.business.shared.order_detail.timestamps import business_timestamp
 from app.business.shared.installments.payments import reversed_cashflow_condition
@@ -41,7 +41,11 @@ def populate_operation_details(db: Session, items: list[InstallmentOut], user: C
     latest_payment: dict[tuple[str, int], Cashflow] = {}
     for flow, pool_name, reversed_flow in db.execute(select(
         Cashflow, Pool.name, reversed_cashflow_condition(),
-    ).join(Pool, Pool.id == Cashflow.pool_id).where(
+    ).options(load_only(
+        Cashflow.id, Cashflow.flow_no, Cashflow.category, Cashflow.source_id, Cashflow.order_id,
+        Cashflow.direction, Cashflow.pool_id, Cashflow.form_extra, Cashflow.operator_user_ids,
+        Cashflow.occurred_on, Cashflow.created_at, Cashflow.note, Cashflow.amount,
+    )).join(Pool, Pool.id == Cashflow.pool_id).where(
         Cashflow.source_type == "INSTALLMENT", Cashflow.source_id.in_(numbers), Cashflow.deleted_at.is_(None),
         Cashflow.category.in_(("INSTALLMENT_PAYMENT", "REFUND")),
     )):

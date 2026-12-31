@@ -91,17 +91,20 @@ def _describe_deposits(db, items):
 
 
 def _describe_periods(db, by_id):
-    stmt = select(Notification.id, Installment.inst_no, Installment.status, InstallmentSchedule).select_from(
+    stmt = select(
+        Notification.id, Installment.inst_no, Installment.status,
+        InstallmentSchedule.received_amount, InstallmentSchedule.waived_amount, InstallmentSchedule.due_amount,
+    ).select_from(
         Notification).join(InstallmentSchedule, cast(InstallmentSchedule.id, String) == Notification.entity_id).join(
         Installment, Installment.id == InstallmentSchedule.installment_id).where(
         Notification.id.in_(list(by_id)), Notification.notification_type.in_(PERIODS))
-    for notice, number, status, period in db.execute(stmt):
+    for notice, number, status, received, waived, due in db.execute(stmt):
         item = by_id[notice]
         item.contract_no = number
-        if period.received_amount >= period.due_amount:
+        if received >= due:
             item.completed_label = "已收款"
-        elif period.received_amount + period.waived_amount >= period.due_amount:
-            item.completed_label = "已减免" if not period.received_amount else "已结清"
+        elif received + waived >= due:
+            item.completed_label = "已减免" if not received else "已结清"
         elif status not in FOLLOWUP_STATUSES:
             item.completed_label = "已取消" if status == "CANCELLED" else "已结案"
 

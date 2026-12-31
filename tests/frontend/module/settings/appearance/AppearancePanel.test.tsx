@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AppearancePanel } from "@/settings/appearance/AppearancePanel";
 import { renderApp } from "@fixtures/shared/render";
@@ -250,4 +250,19 @@ describe("AppearancePanel：默认浅色主题", () => {
     expect(document.documentElement.dataset.darkSurface).toBeUndefined();
     expect(localStorage.getItem("heijin-theme-mode")).toBe("light");
   });
+});
+
+it("品牌首次聚焦不补读，真正切回窗口只刷新一次，跨标签变更仍立即读取", async () => {
+  const { BrandingProvider } = await vi.importActual<typeof import("@/shared/state/branding")>("@/shared/state/branding");
+  const page = render(<BrandingProvider><div /></BrandingProvider>);
+  await waitFor(() => expect(brandingApi.read).toHaveBeenCalledTimes(1));
+  await act(async () => { fireEvent(window, new Event("focus")); });
+  expect(brandingApi.read).toHaveBeenCalledTimes(1);
+  fireEvent(window, new Event("blur"));
+  await act(async () => { fireEvent(window, new Event("focus")); });
+  await act(async () => { fireEvent(document, new Event("visibilitychange")); });
+  expect(brandingApi.read).toHaveBeenCalledTimes(2);
+  await act(async () => { fireEvent(window, new StorageEvent("storage", { key: "erp.public-branding" })); });
+  expect(brandingApi.read).toHaveBeenCalledTimes(3);
+  page.unmount();
 });

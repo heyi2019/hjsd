@@ -17,12 +17,14 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Iterator
+from contextlib import ExitStack
 from threading import RLock
 
 from sqlalchemy import create_engine
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.pool import QueuePool
 
 from app.core.settings import get_settings
 
@@ -55,10 +57,13 @@ def get_engine(url: str | None = None) -> Engine:
 
 
 def prepare_startup_connections(engine: Engine) -> None:
-    """身份与品牌并发读取前准备两条连接。归还后仍按原策略探活。"""
+    """按首屏五路并发准备常驻连接，不使用溢出容量。"""
     try:
-        with engine.connect(), engine.connect():
-            pass
+        if not isinstance(engine.pool, QueuePool):
+            return
+        with ExitStack() as connections:
+            for _ in range(min(5, engine.pool.size())):
+                connections.enter_context(engine.connect())
     except SQLAlchemyError:
         # 启动期间数据库暂不可用时仍允许健康检查和后续正常重连。
         logging.getLogger(__name__).warning("数据库连接预备未完成，将在请求时重试")

@@ -15,6 +15,8 @@ import asyncio
 import gc
 from contextlib import asynccontextmanager, contextmanager
 
+from sqlalchemy.orm import configure_mappers
+
 from app.api import create_app
 from app.core.database import get_engine, prepare_startup_connections
 from app.finance.reconciliation.proof_scan import start_proof_worker
@@ -29,6 +31,7 @@ def startup_heap():
     if gc.get_freeze_count():
         yield
         return
+    configure_mappers()
     gc.collect()
     gc.freeze()
     try:

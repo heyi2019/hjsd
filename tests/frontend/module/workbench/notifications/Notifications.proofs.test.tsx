@@ -7,7 +7,7 @@ import { proofChecksApi } from "@/shared/api/proofChecks.api";
 import { WorkbenchPage } from "@/workbench/WorkbenchPage";
 import { workbenchSummary } from "@fixtures/shared/api/api-responses";
 import { prepareSummaryEntry, summaryEntry } from "@/workbench/overview/summaryEntry";
-import { prepareInboxEntry, readInboxPage } from "@/workbench/notifications/inboxEntry";
+import { pendingInboxRead, prepareInboxEntry, readInboxPage } from "@/workbench/notifications/inboxEntry";
 import { useProofReminders } from "@/workbench/notifications/useProofReminders";
 import { Notifications } from "@/workbench/notifications/Notifications";
 import { workbenchApi } from "@/shared/api/workbench.api";
@@ -209,12 +209,46 @@ it("首批消息交接后凭证仍短暂让行，超时放行且不会二次请�
     expect(proofChecksApi.list).not.toHaveBeenCalled();
     await act(async () => { await vi.advanceTimersByTimeAsync(1); });
     expect(proofChecksApi.list).toHaveBeenCalledTimes(1);
-    await act(async () => { finish(); await pending; });
+    // 提醒释放后，后台预取仍应等实际收件箱读取完成。
+    const background = pendingInboxRead();
+    expect(background).toBeDefined();
+    await act(async () => { finish(); await pending; await background; });
+    expect(pendingInboxRead()).toBeUndefined();
     expect(proofChecksApi.list).toHaveBeenCalledTimes(1);
   } finally {
     view.unmount();
     clear?.();
     finish();
+    vi.useRealTimers();
+    window.history.replaceState(null, "", original);
+  }
+});
+
+it("汇总交接后首批消息等汇总完成，慢网最多让行 300ms", async () => {
+  const original = window.location.href;
+  window.history.replaceState(null, "", "#/workbench");
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  try {
+    for (const ready of [true, false]) {
+      let finish!: () => void;
+      vi.mocked(workbenchApi.summary).mockReturnValueOnce(new Promise(resolve => { finish = () => resolve(workbenchSummary()); }));
+      vi.mocked(notificationsApi.list).mockClear();
+      prepareSummaryEntry();
+      const summary = summaryEntry.read(() => workbenchApi.summary(undefined));
+      const clear = prepareInboxEntry(true, () => true);
+      try {
+        await vi.advanceTimersByTimeAsync(ready ? 160 : 299);
+        expect(notificationsApi.list).not.toHaveBeenCalled();
+        if (ready) finish();
+        await vi.advanceTimersByTimeAsync(1);
+        expect(notificationsApi.list).toHaveBeenCalledTimes(1);
+      } finally {
+        finish();
+        await summary;
+        clear?.();
+      }
+    }
+  } finally {
     vi.useRealTimers();
     window.history.replaceState(null, "", original);
   }

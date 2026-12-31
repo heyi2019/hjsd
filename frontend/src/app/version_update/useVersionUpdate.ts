@@ -1,3 +1,4 @@
+import { onForegroundReturn } from "../../shared/reload/foregroundReturn";
 import { useEffect, useRef, useState } from "react";
 import { confirmPublishedCandidate, platformRelease, type PublishedVersionRecord } from "../../settings/version_history/versionHistory";
 import { getBackendVersion } from "../../shared/api/client";
@@ -79,15 +80,13 @@ export function useVersionUpdate(current: string, platform: ReleasePlatform) {
         // 断网或发布未完成，保留已有提示，下一轮重试。
       }
     };
-    window.addEventListener("focus", check);
-    document.addEventListener("visibilitychange", check);
+    const stopForeground = onForegroundReturn(check);
     const timer = window.setInterval(check, 60_000);
     void check();
     return () => {
       active?.abort();
       window.clearInterval(timer);
-      window.removeEventListener("focus", check);
-      document.removeEventListener("visibilitychange", check);
+      stopForeground();
     };
   }, [current, platform]);
 

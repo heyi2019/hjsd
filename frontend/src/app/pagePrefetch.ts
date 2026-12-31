@@ -1,4 +1,4 @@
-import { inboxHeadStart } from "../workbench/notifications/inboxEntry";
+import { pendingInboxRead } from "../workbench/notifications/inboxEntry";
 import { canWarmModules } from "@/shared/lib/networkWarmup";
 import { AiAcquisitionPage, ArtworkPage, WeiboPublisherPage } from "../workbench/quick-access/shortcutPages";
 import type { ReportPeriod } from "../shared/lib/reportPeriod";
@@ -294,9 +294,9 @@ export function scheduleNavigationPreviews(
       void read([key]).then(() => renew(key, remaining - 1)).catch(() => undefined);
     });
   }
-  function prepareFirst() {
+  function prepareFirst(keysToRead = first) {
     if (!current()) return;
-    void read(first).then(() => {
+    void read(keysToRead).then(() => {
       if (!workbench || !current() || !targets.includes(preferred)) return;
       const key = preferred === "business" ? (can("inventory.read") ? "inventory" : "ledger") : preferred;
       // 默认库存覆盖两个过期周期，其余入口只更新一次。离开、隐藏或数据失效即停止。
@@ -323,14 +323,23 @@ export function scheduleNavigationPreviews(
   }
   queue(workbench ? 0 : 160, () => {
     // 库存未命中缓存时，让后续中心等在途首页完成，避免同时争抢连接。
-    const inbox = workbench && inboxHeadStart();
+    const inbox = workbench && pendingInboxRead();
     if (inbox) {
-      void inbox.then(prepareFirst);
+      void inbox.then(async () => {
+        if (!current()) return;
+        // 先按真实列配置读取库存，再挂载后台页面，避免表单和人员资料与库存抢连接。
+        if (first.includes("business") && can("inventory.read")) {
+          await read(["inventory"]).catch(() => undefined);
+          prepareFirst([...new Set(first.map(key => key === "business" ? "ledger" : key))]);
+        } else prepareFirst();
+      });
     } else if (!workbench && first.includes("ledger") && inventoryEntryRead?.current()) {
-      void inventoryEntryRead.task.then(prepareFirst);
+      void inventoryEntryRead.task.then(() => prepareFirst());
     } else prepareFirst();
   });
-  if (later.length) queue(700, () => { void read(later).catch(() => undefined); });
+  if (later.length) queue(700, () => {
+    void Promise.resolve(pendingInboxRead()).then(() => current() ? read(later) : undefined).catch(() => undefined);
+  });
   return () => {
     cancelled = true;
     timers.forEach(id => window.clearTimeout(id));
@@ -355,7 +364,7 @@ export function prefetchAllPages(visible: string[], can: Can, mobile = false): (
       : preferred === "business" ? can("inventory.read") || can("order.read")
       : preferred === "customers" && can("customer.read"))) {
     void prefetchPage(preferred, can);
-    void Promise.resolve(inboxHeadStart()).then(() =>
+    void Promise.resolve(pendingInboxRead()).then(() =>
       warmNavigationLists([preferred], can, onWorkbench)).catch(() => undefined);
     keys.splice(keys.indexOf(preferred), 1);
   }
@@ -378,7 +387,8 @@ export function prefetchAllPages(visible: string[], can: Can, mobile = false): (
       return;
     }
     if (index === 0 && canWarmModules(false) && onWorkbench()) {
-      void warmNavigationLists(visible, can, onWorkbench).catch(() => undefined);
+      void Promise.resolve(pendingInboxRead()).then(() =>
+        warmNavigationLists(visible, can, onWorkbench)).catch(() => undefined);
     }
     const key = keys[index++];
     void prefetchPage(key, mobile ? can : undefined).then(() => {

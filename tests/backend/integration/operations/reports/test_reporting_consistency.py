@@ -331,6 +331,28 @@ def test_cross_month_order_profit_is_grouped_by_sale_date(seeded_db):
     assert commission_reconciliation(seeded_db, from_date=sale_date, to_date=sale_date)["total"]["profit_base"] == Decimal("60.00")
 
 
+def test_loss_analysis_keeps_system_offsale_without_sale_event(seeded_db):
+    """亏损筛选保留无售出事件的本系统下架单，取整单收支并按下架日归期。"""
+    from app.business.orders.actions.inventory_offsale_schema import InventoryOffsaleIn
+    from app.business.orders.routers.inventory_offsale_router import inventory_offsale
+    from app.core.security import DEV_USERS
+
+    entered, retired = date(2026, 11, 1), date(2026, 12, 3)
+    order = create_order(seeded_db, order_type="DG", trade_date=entered, actor="pytest",
+                         account_snapshot={"game_account": "loss-without-sale"})
+    create_cashflow(seeded_db, order_id=order.id, pool_id=1, occurred_on=entered,
+                    actor="pytest", direction="OUT", category="OTHER", accounting_attribute="OTHER_EXPENSE", amount="20")
+    payload = InventoryOffsaleIn(reason="结束代挂", occurred_on=retired, unlisted_at="2026-12-03T12:00")
+    inventory_offsale(order.id, payload, seeded_db, DEV_USERS["admin"], idempotency_key=uuid4().hex)
+    seeded_db.flush()
+    assert analysis_report(seeded_db, "risk", entered, entered, None) == []
+    days = {}
+    row, = analysis_report(seeded_db, "risk", retired, retired, None, loss_days=days)
+    assert (row["name"], row["count"], row["profit"]) == ("DG", 1, Decimal("-20"))
+    assert days == {retired: {"day": retired, "count": 1, "profit": Decimal("-20")}}
+    assert analysis_report(seeded_db, "risk", None, None, None) == [row]
+
+
 def test_system_offsale_consignment_profit_is_recognized_on_offsale_date(seeded_db, seeded_client, headers):
     from app.business.orders.actions.inventory_offsale_schema import InventoryOffsaleIn
     from app.business.orders.routers.inventory_offsale_router import inventory_offsale

@@ -2,8 +2,9 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from functools import lru_cache
 
-from sqlalchemy import String, cast, or_, select
+from sqlalchemy import String, bindparam, cast, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.security import CurrentUser
@@ -12,14 +13,20 @@ from app.domain.foundation import AuditLog
 from app.domain.users import User
 
 
+@lru_cache(maxsize=1)
+def _actor_query():
+    """只复用语句结构，当前及历史账号仍在每次请求所属事务中解析。"""
+    names = select(cast(User.id, String).label("user_key"), User.username.label("username"))\
+        .union_all(_former_usernames()).subquery()
+    return (select(names.c.username, User.id, User.display_name)
+            .join(User, cast(User.id, String) == names.c.user_key)
+            .where(names.c.username.in_(bindparam("actors", expanding=True))))
+
+
 def _actor_matches(session: Session, usernames: Sequence[str]) -> dict[str, dict[int, str]]:
     if not usernames:
         return {}
-    names = select(cast(User.id, String).label("user_key"), User.username.label("username"))\
-        .union_all(_former_usernames()).subquery()
-    rows = session.execute(select(names.c.username, User.id, User.display_name)
-                           .join(User, cast(User.id, String) == names.c.user_key)
-                           .where(names.c.username.in_(set(usernames))))
+    rows = session.execute(_actor_query(), {"actors": list(set(usernames))})
     matches: dict[str, dict[int, str]] = {}
     for name, user_id, display_name in rows:
         matches.setdefault(name, {})[user_id] = display_name

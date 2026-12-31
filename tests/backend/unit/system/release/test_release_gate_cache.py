@@ -1691,6 +1691,24 @@ def test_backend_dependency_proofs_follow_imports_and_fixtures(tmp_path):
     assert updated[one] != original[one] and updated[two] == original[two]
     assert all(keys({fixture: 'changed'})[p] != original[p] for p in (one, two))
 
+    # 已登记的离线契约不读取发布工具。API 契约还会直接读取前端 session 和标签。
+    contracts = 'tests/backend/unit/system/contracts/'
+    schema, api, unknown = [contracts + name for name in (
+        'test_request_schema_contract.py', 'test_api_contract.py', 'test_unknown.py')]
+    for name in (schema, api, unknown):
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text('def test_contract(): pass')
+    def contract_keys(**extras):
+        return proofs(tmp_path, {**tree, schema: 's', api: 'a', unknown: 'u', **extras},
+                      {schema, api, unknown}, 'env')
+    before = contract_keys()
+    tools = contract_keys(**{'scripts/ops/release/web_evidence.py': 'v2'})
+    assert all(before[p] == tools[p] for p in (schema, api))
+    assert before[unknown] != tools[unknown]
+    assert before[api] != contract_keys(**{'frontend/src/shared/state/session.tsx': 'v2'})[api]
+    assert before[schema] != contract_keys(**{source: 'v2'})[schema]
+    assert before[schema] != contract_keys(**{fixture: 'v2'})[schema]
+
     # 协作规范只影响真实读者，旧格式运行指纹迁移仍要求环境和入口相同。
     guide = 'AGENTS.md'
     (tmp_path / two).write_text('GUIDE = "AGENTS.md"')
@@ -2540,6 +2558,32 @@ def test_web_warm_dependencies_and_case_identity(tmp_path, capsys):
     daily = scope['DAILY_BROWSER']
     old = scope['frontend_keys']({**snapshot('HEAD^^'), daily: 'v1'}, traced, 'env', legacy=True)[0]
     assert scope['style_keys'](tmp_path, 'HEAD', {**fresh, daily: 'v1'}, 'env', traced, legacy=True, change=earlier) == {a: old[a]}
+
+    boot = 'frontend/public/boot-recovery.js'
+    (tmp_path / boot).parent.mkdir(parents=True, exist_ok=True)
+    def boot_snapshot():
+        return {**tree, boot: git('ls-tree', 'HEAD', '--', boot).split('\t')[0]}
+    for value in ('one', 'two'):
+        (tmp_path / boot).write_text(value)
+        git('add', '--', boot)
+        git('commit', '-qm', value)
+        if value == 'one':
+            prior_boot = scope['frontend_keys'](boot_snapshot(), graph, 'env')[0]
+    current_boot = boot_snapshot()
+    def restore(inputs, imports):
+        return scope['boot_keys'](tmp_path, 'HEAD', inputs, 'env', dict(graph, imports=imports))
+    assert restore(current_boot, deps) == {a: prior_boot[a]}
+    assert restore({**current_boot, source: 'other'}, deps)[a] != prior_boot[a]
+    assert not restore(current_boot, {a: [a, boot]})
+    assert not restore(current_boot, {})
+    # 交接时原凭据已移入历史。只恢复旧输入精确命中、没有直接读盘的文件。
+    archived = tmp_path / 'boot-history.json'
+    module = cache_module()
+    scope['save'](module, archived, prior_boot)
+    scope['consume'](archived, {a: 'intermediate', b: 'intermediate'}, module=module)
+    latest = scope['frontend_keys'](current_boot, graph, 'env')[0]
+    assert scope['consume'](archived, latest, module=module,
+                            unaffected=lambda: [restore(current_boot, deps)]) == {a: latest[a]}
 
     def keys(**updates):
         return scope['frontend_keys']({**tree, **updates}, graph, 'env')[0]

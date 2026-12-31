@@ -24,6 +24,13 @@ CONTRACTS = {
         'scripts/ops/release/release_reset_requested.py'),
     'test_release_image_layers.py': ('scripts/ops/release/image_layers.py',),
 }
+# API 契约读取前端会话和角色标签。三个契约均保留服务端、测试夹具和数据库输入。
+SYSTEM_CONTRACTS = {
+    'test_api_contract.py': ('backend/', 'tests/backend/integration/shared/',
+                             'frontend/src/shared/state/session.tsx', 'frontend/src/shared/lib/labels.ts'),
+    'test_core_contract.py': ('backend/', 'tests/backend/integration/shared/'),
+    'test_request_schema_contract.py': ('backend/', 'tests/backend/integration/shared/'),
+}
 SCANS = {
     'test_db_channel.py': ('tests/backend/',),
     'test_promise_declaration.py': ('tests/', 'docs/testing/', 'frontend/', 'backend/'),
@@ -843,6 +850,8 @@ def proofs(root, tree, files, identity, neutral=None, reasons=None, *, parent=No
         scope = CONTRACTS.get(test.name) if test.parent.as_posix() == 'tests/backend/unit/system/release' else None
         if test.parent.as_posix() == 'tests/backend/unit/system/testing':
             scope = SCANS.get(test.name)
+        if test.parent.as_posix() == 'tests/backend/unit/system/contracts':
+            scope = SYSTEM_CONTRACTS.get(test.name)
         system = not scope and path.startswith('tests/backend/unit/system/')
         if system and path not in PURE_SYSTEM:
             return {'跨目录契约输入': broad()}

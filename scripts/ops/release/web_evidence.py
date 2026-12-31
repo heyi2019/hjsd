@@ -45,9 +45,14 @@ def _consume(receipt, keys, fingerprints, module, unaffected, browser, paths):
                 restored += 1
             if isinstance(old, str) and re.fullmatch('[a-f0-9]{64}', old):
                 history.put(target, old, old)
-    if unaffected and (keys.keys() & data['passed'].keys()) - hits.keys():
+    if unaffected and (keys.keys() & (data['passed'].keys() | history.entries.keys())) - hits.keys():
         for prior in unaffected():
-            hits.update({p: keys[p] for p in keys.keys() & prior.keys() if prior[p] == data['passed'].get(p)})
+            for p in (keys.keys() & prior.keys()) - hits.keys():
+                if prior[p] == data['passed'].get(p):
+                    hits[p] = keys[p]
+                elif module and history.get(p, prior[p]) == prior[p]:
+                    restored += 1
+                    hits[p] = keys[p]
             if hits.keys() == keys.keys():
                 break
     label = 'E2E' if browser else '前端'
@@ -261,23 +266,37 @@ def scheduling_keys(root, commit, tree, identity, graph, expected, parts=None):
 def style_keys(root, commit, tree, identity, graph, *, legacy=False, change=None):
     """只替换有引用图的业务样式，使用当前候选其余输入核对原通过指纹。"""
     styles = graph.get('styles', [])
-    if not styles:
+    return prior_asset_keys(root, commit, tree, identity, graph, styles, graph.get('styleDeps', {}),
+                            legacy=legacy, change=change)
+
+
+def boot_keys(root, commit, tree, identity, graph):
+    """生产入口构建不参与 Vitest。读盘、直接引用及导入图缺失的文件仍需补测。"""
+    paths = ('frontend/public/boot-recovery.js', 'frontend/scripts/bootAssetsPlugin.ts')
+    external = set(graph['externalTests'])
+    dependencies = {p: deps for p, deps in graph.get('imports', {}).items()
+                    if p not in external and p in deps and not set(paths).intersection(deps)}
+    return prior_asset_keys(root, commit, tree, identity, graph, paths, dependencies)
+
+
+def prior_asset_keys(root, commit, tree, identity, graph, paths, dependencies, *, legacy=False, change=None):
+    if not paths:
         return {}
     try:
         change = change or subprocess.check_output(
-            ['git', 'log', '--first-parent', '-1', '--format=%H', commit, '--', *styles],
+            ['git', 'log', '--first-parent', '-1', '--format=%H', commit, '--', *paths],
             cwd=root, stderr=subprocess.DEVNULL, text=True, timeout=10).strip()
         if not re.fullmatch('[a-f0-9]{40}', change):
             return {}
-        rows = subprocess.check_output(['git', 'ls-tree', '-rz', change + '^', '--', *styles],
+        rows = subprocess.check_output(['git', 'ls-tree', '-rz', change + '^', '--', *paths],
                                        cwd=root, stderr=subprocess.DEVNULL, timeout=10)
         old = {p: meta for row in rows.decode().split('\0') if row for meta, p in [row.split('\t', 1)]}
-        touched = {p for p in styles if tree.get(p) != old.get(p)}
+        touched = {p for p in paths if tree.get(p) != old.get(p)}
         if not touched or any(not snapshot.get(p, '').startswith('100644 blob ')
                               for p in touched for snapshot in (tree, old)):
             return {}
         prior, _ = frontend_keys({**tree, **old}, graph, identity, legacy=legacy)
-        return {test: prior[test] for test, deps in graph['styleDeps'].items()
+        return {test: prior[test] for test, deps in dependencies.items()
                 if test in prior and not touched.intersection(deps)}
     except (OSError, KeyError, ValueError, subprocess.SubprocessError):
         return {}
@@ -509,6 +528,7 @@ def run_web(cache, module, title, cwd, args, env, runner, check):
                 pass
             yield shared_browser_keys(root, ctx['commit'], tree, identity, expected, parts)
         else:
+            yield boot_keys(root, ctx['commit'], tree, identity, data)
             yield frontend_keys(tree, data, identity, legacy=True)[0]
             # 分批选测后每个文件的最后一次通过可能来自不同提交。始终与当前树比较累计差异。
             styles = data.get('styles', [])

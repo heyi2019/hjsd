@@ -12,7 +12,7 @@ it("冷启动条件请求分端记录标准窗口、延长观察与未覆盖，�
       Object.assign(requests[0], {status:200, serverMs:90, sql:4, dbMs:70, slowestMs:58,
         checkoutMs:1, slowestIndex:3, slowestGcMs:54, gcMs:56});
       const row = { device, requests, phase:"冷启动", center:"工作台", label:"当期订单数",
-        round:1, data:393, errors:[], duplicates:0 };
+        round:1, data:393, blankFrames:0, blankMs:0, errors:[], duplicates:0 };
       let ms = 0;
       row.startupPaths = await observeStartupRequests(row, async delay => {
         ms += delay;
@@ -48,18 +48,40 @@ it("客户中心进入忽略上一中心残留内容和加载中的卡片，只�
       PerformanceObserver:class { observe(){} disconnect(){} } });
     Object.defineProperty(window.HTMLElement.prototype,"innerText",{get(){return this.textContent;}});
     window.HTMLElement.prototype.getClientRects = () => [{}];
-    const slot = document.querySelector("main");
+    let slot = document.querySelector("main");
+    const switchCenter = html => {
+      const next = slot.cloneNode(false);
+      next.innerHTML = html;
+      slot.replaceWith(next);
+      slot = next;
+    };
     const sample = (html, label = "客户") => {
       location.hash = "/workbench";
       slot.innerHTML = '<div class="ui-stat__value">99</div>';
       observe({label,center:label === "客户" ? "客户" : "资金",phase:label === "客户" ? "进入" : "首访",click:false});
       location.hash = "/customers";
       frame();
-      slot.innerHTML = html;
+      switchCenter(html);
       frame();
       return window.finishAudit().data != null;
     };
+    const gap = (html) => {
+      slot.innerHTML = "原页";
+      observe({label:"客户",center:"客户",phase:"进入",click:false});
+      slot.innerHTML = html;
+      frame();
+      switchCenter("新页");
+      frame();
+      return window.finishAudit().blankFrames;
+    };
+    slot.innerHTML = '<div class="ui-stat__value">99</div><div class="ant-tabs-tabpane-active"></div>';
+    observe({label:"业务",center:"业务",phase:"进入",click:false});
+    location.hash = "/business/inventory";
+    frame();
+    const retained = window.finishAudit();
     console.log(JSON.stringify([
+      retained.blankFrames, retained.data != null, retained.shell != null,
+      gap(""), gap('<span class="page-loading__spinner"></span>'),
       sample('<div class="h5-customers"><div class="h5-card-list" aria-busy="true"><div class="h5-party-row">旧值</div></div></div>'),
       sample('<div class="h5-customers"><div class="h5-card-list" aria-busy="false"><div class="h5-party-row">客户</div></div></div>'),
       sample('<div class="customers-desktop"><table><tr class="ant-table-row"><td>客户</td></tr></table></div>'),
@@ -71,5 +93,23 @@ it("客户中心进入忽略上一中心残留内容和加载中的卡片，只�
     cwd: fileURLToPath(new URL("../../../../frontend/scripts/testing/performance/", import.meta.url)),
     encoding: "utf8",
   });
-  expect(JSON.parse(result)).toEqual([false, true, true, true, false, true]);
+  expect(JSON.parse(result)).toEqual([0, false, false, 1, 0, false, true, true, true, false, true]);
+});
+
+it("双端空白门禁拦截单帧、持续空白和采样缺失，覆盖冷启动", () => {
+  const result = execFileSync(process.execPath, ["--input-type=module", "-e", `
+    import { analyze } from "./report.mjs";
+    const samples = [{blankMs:0, blankFrames:0}, {blankMs:0, blankFrames:1},
+      {blankMs:16, blankFrames:1}, {blankMs:100, blankFrames:6}, {}, {phase:"冷启动"}, {phase:"冷启动", blankMs:0, blankFrames:0}];
+    for (const device of ["PC","H5"]) {
+      const {pages} = analyze(samples.map(s => ({device, phase:"进入", round:1, center:"业务",
+        label:"业务", errors:[], requests:[], shell:30, data:60, ...s})));
+      console.log(JSON.stringify(pages.map(p => p.failed ? p.warnings[0] : "通过")));
+    }
+  `], {
+    cwd: fileURLToPath(new URL("../../../../frontend/scripts/testing/performance/", import.meta.url)),
+    encoding: "utf8",
+  });
+  const expected = ["通过", "短暂空白", "短暂空白", "持续空白", "空白缺测", "空白缺测", "通过"];
+  expect(result.trim().split("\n").map(line => JSON.parse(line))).toEqual([expected, expected]);
 });

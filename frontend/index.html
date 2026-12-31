@@ -10,15 +10,15 @@
     <title>工作台</title>
     <style>
       #boot-fallback, #root > a:only-child { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 8px; margin: 0; padding: 0 24px; text-align: center; font: 16px/1.6 system-ui, sans-serif; }
-      #boot-fallback { animation: boot-wait 2s step-end; }
       #boot-fallback::before { content: ""; width: 24px; height: 24px; border: 2px solid #dce8fa; border-top-color: #16468c; border-radius: 50%; }
       @media (prefers-reduced-motion: no-preference) {
         #boot-fallback::before { animation: boot-spin 1s linear infinite; }
       }
       @keyframes boot-spin { to { transform: rotate(360deg); } }
+      #boot-fallback .boot-retry { animation: retry-delay 2s step-end; }
+      @keyframes retry-delay { from { visibility: hidden; } to { visibility: visible; } }
       #boot-fallback p { margin: 0; }
       #boot-fallback button { min-height: 36px; padding: 0 20px; border: 0; border-radius: 8px; background: #16468c; color: white; font: inherit; cursor: pointer; }
-      @keyframes boot-wait { from { visibility: hidden; } to { visibility: visible; } }
     </style>
     <script src="/boot-recovery.js"></script>
     <script>
@@ -37,8 +37,8 @@
   <body>
     <!-- 两个启动脚本都下载失败时，仍能通过原生表单重新请求首页。 -->
     <div id="root"><form id="boot-fallback" method="get">
-      <p role="status">正在打开工作台，若长时间没有响应，请重新加载。</p>
-      <button type="submit">重新加载</button>
+      <p role="status">正在打开工作台…</p>
+      <button class="boot-retry" type="submit">重新加载</button>
     </form></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

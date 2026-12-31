@@ -118,7 +118,7 @@ export function FundsActionModal({
     : submitButton);
   const waiting = useOpeningWait(open ? scope : undefined,
     !fieldConfig.ready && !fieldConfig.error, scope);
-  if (waiting) return <OpeningStatus immediate={scope === "FUNDTRANSFER" || scope === "FUNDRECON"} title={title} onCancel={onCancel} />;
+  if (waiting) return <OpeningStatus title={title} onCancel={onCancel} />;
   return (
     <BusinessRegistrationModal h5Card h5FormCards={h5FormCards}
       desktopMinWidth={fieldCount > 2 ? 900 : 720}

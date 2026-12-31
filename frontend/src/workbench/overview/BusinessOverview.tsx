@@ -112,7 +112,7 @@ export function BusinessOverview({
     <section aria-label="我的业务总览" aria-busy={loading} className="ui-stack">
       {loading && !!visible.length && preview?.some(value => value != null) && <span role="status" className="muted">上次统计，正在更新…</span>}
       {loading && !preview?.some(value => value != null) && !!visible.length &&
-        <span className="muted" role="status">正在更新业务指标…</span>}
+        <span className={mobile ? "muted" : "ui-visually-hidden"} role="status">正在更新业务指标…</span>}
       {!visible.length ? <span className="muted">已隐藏全部指标，可在“自定义工作台”中恢复。</span> : <StatRow className="ui-stat-row--overview" items={visible.slice(0, mobile ? 2 : 4)} />}
       {!mobile && visible.length > 4 && <StatRow className="workbench-secondary" items={visible.slice(4)} />}
       {mobile && visible.length > 2 && <H5Disclosure className="workbench-disclosure" summary="查看业务总览">

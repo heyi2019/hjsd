@@ -183,6 +183,7 @@ export function BusinessActionModal({
     // autoInsertSpace 已在 main.tsx 全局 ConfigProvider 统一关闭，此处不再局部重复包裹。
     <ModalCancelContext.Provider value={onCancel as (() => void) | undefined}>
       <Modal
+        transitionName=""
         {...restProps}
         centered={!mobile && restProps.centered}
         afterClose={() => {

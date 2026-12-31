@@ -7,7 +7,7 @@ import { proofChecksApi } from "@/shared/api/proofChecks.api";
 import { WorkbenchPage } from "@/workbench/WorkbenchPage";
 import { workbenchSummary } from "@fixtures/shared/api/api-responses";
 import { prepareSummaryEntry, summaryEntry } from "@/workbench/overview/summaryEntry";
-import { pendingInboxRead, prepareInboxEntry, readInboxPage } from "@/workbench/notifications/inboxEntry";
+import { inboxHeadStart, pendingInboxRead, prepareInboxEntry, readInboxPage } from "@/workbench/notifications/inboxEntry";
 import { useProofReminders } from "@/workbench/notifications/useProofReminders";
 import { Notifications } from "@/workbench/notifications/Notifications";
 import { workbenchApi } from "@/shared/api/workbench.api";
@@ -261,6 +261,40 @@ it("汇总交接后首批消息等汇总完成，慢网最多让行 300ms", asyn
       }
     }
   } finally {
+    vi.useRealTimers();
+    window.history.replaceState(null, "", original);
+  }
+});
+
+it("等待汇总的时间不占用收件箱窗口，凭证从消息发出起最多让行 350ms", async () => {
+  const original = window.location.href;
+  window.history.replaceState(null, "", "#/workbench");
+  vi.useFakeTimers();
+  let finishSummary!: () => void;
+  let finishInbox!: () => void;
+  vi.mocked(workbenchApi.summary).mockReturnValueOnce(new Promise(resolve => {
+    finishSummary = () => resolve(workbenchSummary());
+  }));
+  vi.mocked(notificationsApi.list).mockReturnValueOnce(new Promise(resolve => {
+    finishInbox = () => resolve({ items: [], next_cursor: null });
+  }));
+  prepareSummaryEntry();
+  const clear = prepareInboxEntry(true, () => true);
+  const released = vi.fn();
+  try {
+    void inboxHeadStart()?.then(released);
+    await vi.advanceTimersByTimeAsync(200);
+    finishSummary();
+    await vi.advanceTimersByTimeAsync(349);
+    expect(released).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(released).toHaveBeenCalledTimes(1);
+    expect(pendingInboxRead()).toBeDefined();
+  } finally {
+    finishSummary();
+    finishInbox();
+    clear?.();
+    summaryEntry.clear();
     vi.useRealTimers();
     window.history.replaceState(null, "", original);
   }

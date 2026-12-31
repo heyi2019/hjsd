@@ -19,8 +19,8 @@ export function useOpeningWait(key: string | undefined, pending: boolean, layout
   return waiting;
 }
 
-export function OpeningStatus({ title, onCancel, immediate, message = "正在读取资料…" }: {
-  title: string; onCancel: () => void; message?: string; immediate?: boolean;
+export function OpeningStatus({ title, onCancel, message = "正在读取资料…" }: {
+  title: string; onCancel: () => void; message?: string;
 }) {
   useLayoutEffect(() => {
     const cancel = (event: KeyboardEvent) => {
@@ -29,19 +29,18 @@ export function OpeningStatus({ title, onCancel, immediate, message = "正在读
     document.addEventListener("keydown", cancel);
     return () => document.removeEventListener("keydown", cancel);
   }, [onCancel]);
-  return createPortal(<div className="opening-status" data-immediate={immediate || undefined}>
+  return createPortal(<div className="opening-status">
     <span>{title}…</span>
     <DetailLoading compact message={message} />
     <Button type="link" onClick={onCancel}>取消</Button>
   </div>, document.body);
 }
 
-export function ModalLoading({ title, onCancel, children, immediate }: {
+export function ModalLoading({ title, onCancel, children }: {
   title: string;
   onCancel: () => void;
   children: ReactNode;
-  immediate?: boolean;
 }) {
-  const fallback = <OpeningStatus immediate={immediate} title={title} onCancel={onCancel} message="正在打开…" />;
+  const fallback = <OpeningStatus title={title} onCancel={onCancel} message="正在打开…" />;
   return <ErrorBoundary name={title}><Suspense fallback={fallback}>{children}</Suspense></ErrorBoundary>;
 }

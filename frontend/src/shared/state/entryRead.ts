@@ -35,3 +35,15 @@ export function createEntryRead<T>(path: string) {
   }
   return { offer, read, peek, clear, hasCurrent: () => Boolean(pending?.current()) };
 }
+
+// 仅协调后台读取顺序。请求完成、失败或等待超时均放行，不改变原请求的结果。
+export function boundedWait(request: Promise<unknown>, limit: number) {
+  return new Promise<void>(resolve => {
+    const timer = window.setTimeout(resolve, limit);
+    const finish = () => {
+      window.clearTimeout(timer);
+      resolve();
+    };
+    void request.then(finish, finish);
+  });
+}

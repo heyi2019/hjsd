@@ -28,7 +28,7 @@ export function FeatureModal({ presentation, dirty, wrapClassName, open, width, 
     : notice ? "pc-modal-confirm" : editor ? "pc-modal-standard" : "pc-modal-feature";
   useH5AdaptiveSheet(root, mobile && !!open);
   return <>
-    <Modal {...props} open={open}
+    <Modal transitionName="" {...props} open={open}
       centered={!mobile && props.centered}
       width={mobile ? "100%" : width}
       maskClosable={editor || busy ? false : props.maskClosable}

@@ -31,11 +31,6 @@
 .page-loading--compact { min-height: var(--ui-control-height); grid-column: 1 / -1; }
 .page-loading--compact .page-loading__content { flex-direction: row; }
 .page-loading--compact .page-loading__spinner { font-size: var(--fs-callout); }
-.page-loading__detail { animation: detail-loading-delay 150ms step-end; }
-@keyframes detail-loading-delay {
-  from { visibility: hidden; }
-  to { visibility: visible; }
-}
 @media (prefers-reduced-motion: reduce) {
   .page-loading .page-loading__spinner { animation: none; }
 }
@@ -57,10 +52,7 @@
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-soft);
   font-size: var(--fs-footnote);
-  animation: detail-loading-delay 150ms step-end;
 }
-.opening-status[data-immediate],
-.opening-status[data-immediate] .page-loading__detail { animation: none; }
 .opening-status > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .opening-status .page-loading { flex-shrink: 0; }
 :is(.order-registration-modal, .payroll-modal, .studio-ledger-modal, .inventory-void-modal) .ant-modal-body .field-config-pending {

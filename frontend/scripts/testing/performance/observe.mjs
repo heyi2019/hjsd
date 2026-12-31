@@ -1,10 +1,17 @@
 // 由 Playwright 序列化到页面中。每次操作只保留一个采样循环。
 export function observe({ label, modal, center, phase, click }) {
+  const startup = phase === "冷启动";
+  if (startup) {
+    // 同一测试页随后还会导航到普通入口，只采集首次文档。
+    if (window.top !== window || sessionStorage.getItem("audit-startup")) return;
+    sessionStorage.setItem("audit-startup", "1");
+  }
   let start = click ? null : performance.now();
   const begin = event => { start = event.timeStamp; };
   if (click) document.addEventListener("click", begin, { capture: true, once: true });
-  const result = { skeletons: 0, segments: [], blankMs: 0, cls: 0, shift: 0 };
-  const visible = el => el?.getClientRects().length && getComputedStyle(el).visibility !== "hidden";
+  const result = { skeletons: 0, segments: [], blankFrames: 0, blankMs: 0, cls: 0, shift: 0 };
+  const visible = el => el?.getClientRects().length && getComputedStyle(el).visibility !== "hidden"
+    && (el.checkVisibility?.({ checkOpacity: true }) ?? true);
   const first = (root, selector) => [...(root?.querySelectorAll(selector) ?? [])].find(visible);
   let windowStart = 0, previous = 0, score = 0;
   const layout = new PerformanceObserver(list => {
@@ -45,28 +52,36 @@ export function observe({ label, modal, center, phase, click }) {
     if (start == null) return requestAnimationFrame(frame);
     const ms = Math.round(performance.now() - start);
     const slot = first(document, ".page-slot.page-enter");
+    const boot = startup ? document.getElementById("root") : null;
+    if (startup && !boot) return requestAnimationFrame(frame);
     const panes = [...(slot?.querySelectorAll(".ant-tabs-tabpane-active") ?? [])].filter(visible);
-    const root = modal ? first(document, ".ant-modal-content")
+    // 各中心持有独立的页面容器。交接前整个旧页仍可见，不能仅凭其空页签判定白屏。
+    const previousCenter = phase === "进入" && slot && slot === initialSlot;
+    const root = previousCenter ? slot : startup ? slot ?? boot : modal ? first(document, ".ant-modal-content")
       : center === "工作台" ? (phase === "进入" ? slot : first(slot, ".notifications__scroll"))
         : panes.at(-1) ?? slot;
-    if (!modal && initial && root === initial && initialText === root?.innerText && location.hash === initialHash &&
+    if (!previousCenter && !startup && !modal && initial && root === initial && initialText === root?.innerText && location.hash === initialHash &&
         initialTab === slot?.querySelector('[role="tab"][aria-selected="true"]')) {
       requestAnimationFrame(frame);
       return;
     }
-    const indicator = first(modal ? document : slot, skeleton) ?? first(document, ".page-loading--page .page-loading__spinner");
+    const indicator = first(modal ? document : slot ?? boot, skeleton)
+      ?? first(document, ".page-loading--page .page-loading__spinner,.page-loading--screen .page-loading__spinner");
     const busy = Boolean(indicator);
-    if (busy && !loading) {
+    if (!previousCenter && busy && !loading) {
       result.skeletons++;
       result.segments.push({ start: ms, type: indicator.matches(".page-loading__spinner") ? "spinner" : "skeleton" });
     }
     if (loading && !busy) result.segments.at(-1).end = ms;
-    loading = busy;
-    const hasContent = root && (root.innerText.trim() || first(root, "canvas,svg,img,input"));
+    loading = !previousCenter && busy;
+    const hasContent = root && visible(root) && (root.innerText.trim() || first(root, "canvas,svg,img,input"));
+    // 恢复帧结束前一段空白。即使观察结束时仅有一帧，也保留帧数。
+    if (blankStart != null) result.blankMs = Math.max(result.blankMs, ms - blankStart);
     if (!hasContent && !busy) {
       blankStart ??= ms;
-      result.blankMs = Math.max(result.blankMs, ms - blankStart);
+      result.blankFrames++;
     } else blankStart = undefined;
+    if (startup || previousCenter) return requestAnimationFrame(frame);
     if (hasContent) result.shell ??= ms;
     if (hasContent && !busy) {
       const marker = modal ? "input:not(:disabled):not([readonly]),textarea:not(:disabled):not([readonly])"
@@ -85,6 +100,7 @@ export function observe({ label, modal, center, phase, click }) {
     active = false;
     document.removeEventListener("click", begin, true);
     layout.disconnect();
+    if (startup) return { blankFrames: result.blankFrames, blankMs: result.blankMs };
     return { ...result, overflow: document.documentElement.scrollWidth > innerWidth };
   };
 }

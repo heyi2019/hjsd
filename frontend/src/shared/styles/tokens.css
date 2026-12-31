@@ -428,15 +428,15 @@
    用 translateY 而非 top/left：antd 5.29 的 rc-trigger 用 left/top 定位，
    叠加 transform 不干扰定位，改 top 会直接错位。 */
 @keyframes ui-spring-in {
-  from { opacity: 0; transform: translateY(-8px) scale(0.94); }
-  to   { opacity: 1; transform: translateY(0) scale(1); }
+  from { transform: translateY(-8px) scale(0.94); }
+  to   { transform: translateY(0) scale(1); }
 }
 
-/* 页面入场只作纵向位移和淡入，避免页签在挂载时缓存缩放后的错误宽度。
+/* 弹层和页面首帧保持可见。页面入场只作纵向位移，避免页签在挂载时缓存缩放后的错误宽度。
    用于 AppShell 导航切换时重挂载的 .page-enter 容器，替代「硬切换、零转场」。 */
 @keyframes ui-page-rise {
-  from { opacity: 0; transform: translateY(10px); }
-  to   { opacity: 1; transform: translateY(0); }
+  from { transform: translateY(10px); }
+  to   { transform: translateY(0); }
 }
 
 /* 表格/列表行入场：仅自下方 6px 微升 + 淡入，不做 scale（表格行 scale 会横向抖动/裁切）。

@@ -1,6 +1,6 @@
 import "./notificationFixtures";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
-import { act } from "react";
+import { act, Profiler } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { renderLightWithPeriod as renderLight } from "@fixtures/shared/render";
 import { prepareInboxEntry, readInboxPage } from "@/workbench/notifications/inboxEntry";
@@ -10,6 +10,15 @@ import { clearOptionSetsCache, loadOptionSets } from "@/shared/lib/options/optio
 import { optionSetsApi } from "@/shared/api/options.api";
 import { gameTypesApi } from "@/shared/api/misc.api";
 import { useSession } from "@/shared/state/session";
+
+function trackInboxFrames() {
+  const frames: boolean[] = [];
+  function capture() {
+    const list = document.querySelector(".notifications__scroll");
+    if (list) frames.push(!!list.querySelector(".ant-skeleton"));
+  }
+  return { frames, capture };
+}
 
 describe("工作台消息", () => {
   it("直达工作台只交接一次同端最新消息，不复用到翻页、重读或新会话", async () => {
@@ -49,17 +58,35 @@ describe("工作台消息", () => {
     clearOptionSetsCache();
   });
 
+  it("切换到未缓存的消息分类时首帧已有骨架，读取完成显示空态", async () => {
+    vi.mocked(notificationsApi.list).mockResolvedValue({ items: [], next_cursor: null });
+    const { frames, capture } = trackInboxFrames();
+    renderLight(<Profiler id="inbox" onRender={capture}><Notifications /></Profiler>, { user: "admin" });
+    expect(await screen.findByText("暂无消息")).toBeVisible();
+    frames.length = 0;
+    fireEvent.click(screen.getByRole("tab", { name: "售出消息" }));
+    expect(frames[0]).toBe(true);
+    expect(await screen.findByText("暂无消息")).toBeVisible();
+  });
+
   it("手机切换消息分类保持滚动窗口，收起再展开恢复自适应", async () => {
     vi.mocked(notificationsApi.list).mockResolvedValue({ items: [], next_cursor: null });
-    const { container } = renderLight(<Notifications mobile />, { user: "admin" });
+    const { frames, capture } = trackInboxFrames();
+    const { container } = renderLight(<Profiler id="mobile-inbox" onRender={capture}><Notifications mobile /></Profiler>, { user: "admin" });
     const toggle = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
     toggle("查看全部消息");
-    fireEvent.click(await screen.findByRole("tab", { name: "售出" }));
+    const sale = await screen.findByRole("tab", { name: "售出" });
+    await screen.findByText("暂无消息");
+    frames.length = 0;
+    fireEvent.click(sale);
+    expect(frames[0]).toBe(true);
+    await screen.findByText("暂无消息");
     const height = () => container.querySelector<HTMLElement>(".notifications__scroll")?.style.getPropertyValue("--message-list-height");
     expect(height()).toBe("var(--message-list-limit)");
     toggle("收起消息");
     toggle("查看全部消息");
     expect(height()).toBe("");
+    await screen.findByText("暂无消息");
   });
 
 it("切换分类后旧分类的迟到消息不会混入当前列表", async () => {

@@ -1,3 +1,4 @@
+import { boundedWait } from "../shared/state/entryRead";
 import { pendingInboxRead } from "../workbench/notifications/inboxEntry";
 import { canWarmModules } from "@/shared/lib/networkWarmup";
 import { AiAcquisitionPage, ArtworkPage, WeiboPublisherPage } from "../workbench/quick-access/shortcutPages";
@@ -294,9 +295,10 @@ export function scheduleNavigationPreviews(
       void read([key]).then(() => renew(key, remaining - 1)).catch(() => undefined);
     });
   }
+  let firstRead: Promise<void> | undefined;
   function prepareFirst(keysToRead = first) {
     if (!current()) return;
-    void read(keysToRead).then(() => {
+    const reading = read(keysToRead).then(() => {
       if (!workbench || !current() || !targets.includes(preferred)) return;
       const key = preferred === "business" ? (can("inventory.read") ? "inventory" : "ledger") : preferred;
       // 默认库存覆盖两个过期周期，其余入口只更新一次。离开、隐藏或数据失效即停止。
@@ -320,25 +322,32 @@ export function scheduleNavigationPreviews(
         }).catch(() => undefined);
       }
     }
+    return reading;
   }
   queue(workbench ? 0 : 160, () => {
     // 库存未命中缓存时，让后续中心等在途首页完成，避免同时争抢连接。
     if (workbench) {
       // 即使收件箱已经返回，也要等默认库存就绪后再挂载会读取表单资料的后台页。
-      void Promise.resolve(pendingInboxRead()).then(async () => {
+      firstRead = Promise.resolve(pendingInboxRead()).then(async () => {
         if (!current()) return;
         // 先按真实列配置读取库存，再挂载后台页面，避免表单和人员资料与库存抢连接。
         if (prepare && first.includes("business") && can("inventory.read")) {
           await read(["inventory"]).catch(() => undefined);
-          prepareFirst([...new Set(first.map(key => key === "business" ? "ledger" : key))]);
-        } else prepareFirst();
+          return prepareFirst([...new Set(first.map(key => key === "business" ? "ledger" : key))]);
+        }
+        return prepareFirst();
       });
     } else if (first.includes("ledger") && inventoryEntryRead?.current()) {
       void inventoryEntryRead.task.then(() => prepareFirst());
     } else prepareFirst();
   });
   if (later.length) queue(700, () => {
-    void Promise.resolve(pendingInboxRead()).then(() => current() ? read(later) : undefined).catch(() => undefined);
+    // 慢库存会把台账推到第二批预取窗口。只让后台请求短暂错峰，不阻塞主动导航。
+    void Promise.resolve(pendingInboxRead()).then(async () => {
+      if (!current()) return;
+      if (firstRead) await boundedWait(firstRead, 300);
+      if (current()) await read(later);
+    }).catch(() => undefined);
   });
   return () => {
     cancelled = true;

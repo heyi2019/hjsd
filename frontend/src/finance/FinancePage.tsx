@@ -57,7 +57,7 @@ const ResolveReconciliationModal = preloadablePage(() => import("./reconciliatio
 const PayrollPanel = preloadablePage(() => import("./payroll/PayrollPanel").then(module => ({ default: module.PayrollPanel })));
 
 const desktopLoading = <PageLoading />;
-const capitalLoading = <PageLoading immediate message="正在加载资本收支…" />;
+const capitalLoading = <PageLoading message="正在加载资本收支…" />;
 const mobileLoading = <>
   <div className="ui-table-loading" role="status" aria-label="正在加载资金数据">
     <div className="ui-table-skeleton" aria-hidden="true"><span /><span /><span /></div>
@@ -348,10 +348,10 @@ function FinanceContent({ mobile, active, activeTab, requestedTab, allowed, reso
         {deposit.depositOpen && <ModalLoading title="押金占用" onCancel={deposit.closeDeposit}>
           <DepositModal ctrl={deposit} />
         </ModalLoading>}
-        {transfer.transferOpen && <ModalLoading immediate title="资金账户划转" onCancel={transfer.closeTransfer}>
+        {transfer.transferOpen && <ModalLoading title="资金账户划转" onCancel={transfer.closeTransfer}>
           <TransferModal ctrl={transfer} />
         </ModalLoading>}
-        {reconciliation.reconciliationOpen && <ModalLoading immediate title="资金对账" onCancel={() => {
+        {reconciliation.reconciliationOpen && <ModalLoading title="资金对账" onCancel={() => {
           reconciliation.setReconciliationOpen(false);
           reconciliation.reconciliationForm.resetFields();
         }}>

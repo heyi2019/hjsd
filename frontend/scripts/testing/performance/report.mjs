@@ -11,7 +11,10 @@ function flags(row) {
   const items = [...row.errors];
   if (row.skeletons > 1) items.push("加载提示重复");
   if (row.phase === "回访" && row.segments?.some(s => s.type === "skeleton")) items.push("回访重现骨架");
-  if (row.blankMs >= policy.blankMs) items.push("疑似空白");
+  if (!valid(row.blankFrames) || !valid(row.blankMs)) items.push("空白缺测");
+  else if (row.blankFrames > policy.maxBlankFrames || row.blankMs > 0) {
+    items.push(row.blankMs >= policy.blankMs ? "持续空白" : "短暂空白");
+  }
   if (row.cls > policy.cls) items.push("布局偏移");
   if (row.overflow) items.push("横向溢出");
   if (row.duplicates) items.push("同参 GET 重复");
@@ -41,7 +44,7 @@ export function analyze(rows) {
     const id = next(r.round, name(r));
     const notices = flags(r);
     const page = sample(r, policy.phases[r.phase], measurement(r),
-      notices.filter(x => !["疑似空白", "布局偏移", "横向溢出"].includes(x)), id);
+      notices.filter(x => !["布局偏移", "横向溢出"].includes(x)), id);
     page.warnings = notices;
     page.row = r;
     pages.push(page);
@@ -106,12 +109,12 @@ function dailyReport(data, prior) {
     for (const [id, before] of previous) lines.push(line([id,before,"未覆盖","—"]));
   }
   lines.push("", "## 本轮明细", "", "<details><summary>页面与弹窗 · " + pages.length + " 次观察</summary>", "",
-    ...head(["端 · 中心 · 入口 · 阶段","指标","实测","目标","超出","等级与复核项","主体","数据","控件","GET","SQL","加载段","空白","CLS","含输入偏移"]));
+    ...head(["端 · 中心 · 入口 · 阶段","指标","实测","目标","超出","等级与复核项","主体","数据","控件","GET","SQL","加载段","空白帧","最长空白 ms","CLS","含输入偏移"]));
   for (const s of pages) {
     const r = s.row;
     lines.push(line([s.id, s.metric, ...fields(s), r.shell, r.data, r.ready, r.requests.length,
       r.requests.every(q => valid(q.sql)) ? r.requests.reduce((n,q) => n+q.sql,0) : null,
-      r.skeletons, r.blankMs, r.cls?.toFixed(3), r.shift?.toFixed(3)]));
+      r.skeletons, r.blankFrames, r.blankMs, r.cls?.toFixed(3), r.shift?.toFixed(3)]));
   }
   lines.push("", "</details>", "", "<details><summary>接口与 SQL · " + requests.length + " 次请求</summary>", "",
     ...head(["场景 · 路径","实测","目标","超出","等级与复核项","SQL 条数","累计 SQL","最慢 SQL","获取连接","最慢 SQL 序号","该 SQL 全代回收重叠","请求全代回收重叠"]));

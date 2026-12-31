@@ -229,6 +229,7 @@ export async function sweep(browser, options, mobile, round, rows) {
     if (options.targets.includes("workbench")) {
       current = { device, round, center: "工作台", label: "当期订单数", phase: "冷启动",
         errors: [], requests: [], duplicates: 0, keys: new Set() };
+      await page.addInitScript(observe, { phase: "冷启动" });
       const [response] = await Promise.all([
         page.waitForResponse(r => new URL(r.url()).pathname === "/api/workbench/summary" && r.ok(), { timeout: 30000 }),
         page.goto(options.origin + "/#/workbench", { waitUntil: "commit" }),
@@ -241,13 +242,14 @@ export async function sweep(browser, options, mobile, round, rows) {
         return new Promise(done => requestAnimationFrame(() => done(Math.round(performance.now()))));
       }, count, { timeout: 30000 });
       const data = await timing.jsonValue();
+      const continuity = await page.evaluate(() => window.finishAudit());
       await settle();
       if (!current.errors.length) {
         current.startupPaths = await observeStartupRequests(current);
         await settle(0);
       }
       delete current.keys;
-      rows.push({ ...current, data });
+      rows.push({ ...current, ...continuity, data });
       current = undefined;
     }
     await page.goto(options.origin + (options.targets[0] === "workbench" ? "/#/customers" : "/#/workbench"));

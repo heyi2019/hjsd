@@ -322,11 +322,15 @@ it("周期配置和默认汇总并行加载，配置确认后复用同一个请�
     renderLight(<WorkbenchPage />, { user: "admin" });
     await waitFor(() => expect(workbenchApi.summary).toHaveBeenCalledWith(undefined));
     const orders = screen.getByTestId("workbench-personal-orders");
+    expect(screen.getByText("正在更新业务指标…")).toHaveClass("ui-visually-hidden");
+    expect(screen.getByRole("button", { name: "刷新业务总览" })).toBeDisabled();
     expect(within(orders).getByText("-")).toBeInTheDocument();
     await act(async () => { finishConfig({ code: "BUSINESS_PERIOD", options: [{ value: "start_day", label: "16" }] } as never); });
     expect(workbenchApi.summary).toHaveBeenCalledTimes(1);
     await act(async () => { finishSummary(workbenchSummary({ period: currentReportPeriod(), personal_orders: 7 })); });
     expect(await within(orders).findByText("7")).toBeInTheDocument();
+    expect(screen.queryByText("正在更新业务指标…")).toBeNull();
+    expect(screen.getByRole("button", { name: "刷新业务总览" })).toBeEnabled();
     expect(workbenchApi.summary).toHaveBeenCalledTimes(1);
   });
 

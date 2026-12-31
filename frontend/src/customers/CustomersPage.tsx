@@ -118,7 +118,7 @@ function CustomersPageContent({
           ...item,
           children: <RetainedPanel active={active && activeTab === item.key}>
             {/* 客户档案接续外壳的加载提示，直到真实列表或行骨架接手。 */}
-            <Suspense fallback={<PageLoading area={openingProfiles && item.key === activeTab ? "page" : "panel"} immediate={openingProfiles && item.key === activeTab} />}>{item.children}</Suspense>
+            <Suspense fallback={<PageLoading area={openingProfiles && item.key === activeTab ? "page" : "panel"} />}>{item.children}</Suspense>
           </RetainedPanel>,
         }))}
       />

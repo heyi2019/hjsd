@@ -89,7 +89,7 @@ function AppContent() {
       return prepareOverviewEntry();
     }
     if (pathname === "/workbench") {
-      // 复用入口已有的汇总请求，消息最多让行 150ms，慢汇总不会阻塞消息。
+      // 复用入口已有的汇总请求，消息最多让行 300ms，慢汇总不会阻塞消息。
       const clearSummary = !search ? prepareSummaryEntry() : undefined;
       const clearInbox = can("notification.read") ? prepareInboxEntry(mobile, captureApiSession()) : undefined;
       return () => { clearSummary?.(); clearInbox?.(); };

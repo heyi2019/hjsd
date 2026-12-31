@@ -1,6 +1,6 @@
 import { notificationsApi, type NotificationCategory } from "@/shared/api/notifications.api";
 import { inboxSummaryHeadStart } from "../overview/summaryEntry";
-import { createEntryRead } from "@/shared/state/entryRead";
+import { boundedWait, createEntryRead } from "@/shared/state/entryRead";
 
 export const LATEST_PREVIEW_SIZE = 3;
 const PAGE_SIZE = 10;
@@ -29,14 +29,8 @@ export function prepareInboxEntry(preview: boolean, current: () => boolean) {
     if (!current() || window.location.href !== href) throw new DOMException("消息入口已切换", "AbortError");
     return load();
   }) : load();
-  const ready = new Promise<void>(resolve => {
-    const timer = window.setTimeout(resolve, 350);
-    const release = () => {
-      window.clearTimeout(timer);
-      resolve();
-    };
-    void request.then(release, release);
-  });
+  // 汇总的让行窗口不占用收件箱的 350ms。首批消息成功或失败均立即放行凭证。
+  const ready = wait ? wait.then(() => boundedWait(request, 350)) : boundedWait(request, 350);
   const settled = request.then(() => undefined, () => undefined);
   startup = { current: () => window.location.href === href && current(), ready, settled };
   void settled.then(() => { if (startup?.ready === ready) startup = undefined; });

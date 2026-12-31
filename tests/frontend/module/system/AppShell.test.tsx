@@ -351,6 +351,41 @@ it("PC 离开工作台后仅准备未访问的订单和客户，资金仍在打�
   }
 });
 
+it("工作台后台订单在途时客户预取最多再等 300ms，提前完成即放行，离开取消", async () => {
+  const { scheduleNavigationPreviews } = await import("@/app/pagePrefetch");
+  await import("@/app/navigationPreview");
+  const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+  vi.useFakeTimers();
+  try {
+    for (const mode of ["finish", "timeout", "leave"]) {
+      let finish!: () => void;
+      vi.mocked(customersApi.page).mockClear();
+      vi.mocked(ordersApi.listPage).mockClear().mockReturnValueOnce(new Promise(resolve => {
+        finish = () => resolve(pageResponse([]));
+      }));
+      const cancel = scheduleNavigationPreviews(["ledger", "customers"], () => true, true, true);
+      try {
+        await vi.advanceTimersByTimeAsync(1);
+        await vi.dynamicImportSettled();
+        expect(ordersApi.listPage).toHaveBeenCalledTimes(1);
+        await vi.advanceTimersByTimeAsync(798);
+        expect(customersApi.page).not.toHaveBeenCalled();
+        if (mode === "leave") cancel?.();
+        if (mode !== "timeout") finish();
+        await vi.advanceTimersByTimeAsync(mode === "finish" ? 1 : 201);
+        await vi.dynamicImportSettled();
+        expect(customersApi.page).toHaveBeenCalledTimes(mode === "leave" ? 0 : 1);
+      } finally {
+        cancel?.();
+        finish();
+      }
+    }
+  } finally {
+    hidden.mockRestore();
+    vi.useRealTimers();
+  }
+});
+
 it("双端收件箱已返回时仍先读库存，等待期间离开不挂载表单或补读订单", async () => {
   const { scheduleNavigationPreviews } = await import("@/app/pagePrefetch");
   await import("@/app/navigationPreview");

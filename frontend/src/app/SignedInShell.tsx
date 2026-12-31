@@ -345,7 +345,7 @@ export function SignedInShell({ mobile }: { mobile: boolean }) {
               <H5TopbarContext.Provider key={key} value={topbar}>
                 {topbar && key === "operations" && <H5PageHeader title="经营中心"
                   parent={fromWorkbench ? "/workbench" : "/me"} parentLabel={fromWorkbench ? "工作台" : "我的"} />}
-                <Suspense fallback={isActive ? <PageLoading area="page" immediate={key === "customers"} /> : null}>
+                <Suspense fallback={isActive ? <PageLoading area="page" /> : null}>
                   {key === "customers" ? <CustomerListReadiness.Provider value={setCustomerReady}>{page}</CustomerListReadiness.Provider> : page}
                 </Suspense>
               </H5TopbarContext.Provider>

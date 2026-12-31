@@ -219,7 +219,9 @@ def commission_reconciliation(
             select(User.id, User.display_name, User.username, User.is_active).where(User.id.in_(person_ids)).order_by(User.id)
         )
     ] if person_ids else []
-    person_names = {person["user_id"]: person["user_name"] for person in people}
+    # 人员调离后仍须保留本工作室的金额，禁止跨工作室补查姓名或加入人员选项。
+    person_names = dict.fromkeys(person_ids, "人员不可见")
+    person_names.update({person["user_id"]: person["user_name"] for person in people})
     if user_id is not None:
         rows = [row for row in rows if row[0].user_id == user_id]
 

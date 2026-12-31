@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { profitAllocationResponse } from "../../../fixtures/shared/api/api-responses";
 import { navItem } from "../../support/api-stub";
 import { installUiMock } from "../../support/ui-mock";
 import { uiResponse } from "../../support/ui-data";
@@ -166,5 +167,42 @@ test("PC 和 H5 切换工作室后返回工作台并按新工作室重新读取�
     await expect(personalOrders).not.toContainText("137");
     if (width === 390) await me.click();
     await expect(page.getByRole("button", { name: "切换工作室，当前工作室乙" })).toBeVisible();
+  }
+});
+
+test("PC 和 H5 分润直达按查看与管理权限区分读取、编辑及取消", { tag: "@mock-ui" }, async ({ page }) => {
+  const path = "business/ledger?allocation_order_id=13";
+  const saved = profitAllocationResponse([
+    { id: 1, order_id: 13, user_id: 9, role: "SALES", allocation_type: "SELL", allocation_rate: "60", allocation_amount: "30.00" },
+    { id: 2, order_id: 13, user_id: null, role: "OWNER", allocation_type: "COMPANY", allocation_rate: "40", allocation_amount: "20.00" },
+  ], { revision: "saved", order_profit: "50.00", allocatable_profit: "30.00" });
+  const requests: string[] = [];
+  await page.route("**/api/users/options*", route => route.fulfill({ json: [
+    { id: 9, username: "staff9", display_name: "测试经办人", is_active: true },
+  ] }));
+  await page.route("**/api/orders/13/profit-allocations*", route => {
+    requests.push(route.request().method());
+    return route.fulfill({ json: saved });
+  });
+  const dialog = page.getByRole("dialog").first();
+  const edit = dialog.getByRole("button", { name: /^编\s*辑$/ });
+  const cancel = dialog.getByRole("button", { name: "取消分润", exact: true });
+  for (const width of [1366, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    requests.length = 0;
+    await openAs(page, path, ["order.read", "order.allocation.manage"]);
+    await expect(page.getByText("HS0010", { exact: true }).first()).toBeVisible();
+    await expect(dialog).toHaveCount(0);
+    expect(requests).toEqual([]);
+    await openAs(page, path, ["order.read", "order.allocation.read"]);
+    await expect(dialog.getByText("查看订单详情", { exact: true })).toBeVisible();
+    await expect(edit).toHaveCount(0);
+    await expect(cancel).toHaveCount(0);
+    await openAs(page, path, ["order.read", "order.allocation.read", "order.allocation.manage"]);
+    await expect(edit).toBeVisible();
+    await cancel.click();
+    await page.getByRole("button", { name: "保留分润", exact: true }).click();
+    await expect(cancel).toBeVisible();
+    expect(requests).toEqual(["GET", "GET"]);
   }
 });

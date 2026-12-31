@@ -531,3 +531,96 @@ def test_saved_share_after_operator_edit(seeded_client, seeded_db, headers):
     assert view["items"] == old["items"]
     assert seeded_client.put(url, headers=headers, json={
         "items": items, "amounts_changed": False, "expected_revision": old["revision"]}).status_code == 409
+
+
+@pytest.mark.parametrize("missing", ["order.read", "order.allocation.read", "order.allocation.manage", "finance.detail.read", None])
+def test_allocation_permission_boundaries(seeded_client, seeded_db, monkeypatch, missing):
+    """单笔查看、换算、修改、取消分别校验，缺整单分润或财务范围时审计与导出不披露明细。"""
+    from app.business.shared.order_detail.view.execution_export import load_order_execution_details_for_export
+    from app.core.security import CurrentUser
+    from app.settings.auth.session import get_current_user
+
+    oid = _order_with_profit(seeded_db)
+    policy_allocations.set_allocations(seeded_db, oid, items=[{"user_id": 2, "allocation_rate": "60"}])
+    seeded_db.commit()
+    grants = {"order.read", "order.allocation.read", "order.allocation.manage", "finance.read",
+              "finance.detail.read", "audit.read", "notification.read", "notification.profit"}
+    user = CurrentUser(id=1, username="staff", permissions=frozenset(grants - {missing}),
+                       pool_ids=frozenset({1}), owner_scope="ALL", legacy_grants=False)
+    monkeypatch.setitem(seeded_client.app.dependency_overrides, get_current_user, lambda: user)
+    read = missing not in {"order.read", "order.allocation.read"}
+    edit = read and missing != "order.allocation.manage"
+    show_audit = read and missing != "finance.detail.read"
+    url = f"/api/orders/{oid}/profit-allocations"
+    response = seeded_client.get(url)
+    assert response.status_code == (200 if read else 403)
+    audit = seeded_client.get("/api/audit-logs", params={"action": "PROFIT_ALLOCATION_SET"})
+    assert audit.status_code == 200
+    assert audit.json()["total"] == int(show_audit)
+    if missing != "order.read":
+        detail = seeded_client.get(f"/api/orders/{oid}/execution-detail")
+        assert detail.status_code == 200
+        assert ("设置分润" in detail.text) == show_audit
+        exported, = load_order_execution_details_for_export(seeded_db, [oid], user)
+        assert any(row.category == "ALLOCATION" for row in exported.detail_view.execution_rows) == show_audit
+    if not read:
+        assert seeded_client.get("/api/notifications/pending-order").status_code == 403
+    for path in ("commission", "commission/export.csv"):
+        assert seeded_client.get(f"/api/reports/{path}").status_code == 403
+    converted = seeded_client.post(url + "/convert", json={"direction": "RATE_TO_AMOUNT", "value": "10"})
+    assert converted.status_code == (200 if edit else 403)
+    changed = seeded_client.put(url, json={"items": [{"user_id": 3, "allocation_rate": "60"}],
+                                          "expected_revision": response.json().get("revision", "denied")})
+    assert changed.status_code == (200 if edit else 403)
+    cancelled = seeded_client.put(url, json={"cancel": True, "expected_revision": changed.json().get("revision", "denied")})
+    assert cancelled.status_code == (200 if edit else 403)
+    logs = seeded_db.scalars(select(AuditLog).where(AuditLog.action == "PROFIT_ALLOCATION_SET")).all()
+    assert len(logs) == (3 if edit else 1)
+
+
+def test_allocation_studio_isolation(seeded_client, seeded_db, headers):
+    """切换工作室后，已有订单号、版本和缓存不能用于读取或修改另一工作室的分润。"""
+    from app.core.tokens import build_access_token
+    from app.domain.users import User
+    from app.settings.auth.session import current_for_account
+    from app.shared.team_scope import reset_scope
+
+    oid = _order_with_profit(seeded_db)
+    policy_allocations.set_allocations(seeded_db, oid, items=[{"user_id": 1, "allocation_rate": "60"}])
+    seeded_db.commit()
+    teams = []
+    for name in ("分润甲", "分润乙"):
+        response = seeded_client.post("/api/teams", headers=headers, json={"name": name})
+        assert response.status_code == 201, response.text
+        teams.append(response.json()["id"])
+        reset_scope(seeded_db)
+    seeded_db.expire_all()
+    actor = seeded_db.get(User, 1)
+    actor.role = "CUSTOM_SUPER_ADMIN"
+    actor.team_ids = []
+    actor.display_name = "其他工作室姓名"
+    seeded_db.commit()
+    token = build_access_token(current_for_account(actor, seeded_db), password_hash=actor.password_hash)
+    home, other = [{"Authorization": f"Bearer {token}", "X-Team-Id": str(team)} for team in teams]
+    url = f"/api/orders/{oid}/profit-allocations"
+    original = seeded_client.get(url, headers=home)
+    assert original.status_code == 200
+    revision = original.json()["revision"]
+    assert seeded_client.get(url, headers=other).status_code == 404
+    for body in ({"cancel": True}, {"items": [{"user_id": 1, "allocation_rate": "60"}]}):
+        assert seeded_client.put(url, headers=other, json={**body, "expected_revision": revision}).status_code == 404
+    for h, expected in ((other, 0), (home, 1)):
+        audit = seeded_client.get("/api/audit-logs", params={"action": "PROFIT_ALLOCATION_SET"}, headers=h)
+        assert audit.status_code == 200 and audit.json()["total"] == expected
+        report = seeded_client.get("/api/reports/commission", params={"all_people": True}, headers=h)
+        assert report.status_code == 200 and len(report.json()["order_groups"]) == expected
+        csv = seeded_client.get("/api/reports/commission/export.csv", params={"all_people": True}, headers=h)
+        assert csv.status_code == 200 and "其他工作室姓名" not in csv.text
+        assert ("人员不可见" in csv.text) == bool(expected)
+        if expected:
+            data = report.json()
+            assert data["people"] == []
+            summary, = data["people_summary"]
+            assert summary["user_name"] == "人员不可见" and Decimal(summary["profit_base"]) == Decimal("300")
+            assert "其他工作室姓名" not in report.text
+    assert seeded_client.get(url, headers=home).json()["revision"] == revision

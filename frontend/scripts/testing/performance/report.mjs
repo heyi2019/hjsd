@@ -66,7 +66,14 @@ function totals(samples, type, device) {
 }
 
 const problem = s => s.failed || s.excess > 0 || s.warnings.length;
-const description = s => [s.grade, ...s.warnings].join("、");
+const description = s => {
+  const q = s.request;
+  const notes = [s.grade, ...s.warnings];
+  if (q?.slowestMs > policy.sql.slowestMs && q.slowestIndex && valid(q.slowestGcMs)) {
+    notes.push("第 " + q.slowestIndex + " 条 SQL 与全代回收重叠 " + q.slowestGcMs + " ms");
+  }
+  return notes.join("、");
+};
 const fields = s => [s.value, s.limit, s.excess, description(s)];
 
 function dailyReport(data, prior) {
@@ -107,10 +114,10 @@ function dailyReport(data, prior) {
       r.skeletons, r.blankMs, r.cls?.toFixed(3), r.shift?.toFixed(3)]));
   }
   lines.push("", "</details>", "", "<details><summary>接口与 SQL · " + requests.length + " 次请求</summary>", "",
-    ...head(["场景 · 路径","实测","目标","超出","等级与复核项","SQL 条数","累计 SQL","最慢 SQL","获取连接"]));
+    ...head(["场景 · 路径","实测","目标","超出","等级与复核项","SQL 条数","累计 SQL","最慢 SQL","获取连接","最慢 SQL 序号","该 SQL 全代回收重叠","请求全代回收重叠"]));
   for (const s of requests) {
     const q = s.request;
-    lines.push(line([s.id,...fields(s),q.sql,q.dbMs,q.slowestMs,q.checkoutMs]));
+    lines.push(line([s.id,...fields(s),q.sql,q.dbMs,q.slowestMs,q.checkoutMs,q.slowestIndex,q.slowestGcMs,q.gcMs]));
   }
   return [...lines,"","</details>"];
 }

@@ -48,7 +48,11 @@ def serve():
 
     @event.listens_for(engine, "before_cursor_execute")
     def start_query(conn, cursor, statement, params, context, many):
-        context.audit_start = perf_counter()
+        if (stats := current.get()) is not None:
+            stats["started"] += 1
+            context.audit_index = stats["started"]
+            context.audit_gc = gc_total
+            context.audit_start = perf_counter()
 
     @event.listens_for(engine, "after_cursor_execute")
     def finish_query(conn, cursor, statement, params, context, many):
@@ -56,7 +60,10 @@ def serve():
             elapsed = perf_counter() - context.audit_start
             stats["count"] += 1
             stats["total"] += elapsed
-            stats["slowest"] = max(stats["slowest"], elapsed)
+            if elapsed > stats["slowest"] or not stats["index"]:
+                stats["slowest"] = elapsed
+                stats["index"] = context.audit_index
+                stats["slowest_gc"] = gc_total - context.audit_gc
 
     # 只观察进程级全代回收。并发请求可同时重叠同一段暂停，不从耗时中扣除。
     gc_start = gc_total = 0.0
@@ -76,7 +83,7 @@ def serve():
         if (request.method != "GET" or not request.url.path.startswith("/api/")
                 or request.headers.get("x-audit-key") != secret):
             return Response(status_code=403)
-        stats = dict(count=0, total=0.0, slowest=0.0, checkout=0.0)
+        stats = dict(started=0, count=0, total=0.0, slowest=0.0, index=0, slowest_gc=0.0, checkout=0.0)
         token = current.set(stats)
         previous_gc = gc_total
         start = perf_counter()
@@ -88,6 +95,10 @@ def serve():
             response.headers["x-audit-checkout-ms"] = f"{stats['checkout'] * 1000:.2f}"
             response.headers["x-audit-ms"] = f"{(perf_counter() - start) * 1000:.2f}"
             overlap = gc_total - previous_gc
+            response.headers["x-audit-gc-ms"] = f"{overlap * 1000:.2f}"
+            if stats["index"]:
+                response.headers["x-audit-slowest-index"] = str(stats["index"])
+                response.headers["x-audit-slowest-gc-ms"] = f"{stats['slowest_gc'] * 1000:.2f}"
             if overlap > 0:
                 template = getattr(request.scope.get("route"), "path", "unknown")
                 print(f"全代回收重叠 {template} {overlap * 1000:.2f}ms，请求 {response.headers['x-audit-ms']}ms",

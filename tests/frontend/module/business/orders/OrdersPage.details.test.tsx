@@ -1,3 +1,4 @@
+import { profitAllocationApi } from "@/shared/api/profitAllocation.api";
 import { ui, setupOrderLedger, openLedger } from "@fixtures/business/orders/orderLedgerSetup";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -47,7 +48,7 @@ describe("OrdersPage：四类订单台账", () => {
       ...media, media: query, matches: query.includes("(max-width: 640px)"),
     }));
     onTestFinished(() => match.mockRestore());
-    setupLedgerApi([{ ...orders[0], account_id: 1 }]);
+    setupLedgerApi([{ ...orders[0], account_id: 1, outbound_at: "2026-11-05T12:10:00" }]);
     vi.mocked(ordersApi.executionDetail).mockResolvedValue({
       account: { id: 1, stock_no: "KU_00001", game_account: "seller-001", status: "WAITING" },
       orders: [{ order_id: 1, order_no: "HS-2026-0001", order_type: "HS", status: "ACTIVE", events: [], active_consignments: [] }],
@@ -63,6 +64,9 @@ describe("OrdersPage：四类订单台账", () => {
     expect(ordersApi.executionDetail).not.toHaveBeenCalled();
     await ui.click(entry);
     expect(await screen.findByText("交付信息", { selector: "summary" })).toBeVisible();
+    expect(screen.queryByText("更多订单信息")).not.toBeInTheDocument();
+    expect(screen.getByText("出库时间")).toBeVisible();
+    expect(screen.getByText("分润信息")).toBeVisible();
     expect(ordersApi.executionDetail).toHaveBeenCalledTimes(1);
     await ui.click(screen.getByRole("button", { name: "返回订单列表" }));
     expect(await screen.findByRole("button", { name: /HS-2026-0001/ })).toBe(entry);
@@ -139,12 +143,18 @@ describe("OrdersPage：四类订单台账", () => {
     const row = screen.getAllByText("HS-2026-0001").find((element) => element.closest("tr"))!.closest("tr")!;
     fireEvent.click(row.querySelector(".ant-table-row-expand-icon") as Element);
 
-    // 与库存中心同一套详情：六个板块整块出现，而非订单摘要。
+    // 与库存中心同一套详情：按权限展示详情分区，而非订单摘要。
     expect(await screen.findByText("游戏账号信息")).toBeInTheDocument();
     expect(screen.getByText("运营信息")).toBeInTheDocument();
     expect(screen.getByText("资金明细")).toBeInTheDocument();
     expect(screen.getByText("操作明细")).toBeInTheDocument();
     expect(screen.getByText("参与方信息")).toBeInTheDocument();
+    expect(screen.getByText("分润信息")).toBeInTheDocument();
+    vi.mocked(profitAllocationApi.allocations).mockResolvedValueOnce({
+      items: [], order_profit: "80.00", allocation_allowed: false, allocation_block_reason: "分期尚未结清",
+    } as never);
+    await ui.click(screen.getByRole("button", { name: "展开分润信息" }));
+    expect(await screen.findByText("分期尚未结清")).toBeVisible();
     expect(vi.mocked(ordersApi.executionDetail)).toHaveBeenCalledWith(1, { imagePreviews: true });
   });
 
@@ -369,8 +379,9 @@ describe("订单台账统一编辑入口（#15 需求1）", () => {
     const flow = { flow_no: "SR00123", pool_id: 1, occurred_on: "2026-10-03", direction: "IN", category: "OTHER", source_type: "MANUAL", amount: "25.00", operator: "admin" };
     vi.mocked(ordersApi.get).mockResolvedValueOnce({ ...row, cashflows: [] })
       .mockResolvedValueOnce({ ...row, cashflows: [flow] });
-    const { rerender } = renderLight(<UnboundOrderDetail orderId={row.id} ledgerRow={row} />);
+    const { rerender } = renderLight(<UnboundOrderDetail orderId={row.id} ledgerRow={row} />, { user: "viewer" });
     await screen.findByText("资金明细");
+    expect(screen.queryByText("分润信息")).not.toBeInTheDocument();
     rerender(<UnboundOrderDetail orderId={row.id} ledgerRow={{ ...row }} />);
     expect(await screen.findByText("SR00123")).toBeInTheDocument();
   });
@@ -386,6 +397,7 @@ describe("订单台账统一编辑入口（#15 需求1）", () => {
     ]);
     renderLight(<UnboundOrderDetail orderId={2} />, { user: "admin" });
     expect(await screen.findByText("历史账号")).toBeInTheDocument();
+    expect(screen.getByText("分润信息")).toBeVisible();
     expect(await screen.findByText(/字段配置加载失败/)).toBeInTheDocument();
     await ui.click(screen.getByRole("button", { name: "重新加载" }));
     expect(await screen.findByText("核对状态")).toBeInTheDocument();

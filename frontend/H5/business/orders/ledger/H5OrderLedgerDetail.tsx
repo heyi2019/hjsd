@@ -11,8 +11,7 @@ import { ErrorBanner } from "@/shared/ui/ErrorBanner";
 import { H5DetailPage } from "@h5/shared/ui/H5DetailPage";
 import { useH5ListParent } from "@h5/shared/ui/useH5ListNavigation";
 import { H5LedgerSummary, renderLedgerActions } from "@h5/business/shared/order_detail/H5LedgerSummary";
-import { H5Disclosure } from "@h5/shared/ui/H5Disclosure";
-import { fieldsOf, isActionColumn, RecordFields, summaryFields } from "@h5/shared/ui/H5TableRecord";
+import { fieldsOf, isActionColumn, summaryFields } from "@h5/shared/ui/H5TableRecord";
 import { columnKey } from "@/shared/lib/lists/listColumns";
 import type { useLedgerInlineEdit } from "@/business/orders/ledger/actions/useLedgerInlineEdit";
 import "./H5OrderLedgerDetail.css";
@@ -78,8 +77,8 @@ export function H5OrderLedgerDetail({ orderId, orders, listLoading, columns, edi
   const fields = fieldsOf(columns).filter(field => !isActionColumn(field) && columnKey(field) !== "operation_operator");
   const orderSummaryKeys = accountSummaryKeys(order);
   const visible = new Set(fields.map(columnKey));
-  const primaryFields = summaryFields(fields, SUMMARY_FIELDS);
-  const otherFields = fields.filter(field => !primaryFields.includes(field) && !orderSummaryKeys.includes(columnKey(field)));
+  const primaryFields = summaryFields(fields, order?.outbound_at && order.outbound_at !== order.sale_at
+    ? [...SUMMARY_FIELDS, "outbound_at"] : SUMMARY_FIELDS);
   const summaryColumns = primaryFields.map(field => {
     switch (columnKey(field)) {
       case "sale_operator": return { ...field, title: "售出操作人" };
@@ -121,9 +120,6 @@ export function H5OrderLedgerDetail({ orderId, orders, listLoading, columns, edi
         {canShowDetail ? <div className="orders-ledger-h5-detail__body">{renderDetail(order)}</div>
           : loadingDetail ? <DetailLoading compact message="正在加载订单明细…" />
           : <ErrorBanner error={{ message: "订单执行详情加载失败" }} onRetry={() => { void editor.loadLedgerDetail(order, true); }} />}
-        {otherFields.length > 0 && (canShowDetail || !loadingDetail) && <H5Disclosure key={orderId} defaultOpen className="h5-detail-group" summary="更多订单信息">
-          <RecordFields className="h5-detail-fields" fields={otherFields} row={order} index={0} />
-        </H5Disclosure>}
       </>}
     </H5DetailPage>
   );

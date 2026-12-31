@@ -15,3 +15,15 @@
   color: var(--color-primary-text);
   background: var(--h5-accent-soft);
 }
+
+.h5-detail-table.order-allocation-table {
+  --h5-detail-table-min-width: 100%;
+  --h5-detail-table-font: 400 var(--fs-14) / 1.5 var(--font-sans);
+
+  .ant-table-thead { --h5-detail-table-font: var(--font-caption); }
+
+  .ant-table-row > td.ant-table-cell:first-child {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}

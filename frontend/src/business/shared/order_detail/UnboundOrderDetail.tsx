@@ -1,3 +1,4 @@
+import { OrderDetailAllocationSection } from "./OrderDetailAllocationSection";
 import { DetailLoading } from "@/shared/ui/PageLoading";
 import { OrderProofFiles } from "./OrderProofFiles";
 import { DesktopOrderDetail, type DesktopOrderDetailSummary } from "./DesktopOrderDetail";
@@ -87,6 +88,7 @@ export function UnboundOrderDetail({ orderId, initialOrder, ledgerRow, desktopSu
       <Typography.Text strong>自定义信息</Typography.Text>
       {renderFields(extraFields)}
     </> : null}
+    <OrderDetailAllocationSection key={orderId} orderId={orderId} refreshKey={order} />
     <Typography.Text strong>操作明细</Typography.Text>
     <DataTable<OrderEvent> size="small" rowKey="event_no" rows={order.events ?? []} pageSize={10} total={order.events?.length ?? 0} h5Summary={["event_type", "amount", "occurred_on"]} columns={[
       { title: "动作", dataIndex: "event_type", render: (value: string) => configurableLabel("ORDER_EVENT_TYPE", value) },

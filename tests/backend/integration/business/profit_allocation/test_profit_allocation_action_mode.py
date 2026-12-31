@@ -302,6 +302,9 @@ def test_saved_recipients_and_percentage_audit_survive_unchanged_form(seeded_cli
     view = seeded_client.get(url, headers=headers).json()
     assert view["action_candidates"]["OPERATION"] == [1]
     assert view["form_rows"][2]["employee_ids"] == [2]
+    assert {row["allocation_type"]: Decimal(row["effective_rate"]) for row in view["items"]} == {
+        "BUY": 30, "SELL": 20, "OPERATION": 10, "COMPANY": 40,
+    }
     assert view["remainder_recipient"] == {"allocation_type": "OPERATION", "user_id": 2}
     assert [Decimal(row["allocation_amount"]) for row in view["form_rows"][:3]] == [
         Decimal("262.50"), Decimal("175.00"), Decimal("87.50")]

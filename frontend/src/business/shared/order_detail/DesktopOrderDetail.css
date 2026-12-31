@@ -94,12 +94,12 @@
     border-radius: 12px;
     margin: 0;
   }
-  :is(.order-detail__section--profile, .order-detail__section--finance, .order-detail__section--party) {
+  :is(.order-detail__section--profile, .order-detail__section--finance, .order-detail__section--allocation, .order-detail__section--party) {
     margin-bottom: -10px;
     border-end-start-radius: 0;
     border-end-end-radius: 0;
   }
-  :is(.order-detail__section--delivery, .order-detail__section--party, .order-detail__section--execution) {
+  :is(.order-detail__section--delivery, .order-detail__section--allocation, .order-detail__section--party, .order-detail__section--execution) {
     border-start-start-radius: 0;
     border-start-end-radius: 0;
     border-top: 0;

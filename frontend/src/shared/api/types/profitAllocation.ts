@@ -7,6 +7,7 @@ export interface ProfitAllocation {
   role: string;
   allocation_type?: "BUY" | "SELL" | "OPERATION" | "COMPANY" | null;
   allocation_rate: string;
+  effective_rate?: string;
   allocation_amount?: string;
   total_rate?: string;
   total_amount?: string;

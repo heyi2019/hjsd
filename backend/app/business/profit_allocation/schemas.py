@@ -97,6 +97,7 @@ class ProfitAllocationOut(BaseModel):
     role: str
     allocation_type: str | None = None
     allocation_rate: Decimal
+    effective_rate: Decimal
     allocation_amount: Decimal = Decimal("0")
     total_rate: Decimal
     total_amount: Decimal = Decimal("0")

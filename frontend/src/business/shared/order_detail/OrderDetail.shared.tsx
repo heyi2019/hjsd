@@ -1,5 +1,5 @@
 import { useContext } from "react";
-import { IdcardOutlined, SwapOutlined, LineChartOutlined, WalletOutlined, TeamOutlined, HistoryOutlined } from "@ant-design/icons";
+import { IdcardOutlined, SwapOutlined, LineChartOutlined, WalletOutlined, PieChartOutlined, TeamOutlined, HistoryOutlined } from "@ant-design/icons";
 import { DesktopOrderDetailContext } from "./DesktopOrderDetail";
 import type { ReactNode } from "react";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
@@ -148,7 +148,7 @@ export function canEditCashflowAmount(event: AccountExecutionEvent, order?: Acco
 /** 手机端的操作按钮放在展开区内，避免点击操作时切换折叠状态。 */
 const sectionIcons = {
   游戏账号信息: IdcardOutlined, 交付信息: SwapOutlined, 运营信息: LineChartOutlined,
-  资金明细: WalletOutlined, 参与方信息: TeamOutlined, 操作明细: HistoryOutlined,
+  资金明细: WalletOutlined, 参与方信息: TeamOutlined, 分润信息: PieChartOutlined, 操作明细: HistoryOutlined,
 };
 
 export function OrderDetailSection({ title, label = title, className, aside, titleHelp, mobileLazy, children }: {

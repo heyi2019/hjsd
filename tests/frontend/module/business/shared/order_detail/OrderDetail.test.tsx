@@ -1,3 +1,4 @@
+import { profitAllocationApi } from "@/shared/api/profitAllocation.api";
 import { employeesApi } from "@/shared/api/org.api";
 import { useRef } from "react";
 import { OrderDetailLauncher, type OrderDetailHandle } from "@/business/shared/order_detail/OrderDetailLauncher";
@@ -356,7 +357,7 @@ describe("OrderDetail", () => {
     expect(ordersApi.ledgerRow).toHaveBeenCalledTimes(1);
   });
 
-  it("手机详情默认收起五个分区，首次展开资金才读取，同单保留选择，切单恢复默认", async () => {
+  it("手机详情默认收起六个分区，首次展开资金才读取，同单保留选择，切单恢复默认", async () => {
     const media = window.matchMedia("(max-width: 640px)");
     vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
       ...media, media: query, matches: query.includes("(max-width: 640px)"),
@@ -369,17 +370,27 @@ describe("OrderDetail", () => {
       detail_view: { execution_rows: [], operation_rows: [], finance_rows: [], lifecycle: {}, order_notes: "", parties: [], extras: [] },
       finance_summary: { cashflow_income: "0", rebate_income: "0", total_income: "0", total_expense: "0", net_amount: "0" },
     }} />;
+    const allocations = vi.spyOn(profitAllocationApi, "allocations").mockResolvedValue({
+      order_profit: "100", profit_rule: "profit_allocation_rule_02",
+      items: [{ id: 5, order_id: 1, user_id: null, effective_rate: "35", allocation_rate: "0", allocation_amount: "35" }],
+    } as never);
     const { rerender } = renderLight(view(1), { user: "admin" });
     const section = (name: string) => screen.getByText(name, { selector: "summary" });
     const expectDefaults = () => {
       expect(screen.getByRole("button", { name: "收起资料" })).toHaveAttribute("aria-expanded", "true");
       expect(screen.getByText("68213579")).toBeVisible();
-      for (const title of ["交付信息", "运营信息", "资金明细", "参与方信息", "操作明细"]) {
+      for (const title of ["交付信息", "运营信息", "资金明细", "参与方信息", "分润信息", "操作明细"]) {
         expect(section(title).closest("details")).not.toHaveAttribute("open");
       }
     };
     await settleFieldConfig();
     expectDefaults();
+    expect(allocations).not.toHaveBeenCalled();
+    await userEvent.click(section("分润信息"));
+    expect(await screen.findByText("35.00%")).toBeVisible();
+    expect(screen.getByText("¥35.00")).toHaveClass("ui-money");
+    expect(screen.getByRole("columnheader", { name: "分润对象" })).toBeVisible();
+    expect(allocations).toHaveBeenCalledWith(1);
     expect(orderCashflowsApi.listDetails).not.toHaveBeenCalled();
     await userEvent.click(section("资金明细"));
     await waitFor(() => expect(orderCashflowsApi.listDetails).toHaveBeenCalledTimes(1));
@@ -397,8 +408,14 @@ describe("OrderDetail", () => {
     await userEvent.click(section("运营信息"));
     await userEvent.click(section("操作明细"));
     await userEvent.click(screen.getByRole("button", { name: "收起资料" }));
+    allocations.mockRejectedValueOnce(new Error("临时故障"));
     rerender(view(1));
     await settleFieldConfig();
+    expect(await screen.findByText(/当前显示上次分润数据/)).toBeVisible();
+    expect(screen.getByText("¥35.00")).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "重新加载" }));
+    await waitFor(() => expect(allocations).toHaveBeenCalledTimes(3));
+    expect(screen.queryByText(/当前显示上次分润数据/)).not.toBeInTheDocument();
     expect(section("操作明细").closest("details")).toHaveAttribute("open");
     expect(section("运营信息").closest("details")).toHaveAttribute("open");
     expect(section("资金明细").closest("details")).toHaveAttribute("open");

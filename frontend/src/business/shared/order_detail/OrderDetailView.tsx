@@ -21,6 +21,7 @@ import { OrderDetailFinanceSection } from "./OrderDetailFinanceSection";
 import { OrderDetailOperationSection } from "./OrderDetailOperationSection";
 import { activeConsignmentListings } from "../operations/consignment/consignment-logic";
 import { OrderDetailProfileSection } from "./profile/OrderDetailProfileSection";
+import { OrderDetailAllocationSection } from "./OrderDetailAllocationSection";
 import { OrderDetailPartySection } from "./parties/OrderDetailPartySection";
 import type {
   OrderDetailMeta,
@@ -211,6 +212,8 @@ export function OrderDetailView({
     );
   }
 
+  const allocation = cashflowOrderId != null && <OrderDetailAllocationSection key={cashflowOrderId}
+    orderId={cashflowOrderId} employees={employees} refreshKey={detail} />;
   const renderSections = () => (
     <>
       <OrderDetailDeliverySection meta={meta} detail={detail} account={account} employees={employees} operatorUsername={operatorUsername} />
@@ -223,7 +226,7 @@ export function OrderDetailView({
         orderExtras={meta.orderExtras}
         employees={employees}
       />
-      <OrderDetailPartySection meta={meta} />
+      <OrderDetailPartySection meta={meta} />{allocation}
       <OrderDetailExecutionSection rows={executionRows} employees={employees} operatorUsername={operatorUsername} />
     </>
   );
@@ -255,7 +258,7 @@ export function OrderDetailView({
           <OrderDetailExecutionSection rows={executionRows} employees={employees} operatorUsername={operatorUsername} /></>}
         {desktopTab === "profile" && profile}
         {desktopTab === "delivery" && <><OrderDetailDeliverySection meta={meta} detail={detail} account={account} employees={employees} operatorUsername={operatorUsername} />
-          <OrderDetailPartySection meta={meta} /></>}
+          <OrderDetailPartySection meta={meta} />{allocation}</>}
       </>}
       </FieldConfigLoadingGroup>
     </div>

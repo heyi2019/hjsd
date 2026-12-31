@@ -5,7 +5,7 @@
     "workbench/售出消息",
     "workbench/库存消息",
     "workbench/合约消息",
-    "workbench/押金消息",
+    "workbench/资金消息",
     "business",
     "business/库存中心",
     "business/订单台账",

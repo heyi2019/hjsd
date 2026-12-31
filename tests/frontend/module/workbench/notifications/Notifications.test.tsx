@@ -3,7 +3,6 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { act } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLightWithPeriod as renderLight } from "@fixtures/shared/render";
-import { ProofReminder } from "@/workbench/overview/ProofReminder";
 import { proofChecksApi } from "@/shared/api/proofChecks.api";
 import { WorkbenchPage } from "@/workbench/WorkbenchPage";
 import { prepareInboxEntry, readInboxPage } from "@/workbench/notifications/inboxEntry";
@@ -225,8 +224,8 @@ it("消息分类展示最新、售出和库存", async () => {
     await waitFor(() => expect(notificationsApi.list).toHaveBeenCalledWith(expect.objectContaining({ category: "inventory" })));
     fireEvent.click(screen.getByRole("tab", { name: "合约消息" }));
     await waitFor(() => expect(notificationsApi.list).toHaveBeenCalledWith(expect.objectContaining({ category: "contract" })));
-    fireEvent.click(screen.getByRole("tab", { name: "押金消息" }));
-    await waitFor(() => expect(notificationsApi.list).toHaveBeenCalledWith(expect.objectContaining({ category: "deposit" })));
+    fireEvent.click(screen.getByRole("tab", { name: "资金消息" }));
+    await waitFor(() => expect(notificationsApi.list).toHaveBeenCalledWith(expect.objectContaining({ category: "funds" })));
     expect(notificationsApi.syncReminders).toHaveBeenCalledTimes(1);
     view.unmount();
     vi.mocked(notificationsApi.syncReminders).mockClear().mockRejectedValueOnce(new Error("网络不可用"));
@@ -790,11 +789,11 @@ it("待配置通知订单不可见时提示且不跳转", async () => {
 
 it("凭证异常为零时没有工作台提醒，有异常才显示数量及核对入口", async () => {
   const navigate = vi.fn();
-  const view = renderLight(<ProofReminder navigate={navigate} />, { user: "admin" });
+  const view = renderLight(<Notifications onPartyNavigate={navigate} />, { user: "admin" });
   await act(async () => { await Promise.resolve(); });
   expect(screen.queryByText("去核对")).not.toBeInTheDocument();
   vi.mocked(proofChecksApi.count).mockResolvedValueOnce(2);
-  view.rerender(<ProofReminder key="new" navigate={navigate} />);
+  view.rerender(<Notifications key="new" onPartyNavigate={navigate} />);
   fireEvent.click(await screen.findByText("去核对"));
   expect(screen.getByText("2 笔支付凭证异常待核实")).toBeInTheDocument();
   expect(navigate).toHaveBeenCalledWith("/funds?tab=reconciliations&proof=all");
@@ -811,12 +810,12 @@ it("缺少核实权限时工作台不查询凭证异常笔数", async () => {
 it("凭证异常计数失败时不展示旧提醒，重新进入可恢复", async () => {
   const navigate = vi.fn();
   vi.mocked(proofChecksApi.count).mockResolvedValueOnce(2).mockRejectedValueOnce(new Error("不可用")).mockResolvedValueOnce(1);
-  const view = renderLight(<ProofReminder navigate={navigate} />, { user: "admin" });
+  const view = renderLight(<Notifications onPartyNavigate={navigate} />, { user: "admin" });
   expect(await screen.findByText("2 笔支付凭证异常待核实")).toBeInTheDocument();
-  view.rerender(<ProofReminder key="failed" navigate={navigate} />);
+  view.rerender(<Notifications key="failed" onPartyNavigate={navigate} />);
   await act(async () => { await Promise.resolve(); });
   expect(screen.queryByText("去核对")).not.toBeInTheDocument();
-  view.rerender(<ProofReminder key="retry" navigate={navigate} />);
+  view.rerender(<Notifications key="retry" onPartyNavigate={navigate} />);
   expect(await screen.findByText("1 笔支付凭证异常待核实")).toBeInTheDocument();
 });
 

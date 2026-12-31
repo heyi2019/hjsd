@@ -99,6 +99,8 @@ def _notification_query(recipient_user_id: int, *, category: str):
         stmt = stmt.where(Notification.notification_type.in_([PROFIT_PENDING, PROFIT_ALLOCATED, PROFIT_REMOVED]))
     elif category == "inventory":
         stmt = stmt.where(Notification.notification_type == INVENTORY_AGING)
+    elif category == "funds":
+        stmt = stmt.where(Notification.notification_type.in_((DEPOSIT_OUTSTANDING, "PROOF_NOTIFY")))
     elif category == "deposit":
         stmt = stmt.where(Notification.notification_type == DEPOSIT_OUTSTANDING)
     elif category == "contract":

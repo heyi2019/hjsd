@@ -97,7 +97,7 @@ def profit_notification_details(
 
 @router.get("/notifications/inbox", response_model=schemas.NotificationInboxOut)
 def notification_inbox(
-    category: str = Query(default="latest", pattern="^(latest|sale|inventory|contract|deposit)$"),
+    category: str = Query(default="latest", pattern="^(latest|sale|inventory|contract|funds|deposit)$"),
     cursor: str | None = Query(default=None, max_length=1024),
     limit: int = Query(default=10, ge=1, le=50),
     db: Session = Depends(get_db),
@@ -132,7 +132,7 @@ def mark_notifications_read(
         actor=user.username,
     )
     read_at, next_read_id = (None, None)
-    if len(ids) == 1 and payload.category in ("sale", "inventory", "contract", "deposit"):
+    if len(ids) == 1 and payload.category in ("sale", "inventory", "contract", "funds", "deposit"):
         read_at, next_read_id = query.read_position(db, user=user, category=payload.category, notification_id=ids[0])
     return schemas.NotificationReadOut(read_ids=ids, read_at=read_at, next_read_id=next_read_id)
 

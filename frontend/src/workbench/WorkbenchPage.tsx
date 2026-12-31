@@ -1,6 +1,5 @@
 import { RetainedPanel } from "@/shared/ui/RetainedPanel";
 import "./WorkbenchPage.css";
-import { ProofReminder } from "./overview/ProofReminder";
 import { PendingTasks } from "./overview/PendingTasks";
 /** 工作台：优先动作 + 当前登录用户的轻量关注卡片。
  * 经营中心保留全局经营总览与人员筛选，工作台只展示当前用户自己的订单/收益。 */
@@ -145,9 +144,6 @@ export function WorkbenchPage({ onNavigate, onWorkbenchNavigate, onWorkbenchRead
         {mobile && <H5PeriodFilterBar periodControl={picker} />}
         <ErrorBanner error={periodState.error ? { message: periodState.error } : null} onRetry={periodState.retry} />
         <ErrorBanner error={error} onRetry={() => void loadSummary()} />
-        {active && !summaryLoading && onWorkbenchNavigate && can("finance.read") && can("reconciliation.read")
-          && can("reconciliation.resolve") && (can("cashflow.read") || can("cashflow.read.studio"))
-          && <ProofReminder key={dataOwnerKey} navigate={onWorkbenchNavigate} />}
         {costAlert && <Alert type="warning" showIcon
           message={`当前库存成本 ${money(costAlert.cost)} 元，已超过上限 ${money(costAlert.limit)} 元`} />}
         <BusinessOverview

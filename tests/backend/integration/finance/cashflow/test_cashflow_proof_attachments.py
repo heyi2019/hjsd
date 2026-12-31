@@ -345,6 +345,7 @@ def test_proof_exception_notify_creator_and_confirm(seeded_db, seeded_client, tm
     current = creator
     item, = seeded_client.get(inbox).json()["items"]
     assert item["entity_id"] == flow.flow_no and item["notification_type"] == "PROOF_NOTIFY"
+    assert seeded_client.get(inbox + "?category=funds").json()["items"] == [item]
     from app.workbench.notifications.service import mark_read_batch
     mark_read_batch(seeded_db, [item["id"]], recipient_user_id=creator.id, actor=creator.username)
     assert seeded_client.get(url).json()["total"] == 1

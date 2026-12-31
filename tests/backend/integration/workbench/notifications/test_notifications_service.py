@@ -407,6 +407,8 @@ def test_deposit_reminders_use_outstanding_balance_and_current_pool_access(seede
     def inbox(viewer, category):
         return inbox_page(seeded_db, recipient_user_id=1, category=category, cursor=None, limit=10, user=viewer)[0]
     assert len(inbox(user, "deposit")) == 2
+    assert inbox(user, "funds") == inbox(user, "deposit")
+    assert not inbox(denied, "funds")
     assert any("70.00" in item.message and item.is_pinned for item in inbox(user, "latest"))
     assert not inbox(denied, "deposit")
     assert not inbox(denied, "latest")

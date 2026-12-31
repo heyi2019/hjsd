@@ -3,7 +3,8 @@ import { LocalActionButton } from "@/shared/ui/LocalActionButton";
 import { FeatureModal } from "@/shared/ui/modals/FeatureModal";
 import { OverlayTitle } from "@/shared/ui/modals/OverlayTitle";
 import { ShoppingCartOutlined, BellOutlined, DatabaseOutlined, ScheduleOutlined, SafetyCertificateOutlined, InboxOutlined } from "@ant-design/icons";
-import { Skeleton, Spin, Tabs, Typography } from "antd";
+import { useProofCount } from "./useProofCount";
+import { Alert, Skeleton, Spin, Tabs, Typography } from "antd";
 import { ListCard } from "@/shared/ui/lists/ListCard";
 import { useOptionSet } from "@/shared/lib/options/optionSets";
 import { useMemo, useState } from "react";
@@ -41,7 +42,7 @@ export function Notifications(props: Parameters<typeof useNotifications>[0] & { 
   const [editOrder, setEditOrder] = useState<{ orderId: number; accountId: number; owner: string }>();
   const [h5Open, setH5Open] = useState(false);
   const expanded = !props.mobile || h5Open;
-  const { ownerIsCurrent, refreshing, selected, setSelected, notifications, notificationDetails, pendingDetails, notificationError, reminderSyncError, notificationLoading, categories, category, setCategory, retryItem, setReload, retryReminders, failedDetails, detailsRetrying, retryDetails, hasMore, scrollRef, loadMore, refreshSyncedReminders, openNotification, ordered } = useNotifications({ ...props, preview: !expanded });
+  const { canCheckProof, ownerIsCurrent, refreshing, selected, setSelected, notifications, notificationDetails, pendingDetails, notificationError, reminderSyncError, notificationLoading, categories, category, setCategory, retryItem, setReload, retryReminders, failedDetails, detailsRetrying, retryDetails, hasMore, scrollRef, loadMore, refreshSyncedReminders, openNotification, ordered } = useNotifications({ ...props, preview: !expanded });
   const { gameLabel } = useGameReferences(
     (selected && needsGameName(selected)) || ordered.some(needsGameName),
   );
@@ -50,6 +51,11 @@ export function Notifications(props: Parameters<typeof useNotifications>[0] & { 
       ? item.message.replace(stockGamePattern, (_match, prefix: string, game: string, suffix: string) => `${prefix}${gameLabel(game)}${suffix}`)
       : item.message;
   const { can, dataOwnerKey } = useSession();
+  const proofCount = useProofCount(props.active !== false && !!props.onPartyNavigate && canCheckProof, dataOwnerKey);
+  const proofReminder = proofCount > 0 && (category === "latest" || category === "funds")
+    ? <Alert type="warning" showIcon message={proofCount + " 笔支付凭证异常待核实"}
+        action={<LocalActionButton type="link" onView={() => props.onPartyNavigate?.("/funds?tab=reconciliations&proof=all")}>去核对</LocalActionButton>} />
+    : null;
   const stockNotice = !props.mobile && selected?.notification_type === "INVENTORY_AGING";
   const messageText = selected ? displayMessage(selected) : "";
   const age = stockNotice && messageText.match(/已超过\s*\d+\s*天/);
@@ -68,6 +74,7 @@ export function Notifications(props: Parameters<typeof useNotifications>[0] & { 
         <div ref={scrollRef} className="notifications__scroll" aria-busy={notificationLoading}
           data-reserve-height={reserveHeight || undefined}
           onScroll={(event) => { const el = event.currentTarget; if (el.scrollTop <= 0 && refreshSyncedReminders()) return; if (el.scrollHeight - el.scrollTop - el.clientHeight < 40) void loadMore(); }}>
+        {proofReminder}
         {reminderSyncError && category !== "sale" ? <div><Typography.Text type="warning">提醒同步失败。</Typography.Text> <button type="button" onClick={retryReminders}>重试</button></div> : null}
         {notificationError ? <div><Typography.Text type="warning">{notificationError}</Typography.Text> <button type="button" onClick={() => { if (retryItem) void openNotification(retryItem); else if (notifications.length) void loadMore(); else setReload((n) => n + 1); }}>重试</button></div> : null}
         {failedDetails.length ? <div><Typography.Text type="warning">分润详情加载失败。</Typography.Text> <button type="button" disabled={detailsRetrying} onClick={() => void retryDetails()}>重试分润详情</button></div> : null}
@@ -94,7 +101,7 @@ export function Notifications(props: Parameters<typeof useNotifications>[0] & { 
             })}
           </ul>
         ) : (
-          notificationError || (!refreshing && (notificationLoading || hasMore)) ? null : <Typography.Text type="secondary" className={props.mobile ? undefined : "notification-empty"}>
+          !!proofReminder || notificationError || (!refreshing && (notificationLoading || hasMore)) ? null : <Typography.Text type="secondary" className={props.mobile ? undefined : "notification-empty"}>
             {!props.mobile && <InboxOutlined aria-hidden />}{display.get("inbox_empty") || "暂无消息"}
           </Typography.Text>
         )}
@@ -108,7 +115,7 @@ export function Notifications(props: Parameters<typeof useNotifications>[0] & { 
   );
   return (
     <section aria-label="我的消息" className="notifications--expanded">
-      {props.mobile ? <H5LatestMessages inboxTitle={inboxTitle} expanded={h5Open} onToggle={() => {
+      {props.mobile ? <H5LatestMessages reminder={proofReminder} inboxTitle={inboxTitle} expanded={h5Open} onToggle={() => {
         if (h5Open) setCategory("latest");
         setH5Open(!h5Open);
       }} items={ordered} refreshing={refreshing} displayMessage={displayMessage} onOpen={openNotification} loading={notificationLoading}

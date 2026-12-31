@@ -45,12 +45,14 @@ export function useNotifications({
   const [notificationError, setNotificationError] = useState<string | null>(null);
   const [notificationLoading, setNotificationLoading] = useState(true);
   const [requestedCategory, setCategory] = useState<NotificationCategory>("latest");
+  const canCheckProof = can("finance.read") && can("reconciliation.read") && can("reconciliation.resolve")
+    && (can("cashflow.read") || can("cashflow.read.studio"));
   const categories = [
     { key: "latest", label: "最新消息", allowed: true },
     { key: "sale", label: "售出消息", allowed: can("notification.profit") },
     { key: "inventory", label: "库存消息", allowed: can("inventory.read") },
     { key: "contract", label: "合约消息", allowed: can("installment.read") },
-    { key: "deposit", label: "押金消息", allowed: can("deposit.read") || can("deposit.read.studio") },
+    { key: "funds", label: "资金消息", allowed: can("cashflow.read") || can("cashflow.read.studio") || can("deposit.read") || can("deposit.read.studio") },
   ].filter(item => item.allowed).map(({ key, label }) => ({ key, label }));
   const category = categories.some(item => item.key === requestedCategory) ? requestedCategory : "latest";
   const [retryItem, setRetryItem] = useState<NotificationItem | null>(null);
@@ -240,5 +242,5 @@ export function useNotifications({
   const ordered = !ownerIsCurrent ? [] : refreshing ? snapshot.items : notifications;
   const retryDetails = () => detailState.retry(cursor.current.generation);
   const retryReminders = reminderSync.retry;
-  return { ownerIsCurrent, selected, setSelected, notifications, refreshing, notificationDetails: refreshing ? snapshot.details : detailState.details, pendingDetails: detailState.pending, notificationError, reminderSyncError: reminderSync.error, notificationLoading, categories, category, setCategory, retryItem, setReload, retryReminders, failedDetails: detailState.failed, detailsRetrying: detailState.retrying, retryDetails, hasMore, scrollRef, loadMore, refreshSyncedReminders: reminderSync.refreshWhenSafe, openNotification, ordered };
+  return { canCheckProof, ownerIsCurrent, selected, setSelected, notifications, refreshing, notificationDetails: refreshing ? snapshot.details : detailState.details, pendingDetails: detailState.pending, notificationError, reminderSyncError: reminderSync.error, notificationLoading, categories, category, setCategory, retryItem, setReload, retryReminders, failedDetails: detailState.failed, detailsRetrying: detailState.retrying, retryDetails, hasMore, scrollRef, loadMore, refreshSyncedReminders: reminderSync.refreshWhenSafe, openNotification, ordered };
 }

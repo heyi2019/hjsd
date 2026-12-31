@@ -333,6 +333,16 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       businessFile.test(p) && p.endsWith(".css") && !setup.has(p) && !sensitive.test(p));
     const preview = ["frontend/src/shared/forms/evidence/EvidencePreview.tsx", "frontend/src/shared/hooks/useImagePreview.ts"]
       .filter(p => graph.has(p) && !setup.has(p));
+    // 共享入口只按完整的静态闭包缩小。子进程、读盘和动态 mock 保留全部输入。
+    const scoped = [
+      "frontend/src/app/pagePrefetch.ts",
+      "frontend/scripts/testing/test-layers.mjs",
+      "frontend/scripts/testing/performance/report.mjs",
+      "frontend/scripts/testing/performance/scenarios.mjs",
+      "backend/scripts/performance_server.py",
+      ".agents/skills/erp-performance-audit/SKILL.md",
+    ].filter(p => !setup.has(p) && existsSync(resolve(root, p)));
+    const scopedDeps = {};
     const previewDeps = {};
     const styleDeps = {};
     const sharedReader = [...setup].some(file => external.has(file));
@@ -348,6 +358,9 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       if (!sharedReader && ![...files].some(p => external.has(p) || dynamic.has(p) || broad.has(p))) {
         previewDeps[test] = preview.filter(p => files.has(p));
       }
+      if (!sharedReader && ![...files].some(p => external.has(p) || dynamic.has(p))) {
+        scopedDeps[test] = scoped.filter(p => files.has(p));
+      }
       const traced = local.filter(p => files.has(p));
       if (!sharedReader && ![...files].some(p => dynamic.has(p))) imports[test] = traced;
       if ([...files].some(p => broad.has(p))) {
@@ -356,7 +369,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
         deps[test] = traced;
       }
     }
-    process.stdout.write(JSON.stringify({ local, deps, imports, externalTests, calendarFree, auditTests, styles, styleDeps, preview, previewDeps }));
+    process.stdout.write(JSON.stringify({ local, deps, imports, externalTests, calendarFree, auditTests, styles, styleDeps, preview, previewDeps, scoped, scopedDeps }));
   } else if (args[0] === "--pages") {
     const { smokeTests } = await import("./test-layers.mjs");
     const suites = sharedUiImpact(process.argv[2], new Set(), new Set(args.slice(1)), true);

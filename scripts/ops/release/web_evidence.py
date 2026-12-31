@@ -157,6 +157,9 @@ PREVIEW_STYLES = {'frontend/src/business/shared/operations/profile-modal.css',
 PREVIEW = runpy.run_path(str(Path(__file__).resolve().parents[1] / 'e2e_test_scope.py'))['PREVIEW']
 
 
+LAYERS = 'frontend/scripts/testing/test-layers.mjs'
+
+
 def frontend_keys(tree, graph, identity, *, legacy=False):
     """依赖图确定静态引用，额外核验读盘和子进程调用。"""
     if not isinstance(graph['externalTests'], list):
@@ -174,7 +177,8 @@ def frontend_keys(tree, graph, identity, *, legacy=False):
     if not legacy and DAILY_BROWSER in tree:
         auxiliary.add(DAILY_BROWSER)
     styles = set() if legacy else PREVIEW_STYLES.intersection(graph.get('styles', ()))
-    excluded = local | auxiliary | preview | styles
+    scoped = set(graph.get('scoped', ())) - {LAYERS}
+    excluded = local | auxiliary | preview | styles | scoped
     shared = digest([identity, None, {p: oid for p, oid in tree.items() if p not in excluded}])
     tools = digest({p: tree[p] for p in auxiliary})
     if external:
@@ -202,6 +206,8 @@ def frontend_keys(tree, graph, identity, *, legacy=False):
         for paths, field in ((preview, 'previewDeps'), (styles, 'styleDeps')):
             if paths:
                 files = set(files) | paths.intersection(graph.get(field, {}).get(p, paths))
+        if scoped:
+            files = set(files) | scoped.intersection(graph.get('scopedDeps', {}).get(p, scoped))
         # 同名文件用于补齐未解析引用。已追踪到具体组件的测试不依赖同名页面壳。
         if traced is None:
             files = set(files).union(graph.get('mirrors', {}).get(p, ()))
@@ -275,6 +281,51 @@ def style_keys(root, commit, tree, identity, graph, *, legacy=False, change=None
                             legacy=legacy, change=change)
 
 
+def scoped_keys(root, commit, tree, identity, graph):
+    """迁移曾把入口与巡检脚本计入公共输入的记录。无引用证明的文件只核对原键。"""
+    paths = graph.get('scoped', ())
+    if not paths:
+        return
+    original = {k: v for k, v in graph.items() if k != 'scoped'}
+    yield frontend_keys(tree, original, identity)[0]
+    deps = graph.get('scopedDeps', {})
+    # 排队合并时，最近一轮的文件记录可能尚未落盘。按实际祖先整组回查，不拼接不同版本。
+    try:
+        changes = subprocess.check_output(
+            ['git', 'log', '--first-parent', '-4', '--format=%H', commit, '--', *paths],
+            cwd=root, text=True, stderr=subprocess.DEVNULL, timeout=10).splitlines()
+    except (OSError, subprocess.SubprocessError):
+        return
+    for change in changes:
+        for data in (graph, original):
+            yield prior_asset_keys(root, commit, tree, identity, data, paths, deps, change=change)
+
+
+def layer_changes(root, old, tree):
+    """仅允许 fastTests 中显式文件项增删。执行代码、匹配表达式及其他分层均须一致。"""
+    def parts(snapshot):
+        oid = snapshot[LAYERS].split()[-1]
+        source = subprocess.check_output(['git', 'cat-file', 'blob', oid], cwd=root, timeout=10, text=True)
+        head, start, rest = source.partition('export const fastTests = [\n')
+        body, end, tail = rest.partition('\n];')
+        if not start or not end:
+            raise ValueError('无法核验测试分层')
+        entries = set()
+        keep = []
+        for line in body.splitlines():
+            match = re.fullmatch(r'  "(tests/frontend/[\w./-]+\.test\.tsx?)",', line)
+            if match:
+                entries.add(match[1])
+            else:
+                keep.append(line)
+        return (head, keep, tail), entries
+    before, a = parts(old)
+    after, b = parts(tree)
+    if before != after:
+        raise ValueError('测试分层执行逻辑发生变化')
+    return a ^ b
+
+
 def boot_keys(root, commit, tree, identity, graph):
     """生产入口构建不参与 Vitest。读盘、直接引用及导入图缺失的文件仍需补测。"""
     paths = ('frontend/public/boot-recovery.js', 'frontend/scripts/bootAssetsPlugin.ts')
@@ -300,9 +351,10 @@ def prior_asset_keys(root, commit, tree, identity, graph, paths, dependencies, *
         if not touched or any(not snapshot.get(p, '').startswith('100644 blob ')
                               for p in touched for snapshot in (tree, old)):
             return {}
+        moved = layer_changes(root, old, tree) if LAYERS in touched else set()
         prior, _ = frontend_keys({**tree, **old}, graph, identity, legacy=legacy)
         return {test: prior[test] for test, deps in dependencies.items()
-                if test in prior and not touched.intersection(deps)}
+                if test in prior and test not in moved and not touched.intersection(deps)}
     except (OSError, KeyError, ValueError, subprocess.SubprocessError):
         return {}
 
@@ -537,6 +589,7 @@ def run_web(cache, module, title, cwd, args, env, runner, check):
                 pass
             yield shared_browser_keys(root, ctx['commit'], tree, identity, expected, parts)
         else:
+            yield from scoped_keys(root, ctx['commit'], tree, identity, data)
             yield boot_keys(root, ctx['commit'], tree, identity, data)
             yield frontend_keys(tree, data, identity, legacy=True)[0]
             # 分批选测后每个文件的最后一次通过可能来自不同提交。始终与当前树比较累计差异。

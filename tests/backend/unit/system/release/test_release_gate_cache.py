@@ -1673,6 +1673,25 @@ def test_backend_dependency_proofs_follow_imports_and_fixtures(tmp_path):
 
     evidence = runpy.run_path(str(_repo.REPO_ROOT / 'scripts/ops/release/backend_evidence.py'))
     proofs = evidence['proofs']
+    import ast
+    def symbols(source):
+        return evidence['calendar_calls'](ast.parse(source), 'backend/app/foo.py')['']
+    assert '@true' not in symbols('import sqlalchemy as sa\nvalue = sa.true()')
+    assert '@true' in symbols('import sqlalchemy as sa\nsa = other\nvalue = sa.true()')
+    assert '@true' in symbols('import app.finance.payroll.reading as sa\nvalue = sa.true()')
+    route = ('from fastapi import APIRouter, Depends\nrouter = APIRouter()\n'
+             '@router.get("/items", response_model=Item)\n'
+             'def items(user=Depends(require_user)): return old(user)')
+    updated_route = route.replace('old(user)', 'new(user)')
+    compare = evidence['changed_functions']
+    assert compare(route, updated_route) is None
+    assert compare(route, updated_route, routes=True) == ({'items'}, set())
+    for old, new in (('/items', '/other'), ('require_user', 'admin'), ('Item', 'Other'),
+                     ('@router.get', '@router.post'), ('user=', 'account=')):
+        assert compare(route, updated_route.replace(old, new), routes=True) is None
+    for unsafe in ('@custom.get', '@router.post'):
+        assert compare(route.replace('@router.get', unsafe),
+                       updated_route.replace('@router.get', unsafe), routes=True) is None
     one, two = 'tests/backend/unit/test_one.py', 'tests/backend/unit/test_two.py'
     helper, source = 'tests/backend/unit/helper.py', 'backend/app/source.py'
     fixture = 'tests/backend/conftest.py'
@@ -2599,12 +2618,24 @@ def test_web_warm_dependencies_and_case_identity(tmp_path, capsys):
     # 同时检查真实 TypeScript 导入图：固定样式读取与启动脚本的测试应区别处理。
     business = 'tests/frontend/module/workbench/WorkbenchPage.test.tsx'
     tooling = 'tests/frontend/unit/system/test-changed.test.ts'
+    shell = 'tests/frontend/module/system/AppShell.test.tsx'
+    finance = 'tests/frontend/module/finance/cashflow/FinancePage.cashflow.test.tsx'
     panel = 'tests/frontend/module/business/installments/InstallmentsPanel.actions.test.tsx'
     style = 'frontend/src/business/installments/InstallmentsPanel.css'
     actual = json.loads(subprocess.check_output(
         ['node', 'frontend/scripts/testing/shared-ui-impact.mjs', str(_repo.REPO_ROOT), '--warm-dependencies'],
-        cwd=_repo.REPO_ROOT, input=json.dumps([business, tooling, panel]), text=True, timeout=60))
+        cwd=_repo.REPO_ROOT, input=json.dumps([business, tooling, panel, shell, finance]), text=True, timeout=60))
     assert actual['externalTests'] == [tooling]
+    entry = 'frontend/src/app/pagePrefetch.ts'
+    assert all(entry in actual['scopedDeps'][test] for test in (shell, finance))
+    assert tooling not in actual['scopedDeps']
+    # 工作台通过快捷入口间接导入，分期面板不依赖预取入口。
+    assert entry in actual['scopedDeps'][business]
+    assert entry not in actual['scopedDeps'][panel]
+    scoped = dict(graph, scoped=[entry], scopedDeps={a: []})
+    before = scope['frontend_keys']({**tree, entry: 'old'}, scoped, 'env')[0]
+    after = scope['frontend_keys']({**tree, entry: 'new'}, scoped, 'env')[0]
+    assert before[a] == after[a] and before[b] != after[b]
     assert tooling not in actual['imports'][business]
     assert business in actual['imports'][business]
     assert style in actual['styles'] and style in actual['styleDeps'][panel]
@@ -2622,6 +2653,16 @@ def test_web_warm_dependencies_and_case_identity(tmp_path, capsys):
         (tmp_path / style).write_text('.local { color: ' + color + ' }')
         git('add', '--', style)
         git('commit', '-qm', color)
+    def layer_blob(entry):
+        source = 'export const fastTests = [\n' + entry + '\n];\n'
+        oid = subprocess.check_output(['git', 'hash-object', '-w', '--stdin'], input=source,
+                                      cwd=tmp_path, text=True).strip()
+        return {scope['LAYERS']: '100644 blob ' + oid}
+    baseline = layer_blob('  "tests/frontend/a.test.ts",')
+    added = layer_blob('  "tests/frontend/a.test.ts",\n  "tests/frontend/b.test.ts",')
+    assert scope['layer_changes'](tmp_path, baseline, added) == {b}
+    with pytest.raises(ValueError):
+        scope['layer_changes'](tmp_path, baseline, layer_blob('  ...dynamic,'))
     def snapshot(ref):
         return {**tree, style: git('ls-tree', ref, '--', style).split('\t')[0]}
     fresh = snapshot('HEAD')

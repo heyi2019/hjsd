@@ -233,6 +233,15 @@ def calendar_calls(parsed, path):
                       if isinstance(stmt, (ast.Import, ast.ImportFrom))
                       if not (isinstance(stmt, ast.ImportFrom) and (stmt.module or '').startswith('app.domain.'))
                       for a in stmt.names}
+    # 明确绑定到外部包的属性不是业务模块的再导出。局部遮蔽或重复绑定时保留保守判断。
+    packages = {a.asname or a.name for n in parsed.body if isinstance(n, ast.Import)
+                for a in n.names if a.name == 'sqlalchemy' or a.name in sys.stdlib_module_names}
+    if packages:
+        counts = Counter(a.asname or a.name.split('.')[0] for a in ast.walk(parsed) if isinstance(a, ast.alias))
+        shadowed = {n.id for n in ast.walk(parsed) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)}
+        shadowed.update(n.arg for n in ast.walk(parsed) if isinstance(n, ast.arg))
+        shadowed.update(n.name for n in ast.walk(parsed) if isinstance(n, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)))
+        module_aliases -= {name for name in packages if counts[name] == 1 and name not in shadowed}
     direct = {n.func: n for n in ast.walk(parsed) if isinstance(n, ast.Call)}
     calls = {'': set()}
     for stmt in nodes:
@@ -379,7 +388,46 @@ def optional_branch(old, new):
     return param if ast.dump(reduced) == ast.dump(old) else None
 
 
-def changed_functions(before, after):
+def stable_get_route(module, imports, before, after, bindings):
+    """只放行已注册的 FastAPI GET 正文。路由、参数、依赖和响应契约必须原样保留。"""
+    if (not before or type(before) is not type(after) or imports.get('APIRouter') != (0, 'fastapi')
+            or len(after.decorator_list) != 1):
+        return False
+    decorator = after.decorator_list[0]
+    if not (isinstance(decorator, ast.Call) and isinstance(decorator.func, ast.Attribute)
+            and decorator.func.attr == 'get' and isinstance(decorator.func.value, ast.Name)
+            and len(decorator.args) == 1 and isinstance(decorator.args[0], ast.Constant)
+            and isinstance(decorator.args[0].value, str)):
+        return False
+    router = decorator.func.value.id
+    assignments = [stmt for stmt in module.body if isinstance(stmt, ast.Assign)
+                   and len(stmt.targets) == 1 and isinstance(stmt.targets[0], ast.Name)
+                   and stmt.targets[0].id == router]
+    if len(assignments) != 1:
+        return False
+    # 拒绝路由器或构造器被重新绑定的模块，避免把自定义装饰器误当作 FastAPI。
+    for node in ast.walk(module):
+        if node is assignments[0].targets[0]:
+            continue
+        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store) and node.id in {router, 'APIRouter'}:
+            return False
+        if isinstance(node, ast.alias) and (node.asname or node.name) in (router, '*'):
+            return False
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and node.name in {router, 'APIRouter'}:
+            return False
+    value = assignments[0].value
+    if not (isinstance(value, ast.Call) and isinstance(value.func, ast.Name) and value.func.id == 'APIRouter'):
+        return False
+
+    def contract(node):
+        return type(node)(**{**dict(ast.iter_fields(node)), 'body': []})
+
+    signature = contract(after)
+    return (ast.dump(contract(before)) == ast.dump(signature)
+            and not any(isinstance(n, ast.Name) and n.id in bindings for n in ast.walk(signature)))
+
+
+def changed_functions(before, after, *, routes=False):
     """只认可普通函数体变化。返回 None 表示文件仍须整体校验。"""
     def split(source):
         module, functions, imports = [], {}, {}
@@ -434,6 +482,8 @@ def changed_functions(before, after):
         return True
 
     for name in changed:
+        if routes and stable_get_route(current, new_imports, old.get(name), new[name], bindings):
+            continue
         cached = (name in old and stable_cache(previous, old_imports, old[name])
                   and stable_cache(current, new_imports, new[name])
                   and ast.dump(old[name].args) == ast.dump(new[name].args))
@@ -812,7 +862,7 @@ def proofs(root, tree, files, identity, neutral=None, reasons=None, *, parent=No
             current = (root / item).read_bytes()
             if fixture:
                 return fixture_delta(old, current)
-            changes = changed_functions(old, current)
+            changes = changed_functions(old, current, routes=bool(prior))
             return changes if changes is not None or not prior else method_changes(old, current)
         except (KeyError, OSError, SyntaxError, ValueError, subprocess.SubprocessError, RecursionError):
             return None

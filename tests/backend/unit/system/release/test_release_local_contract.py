@@ -30,6 +30,12 @@ import pytest
 PROJECT_ROOT = _repo.REPO_ROOT
 
 
+@pytest.fixture(autouse=True)
+def isolated_release_cache(tmp_path, monkeypatch):
+    """模拟发布不能覆盖开发机真实预热的阶段诊断和通过记录。"""
+    monkeypatch.setenv('HEIJIN_RELEASE_GATE_CACHE_DIR', str(tmp_path / 'gate-cache'))
+
+
 SOURCE_SCRIPT = PROJECT_ROOT / "deploy" / "scripts" / "deploy.sh"
 
 

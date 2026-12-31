@@ -342,6 +342,11 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       "backend/scripts/performance_server.py",
       ".agents/skills/erp-performance-audit/SKILL.md",
     ].filter(p => !setup.has(p) && existsSync(resolve(root, p)));
+    // 只收窄业务 API 叶模块。会话、权限、公共客户端和测试初始化依赖仍全局校验。
+    const api = [...graph.keys()].filter(p =>
+      /^frontend\/src\/shared\/api\/[\w/-]+\.api\.ts$/.test(p) &&
+      !/(?:auth|session|permission|security|role|user|token|login)/i.test(p) && !setup.has(p));
+    const apiDeps = {};
     const scopedDeps = {};
     const previewDeps = {};
     const styleDeps = {};
@@ -360,6 +365,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       }
       if (!sharedReader && ![...files].some(p => external.has(p) || dynamic.has(p))) {
         scopedDeps[test] = scoped.filter(p => files.has(p));
+        apiDeps[test] = api.filter(p => files.has(p));
       }
       const traced = local.filter(p => files.has(p));
       if (!sharedReader && ![...files].some(p => dynamic.has(p))) imports[test] = traced;
@@ -369,7 +375,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
         deps[test] = traced;
       }
     }
-    process.stdout.write(JSON.stringify({ local, deps, imports, externalTests, calendarFree, auditTests, styles, styleDeps, preview, previewDeps, scoped, scopedDeps }));
+    process.stdout.write(JSON.stringify({ local, deps, imports, externalTests, calendarFree, auditTests, styles, styleDeps, preview, previewDeps, scoped, scopedDeps, api, apiDeps }));
   } else if (args[0] === "--pages") {
     const { smokeTests } = await import("./test-layers.mjs");
     const suites = sharedUiImpact(process.argv[2], new Set(), new Set(args.slice(1)), true);

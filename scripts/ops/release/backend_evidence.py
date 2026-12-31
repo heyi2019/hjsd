@@ -122,6 +122,7 @@ def ci_contract(source):
     return ast.dump(tree)
 
 
+PERFORMANCE_SERVER = 'backend/scripts/performance_server.py'
 PRIORITY = 'tests/config/case_priority.py'
 SELECTORS = ('tests/config/catalog.py', 'tests/config/change_impact.py')
 
@@ -140,8 +141,8 @@ def runtime_inputs(root, tree, identity):
             common[RUNNER] = ci_contract((root / RUNNER).read_bytes())
         if 'scripts/ops/release/warm_scheduler.py' in tree:
             common['scripts/ops/release/warm_scheduler.py'] = tree['scripts/ops/release/warm_scheduler.py']
-    # 清单生成不改变 pytest 的执行。未登记的配置仍是公共输入。
-    for name in (PRIORITY, *SELECTORS):
+    # 清单生成和独立性能采集不改变 pytest 的执行。未登记的配置仍是公共输入。
+    for name in (PRIORITY, *SELECTORS, PERFORMANCE_SERVER):
         common.pop(name, None)
     common.pop('AGENTS.md', None)
     return common
@@ -151,7 +152,25 @@ def runtime_digest(root, tree, identity):
     return digest([identity, runtime_inputs(root, tree, identity)])
 
 
-def runtime_aliases(root, tree, commit, identity, neutral, previous=(), *, parent=None):
+def performance_versions(root, tree, commit):
+    """回查旧键中误计入 pytest 环境和数据库夹具的巡检入口，只接受 Git 普通文件。"""
+    current = tree.get(PERFORMANCE_SERVER, '')
+    if not current.startswith('100644 blob '):
+        return ()
+    versions = {current}
+    try:
+        rows = subprocess.check_output(
+            ['git', 'log', '--first-parent', '--raw', '--no-abbrev', '--format=', '-3',
+             commit, '--', PERFORMANCE_SERVER], cwd=root, timeout=10, text=True, stderr=subprocess.DEVNULL)
+        for row in rows.splitlines():
+            if row.startswith(':100644 100644 ') and row.endswith('\t' + PERFORMANCE_SERVER):
+                versions.add('100644 blob ' + row.split()[2])
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return sorted(versions)
+
+
+def runtime_aliases(root, tree, commit, identity, neutral, previous=(), *, parent=None, performance=()):
     """仅重建旧格式的公共输入，命令、环境和每个测试的实际依赖仍须匹配。"""
     common = runtime_inputs(root, tree, identity)
     # 只使用同一棵树中实际存在的一组配置，不拼接不同版本的文件。
@@ -177,6 +196,7 @@ def runtime_aliases(root, tree, commit, identity, neutral, previous=(), *, paren
         current = [identity[0], env, *identity[2:]]
         aliases = {digest([current, {**common, 'AGENTS.md': oid}]) for oid in versions if oid}
         aliases.update(digest([current, {**common, **inputs}]) for inputs in selectors if inputs)
+        aliases.update(digest([current, {**common, PERFORMANCE_SERVER: oid}]) for oid in performance)
         result[digest([current, common])] = aliases
     return result
 
@@ -667,7 +687,7 @@ def uses_extended_enum(source, extensions):
     return False
 
 
-def proofs(root, tree, files, identity, neutral=None, reasons=None, *, parent=None, migrations=None, case_migrations=None, sources=None, calendar_cases=None, history=()):
+def proofs(root, tree, files, identity, neutral=None, reasons=None, *, parent=None, migrations=None, case_migrations=None, sources=None, calendar_cases=None, history=(), performance=()):
     full = identity[0] == '后端全量'
     runtime = runtime_digest(root, tree, identity)
     timeless = runtime_digest(root, tree, [identity[0], neutral, *identity[2:]]) if neutral else runtime
@@ -685,6 +705,9 @@ def proofs(root, tree, files, identity, neutral=None, reasons=None, *, parent=No
     if full:
         server.discard(RUNNER)
 
+    # 独立巡检进程不由 pytest 启动。导入、扫描及直接读盘仍由下方依赖闭包校验。
+    server.discard(PERFORMANCE_SERVER)
+    legacy_groups = {}
     server_key = digest({p: tree[p] for p in server})
     # 旧证据仅在文件集合稳定时回查父提交，避免新增模块改变导入解析。
     ancestors = [tree]
@@ -1057,6 +1080,8 @@ def proofs(root, tree, files, identity, neutral=None, reasons=None, *, parent=No
             case_inputs[path]['夹具与专项依赖'] = extra_inputs
         if extra_inputs:
             result['夹具与专项依赖'] = digest({p: tree[p] for p in extra_inputs})
+        if performance and uses_server and PERFORMANCE_SERVER not in extra_inputs:
+            legacy_groups[path] = extra_inputs
         return result
 
     if neutral:
@@ -1238,6 +1263,19 @@ def proofs(root, tree, files, identity, neutral=None, reasons=None, *, parent=No
             calendar_cases[path] = lambda observed, allowed=None, item=path: independent_nodes(item, observed, allowed)
         if path in agent_readers:
             inputs['协作规范'] = tree.get('AGENTS.md')
+        if performance and migrations is not None:
+            group = legacy_groups.pop(path, None)
+            field = '夹具与专项依赖'
+            if '服务端及数据库夹具' in inputs:
+                group, field = server, '服务端及数据库夹具'
+            if group is not None and '动态依赖范围' not in inputs:
+                snapshot = {p: tree[p] for p in group}
+                for oid in performance:
+                    old = {**inputs, field: digest({**snapshot, PERFORMANCE_SERVER: oid})}
+                    migrations.setdefault(path, []).append(old)
+                    if case_migrations is not None:
+                        case_migrations.setdefault(path, []).append((
+                            {'环境或运行配置': runtime if dated else timeless, **old}, None, set()))
         if case_migrations is not None and path in case_inputs:
             add_history(path, inputs, runtime if dated else timeless)
         if path in enum_aliases and '引用依赖' in inputs:
@@ -1298,7 +1336,7 @@ def offline_keys(root, tree, keys, identity, neutral, offline):
     if not offline or identity[0] != '后端选测' or identity[3] != SPECIAL_COMMAND:
         return keys
     inputs = runtime_inputs(root, tree, identity)
-    for name in EVIDENCE | {'VERSION', RUNNER, 'backend/scripts/performance_server.py'}:
+    for name in EVIDENCE | {'VERSION', RUNNER}:
         inputs.pop(name, None)
     inputs.update({p: tree[p] for p in tree if p.endswith('/conftest.py') and p.startswith('tests/backend/')})
     current = runtime_digest(root, tree, identity)
@@ -1360,7 +1398,8 @@ def full_contract_hits(root, tree, commit, keys, identity, neutral, module):
                 exclude_changed_scans(candidates, sources[gate_test], (root / gate_test).read_bytes())
             full_identity = ['后端全量', identity[1], saved['version'], command]
             original = proofs(root, old, candidates, full_identity, neutral, sources=sources)
-            aliases = runtime_aliases(root, old, rev, full_identity, neutral)
+            aliases = runtime_aliases(root, old, rev, full_identity, neutral,
+                                      performance=performance_versions(root, old, rev))
             hits = set()
             for path, expected in original.items():
                 file = cache / 'backend-full-v1' / (digest(path) + '.json')

@@ -1706,6 +1706,26 @@ def test_backend_dependency_proofs_follow_imports_and_fixtures(tmp_path):
     assert updated[one] != original[one] and updated[two] == original[two]
     assert all(keys({fixture: 'changed'})[p] != original[p] for p in (one, two))
 
+    # 开发巡检入口不随数据库夹具加载，显式读盘和未知执行脚本仍须失效。
+    tool = evidence['PERFORMANCE_SERVER']
+    (tmp_path / tool).parent.mkdir(exist_ok=True, parents=True)
+    (tmp_path / tool).write_text('def serve(): pass')
+    (tmp_path / one).write_text('def test_db(db): pass')
+    (tmp_path / two).write_text(f'def test_reader(root): (root / "{tool}").read_text()')
+    runtime = ['后端全量', 'env']
+    def perf_keys(version, **kwargs):
+        return proofs(tmp_path, {**tree, tool: version}, {one, two}, runtime, 'neutral', **kwargs)
+    old_perf, new_perf = perf_keys('old'), perf_keys('new')
+    assert old_perf[one] == new_perf[one] and old_perf[two] != new_perf[two]
+    assert keys({'backend/scripts/unknown.py': 'changed'})[one] != keys({})[one]
+    versions = ['old', 'new']
+    migrated = {}
+    perf_keys('new', migrations=migrated, performance=versions)
+    old_group = evidence['digest']({tool: 'old'})
+    assert any(row.get('夹具与专项依赖') == old_group for row in migrated[one])
+    (tmp_path / one).write_text(tree[one])
+    (tmp_path / two).write_text(tree[two])
+
     # 已登记的离线契约不读取发布工具。API 契约还会直接读取前端 session 和标签。
     contracts = 'tests/backend/unit/system/contracts/'
     schema, api, unknown = [contracts + name for name in (
@@ -2621,11 +2641,28 @@ def test_web_warm_dependencies_and_case_identity(tmp_path, capsys):
     shell = 'tests/frontend/module/system/AppShell.test.tsx'
     finance = 'tests/frontend/module/finance/cashflow/FinancePage.cashflow.test.tsx'
     panel = 'tests/frontend/module/business/installments/InstallmentsPanel.actions.test.tsx'
+    audit = 'tests/frontend/module/settings/audit/AuditPanel.test.tsx'
+    orders = 'tests/frontend/module/business/orders/OrdersPage.profit-allocation.test.tsx'
     style = 'frontend/src/business/installments/InstallmentsPanel.css'
     actual = json.loads(subprocess.check_output(
         ['node', 'frontend/scripts/testing/shared-ui-impact.mjs', str(_repo.REPO_ROOT), '--warm-dependencies'],
-        cwd=_repo.REPO_ROOT, input=json.dumps([business, tooling, panel, shell, finance]), text=True, timeout=60))
+        cwd=_repo.REPO_ROOT, input=json.dumps([business, tooling, panel, shell, finance, audit, orders]), text=True, timeout=60))
     assert actual['externalTests'] == [tooling]
+    api = 'frontend/src/shared/api/profitAllocation.api.ts'
+    report_api = 'frontend/src/shared/api/reports.api.ts'
+    audit_style = 'frontend/src/settings/audit/AuditPanel.css'
+    assert api in actual['apiDeps'][orders] and report_api in actual['apiDeps'][audit]
+    assert audit_style in actual['styleDeps'][audit]
+    assert tooling not in actual['apiDeps']
+    assert not any(name.endswith(('/auth.api.ts', '/session.api.ts')) for name in actual['api'])
+    isolated = dict(graph, api=[api], apiDeps={a: []}, styles=[audit_style], styleDeps={a: []})
+    def input_keys(**updates):
+        return scope['frontend_keys']({**tree, api: '1', audit_style: '1', **updates}, isolated, 'env')[0]
+    baseline = input_keys()
+    for updates in ({api: '2'}, {audit_style: '2'}, {api: '2', audit_style: '2'}):
+        changed_inputs = input_keys(**updates)
+        assert changed_inputs[a] == baseline[a] and changed_inputs[b] != baseline[b]
+    assert all(input_keys(setup='2')[p] != baseline[p] for p in deps)
     entry = 'frontend/src/app/pagePrefetch.ts'
     assert all(entry in actual['scopedDeps'][test] for test in (shell, finance))
     assert tooling not in actual['scopedDeps']

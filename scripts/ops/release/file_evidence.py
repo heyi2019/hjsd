@@ -201,13 +201,14 @@ def run_selected(cache, module, title, cwd, args, env, runner, check, *, verifie
                 pass  # 首次提交和浅检出只核对当前树。
         history = (evidence['business_history'](root, context['commit'])
                    if parent and case_migrations is not None else ())
-        keys = evidence['proofs'](root, tree, files, identity, neutral, day_reasons, history=history,
+        performance = evidence['performance_versions'](root, tree, context['commit']) if folder.is_dir() else ()
+        keys = evidence['proofs'](root, tree, files, identity, neutral, day_reasons, history=history, performance=performance,
                                   parent=parent, migrations=migrations, case_migrations=case_migrations,
                                   calendar_cases=calendar_cases if case_migrations is not None else None)
         neutral_runtime = evidence['runtime_digest'](
             root, tree, [title, neutral, *identity[2:]]) if neutral else None
         runtime_aliases = evidence['runtime_aliases'](
-            root, tree, context['commit'], identity, neutral, calendar.get('previous', ()), parent=parent)
+            root, tree, context['commit'], identity, neutral, calendar.get('previous', ()), parent=parent, performance=performance)
         current_runtime = evidence['runtime_digest'](root, tree, identity)
         previous_days = [item for key, aliases in runtime_aliases.items()
                          if key not in {neutral_runtime, current_runtime}

@@ -178,7 +178,10 @@ def frontend_keys(tree, graph, identity, *, legacy=False):
         auxiliary.add(DAILY_BROWSER)
     styles = set() if legacy else PREVIEW_STYLES.intersection(graph.get('styles', ()))
     scoped = set(graph.get('scoped', ())) - {LAYERS}
-    excluded = local | auxiliary | preview | styles | scoped
+    api = set(graph.get('api', ()))
+    if 'api' in graph:
+        styles.update(graph.get('styles', ()))
+    excluded = local | auxiliary | preview | styles | scoped | api
     shared = digest([identity, None, {p: oid for p, oid in tree.items() if p not in excluded}])
     tools = digest({p: tree[p] for p in auxiliary})
     if external:
@@ -203,7 +206,7 @@ def frontend_keys(tree, graph, identity, *, legacy=False):
                 files.update(f for f in local if f.startswith('tests/frontend/'))
             if p in {SYSTEM_TESTS + 'ui-guards.test.ts', SYSTEM_TESTS + 'test-changed.test.ts'}:
                 files.update(f for f in local if f.startswith('frontend/'))
-        for paths, field in ((preview, 'previewDeps'), (styles, 'styleDeps')):
+        for paths, field in ((preview, 'previewDeps'), (styles, 'styleDeps'), (api, 'apiDeps')):
             if paths:
                 files = set(files) | paths.intersection(graph.get(field, {}).get(p, paths))
         if scoped:
@@ -283,12 +286,21 @@ def style_keys(root, commit, tree, identity, graph, *, legacy=False, change=None
 
 def scoped_keys(root, commit, tree, identity, graph):
     """迁移曾把入口与巡检脚本计入公共输入的记录。无引用证明的文件只核对原键。"""
-    paths = graph.get('scoped', ())
+    # 同一提交可同时改接口、样式和预取入口。按同一个祖先重建全部旧公共输入。
+    groups = [('scoped', 'scopedDeps')]
+    formats = [graph]
+    if 'api' in graph:
+        groups.extend([('api', 'apiDeps'), ('styles', 'styleDeps')])
+        formats.append({k: v for k, v in graph.items() if k != 'api'})
+    paths = sorted({p for group, _ in groups for p in graph.get(group, ())})
     if not paths:
         return
-    original = {k: v for k, v in graph.items() if k != 'scoped'}
-    yield frontend_keys(tree, original, identity)[0]
-    deps = graph.get('scopedDeps', {})
+    formats.append({k: v for k, v in formats[-1].items() if k != 'scoped'})
+    for data in formats[1:]:
+        yield frontend_keys(tree, data, identity)[0]
+    deps = {test: {p for group, field in groups
+                   for p in graph.get(field, {}).get(test, graph.get(group, ()))}
+            for test in graph['deps']}
     # 排队合并时，最近一轮的文件记录可能尚未落盘。按实际祖先整组回查，不拼接不同版本。
     try:
         changes = subprocess.check_output(
@@ -297,7 +309,7 @@ def scoped_keys(root, commit, tree, identity, graph):
     except (OSError, subprocess.SubprocessError):
         return
     for change in changes:
-        for data in (graph, original):
+        for data in formats:
             yield prior_asset_keys(root, commit, tree, identity, data, paths, deps, change=change)
 
 

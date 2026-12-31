@@ -281,6 +281,12 @@ def test_inventory_type_days_and_repeat_after_read(seeded_db, monkeypatch):
     assert set(messages) == {ids["TH"], ids["DG"]}
     assert "超过 3 天" in messages[ids["TH"]].message
     assert "超过 7 天" in messages[ids["DG"]].message
+    from app.workbench.notifications.preferences import manage
+    from app.workbench.notifications.query import inbox_page
+    removed = messages[ids["TH"]]
+    manage(seeded_db, user, [removed.id], "delete")
+    assert removed.read_at is not None
+    assert sync(seeded_db, user) == (0, 0)
     messages[ids["TH"]].read_at = now - timedelta(days=2) + timedelta(seconds=1)
     seeded_db.flush()
     assert sync(seeded_db, user) == (0, 0)
@@ -288,6 +294,9 @@ def test_inventory_type_days_and_repeat_after_read(seeded_db, monkeypatch):
     seeded_db.flush()
     assert sync(seeded_db, user) == (1, 0)
     assert sync(seeded_db, user) == (0, 0)
+    items, _ = inbox_page(seeded_db, recipient_user_id=user.id, category="inventory", cursor=None, limit=10, user=user)
+    replacement, = [item for item in items if item.entity_id == ids["TH"]]
+    assert replacement.id != removed.id and replacement.read_at is None
 
 
 def test_inventory_sync_batches_numbers_and_is_idempotent(seeded_db):

@@ -41,10 +41,15 @@ describe("BusinessReminderSettingsPanel", () => {
     await waitFor(() => expect(edit).toBeEnabled());
     const grid = within(screen.getByRole("table", { name: "业务提醒设置" }));
     expect(grid.getAllByRole("columnheader").map(cell => cell.textContent))
-      .toEqual(["提醒类型", "触发条件", "接收对象与频率", "启用", "最新消息", "置顶", "配置"]);
+      .toEqual(["提醒类型", "触发条件", "接收对象与频率", "启用", "最新消息", "已读后展示", "默认置顶", "配置"]);
     const overdue = grid.getByRole("switch", { name: "逾期提醒" });
     expect(overdue).toBeDisabled();
     fireEvent.click(edit);
+    const showRead = grid.getByRole("switch", { name: "已修改已读后展示" });
+    expect(showRead).not.toBeChecked();
+    expect(grid.getByRole("switch", { name: "库存超期已读后展示" })).toBeChecked();
+    fireEvent.click(showRead);
+    expect(showRead).toBeChecked();
     fireEvent.click(grid.getByRole("switch", { name: "已修改提醒" }));
     expect(grid.getByRole("switch", { name: "分润已取消提醒" })).toBeChecked();
     fireEvent.click(grid.getByLabelText("待配置规则与模板"));
@@ -70,10 +75,11 @@ describe("BusinessReminderSettingsPanel", () => {
     fireEvent.click(screen.getByLabelText("待配置规则与模板"));
     fireEvent.change(screen.getByLabelText("待配置消息正文"), { target: { value: "分润 {编号}" } });
     fireEvent.click(screen.getByRole("switch", { name: "分润完成后自动已读" }));
+    fireEvent.click(screen.getByRole("switch", { name: "待配置已读后展示" }));
     fireEvent.click(screen.getByRole("button", { name: "保存配置" }));
     await waitFor(() => expect(optionSetsApi.update).toHaveBeenCalledWith("BUSINESS_OVERVIEW_REMINDERS", {
       expected_options: options, options: expect.arrayContaining([...options,
-        { value: "notify_profit_pending", label: JSON.stringify({ body: "分润 {编号}", autoRead: true }) }]),
+        { value: "notify_profit_pending", label: JSON.stringify({ body: "分润 {编号}", autoRead: true, showRead: false }) }]),
     }));
   });
 

@@ -51,6 +51,12 @@ export function useNotifications({
   const access = JSON.stringify([dataOwnerKey, role, teamIds, ownerScope, Array.from(permissions ?? []).sort(), preview]);
   const previews = useMemo(() => new Map<NotificationCategory, NonNullable<typeof snapshot>>(), [access]);
   const previousView = useRef({ previews, category, preview });
+  const forceFresh = useRef(false);
+  const reloadInbox = () => {
+    previews.clear();
+    forceFresh.current = true;
+    setReload(n => n + 1);
+  };
   const [hasMore, setHasMore] = useState(true);
   const cursor = useRef<{ next?: string; seen: Set<string>; messageIds: Set<number>; done: boolean; generation: number; loading: boolean }>({ seen: new Set(), messageIds: new Set(), done: false, generation: 0, loading: false });
   const detailState = useNotificationDetails((generation) => cursor.current.generation === generation);
@@ -116,9 +122,10 @@ export function useNotifications({
     cursor.current = { seen: new Set(), messageIds: new Set(), done: false, generation: cursor.current.generation + 1, loading: true };
     // 分类回访只读预览。游标、去重和已读操作始终使用新请求的结果。
     const previous = previousView.current;
-    if (previous.previews === previews && !notificationError && !notificationLoading && !busy.current.size) {
+    if (!forceFresh.current && previous.previews === previews && !notificationError && !notificationLoading && !busy.current.size) {
       previews.set(previous.category, { items: notifications, details: detailState.details });
     }
+    forceFresh.current = false;
     const retained = previews.get(category);
     previews.delete(category);
     previousView.current = { previews, category, preview };
@@ -187,7 +194,9 @@ export function useNotifications({
       optimisticRead = true;
       setNotifications(withReadTime(item.id, new Date().toISOString()));
       const reorder = await markNotificationRead(item, category);
-      if (cursor.current.generation === generation && reorder) setNotifications(reorder);
+      if (cursor.current.generation !== generation) return;
+      if (category === "latest" && item.hide_after_read) reloadInbox();
+      else if (reorder && !item.is_pinned) setNotifications(reorder);
     } catch {
       if (cursor.current.generation !== generation) return;
       if (optimisticRead) {
@@ -209,5 +218,5 @@ export function useNotifications({
   const ordered = !ownerIsCurrent ? [] : refreshing ? retained.items : switching ? [] : notifications;
   const retryDetails = () => detailState.retry(cursor.current.generation);
   const retryReminders = reminderSync.retry;
-  return { canCheckProof, ownerIsCurrent, selected, setSelected, notifications, refreshing, notificationDetails: refreshing ? retained.details : detailState.details, pendingDetails: detailState.pending, notificationError, reminderSyncError: reminderSync.error, notificationLoading: switching || notificationLoading, categories, category, setCategory, retryItem, setReload, retryReminders, failedDetails: detailState.failed, detailsRetrying: detailState.retrying, retryDetails, hasMore, scrollRef, loadMore, refreshSyncedReminders: reminderSync.refreshWhenSafe, openNotification, ordered };
+  return { reloadInbox, access, canCheckProof, ownerIsCurrent, selected, setSelected, notifications, refreshing, notificationDetails: refreshing ? retained.details : detailState.details, pendingDetails: detailState.pending, notificationError, reminderSyncError: reminderSync.error, notificationLoading: switching || notificationLoading, categories, category, setCategory, retryItem, setReload, retryReminders, failedDetails: detailState.failed, detailsRetrying: detailState.retrying, retryDetails, hasMore, scrollRef, loadMore, refreshSyncedReminders: reminderSync.refreshWhenSafe, openNotification, ordered };
 }

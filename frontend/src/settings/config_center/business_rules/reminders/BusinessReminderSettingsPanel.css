@@ -217,7 +217,7 @@
   & :is(th, td) { padding: var(--space-2); text-align: start; border-block-end: var(--border-w) solid var(--reminder-line); }
   & thead th { white-space: nowrap; background: var(--reminder-fill); color: var(--color-text-secondary); font: var(--font-table-header); }
   & th[scope="rowgroup"] { color: var(--color-primary); padding-block-start: var(--space-4); }
-  & th[scope="row"] { font-weight: 600; }
+  & :is(th, td) { padding-inline: var(--space-1); }
   & .reminder-control .ant-input-number-affix-wrapper { width: 6em; }
   & th[scope="row"] { min-width: 5.5em; }
   & .reminder-deposit { display: grid; gap: var(--space-2); }

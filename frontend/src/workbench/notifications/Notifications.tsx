@@ -1,3 +1,5 @@
+import { InboxRowControls, useInboxSelection } from "./InboxControls";
+import { useInboxManagement } from "./useInboxManagement";
 import { isCombinedInbox } from "./notificationCategories";
 import { LATEST_PREVIEW_SIZE } from "./inboxEntry";
 import { useSession } from "@/shared/state/session";
@@ -42,6 +44,9 @@ export function Notifications(props: Parameters<typeof useNotifications>[0] & { 
       : item.message;
   const { actionLabel, openRow, dialogs } = useNotificationActions(props, inboxState, displayMessage);
   const { dataOwnerKey } = useSession();
+  const scope = JSON.stringify([inboxState.access, category, props.active]);
+  const controls = useInboxManagement(scope, props.active !== false, notificationLoading || refreshing, inboxState.reloadInbox);
+  const selection = useInboxSelection(scope, ordered, controls);
   const reviewed = useProofReminders(props.active !== false && !!props.onPartyNavigate && canCheckProof && category === "funds", dataOwnerKey, true);
   const proofs = useProofReminders(props.active !== false && !!props.onPartyNavigate && canCheckProof, dataOwnerKey);
   const showProofs = isCombinedInbox(category) || category === "funds";
@@ -56,11 +61,12 @@ export function Notifications(props: Parameters<typeof useNotifications>[0] & { 
   const reserveHeight = props.mobile && notificationLoading && !refreshing && !ordered.length;
   const inbox = expanded && (
       <ListCard headingLevel={3} title={props.mobile ? undefined : inboxTitle}>
-        <Tabs activeKey={category} onChange={(value) => {
+        <Tabs tabBarExtraContent={selection.trigger} activeKey={category} onChange={(value) => {
           const list = scrollRef.current;
           if (props.mobile && list) list.style.setProperty("--message-list-height", "var(--message-list-limit)");
           setCategory(value as NotificationCategory);
         }} items={categories} />
+        {selection.toolbar}
         <div ref={scrollRef} className="notifications__scroll" aria-busy={notificationLoading}
           data-reserve-height={reserveHeight || undefined}
           onScroll={(event) => { const el = event.currentTarget; if (el.scrollTop <= 0 && refreshSyncedReminders()) return; if (el.scrollHeight - el.scrollTop - el.clientHeight < 40) void loadMore(); }}>
@@ -74,9 +80,11 @@ export function Notifications(props: Parameters<typeof useNotifications>[0] & { 
               <LocalActionButton type="link" onView={() => props.onPartyNavigate?.("/funds?tab=reconciliations&proof=all")}>查看全部 {proofs.total} 笔异常</LocalActionButton>
             </li>}
             {moreReviews && <li><LocalActionButton type="link" onView={() => props.onPartyNavigate?.("/funds?tab=reconciliations&proof=all&reviewed=1")}>查看全部已核对记录</LocalActionButton></li>}
-            {ordered.map(item => <MessageRow key={item.id} item={item} mobile={props.mobile}
-              disabled={refreshing} description={actionLabel(item)} onOpen={() => openRow(item)}
-              message={displayMessage(item)} detail={notificationDetails[item.id]} pending={pendingIds.has(item.id)} />)}
+            {ordered.map(item => <InboxRowControls key={item.id} item={item} controls={controls} mobile={props.mobile}
+              batch={selection.batch} toggle={() => selection.toggle(item.id)}>
+              <MessageRow item={item} mobile={props.mobile}
+              disabled={refreshing || controls.pending} description={actionLabel(item)} onOpen={() => selection.batch ? selection.toggle(item.id) : openRow(item)}
+              message={displayMessage(item)} detail={notificationDetails[item.id]} pending={pendingIds.has(item.id)} /></InboxRowControls>)}
           </ul>
         ) : (
           notificationError || (!refreshing && (notificationLoading || hasMore)) ? null : <Typography.Text type="secondary" className={props.mobile ? undefined : "notification-empty"}>
@@ -93,7 +101,8 @@ export function Notifications(props: Parameters<typeof useNotifications>[0] & { 
   );
   return (
     <section aria-label="我的消息" className="notifications--expanded">
-      {props.mobile ? <H5LatestMessages actionLabel={actionLabel} reminder={proofReminder} inboxTitle={inboxTitle} expanded={h5Open} onToggle={() => {
+      {controls.error && <div role="alert">{controls.error}</div>}
+      {props.mobile ? <H5LatestMessages controls={controls} actionLabel={actionLabel} reminder={proofReminder} inboxTitle={inboxTitle} expanded={h5Open} onToggle={() => {
         if (h5Open) setCategory("latest");
         setH5Open(!h5Open);
       }} items={ordered.slice(0, Math.max(0, LATEST_PREVIEW_SIZE - proofRows.length))} refreshing={refreshing} displayMessage={displayMessage} onOpen={openRow} loading={notificationLoading}

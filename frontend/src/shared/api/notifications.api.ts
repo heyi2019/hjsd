@@ -15,7 +15,11 @@ export interface ProfitNotificationDetail {
   allocation_block_reason?: string | null;
 }
 
+export type InboxAction = "pin" | "unpin" | "delete" | "read";
 export const notificationsApi = {
+  manage: (action: InboxAction, ids: number[]) =>
+    api.post<{ ids: number[] }>("/notifications/manage", { action, ids }).then(r => r.data),
+  revision: () => api.get<{ revision: string }>("/notifications/revision", { bypassCache: true } as CacheAwareRequestConfig).then(r => r.data.revision),
   list: (params: { limit: number; category: NotificationCategory; cursor?: string }) => {
     const config: CacheAwareRequestConfig = { params, bypassCache: true };
     return api.get<{ items: NotificationItem[]; next_cursor: string | null }>("/notifications/inbox", config).then(r => r.data);

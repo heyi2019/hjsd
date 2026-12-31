@@ -124,7 +124,11 @@
   background: var(--brand-soft);
 }
 
-.h5-latest-messages > section > .h5-latest-messages__row {
+.h5-latest-messages > section .h5-latest-messages__row {
+  border: 0;
+  background: transparent;
+  font: inherit;
+  min-height: 44px;
   display: grid;
   width: 100%;
   text-align: start;
@@ -240,4 +244,32 @@
 .h5-latest-messages :is(.notification__read, .notification__unread) {
   white-space: nowrap;
   font-size: var(--fs-footnote);
+}
+
+.h5-inbox-swipe {
+  display: flex;
+  min-width: 0;
+  width: 100%;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+  &::-webkit-scrollbar { display: none; }
+  & > button { flex: 0 0 100%; min-width: 0; scroll-snap-align: start; }
+}
+.h5-inbox-actions {
+  display: flex;
+  flex: none;
+  scroll-snap-align: end;
+  & .ant-btn {
+    height: auto;
+    border: 0;
+    border-radius: 0;
+    padding-inline: var(--space-4);
+    min-height: 44px;
+    font: var(--font-body-s);
+    color: var(--color-antd-bg-container);
+    background: var(--color-primary);
+    &:last-child { background: var(--color-error); }
+  }
 }

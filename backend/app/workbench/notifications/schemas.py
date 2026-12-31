@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from decimal import Decimal
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -20,6 +20,7 @@ class NotificationOut(BaseModel):
     proof_order_id: int | None = None
     proof_account_id: int | None = None
     is_pinned: bool = False
+    hide_after_read: bool = False
     notification_no: str
     recipient_user_id: int
     notification_type: str
@@ -71,3 +72,8 @@ class NotificationReadOut(BaseModel):
 
 
 __all__ = ["NotificationOut"]
+
+
+class NotificationManageRequest(BaseModel):
+    action: Literal["pin", "unpin", "delete", "read"]
+    ids: list[Annotated[int, Field(gt=0, strict=True)]] = Field(min_length=1, max_length=100)

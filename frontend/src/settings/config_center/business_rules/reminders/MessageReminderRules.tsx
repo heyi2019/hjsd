@@ -75,6 +75,9 @@ function NoticeRow({ kind, mobile }: { kind: NoticeKey; mobile: boolean }) {
     const frequency = repeat ? repeat === 1 ? "每天" : "每 " + repeat + " 天" : "一次";
     const activeSwitch = <Switch aria-label={kind === "overdue" ? label : label + "提醒"} checked={enabled} onChange={toggle} />;
     const showSwitch = <Switch aria-label={label + "显示在最新消息"} checked={visible} onChange={v => setFlag("visible", v)} />;
+    const readSwitch = <Switch aria-label={label + "已读后展示"} disabled={!visible || undefined}
+      checked={visible && (rule.showRead ?? !["profit_allocated", "profit_modified", "profit_removed", "proof"].includes(kind))}
+      onChange={showRead => update({ showRead })} />;
     const pinSwitch = <Switch aria-label={label + "置顶"} disabled={!visible || undefined} checked={visible && pin} onChange={v => setFlag("pinned", v)} />;
     const action = <LocalActionButton type="link" disabled={false} aria-label={label + "规则与模板"} onView={() => setExpanded(!expanded)}>
       {expanded ? "收起" : "规则与模板"}</LocalActionButton>;
@@ -82,13 +85,13 @@ function NoticeRow({ kind, mobile }: { kind: NoticeKey; mobile: boolean }) {
     if (mobile) return <div className="notice-phone-row">
       <div><strong>{label}</strong>{activeSwitch}</div><Thresholds kind={kind} />
       <div className="muted"><span>{recipient} · {frequency}</span>{action}</div>
-      <div><label>最新消息 {showSwitch}</label><label>置顶 {pinSwitch}</label></div>{editor}
+      <div><label>最新消息 {showSwitch}</label><label>已读后展示 {readSwitch}</label><label>默认置顶 {pinSwitch}</label></div>{editor}
     </div>;
     return <><tr>
       <th scope="row">{label}</th><td><Thresholds kind={kind} /></td>
       <td>{recipient}<div className="muted">{frequency}</div></td>
-      <td>{activeSwitch}</td><td>{showSwitch}</td><td>{pinSwitch}</td><td>{action}</td>
-    </tr>{expanded && <tr><td colSpan={7}>{editor}</td></tr>}</>;
+      <td>{activeSwitch}</td><td>{showSwitch}</td><td>{readSwitch}</td><td>{pinSwitch}</td><td>{action}</td>
+    </tr>{expanded && <tr><td colSpan={8}>{editor}</td></tr>}</>;
   }}</Form.Item>;
 }
 
@@ -102,7 +105,7 @@ export function MessageReminderRules() {
     if (!rows.length) return null;
     const content = rows.map(key => <NoticeRow key={key} kind={key} mobile={mobile} />);
     return mobile ? <H5Disclosure key={label} summary={label} className="h5-detail-group">{content}</H5Disclosure>
-      : <tbody key={label}><tr><th scope="rowgroup" colSpan={7}>{label}</th></tr>{content}</tbody>;
+      : <tbody key={label}><tr><th scope="rowgroup" colSpan={8}>{label}</th></tr>{content}</tbody>;
   });
   const general = <div className="notice-general">
     <strong>接收范围</strong>
@@ -116,10 +119,10 @@ export function MessageReminderRules() {
   return <>
     {profitActive && <Form.Item name="profitNotificationsEnabled" hidden><Checkbox.Group options={[...profitReminderOptions]} /></Form.Item>}
     <Form.Item name="overdueInstallmentsEnabled" hidden valuePropName="checked"><Switch /></Form.Item>
-    <p className="muted">分期提前 0 天表示当天提醒。分期、押金天数留空时关闭对应条件。关闭最新消息后保留置顶偏好。</p>
+    <p className="muted">分期提前 0 天表示当天提醒。分期、押金天数留空时关闭对应条件。已读后展示仅影响最新消息，待分润完成后已读隐藏。个人置顶优先，分类保留历史。</p>
     {mobile ? <div className="notice-phone-groups">{groups}<H5Disclosure className="h5-detail-group" summary="通用设置">{general}</H5Disclosure></div>
       : <Fragment><table className="notice-matrix" aria-label="业务提醒设置">
-        <thead><tr>{["提醒类型", "触发条件", "接收对象与频率", "启用", "最新消息", "置顶", "配置"].map(title => <th key={title} scope="col">{title}</th>)}</tr></thead>
+        <thead><tr>{["提醒类型", "触发条件", "接收对象与频率", "启用", "最新消息", "已读后展示", "默认置顶", "配置"].map(title => <th key={title} scope="col">{title}</th>)}</tr></thead>
         {groups}
       </table><h4>通用设置</h4>{general}</Fragment>}
   </>;

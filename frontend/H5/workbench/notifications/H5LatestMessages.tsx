@@ -1,3 +1,4 @@
+import { InboxRowControls, type ManageInbox } from "@/workbench/notifications/InboxControls";
 import { NotificationRow } from "@/workbench/notifications/NotificationRow";
 import { Skeleton, Spin } from "antd";
 import { BellFilled, BellOutlined, CalendarOutlined, ClockCircleOutlined, FileTextOutlined } from "@ant-design/icons";
@@ -10,6 +11,7 @@ import { LATEST_PREVIEW_SIZE } from "@/workbench/notifications/inboxEntry";
 import "./H5LatestMessages.css";
 
 type Props = {
+  controls: ManageInbox;
   inboxTitle: string;
   expanded: boolean;
   onToggle: () => void;
@@ -39,7 +41,7 @@ function highlightOrderNumbers(message: string) {
   );
 }
 
-export function H5LatestMessages({ inboxTitle, expanded, onToggle, items, displayMessage, onOpen, loading, refreshing, error, onRetry, actionLabel, reminder, children }: Props) {
+export function H5LatestMessages({ controls, inboxTitle, expanded, onToggle, items, displayMessage, onOpen, loading, refreshing, error, onRetry, actionLabel, reminder, children }: Props) {
   return <div className="h5-latest-messages">
     <header>
       <h3><BellFilled aria-hidden />{expanded ? inboxTitle : "最新"}{!expanded && loading && (refreshing || items.length > 0) && <Spin size="small" aria-label="正在更新消息" />}</h3>
@@ -49,15 +51,15 @@ export function H5LatestMessages({ inboxTitle, expanded, onToggle, items, displa
     </header>
     {expanded ? children : <section aria-label="最新消息">
       {reminder}
-      {items.slice(0, LATEST_PREVIEW_SIZE).map((item) => <NotificationRow key={item.id} preview readAt={item.read_at}
-        disabled={refreshing} description={actionLabel?.(item)} onOpen={() => onOpen(item)}>
+      {items.slice(0, LATEST_PREVIEW_SIZE).map((item) => <InboxRowControls key={item.id} controls={controls} item={item} preview mobile><NotificationRow preview readAt={item.read_at}
+        disabled={refreshing || controls.pending} description={actionLabel?.(item)} onOpen={() => onOpen(item)}>
         <MessageIcon item={item} />
         <span className="h5-latest-messages__text">
           {item.is_pinned && <strong className="h5-latest-messages__pin">置顶</strong>}
           {highlightOrderNumbers(displayMessage(item))}
         </span>
         {item.created_at && <time dateTime={item.created_at}>{formatDateTimeMinute(item.created_at)}</time>}
-      </NotificationRow>)}
+      </NotificationRow></InboxRowControls>)}
       <DataState className="h5-latest-messages__notice" loading={loading && !refreshing && !items.length}
         loadingLabel="正在加载消息" loadingContent={<Skeleton active title={false} paragraph={{ rows: LATEST_PREVIEW_SIZE }} />} errorText={error} onRetry={onRetry} retryText="点击重试"
         emptyText={reminder || items.length ? null : "暂无最新消息"} />

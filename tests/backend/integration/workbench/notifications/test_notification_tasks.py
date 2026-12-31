@@ -50,7 +50,7 @@ def test_latest_pins_pending_until_allocated_even_after_read(seeded_db, seeded_c
     with monkeypatch.context() as patch:
         patch.setattr("app.workbench.notifications.tasks.matching_allocation_orders", duplicate_lookup)
         recent = latest(category="latest", limit=10)["items"]
-    assert next(row for row in recent if row["id"] == pending.id)["completed_label"] == "已分配"
+    assert all(row["id"] != pending.id for row in recent)
     history = seeded_client.get("/api/notifications/inbox", params={"category": "sale"}, headers=headers).json()["items"]
     assert next(item for item in history if item["id"] == pending.id)["completed_label"] == "已分配"
 

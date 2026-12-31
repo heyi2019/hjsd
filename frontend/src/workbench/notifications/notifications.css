@@ -228,3 +228,22 @@
   & .notification__time { grid-area: 2 / 2; text-align: start; }
   & :is(.notification__read, .notification__unread) { grid-area: 2 / 3; }
 }
+
+.inbox-row {
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-1);
+  & .notification__message { min-width: 0; }
+  & > .ant-btn { flex: none; color: var(--color-text-secondary); }
+}
+.inbox-batch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  padding-inline: var(--space-1);
+  background: var(--brand-soft);
+  border-radius: var(--radius-sm);
+  & .ant-btn { padding-inline: var(--space-1); }
+}
+.notifications--expanded .inbox-batch-trigger { padding-inline: var(--space-1); }

@@ -19,7 +19,7 @@ export const notices: Record<NoticeKey, [string, string, string]> = {
   proof: ["凭证通知", "人工发起核实", "流水录入人"],
 };
 export type NoticePolicy = {
-  enabled?: boolean; visible?: boolean; pinned?: boolean; autoRead?: boolean;
+  showRead?: boolean; enabled?: boolean; visible?: boolean; pinned?: boolean; autoRead?: boolean;
   audience?: "default" | "roles" | "users" | "owner" | "operator";
   roles?: string[]; users?: number[]; repeat?: number; title?: string; body?: string;
 };
@@ -32,7 +32,7 @@ export function policyError(key: NoticeKey, value: NoticePolicy) {
   const fail = (message: string) => notices[key][0] + "：" + message;
   if (!value || typeof value !== "object" || Array.isArray(value)) return fail("规则格式无效");
   for (const [name, field] of Object.entries(value)) {
-    if ((name === "enabled" && !["profit_pending", "profit_allocated", "profit_modified", "overdue"].includes(key))
+    if (name === "showRead" || (name === "enabled" && !["profit_pending", "profit_allocated", "profit_modified", "overdue"].includes(key))
       || (["visible", "pinned"].includes(name) && ["profit_removed", "followup", "missed", "proof"].includes(key)) || (key === "profit_pending" && name === "autoRead")) {
       if (typeof field !== "boolean") return fail("开关无效");
     } else if (name === "title" || name === "body") {

@@ -67,7 +67,9 @@ def test_list_notifications_unread_only_filters(seeded_db, seeded_client):
     invalid_cursor = base64.urlsafe_b64encode(json.dumps({"category": "latest", "phase": "read", "snapshot": "2026-11-21T00:00:00", "time": "2026-11-21T00:00:00", "id": 1}).encode()).decode()
     invalid = seeded_client.get("/api/notifications/inbox", params={"category": "latest", "cursor": invalid_cursor}, headers=headers)
     assert invalid.status_code == 422
-    # 最新和待办使用相同的置顶分组，但不能互用游标。
+    # 已读完成类消息从最新隐藏，补充普通通知以验证游标。
+    _make_unread(seeded_db, recipient_user_id=1)
+    _make_unread(seeded_db, recipient_user_id=1)
     latest = seeded_client.get("/api/notifications/inbox", params={"category": "latest", "limit": 1}, headers=headers).json()
     assert latest["next_cursor"]
     crossed = seeded_client.get("/api/notifications/inbox", params={"category": "todo", "cursor": latest["next_cursor"]}, headers=headers)
@@ -187,3 +189,50 @@ def test_latest_skips_absent_types_without_authorizing_other_recipients(seeded_d
         rows, _ = notification_query.inbox_page(seeded_db, recipient_user_id=2, category="latest",
                                                  cursor=None, limit=10, user=user)
     assert [item.id for item in rows] == [normal.id]
+
+
+def test_personal_pins_paging_hidden_read_and_batch_delete(seeded_db, seeded_client, headers):
+    def change(action, *ids):
+        return seeded_client.post("/api/notifications/manage", headers=headers, json={"action": action, "ids": ids})
+
+    def latest(**params):
+        return seeded_client.get("/api/notifications/inbox", params=params, headers=headers).json()
+
+    first, second, third = [_make_unread(seeded_db, recipient_user_id=1) for _ in range(3)]
+    other = _make_unread(seeded_db, recipient_user_id=2)
+    assert change("delete", third.id, other.id).status_code == 422
+    assert change("pin", second.id).status_code == 200
+    assert change("pin", first.id).status_code == 200
+    page = latest(limit=1)
+    assert page["items"][0]["id"] == first.id
+    assert [item["id"] for item in latest(cursor=page["next_cursor"])["items"]] == [second.id, third.id]
+    assert change("unpin", first.id).status_code == 200
+    assert change("read", first.id, third.id).status_code == 200
+    assert all(row["read_at"] for row in latest()["items"] if row["id"] != second.id)
+    assert change("delete", first.id, second.id).status_code == 200
+    assert [item["id"] for item in latest()["items"]] == [third.id]
+    assert seeded_db.get(type(first), first.id) and other.read_at is None
+    assert change("pin", first.id).status_code == 422
+    assert seeded_client.get("/api/notifications/revision", headers=headers).json()["revision"]
+
+    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 4), actor="pytest", owner_id=1)
+    profit = _make_unread(seeded_db, recipient_user_id=1, notification_type=PROFIT_ALLOCATED,
+                          entity_type="order", entity_id=order.order_no)
+    assert change("read", profit.id).status_code == 200
+    assert [item["id"] for item in latest()["items"]] == [third.id]
+    assert change("pin", profit.id).status_code == 200
+    assert latest()["items"][0]["is_pinned"]
+    assert change("unpin", profit.id).status_code == 200
+    assert latest(category="sale")["items"][0]["id"] == profit.id
+    assert [item["id"] for item in latest()["items"]] == [third.id]
+    from app.domain.options import OptionSet
+    from app.shared.options.fixed_option_codes import REMINDER_CODE
+    settings = seeded_db.scalar(select(OptionSet).where(OptionSet.code == REMINDER_CODE))
+    if settings is None:
+        settings = OptionSet(code=REMINDER_CODE, label="业务提醒", group="BUSINESS", editable=False)
+        seeded_db.add(settings)
+    settings.options = [{"value": "notify_profit_allocated", "label": '{"showRead":true}'},
+                        {"value": "profit_allocated_latest_pinned", "label": "1"}]
+    seeded_db.flush()
+    visible = next(item for item in latest()["items"] if item["id"] == profit.id)
+    assert not visible["is_pinned"] and not visible["hide_after_read"]

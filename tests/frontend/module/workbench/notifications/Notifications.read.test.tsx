@@ -183,3 +183,35 @@ it("已读消息可再次打开而不重复标记", async () => {
     expect(notificationsApi.markReadBatch).not.toHaveBeenCalled();
   });
 });
+
+it("批量删除直接提交所选消息，失败保留选择，重试后重载", async () => {
+  const item = pendingProfitNotice("2026-11-20T08:30:00");
+  vi.mocked(notificationsApi.list).mockResolvedValueOnce({ items: [item], next_cursor: null })
+    .mockResolvedValue({ items: [], next_cursor: null });
+  vi.mocked(notificationsApi.manage).mockRejectedValueOnce(new Error("保存失败")).mockResolvedValue({ ids: [7] });
+  renderLight(<Notifications />, { user: "admin" });
+  fireEvent.click(await screen.findByRole("button", { name: "批量" }));
+  fireEvent.click(screen.getByLabelText("选择消息 7"));
+  fireEvent.click(screen.getByRole("button", { name: "删除" }));
+  expect(await screen.findByRole("alert")).toBeInTheDocument();
+  expect(screen.getByLabelText("选择消息 7")).toBeChecked();
+  expect(screen.queryByRole("dialog")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "删除" }));
+  expect(await screen.findByText("暂无消息")).toBeInTheDocument();
+  expect(notificationsApi.manage).toHaveBeenLastCalledWith("delete", [7]);
+});
+
+it("手机预览左滑操作取消置顶后按新状态展示，删除不弹确认", async () => {
+  const item = pendingProfitNotice("2026-11-20T08:30:00");
+  vi.mocked(notificationsApi.list).mockResolvedValueOnce({ items: [{ ...item, is_pinned: true }], next_cursor: null })
+    .mockResolvedValueOnce({ items: [item], next_cursor: null }).mockResolvedValue({ items: [], next_cursor: null });
+  vi.mocked(notificationsApi.manage).mockResolvedValue({ ids: [7] });
+  renderLight(<Notifications mobile />, { user: "admin" });
+  fireEvent.click(await screen.findByRole("button", { name: "取消置顶" }));
+  await screen.findByRole("button", { name: "置顶" });
+  expect(notificationsApi.manage).toHaveBeenCalledWith("unpin", [7]);
+  fireEvent.click(screen.getByRole("button", { name: "删除" }));
+  expect(await screen.findByText("暂无最新消息")).toBeInTheDocument();
+  expect(notificationsApi.manage).toHaveBeenCalledWith("delete", [7]);
+  expect(notificationsApi.markReadBatch).not.toHaveBeenCalled();
+});

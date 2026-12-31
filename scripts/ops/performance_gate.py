@@ -39,7 +39,9 @@ ORDER_DETAIL_PAGES = {
 
 
 def detail_pages(path):
-    if path in {"backend/app/shared/notification_rules.py", "backend/app/shared/reminder_config.py"}:
+    if path in {"frontend/src/shared/api/notifications.api.ts", "backend/app/shared/notification_rules.py"}:
+        return {"workbench": ORDER_DETAIL_PAGES["workbench"], "settings": ["配置中心"]}
+    if path == "backend/app/shared/reminder_config.py":
         return {"workbench": ORDER_DETAIL_PAGES["workbench"], "settings": ["配置中心"],
                 "business": ORDER_DETAIL_PAGES["business"], "funds": ["工资发放", "押金", "对账"],
                 "operations": ["业务分析", "人员业绩"]}

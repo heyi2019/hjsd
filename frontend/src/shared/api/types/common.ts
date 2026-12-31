@@ -54,6 +54,7 @@ export interface NotificationItem {
   proof_order_id?: number | null;
   proof_account_id?: number | null;
   is_pinned?: boolean;
+  hide_after_read?: boolean;
   id: number;
   notification_no?: string;
   recipient_user_id?: number;

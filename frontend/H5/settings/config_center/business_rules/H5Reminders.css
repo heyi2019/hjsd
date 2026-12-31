@@ -90,6 +90,8 @@
     padding-block: var(--space-2);
     border-block-start: var(--border-w) solid var(--h5-line);
     & > div:not(.reminder-deposit) { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); }
+    & > div:has(> label) { flex-wrap: wrap; }
+    & > div > label { display: grid; justify-items: center; gap: var(--space-1); font: var(--font-caption); }
     & .ant-btn-link { padding-inline: 0; }
     & .ant-input-number-affix-wrapper { width: 6em; }
     & .reminder-control { flex-wrap: wrap; }

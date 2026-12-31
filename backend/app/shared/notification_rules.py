@@ -32,6 +32,7 @@ def parse_rule(group: str, raw: str) -> dict:
     switches = set() if group in {"profit_pending", "profit_allocated", "profit_modified", "overdue"} else {"enabled"}
     if group in {"profit_removed", "followup", "missed", "proof"}:
         switches.update(("visible", "pinned"))
+    switches.add("showRead")
     if group == "profit_pending":
         switches.add("autoRead")
     if not isinstance(data, dict) or data.keys() - switches - {"audience", "roles", "users", "repeat", "title", "body"}:
@@ -95,10 +96,16 @@ def still_notified(rule):
     return or_(Notification.read_at.is_(None), Notification.read_at > now_second() - timedelta(days=interval))
 
 
+def show_read(config, group):
+    return rule_for(config, group).get("showRead", group not in {
+        "profit_allocated", "profit_modified", "profit_removed", "proof"})
+
+
 def apply_template(item, config):
     group = GROUPS.get(item.notification_type)
     if group == "profit_allocated" and item.title == "订单分润已修改":
         group = "profit_modified"
+    item.hide_after_read = not show_read(config, group)
     rule = rule_for(config, group)
     values = {"编号": item.entity_id, "标题": item.title, "原文": item.message, "日期": item.created_at.date().isoformat()}
     if rule.get("title"):

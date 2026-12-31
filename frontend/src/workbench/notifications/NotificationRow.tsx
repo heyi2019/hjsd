@@ -40,7 +40,7 @@ export function NotificationRow({ readAt, preview, proof, disabled, busy, descri
     {summary}
     {retry && <span className="notification__retry">重试</span>}
   </button>;
-  return preview ? button : <li>{button}</li>;
+  return preview || !proof ? button : <li>{button}</li>;
 }
 
 function profitSummary(item: NotificationItem, detail?: ProfitNotificationDetail, pending?: boolean) {

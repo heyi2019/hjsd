@@ -24,6 +24,7 @@ from app.shared.scope import owner_scope_filter
 from app.shared.user_identity import actor_display_names
 from app.workbench.notifications.profit_details import profit_details_for_notifications
 from app.workbench.notifications import query, schemas, service
+from . import preferences
 from .visibility import visibility_filter
 from app.workbench.notifications._writes import ReminderSync
 from app.workbench.notifications.automation import repeat_pending_allocations, resolve_completed_reminders
@@ -62,7 +63,7 @@ def pending_profit_order(
         Notification.recipient_user_id == user.id,
         Notification.notification_type == PROFIT_PENDING,
         Notification.entity_type == "order",
-        visibility_filter(db, user),
+        visibility_filter(db, user), preferences.not_deleted(user.id),
     )
     if notification_id is not None:
         candidates = candidates.where(Notification.id == notification_id)
@@ -88,7 +89,7 @@ def profit_notification_details(
     if not user.can_view_order_allocation():
         return []
     notifications = db.scalars(select(Notification).where(
-        Notification.id.in_(ids), Notification.recipient_user_id == user.id,
+        Notification.id.in_(ids), Notification.recipient_user_id == user.id, preferences.not_deleted(user.id),
         Notification.notification_type.in_([PROFIT_ALLOCATED, PROFIT_PENDING]), Notification.entity_type == "order",
     )).all()
     return profit_details_for_notifications(db, notifications, user)
@@ -121,7 +122,7 @@ def mark_notifications_read(
     db.scalar(select(User.id).where(User.id == user.id).with_for_update())
     ids = service.mark_read_batch(
         db, payload.ids, recipient_user_id=user.id, actor=user.username,
-        visibility=visibility_filter(db, user),
+        visibility=visibility_filter(db, user) & preferences.not_deleted(user.id),
     )
     read_at, next_read_id = (None, None)
     if len(ids) == 1 and payload.category in service.CATEGORY_TYPES:
@@ -130,3 +131,14 @@ def mark_notifications_read(
 
 
 __all__ = ["router"]
+
+
+@router.post("/notifications/manage")
+def manage_notifications(payload: schemas.NotificationManageRequest, db: Session = Depends(get_db),
+                         user: CurrentUser = require_permissions(PERM_NOTIFICATION_READ)):
+    return preferences.manage(db, user, payload.ids, payload.action)
+
+
+@router.get("/notifications/revision")
+def inbox_revision(db: Session = Depends(get_db), user: CurrentUser = require_permissions(PERM_NOTIFICATION_READ)):
+    return {"revision": preferences.revision(db, user.id)}

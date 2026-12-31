@@ -27,7 +27,7 @@ export function reminderChanges(before: OptionItem[], after: OptionItem[]) {
   return [...new Set([...old.keys(), ...next.keys()])].filter(key => old.get(key) !== next.get(key)).map(key => {
     const show = (value?: string) => {
       if (key.startsWith("notify_") && value) {
-        const descriptions: Record<string, string> = { enabled: "启用", visible: "最新消息", pinned: "置顶", autoRead: "自动已读",
+        const descriptions: Record<string, string> = { showRead: "已读后展示", enabled: "启用", visible: "最新消息", pinned: "置顶", autoRead: "自动已读",
           audience: "接收范围", roles: "角色", users: "人员编号", repeat: "间隔天数", title: "标题", body: "正文" };
         const choices: Record<string, string> = { operator: "操作人", owner: "负责人或登记人", default: "业务默认", roles: "指定角色", users: "指定人员" };
         try {

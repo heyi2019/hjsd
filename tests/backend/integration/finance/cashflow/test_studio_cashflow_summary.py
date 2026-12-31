@@ -908,6 +908,8 @@ def test_studio_comparison_configured_period_matches_details(seeded_client, seed
     monkeypatch.setitem(globals(), "TODAY", date(2026, 2, 27))
     prior = _flow(seeded_db, direction="OUT", attribute="OPERATING_EXPENSE", amount="25.10")
     monkeypatch.setitem(globals(), "TODAY", date(2026, 2, 28))
+    payroll = _flow(seeded_db, direction="OUT", attribute="OPERATING_EXPENSE", amount="90", category="工资扣款退回")
+    payroll.entry_source = "PAYROLL"
     current = _flow(seeded_db, direction="OUT", attribute="OPERATING_EXPENSE", amount="70.20")
     reversal = reverse_cashflow(seeded_db, prior.id, reversed_on=TODAY, actor="pytest", reason="历史更正")
     _flow(seeded_db, direction="IN", attribute="SELF_REVENUE", amount="11", category="货款")
@@ -918,6 +920,7 @@ def test_studio_comparison_configured_period_matches_details(seeded_client, seed
     assert result["current"] == {"from_date": "2026-02-28", "to_date": "2026-03-30"}
     assert result["previous"] == {"from_date": "2026-01-31", "to_date": "2026-02-27"}
     rows = {(r["category"], r["direction"]): r for r in result["items"]}
+    assert not any(category == "工资扣款退回" for category, _ in rows)
     rent = rows["房租", "OUT"]
     assert [Decimal(rent[k]) for k in ("current", "previous", "change")] == list(map(Decimal, ("45.10", "25.10", "20.00")))
     assert Decimal(rows["货款", "IN"]["previous"]) == 0

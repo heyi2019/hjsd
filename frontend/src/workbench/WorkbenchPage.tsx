@@ -7,7 +7,7 @@ import { Alert, Card } from "antd";
 import { LocalActionButton } from "@/shared/ui/LocalActionButton";
 import { ReloadOutlined, SignalFilled } from "@ant-design/icons";
 import { useDayPeriod, useDeviceDay } from "../shared/hooks/useDayPeriod";
-import { startTransition, useContext, useEffect, useState } from "react";
+import { startTransition, useContext, useEffect, useMemo, useState } from "react";
 import { DayScheduleContext } from "../shared/state/daySchedule";
 import { money } from "../shared/lib/format";
 import { normalizeError } from "../shared/api/client";
@@ -110,7 +110,13 @@ export function WorkbenchPage({ onNavigate, onWorkbenchNavigate, onWorkbenchRead
   const contractsDue = showContracts && !summaryLoading && !error ? summary?.installments?.overdue_count : null;
   const openInventoryDue = () => openWorkbenchPath("/business/inventory?age_gt_days=30");
   const openContractsDue = () => openWorkbenchPath("/business/collections?status=OVERDUE");
-  const picker = <BusinessPeriodPicker state={periodState} />;
+  // 汇总、消息与分时背景独立返回。周期和快捷入口未变化时复用控件，避免重复构建日期面板和图标。
+  const picker = useMemo(() => <BusinessPeriodPicker state={periodState} />, [periodState]);
+  const warmShortcuts = canWarm && summary !== null;
+  const shortcuts = useMemo(() => (
+    <QuickAccess warmupEnabled={warmShortcuts} hidden={layout.hidden} mobile={mobile}
+      onNavigate={onNavigate} onWorkbenchNavigate={onWorkbenchNavigate} onCreated={() => void loadSummary()} />
+  ), [warmShortcuts, layout.hidden, mobile, onNavigate, onWorkbenchNavigate, loadSummary]);
   const messages = can("notification.read") && (
     <Notifications
       mobile={mobile}
@@ -129,7 +135,7 @@ export function WorkbenchPage({ onNavigate, onWorkbenchNavigate, onWorkbenchRead
         title={`${greeting}，${displayName?.trim() || username}`} actions={
         <WorkbenchLayoutEditor key={layoutKey} mobile={mobile} layout={layout} onSave={saveLayout} />
       } />
-      <QuickAccess warmupEnabled={canWarm && summary !== null} hidden={layout.hidden} mobile={mobile} onNavigate={onNavigate} onWorkbenchNavigate={onWorkbenchNavigate} onCreated={() => void loadSummary()} />
+      {shortcuts}
 
       <div className="workbench-summary">
         {mobile && messages}

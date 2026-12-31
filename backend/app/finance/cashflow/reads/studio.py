@@ -61,7 +61,7 @@ def studio_summary(
     if category is not None:
         effective_category = effective_studio_category() == category
         conditions.append(effective_category if effective_direction else or_(Cashflow.category == category, effective_category))
-    direction, amount = effective_studio_values()
+    direction, amount = effective_studio_values(include_payroll=False)
     if effective_direction is not None:
         conditions.append(direction == effective_direction)
     return cashflow_page(

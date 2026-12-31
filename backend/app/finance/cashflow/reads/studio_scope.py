@@ -46,8 +46,15 @@ def studio_scope() -> Any:
     )
 
 
-def effective_studio_values():
+def effective_studio_values(*, include_payroll=True):
     """还原工作室原收支方向和带符号金额，工资扣款退回抵减收入。"""
+    reversal = Cashflow.source_type == CashflowSourceType.REVERSAL.value
+    opposite = case((Cashflow.direction == Direction.OUT.value, Direction.IN.value), else_=Direction.OUT.value)
+    direction = case((reversal, opposite), else_=Cashflow.direction)
+    amount = case((reversal, -Cashflow.amount), else_=Cashflow.amount)
+    # 运营面板已排除工资及其冲销，避免在每个汇总表达式中再关联工资扣款原流水。
+    if not include_payroll:
+        return direction, amount
     original = aliased(Cashflow)
     refund = and_(Cashflow.entry_source == "PAYROLL", Cashflow.category == "工资扣款退回",
                   Cashflow.source_type == CashflowSourceType.MANUAL.value)
@@ -55,19 +62,10 @@ def effective_studio_values():
                            Cashflow.source_type == CashflowSourceType.REVERSAL.value,
                            select(original.id).where(original.flow_no == Cashflow.source_id,
                                                      original.category == "工资扣款退回").exists())
-    direction = case(
-        (or_(refund, refund_reversal), Direction.IN.value),
-        (Cashflow.source_type == CashflowSourceType.REVERSAL.value,
-         case((Cashflow.direction == Direction.OUT.value, Direction.IN.value), else_=Direction.OUT.value)),
-        else_=Cashflow.direction,
+    return (
+        case((or_(refund, refund_reversal), Direction.IN.value), else_=direction),
+        case((refund, -Cashflow.amount), (refund_reversal, Cashflow.amount), else_=amount),
     )
-    amount = case(
-        (refund, -Cashflow.amount),
-        (refund_reversal, Cashflow.amount),
-        (Cashflow.source_type == CashflowSourceType.REVERSAL.value, -Cashflow.amount),
-        else_=Cashflow.amount,
-    )
-    return direction, amount
 
 
 def effective_studio_category():

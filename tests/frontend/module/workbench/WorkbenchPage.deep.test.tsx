@@ -73,6 +73,21 @@ describe("WorkbenchPage.deep：失败路径/计数/未覆盖入口", () => {
         view.unmount();
       }
       expect(workbenchApi.summary).toHaveBeenCalledTimes(2);
+
+      // 汇总先返回时不发布未核验数据，周期就绪后只消费一次。
+      vi.mocked(workbenchApi.summary).mockClear().mockResolvedValueOnce(fresh);
+      const view = renderHook(({ ready }) => useWorkbenchSummary(true, period, ready, period),
+        { initialProps: { ready: false } });
+      const pending = view.result.current;
+      await act(async () => { await Promise.resolve(); });
+      expect(view.result.current).toBe(pending);
+      expect(view.result.current.summary).toBeNull();
+      expect(view.result.current.loading).toBe(true);
+      view.rerender({ ready: true });
+      await waitFor(() => expect(view.result.current.summary).toBe(fresh));
+      expect(view.result.current.loading).toBe(false);
+      expect(workbenchApi.summary).toHaveBeenCalledTimes(1);
+      view.unmount();
     } finally {
       summaryEntry.clear();
       window.history.replaceState(null, "", previous);

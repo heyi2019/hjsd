@@ -16,7 +16,7 @@ def studio_comparison(session: Session, *, user: CurrentUser):
     start_day = period_start_day(session)
     start, end = business_period(date.today(), start_day)
     previous_start, previous_end = business_period(start - timedelta(days=1), start_day)
-    direction, amount = effective_studio_values()
+    direction, amount = effective_studio_values(include_payroll=False)
     scope = _apply_cashflow_filters(
         select(Cashflow.occurred_on, effective_studio_category().label("category"),
                direction.label("direction"), amount.label("amount"))

@@ -42,7 +42,9 @@ export function useWorkbenchSummary(active: boolean, selectedPeriod: ReportPerio
           ? initialRequestRef.current
           : summaryEntry.read(() => workbenchApi.summary(undefined));
         initialRequestRef.current = initial;
-        result = await initial;
+        // 周期尚未确认，先保留请求。就绪后统一校验并展示，避免先提交一帧不可见的统计。
+        await initial;
+        return;
       } else if (prefetched) {
         try {
           result = await prefetched;
@@ -74,7 +76,7 @@ export function useWorkbenchSummary(active: boolean, selectedPeriod: ReportPerio
         }
       }
       if (!mountedRef.current || !requestRef.isCurrent(request)) return;
-      if (periodReady && (!result || result.period === undefined || !samePeriod(result.period, selectedPeriod))) {
+      if (!result || result.period === undefined || !samePeriod(result.period, selectedPeriod)) {
         throw new Error("业务总览周期不一致，请重新加载");
       }
       setSummary(result);
@@ -97,7 +99,7 @@ export function useWorkbenchSummary(active: boolean, selectedPeriod: ReportPerio
       setSummary(null);
       setError(normalizeError(err));
     } finally {
-      if (mountedRef.current && requestRef.isCurrent(request)) setLoading(false);
+      if (mountedRef.current && requestRef.isCurrent(request) && (periodReady || !initialRequestRef.current)) setLoading(false);
     }
   };
 

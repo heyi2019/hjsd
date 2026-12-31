@@ -3,14 +3,17 @@ import ast
 from collections import defaultdict
 import hashlib
 import json
+import runpy
 import os
 from pathlib import Path
 import sys
 import tempfile
 
 
-def digest(value):
-    return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
+_store = runpy.run_path(str(Path(__file__).with_name('evidence_store.py')))
+digest = _store['digest']
+EvidenceHistory = _store['EvidenceHistory']
+locked = _store['locked']
 
 
 def normalize(node):
@@ -60,7 +63,13 @@ def prepare(root, folder, keys, run_dir, migrations=None):
             if not isinstance(passed, dict):
                 continue
             eligible, changed = None, set()
-            if old['digest'] != digest([base, passed]):
+            history = EvidenceHistory('pytest-cases', old)
+            if 'base' in old and old['digest'] != digest([old['base'], passed]):
+                continue
+            archived = history.get(path, digest([base, bodies]))
+            if isinstance(archived, dict) and archived.get('digest') == digest([base, archived.get('passed')]):
+                passed = archived['passed']
+            elif old['digest'] != digest([base, passed]):
                 for previous, allowed, changed in (migrations or {}).get(path, ()):
                     if old['digest'] == digest([digest([path, shared, previous]), passed]):
                         eligible = allowed
@@ -101,7 +110,20 @@ def save(module, plan, passed):
                                        {'signature': signature, 'observed': symbols})
     for path, (record, base, _) in plan['files'].items():
         rows = by_file[path]
-        module.atomic_json(record, {'passed': rows, 'digest': digest([base, rows])})
+        with locked(record):
+            try:
+                old = json.loads(record.read_text())
+                if old['digest'] != digest([old['base'], old['passed']]):
+                    old = {}
+            except (KeyError, TypeError, ValueError, OSError):
+                old = {}
+            history = EvidenceHistory('pytest-cases', old)
+            current = {'passed': rows, 'digest': digest([base, rows])}
+            version = digest([base, plan['files'][path][2]])
+            if old.get('version') and old['version'] != version:
+                history.put(path, old['version'], {'passed': old['passed'], 'digest': old['digest']})
+            history.remove(path, version)
+            module.atomic_json(record, history.attach({**current, 'base': base, 'version': version}))
 
 
 def finish(module, plan, success):
@@ -144,10 +166,50 @@ if __name__ == 'backend_cases' and os.environ.get('HEIJIN_CASE_PLAN') and not os
 
     def _enter(code, offset):
         filename = code.co_filename.replace('\\', '/')
+        if code is os._Environ.__getitem__.__code__:
+            if _active is not None:
+                name = sys._getframe(1).f_locals.get('key')
+                if isinstance(name, str) and name.isidentifier() and name.isupper():
+                    _active.add('env::' + name)
+            return
+        if code.co_name == 'handle' and filename.endswith('/starlette/routing.py'):
+            if _active is not None:
+                route = sys._getframe(1).f_locals.get('self')
+                path = getattr(route, 'path', None)
+                if isinstance(path, str):
+                    _active.add('route::' + path)
+            return
         if '/backend/app/' not in filename:
             return _monitor.DISABLE
         if _active is not None:
             _active.add('backend/app/' + filename.rsplit('/backend/app/', 1)[1] + '::' + code.co_name)
+
+    def _sql(conn, cursor, statement, parameters, context, executemany):
+        if _active is None:
+            return
+        compiled = context.compiled
+        query = getattr(compiled, 'statement', None)
+        table = getattr(query, 'table', None)
+        sources = list(getattr(getattr(compiled, 'compile_state', None), 'froms', None) or ())
+        if table is not None:
+            sources.append(table)
+        while sources:
+            source = sources.pop()
+            if isinstance(source, Join):
+                sources.extend((source.left, source.right))
+            elif isinstance(source, Table):
+                _active.add('sql::' + query.__visit_name__ + '::' + source.name)
+
+    from sqlalchemy import Table, event
+    from sqlalchemy.engine import Engine
+    from sqlalchemy.sql.selectable import Join
+
+    def pytest_sessionstart(session):
+        event.listen(Engine, 'before_cursor_execute', _sql)
+
+    def pytest_unconfigure(config):
+        if event.contains(Engine, 'before_cursor_execute', _sql):
+            event.remove(Engine, 'before_cursor_execute', _sql)
 
     @pytest.hookimpl(wrapper=True, tryfirst=True)
     def pytest_runtest_protocol(item, nextitem):

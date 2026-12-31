@@ -2,8 +2,8 @@
 import ast
 from collections import Counter
 from functools import lru_cache
-import hashlib
 import json
+import runpy
 import subprocess
 from pathlib import Path
 
@@ -78,8 +78,10 @@ DYNAMIC = {'run_path', 'run_module', 'open', 'read_text', 'read_bytes', 'glob', 
            'check_call', 'check_output', 'getfixturevalue'}
 
 
-def digest(value):
-    return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
+_store = runpy.run_path(str(Path(__file__).with_name('evidence_store.py')))
+digest = _store['digest']
+EvidenceHistory = _store['EvidenceHistory']
+locked = _store['locked']
 
 
 RUNNER = 'backend/run_regression.py'
@@ -1010,6 +1012,7 @@ def release_aliases(root, tree, commit, keys, identity, neutral, receipt, *, rel
 
 def lookup(folder, keys, legacy_runtimes=(), *, neutral_runtime=None, past=(), day_reasons=None, migrations=None, misses=None, aliases=None):
     hits, reasons = {}, Counter()
+    restored = 0
     for name, key in keys.items():
         path = folder / (digest(name) + '.json')
         reason = '无通过记录'
@@ -1020,6 +1023,11 @@ def lookup(folder, keys, legacy_runtimes=(), *, neutral_runtime=None, past=(), d
                 raise ValueError()
             if previous == key:
                 hits[name] = previous
+                continue
+            history = EvidenceHistory('pytest-file', data)
+            if history.get(name, key) == key:
+                restored += 1
+                hits[name] = key
                 continue
             if callable(aliases):
                 aliases = aliases()
@@ -1053,7 +1061,9 @@ def lookup(folder, keys, legacy_runtimes=(), *, neutral_runtime=None, past=(), d
                 continue
             if compatible or runtime in past:
                 previous = {**previous, '环境或运行配置': key['环境或运行配置']}
-            reason = next((label + '变化' for label in key if previous.get(label) != key[label]), reason)
+            changed_inputs = _store['changed_fields'](previous, key)
+            if changed_inputs:
+                reason = '、'.join(changed_inputs) + '变化'
             if aliases and 'runtime' in aliases and runtime in aliases['runtime'][0]:
                 changes = [label for label in key if label != '环境或运行配置' and previous.get(label) != key[label]]
                 reason = '、'.join(changes or ['版本相关输入']) + '变化（' + aliases['runtime'][1] + '）'
@@ -1066,6 +1076,8 @@ def lookup(folder, keys, legacy_runtimes=(), *, neutral_runtime=None, past=(), d
         reasons[reason] += 1
         print(f'后端补测文件 {name} {reason}', flush=True)
     missing = reasons['无通过记录'] + reasons['记录损坏']
+    if restored:
+        print(f'后端历史找回 {restored} 个文件', flush=True)
     print(f'后端交接核对：范围内有记录 {len(keys)-missing}，复用 {len(hits)}，失效 {len(keys)-missing-len(hits)}，无有效记录 {missing}', flush=True)
     if reasons:
         print('后端补测原因 ' + '，'.join(f'{k} {n}' for k, n in reasons.items()), flush=True)
@@ -1075,11 +1087,15 @@ def lookup(folder, keys, legacy_runtimes=(), *, neutral_runtime=None, past=(), d
 def save(module, folder, keys, passed):
     for name in passed:
         path = folder / (digest(name) + '.json')
-        try:
-            old = json.loads(path.read_text())
-            runtime = old['inputs']['环境或运行配置']
-            if runtime != keys[name]['环境或运行配置'] and old['digest'] == digest([name, old['inputs']]):
-                module.atomic_json(folder / 'previous-runtime' / path.name, old)
-        except (OSError, ValueError, TypeError, KeyError):
-            pass  # 不迁移损坏的记录，本轮通过结果仍按原子方式写入。
-        module.atomic_json(path, {'inputs': keys[name], 'digest': digest([name, keys[name]])})
+        with locked(path):
+            history = EvidenceHistory('pytest-file', {})
+            try:
+                old = json.loads(path.read_text())
+                inputs = old['inputs']
+                if isinstance(inputs, dict) and old['digest'] == digest([name, inputs]):
+                    history = EvidenceHistory('pytest-file', old)
+                    if inputs != keys[name]:
+                        history.put(name, inputs, inputs)
+            except (OSError, ValueError, TypeError, KeyError):
+                pass
+            module.atomic_json(path, history.attach({'inputs': keys[name], 'digest': digest([name, keys[name]])}))

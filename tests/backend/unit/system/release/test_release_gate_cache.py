@@ -1905,6 +1905,22 @@ def period(id): return date.today()
     plan['observed'] = {pair[0]: [common + '::stable'], pair[1]: ['fixture::shared']}
     cases['save'](cache_module(), plan, pair)
     assert not cases['prepare'](tmp_path, folder, new_keys, tmp_path, partial)['reuse']
+    # 多次切换后仍按完整输入寻址，失败节点和损坏凭据均不能复活。
+    ledger = tmp_path / 'ledger'
+    for rev in ('a', 'b', 'c'):
+        snapshot = {one: {'引用依赖': rev}}
+        evidence['save'](cache_module(), ledger, snapshot, [one])
+        current = cases['prepare'](tmp_path, folder, snapshot, tmp_path)
+        cases['save'](cache_module(), current, pair[:1])
+    original = {one: {'引用依赖': 'a'}}
+    assert evidence['lookup'](ledger, original) == original
+    restored = cases['prepare'](tmp_path, folder, original, tmp_path)
+    assert restored['reuse'] == pair[:1]
+    cases['save'](cache_module(), restored, [])
+    assert not cases['prepare'](tmp_path, folder, original, tmp_path)['reuse']
+    record = restored['files'][one][0]
+    record.write_text(json.dumps({**json.loads(record.read_text()), 'digest': 'broken'}))
+    assert not cases['prepare'](tmp_path, folder, snapshot, tmp_path)['reuse']
     # 同一文件混用直接请求、封装请求、未解析路径及间接夹具，不能互相扩大或抵扣。
     (tmp_path / source).write_text("""
 from app.shared.choices import changed as read
@@ -2698,6 +2714,15 @@ def test_web_incremental_preserves_unaffected_files_and_cases(tmp_path, monkeypa
     assert web['read_results'](receipt)['passed'] == {second: stable[second]}
     assert not web['consume'](receipt, {first: 'obsolete'}, module=module)
     assert web['consume'](receipt, stable, module=module) == {second: stable[second]}
+
+    for browser in (True, False):
+        ledger = tmp_path / f'history-{browser}.json'
+        web['save'](module, ledger, stable, inputs)
+        for rev in ('b', 'c'):
+            candidate = {first: web['digest'](rev)}
+            assert not web['consume'](ledger, candidate, module=module, browser=browser)
+            web['save'](module, ledger, candidate)
+        assert web['consume'](ledger, stable, module=module, browser=browser) == stable
 
     # 执行入口只传未命中路径。成功结果可直接供下一次全命中使用。
     from types import SimpleNamespace

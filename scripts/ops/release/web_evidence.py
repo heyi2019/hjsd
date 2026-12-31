@@ -1,5 +1,4 @@
 """仅提交预热使用的 Vitest 文件和 Playwright 用例凭据。"""
-import hashlib
 import json
 from pathlib import Path
 import re
@@ -8,8 +7,10 @@ import subprocess
 import tempfile
 
 
-def digest(value):
-    return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
+_store = runpy.run_path(str(Path(__file__).with_name('evidence_store.py')))
+digest = _store['digest']
+EvidenceHistory = _store['EvidenceHistory']
+locked = _store['locked']
 
 
 def read_results(receipt):
@@ -23,19 +24,36 @@ def read_results(receipt):
 
 
 def consume(receipt, keys, fingerprints=None, *, module=None, unaffected=None, browser=False, paths=None):
+    with locked(receipt):
+        return _consume(receipt, keys, fingerprints, module, unaffected, browser, paths)
+
+
+def _consume(receipt, keys, fingerprints, module, unaffected, browser, paths):
     data = read_results(receipt)
     if data is None:
         if receipt.exists():
             print(('E2E 补测原因' if browser else '前端补测原因') + '：缓存损坏，重新核验', flush=True)
         data = {'passed': {}}
     hits = {p: key for p, key in keys.items() if data['passed'].get(p) == key}
+    restored = 0
+    history = EvidenceHistory(receipt.name, data)
+    if module:
+        for target in keys.keys() - hits.keys():
+            old = data['passed'].get(target)
+            if history.get(target, keys[target]) == keys[target]:
+                hits[target] = keys[target]
+                restored += 1
+            if isinstance(old, str) and re.fullmatch('[a-f0-9]{64}', old):
+                history.put(target, old, old)
     if unaffected and (keys.keys() & data['passed'].keys()) - hits.keys():
         for prior in unaffected():
             hits.update({p: keys[p] for p in keys.keys() & prior.keys() if prior[p] == data['passed'].get(p)})
             if hits.keys() == keys.keys():
                 break
     label = 'E2E' if browser else '前端'
-    known = len(keys.keys() & data['passed'].keys())
+    if restored:
+        print(f'{label}历史找回 {restored} 项', flush=True)
+    known = len(keys.keys() & (data['passed'].keys() | hits.keys()))
     print(f'{label}交接核对：范围内有记录 {known}，复用 {len(hits)}，失效 {known-len(hits)}，无记录 {len(keys)-known}', flush=True)
     if fingerprints is not None:
         reasons = explain_misses(data, fingerprints, hits, label)
@@ -48,18 +66,27 @@ def consume(receipt, keys, fingerprints=None, *, module=None, unaffected=None, b
         # 只撤回要重跑的旧结果。进程中断不能清掉此前已经核实的命中项。
         other.update(hits)
         inputs = {p: v for p, v in (data.get('inputs') or {}).items() if p in other}
-        module.atomic_json(receipt, {'passed': other, 'digest': digest(other), 'inputs': inputs})
+        if fingerprints:
+            inputs.update({p: fingerprints[p] for p in hits if p in fingerprints})
+        module.atomic_json(receipt, history.attach({'passed': other, 'digest': digest(other), 'inputs': inputs}))
     else:
         receipt.unlink(missing_ok=True)
     return hits
 
 
 def save(module, receipt, passed, fingerprints=None):
-    if passed:
+    if not passed:
+        return
+    with locked(receipt):
         saved = read_results(receipt) or {}
+        history = EvidenceHistory(receipt.name, saved)
+        for target, key in passed.items():
+            old = saved.get('passed', {}).get(target)
+            if old != key and isinstance(old, str) and re.fullmatch('[a-f0-9]{64}', old):
+                history.put(target, old, old)
         merged = {**saved.get('passed', {}), **passed}
         inputs = {**(saved.get('inputs') or {}), **{p: fingerprints[p] for p in passed if fingerprints and p in fingerprints}}
-        module.atomic_json(receipt, {'passed': merged, 'digest': digest(merged), 'inputs': inputs})
+        module.atomic_json(receipt, history.attach({'passed': merged, 'digest': digest(merged), 'inputs': inputs}))
 
 
 AUXILIARY_DOCS = {'docs/发布流程.md', 'tests/config/case_priority_reviews.csv'}
@@ -77,7 +104,7 @@ SELECTOR = 'scripts/ops/e2e_test_scope.py'
 WEB_CACHE = 'scripts/ops/release/web_evidence.py'
 BROWSER_TOOLS = {
     SELECTOR, WEB_CACHE, 'scripts/ops/release/gate_cache.py', 'scripts/ops/release_warmup.py',
-    'scripts/ops/local_release.py', 'scripts/ops/release/backend_cases.py',
+    'scripts/ops/local_release.py', 'scripts/ops/release/backend_cases.py', 'scripts/ops/release/evidence_store.py',
     'scripts/ops/release/backend_evidence.py', 'scripts/ops/release/file_evidence.py',
     'scripts/ops/release/impact_scope.py', 'scripts/ops/release/warm_scheduler.py',
 }
@@ -183,8 +210,8 @@ def explain_misses(data, fingerprints, hits, label):
         else:
             labels = (('公共输入', '业务依赖', '用例标题或位置', '规格或回调') if label == 'E2E'
                       else ('公共输入', '测试文件', '引用依赖', '工具或文档'))
-            reason = next((field for field, old, new in zip(labels, previous[path], fingerprints[path])
-                           if old != new), '凭据不一致')
+            changes = _store['changed_fields'](dict(zip(labels, previous[path])), dict(zip(labels, fingerprints[path])))
+            reason = '、'.join(changes) or '凭据不一致'
         reasons[path] = reason
         counts[reason] = counts.get(reason, 0) + 1
         if label == '前端':

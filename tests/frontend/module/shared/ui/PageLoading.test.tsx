@@ -17,6 +17,20 @@ it("快速打开不闪烁，提前卸载会清除显示与超时计时器", () =
   expect(vi.getTimerCount()).toBe(timers);
 });
 
+it("客户入口立即显示提示，外壳和面板交接时连续计时，超时仍可重试", () => {
+  const stage = (key: string) => <PageLoadingProvider>
+    <PageLoading key={key} area="page" immediate message={key} />
+  </PageLoadingProvider>;
+  const view = render(stage("客户入口"));
+  expect(screen.getByRole("status")).toHaveTextContent("客户入口");
+  advance(60);
+  view.rerender(stage("客户档案"));
+  expect(screen.getByRole("status")).toHaveTextContent("客户档案");
+  advance(14940);
+  expect(screen.getByRole("button", { name: "重新加载" })).toBeEnabled();
+  view.unmount();
+});
+
 it("读取权限、打开外壳和进入页面连续计时，超时停转并提供手动重新加载", () => {
   const stage = (key: string) => <PageLoadingProvider>
     <PageLoading key={key} area={key === "page" ? "page" : "screen"} message={key} />

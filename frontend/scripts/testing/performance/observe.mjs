@@ -25,6 +25,8 @@ export function observe({ label, modal, center, phase, click }) {
   const skeleton = '.ant-skeleton,.ui-table-skeleton,.h5-payroll-loading,[class*="-skeleton"],.page-loading__spinner';
   const enabled = 'button:not(:disabled),a[href],input:not(:disabled):not([readonly]),textarea:not(:disabled):not([readonly]),[role="button"]';
   const markers = {
+    // 哈希已切换时，上一中心仍可能可见。只计客户面板内的业务行或明确空态。
+    客户: ".customers-desktop tr.ant-table-row,.customers-desktop .ui-datatable__empty,.h5-customers .h5-card-list[aria-busy=false] .h5-party-row,.h5-customers .h5-empty-state",
     订单台账: ".orders-ledger-actions,.orders-h5-row__customers",
     // 统计卡在重新鉴权时已有占位文字，等工资明细或明确空态出现。
     人员薪资: ".payroll-expense-records,.h5-card-row,.ui-datatable__empty,.h5-empty-state",

@@ -36,3 +36,38 @@ it("冷启动条件请求分端记录标准窗口、延长观察与未覆盖，�
   expect(result).toContain("/api/customers（延长观察）");
   expect(result).toContain("/api/customers（未覆盖）");
 });
+
+it("客户中心进入忽略上一中心残留内容和加载中的卡片，只认目标行或空态", () => {
+  const result = execFileSync(process.execPath, ["--input-type=module", "-e", `
+    import { JSDOM } from "jsdom";
+    import { observe } from "./observe.mjs";
+    const { window } = new JSDOM("<main class='page-slot page-enter'></main>", {url:"http://localhost/#/workbench"});
+    let frame;
+    Object.assign(globalThis, { window, document:window.document, location:window.location,
+      innerWidth:390, getComputedStyle:window.getComputedStyle, requestAnimationFrame:fn=>{frame=fn;},
+      PerformanceObserver:class { observe(){} disconnect(){} } });
+    Object.defineProperty(window.HTMLElement.prototype,"innerText",{get(){return this.textContent;}});
+    window.HTMLElement.prototype.getClientRects = () => [{}];
+    const slot = document.querySelector("main");
+    const sample = html => {
+      location.hash = "/workbench";
+      slot.innerHTML = '<div class="ui-stat__value">99</div>';
+      observe({label:"客户",center:"客户",phase:"进入",click:false});
+      location.hash = "/customers";
+      frame();
+      slot.innerHTML = html;
+      frame();
+      return window.finishAudit().data != null;
+    };
+    console.log(JSON.stringify([
+      sample('<div class="h5-customers"><div class="h5-card-list" aria-busy="true"><div class="h5-party-row">旧值</div></div></div>'),
+      sample('<div class="h5-customers"><div class="h5-card-list" aria-busy="false"><div class="h5-party-row">客户</div></div></div>'),
+      sample('<div class="customers-desktop"><table><tr class="ant-table-row"><td>客户</td></tr></table></div>'),
+      sample('<div class="customers-desktop"><div class="ui-datatable__empty">暂无客户</div></div>')
+    ]));
+  `], {
+    cwd: fileURLToPath(new URL("../../../../frontend/scripts/testing/performance/", import.meta.url)),
+    encoding: "utf8",
+  });
+  expect(JSON.parse(result)).toEqual([false, true, true, true]);
+});

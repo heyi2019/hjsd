@@ -1,3 +1,4 @@
+import { CustomerListReadiness } from "../customers/profiles/customerListReadiness";
 import { useNavigationHandler } from "@/shared/hooks/useNavigationHandler";
 import { PageLoading } from "@/shared/ui/PageLoading";
 import { ErrorBoundary } from "@/shared/ui/ErrorBoundary";
@@ -142,20 +143,22 @@ export function SignedInShell({ mobile }: { mobile: boolean }) {
     // 资金总览已有页签预热队列，避免同时下载其他中心挤占明细请求。
     if (!waitForWorkbench && !browsingMobileSettings && !customerDetail && !fundsOverview) return prefetchAllPages(warmPages.split(","), can, mobile);
   }, [warmPages, can, dataOwnerKey, mobile, waitForWorkbench, browsingMobileSettings, customerDetail, fundsOverview]);
+  const [customerReady, setCustomerReady] = useState(false);
+  const waitForCustomers = active === "customers" && can("customer.read") && !customerReady;
   const ledgerVisited = useRef(false);
   // 空闲时只挂载未激活的页面壳，不能将预备页当成已访问页面。
   const [prepared, setPrepared] = useState<string[]>([]);
   useEffect(() => {
     if (businessTab === "ledger") ledgerVisited.current = true;
     // 刚进工作台便离开时，其消息请求会被取消。后续中心仍能独立准备下一页。
-    if (!visited.has("workbench") || !visited.has(active) || waitForWorkbench || hideH5Nav || location.search
+    if (!visited.has("workbench") || !visited.has(active) || waitForWorkbench || waitForCustomers || hideH5Nav || location.search
       || !/^\/(workbench|business(?:\/inventory|\/ledger)?|customers|funds|me)\/?$/.test(location.pathname)) return;
     const entries = warmPages.split(",").filter(key => !visited.has(key));
     if (businessTab === "inventory" && !ledgerVisited.current) entries.push("ledger");
     return scheduleNavigationPreviews(entries, can, active === "workbench", mobile, keys => {
       startTransition(() => setPrepared(keys));
     });
-  }, [mobile, waitForWorkbench, hideH5Nav, active, businessTab, location.pathname, location.search, visited, warmPages, can, dataOwnerKey]);
+  }, [mobile, waitForWorkbench, waitForCustomers, hideH5Nav, active, businessTab, location.pathname, location.search, visited, warmPages, can, dataOwnerKey]);
   return (
     <div className="app-shell" data-collapsed={!mobile && collapsed}>
       {/* WCAG 2.4.1 Bypass Blocks：键盘 Tab 首站跳过侧栏导航直达主内容。
@@ -342,7 +345,9 @@ export function SignedInShell({ mobile }: { mobile: boolean }) {
               <H5TopbarContext.Provider key={key} value={topbar}>
                 {topbar && key === "operations" && <H5PageHeader title="经营中心"
                   parent={fromWorkbench ? "/workbench" : "/me"} parentLabel={fromWorkbench ? "工作台" : "我的"} />}
-                <Suspense fallback={isActive ? <PageLoading area="page" /> : null}>{page}</Suspense>
+                <Suspense fallback={isActive ? <PageLoading area="page" immediate={key === "customers"} /> : null}>
+                  {key === "customers" ? <CustomerListReadiness.Provider value={setCustomerReady}>{page}</CustomerListReadiness.Provider> : page}
+                </Suspense>
               </H5TopbarContext.Provider>
             );
           })}

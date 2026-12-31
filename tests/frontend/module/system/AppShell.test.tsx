@@ -262,6 +262,25 @@ it("H5 导航配置尚未返回就切换工作室或离开时，不再读取业�
   expect(ordersApi.listPage).not.toHaveBeenCalled();
 });
 
+it("H5 同批导航预取等库存返回再读取资金，切换工作室后取消后续请求", async () => {
+  const { prefetchNavigation } = await import("@/app/navigationPreview");
+  for (const leave of [true, false]) {
+    let current = true;
+    let finish!: () => void;
+    vi.mocked(stocksApi.inventoryLedger).mockReturnValueOnce(new Promise(resolve => {
+      finish = () => resolve(inventoryLedgerResponse([]));
+    }));
+    const task = prefetchNavigation(["business", "funds"], () => true, () => current);
+    await waitFor(() => expect(stocksApi.inventoryLedger).toHaveBeenCalledTimes(leave ? 1 : 2));
+    expect(poolsApi.overview).not.toHaveBeenCalled();
+    current = !leave;
+    finish();
+    await task;
+    expect(poolsApi.overview).toHaveBeenCalledTimes(leave ? 0 : 1);
+    expect(ordersApi.listPage).toHaveBeenCalledTimes(leave ? 0 : 1);
+  }
+});
+
 it("H5 库存首屏之后只补准备订单，不再预读当前库存列表", async () => {
   const { prefetchNavigation } = await import("@/app/navigationPreview");
   await prefetchNavigation(["ledger"], () => true, () => true);
@@ -1001,6 +1020,70 @@ describe("AppShell：导航可达性（页签 ↔ 页面一一对应）", () => 
     expect(poolsApi.overview).toHaveBeenCalledTimes(1);
     fireEvent.pointerCancel(funds);
     expect(within(nav).getByRole("button", { name: "工作台" })).toHaveAttribute("aria-current", "page");
+  });
+
+  it("电脑从工作台首次进入客户档案时并行准备入口，回访不重复预取默认列表", async ({ onTestFinished }) => {
+    const previews = await import("@/app/pagePrefetch");
+    const entry = vi.spyOn(previews, "prefetchEntry");
+    onTestFinished(() => { entry.mockRestore(); });
+    await renderShell({ user: "admin" });
+    const nav = await screen.findByRole("navigation", { name: "主导航" });
+    const customers = within(nav).getByRole("button", { name: "客户中心" });
+    fireEvent.click(customers);
+    await waitFor(() => expect(entry).toHaveBeenCalledWith("/customers", "", expect.any(Function), false));
+    await screen.findByRole("tab", { name: "客户档案" });
+    fireEvent.click(within(nav).getByRole("button", { name: "工作台" }));
+    fireEvent.click(customers);
+    await screen.findByRole("tab", { name: "客户档案" });
+    expect(entry.mock.calls.filter(([path]) => path === "/customers")).toHaveLength(1);
+  });
+
+  it("电脑客户列表未返回时不预取其他中心，切回工作台后迟到结果不启动预取", async ({ onTestFinished }) => {
+    const previews = await import("@/app/pagePrefetch");
+    const idle = vi.spyOn(previews, "scheduleNavigationPreviews").mockImplementation(() => () => {});
+    onTestFinished(() => { idle.mockRestore(); });
+    await renderShell({ user: "admin" });
+    const nav = await screen.findByRole("navigation", { name: "主导航" });
+    let finish!: () => void;
+    const request = new Promise<Awaited<ReturnType<typeof customersApi.page>>>(resolve => {
+      finish = () => resolve(pageResponse([]));
+    });
+    vi.mocked(customersApi.page).mockClear().mockReturnValue(request);
+    idle.mockClear();
+    fireEvent.click(within(nav).getByRole("button", { name: "客户中心" }));
+    await waitFor(() => expect(customersApi.page).toHaveBeenCalled());
+    expect(idle.mock.calls.some(([, , workbench]) => !workbench)).toBe(false);
+    fireEvent.click(within(nav).getByRole("button", { name: "工作台" }));
+    await act(async () => finish());
+    expect(idle.mock.calls.some(([, , workbench]) => !workbench)).toBe(false);
+  });
+
+  it("手机从工作台进入客户档案，列表空态与摘要均已确认才启动后台导航预取", async ({ onTestFinished }) => {
+    const previews = await import("@/app/pagePrefetch");
+    const idle = vi.spyOn(previews, "scheduleNavigationPreviews").mockImplementation(() => () => {});
+    onTestFinished(() => { idle.mockRestore(); });
+    await renderShell({ user: "admin", mobile: true });
+    const nav = await screen.findByRole("navigation", { name: "主导航" });
+    let finishList!: () => void;
+    let finishSummary!: () => void;
+    const list = new Promise<Awaited<ReturnType<typeof customersApi.page>>>(resolve => {
+      finishList = () => resolve(pageResponse([]));
+    });
+    const summary = new Promise<ReturnType<typeof customerSummary>>(resolve => {
+      finishSummary = () => resolve(customerSummary());
+    });
+    vi.mocked(customersApi.page).mockClear().mockReturnValue(list);
+    vi.mocked(customersApi.summary).mockClear().mockReturnValue(summary);
+    idle.mockClear();
+    fireEvent.click(within(nav).getByRole("button", { name: "客户" }));
+    await waitFor(() => expect(customersApi.page).toHaveBeenCalled());
+    await waitFor(() => expect(customersApi.summary).toHaveBeenCalled());
+    const background = () => idle.mock.calls.filter(([, , workbench]) => !workbench);
+    expect(background()).toHaveLength(0);
+    await act(async () => finishList());
+    expect(background()).toHaveLength(0);
+    await act(async () => finishSummary());
+    await waitFor(() => expect(background()).toHaveLength(1));
   });
 
   it("手机按下资金入口后取消只预读余额，不增加已访问页面", async ({ onTestFinished }) => {

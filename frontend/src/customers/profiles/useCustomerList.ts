@@ -1,9 +1,10 @@
+import { CustomerListReadiness } from "./customerListReadiness";
 import { useListFirstPaint } from "@/shared/reload/useListFirstPaint";
 import { useListResume } from "@/shared/reload/useListResume";
 import { useListDefaults } from "@/shared/lib/lists/listColumns";
 import { useCustomerListRefresh } from "../shared/list/useCustomerListRefresh";
 import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { customersApi, freshCustomerPage } from "../../shared/api/customers.api";
 import { captureApiSession, captureReadScope, normalizeError } from "../../shared/api/client";
 import { downloadBlob } from "../../shared/api/download";
@@ -24,6 +25,21 @@ export function useCustomerList({ active = true, orderFilter, createdPeriod }: {
   const [summaryLoading, setSummaryLoading] = useState(false);
   const [summaryError, setSummaryError] = useState<{ message: string; code?: string } | null>(null);
   const [error, setError] = useState<{ message: string; code?: string } | null>(null);
+  // 保活行和缓存可先展示，但只在本次有效读取提交后放行后台任务。
+  const notifyReady = useContext(CustomerListReadiness);
+  const [listReady, setListReady] = useState(false);
+  const [summaryReady, setSummaryReady] = useState(false);
+  useEffect(() => {
+    if (!active) {
+      setListReady(false);
+      setSummaryReady(false);
+    }
+  }, [active]);
+  useEffect(() => {
+    if (!active || !listReady || !summaryReady || !notifyReady) return;
+    notifyReady(true);
+    return () => notifyReady(false);
+  }, [active, listReady, summaryReady, notifyReady]);
   // 列配置就绪到首个请求启动之间保持加载态，避免短暂渲染空列表。
   const [loading, setLoading] = useState(true);
   const { ready: defaultsReady, sortDesc, setSortDesc, pageSize, setPageSize } = useListDefaults("CUSTOMER");
@@ -120,6 +136,7 @@ export function useCustomerList({ active = true, orderFilter, createdPeriod }: {
   }
   const loadList = useCallback(async () => {
     if (!defaultsReady || !mounted.current) return;
+    setListReady(false);
     const { token: request, signal } = listRequest.startRead();
     const params = pageParams(page, pageSize);
     const display = beginList(params);
@@ -141,6 +158,7 @@ export function useCustomerList({ active = true, orderFilter, createdPeriod }: {
       }
       display.commit();
       setRows(customerPage.items);
+      setListReady(true);
       setPageCount({ filters, total: customerPage.total });
       setError(null);
     }).catch((err) => {
@@ -155,6 +173,7 @@ export function useCustomerList({ active = true, orderFilter, createdPeriod }: {
 
   const loadSummary = useCallback(async () => {
     if (!mounted.current) return;
+    setSummaryReady(false);
     const { token: request, signal } = summaryRequest.startRead();
     setSummaryError(null);
     const params = { today_date: today(), ...summaryFilters };
@@ -171,6 +190,7 @@ export function useCustomerList({ active = true, orderFilter, createdPeriod }: {
       }
       display.commit();
       setSummary(customerSummary);
+      setSummaryReady(true);
     }).catch((err) => {
       if (mounted.current && summaryRequest.isCurrent(request)) {
         summaryRequest.onFailure(request, err, loadSummary);

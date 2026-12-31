@@ -96,9 +96,14 @@ function AppContent() {
     }
   }, [signedIn, key, dataOwnerKey, mobile, pathname, search, can]);
   const firstPage = useRef(true);
+  const visitedCustomers = useRef(false);
   // 直达页面时并行加载目标模块和列表配置。带筛选条件时不预取默认库存数据。
   useLayoutEffect(() => {
-    if (!signedIn || !firstPage.current) return;
+    if (!signedIn) return;
+    // 从其他中心第一次打开客户档案也并行取数。回访及带筛选入口由页面保留的状态决定查询。
+    const firstCustomer = !visitedCustomers.current && pathname === "/customers" && !search;
+    if (/^\/customers(?:\/|$)/.test(pathname)) visitedCustomers.current = true;
+    if (!firstPage.current && !firstCustomer) return;
     firstPage.current = false;
     prefetchEntry(pathname, search, can, mobile);
   }, [signedIn, pathname, search, can, dataOwnerKey, mobile]);

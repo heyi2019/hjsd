@@ -53,14 +53,15 @@ export function DetailLoading({ message, compact }: { message: string; compact?:
 }
 
 interface PageLoadingProps {
+  immediate?: boolean;
   message?: string;
   area?: "screen" | "page" | "panel";
   wrap?: (status: React.ReactElement) => React.ReactElement;
 }
 
-export function PageLoading({ message = "正在打开…", area = "panel", wrap }: PageLoadingProps) {
+export function PageLoading({ immediate = false, message = "正在打开…", area = "panel", wrap }: PageLoadingProps) {
   const phase = useLoadingPhase(area !== "panel");
-  if (phase === "waiting") return null;
+  if (!immediate && phase === "waiting") return null;
 
   const status = <div className={`page-loading page-loading--${area}`} role="status">
     <div className="page-loading__content">

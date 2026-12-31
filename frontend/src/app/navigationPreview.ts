@@ -20,16 +20,19 @@ export async function prefetchNavigation(
   }
 
   const business = entries.includes("business");
-  // 后台先准备默认库存。期间切页或权限失效就不再启动订单台账，主动点击仍直接查询。
-  async function prepareBusiness() {
-    if ((business || entries.includes("inventory")) && can("inventory.read")) {
-      await firstPage("INVENTORY").catch(() => undefined);
-    }
-    if (current() && (business || entries.includes("ledger")) && can("order.read")) await firstPage("LEDGER");
+  // 同一批后台任务先让库存独占读取窗口，随后再并行准备台账和资金。主动点击不走此队列。
+  const inventory = (business || entries.includes("inventory")) && can("inventory.read")
+    ? firstPage("INVENTORY").catch(() => undefined) : undefined;
+  async function afterInventory() {
+    if (inventory) await inventory;
+    if (!current()) return;
+    await Promise.allSettled([
+      (business || entries.includes("ledger")) && can("order.read") && firstPage("LEDGER"),
+      entries.includes("funds") && can("finance.overview.read") && prefetchOverviewPreview(current),
+    ]);
   }
   await Promise.allSettled([
-    prepareBusiness(),
+    afterInventory(),
     entries.includes("customers") && can("customer.read") && firstPage("CUSTOMER"),
-    entries.includes("funds") && can("finance.overview.read") && prefetchOverviewPreview(current),
   ]);
 }

@@ -28,6 +28,52 @@ def git(*args, env=None, data=None):
     return subprocess.check_output(["git", *args], cwd=ROOT, env=env, input=data).decode().rstrip("\n")
 
 
+# 共享订单详情的入口。中心页签检查之外仍需按来源点击订单号验证详情。
+ORDER_DETAIL_PAGES = {
+    "business": ["库存中心", "订单台账", "分期与回款"],
+    "customers": ["客户档案", "合作方"],
+    "funds": ["总览", "资金明细", "对账"],
+    "operations": ["每日经营", "订单利润", "人员业绩", "业绩排行榜", "业绩明细", "分润对账"],
+    "workbench": ["最新消息", "售出消息", "库存消息", "合约消息", "资金消息"],
+}
+
+
+def detail_pages(path):
+    if path.startswith(("frontend/src/business/shared/order_detail/", "frontend/H5/business/shared/order_detail/")):
+        return ORDER_DETAIL_PAGES
+    return {}
+
+
+def runtime_paths(paths):
+    candidates = sorted(p for p in paths if p.startswith("frontend/src/shared/api/types/") and p.endswith(".ts"))
+    if not candidates:
+        return paths
+    try:
+        versions = [[git("show", "HEAD:" + p), (ROOT / p).read_text()] for p in candidates]
+        result = subprocess.check_output(
+            ["node", "frontend/scripts/testing/performance-type-impact.mjs"], cwd=ROOT,
+            input=json.dumps(versions), text=True, timeout=20)
+        excluded = {p for p, pure in zip(candidates, json.loads(result), strict=True) if pure is True}
+    except (OSError, ValueError, TypeError, subprocess.SubprocessError):
+        return paths
+    if excluded:
+        print("纯类型声明（保留类型检查）", *sorted(excluded))
+    return paths - excluded
+
+
+def task_paths(changed, files):
+    """限定本次变更，不接受不存在的路径或空范围，防止误报无影响。"""
+    paths = set(changed if files is None else files)
+    if files is not None and (not paths or "" in paths or not paths <= changed):
+        raise ValueError("请提供相对仓库根目录的已变更文件：" + "、".join(sorted(paths - changed)))
+    if "frontend/package.json" in paths:
+        old = json.loads(git("show", "HEAD:frontend/package.json"))
+        new = json.loads((ROOT / "frontend/package.json").read_text())
+        if any(old.get(k) != new.get(k) for k in old.keys() | new.keys() if k not in {"scripts", "devDependencies"}):
+            paths.add("package-lock.json")
+    return paths
+
+
 def affected(paths):
     targets = set()
     for path in paths:
@@ -46,13 +92,14 @@ def affected(paths):
         if path.startswith("desktop/workbench/"):
             targets.add("workbench")
             continue
+        if entries := detail_pages(path):
+            targets.update(entries)
+            continue
         if path.startswith(("frontend/src/", "frontend/H5/", "backend/app/")):
             domain = path.split("/")[2]
             center = "funds" if domain == "finance" else domain
             if center in CENTERS:
                 targets.add(center)
-                if center == "business" and "/shared/order_detail/" in path:
-                    targets.update(["funds", "customers", "operations"])
                 continue
         return list(CENTERS)
     return [key for key in CENTERS if key in targets]
@@ -60,13 +107,8 @@ def affected(paths):
 
 def changed_paths():
     paths = set(git("diff", "--no-renames", "--name-only", "-z", "HEAD").split("\0"))
-    paths.update(git("ls-files", "-o", "--exclude-standard", "-z", "--", *INPUTS).split("\0"))
-    package = "frontend/package.json"
-    if package in paths:
-        old = json.loads(git("show", "HEAD:" + package))
-        new = json.loads((ROOT / package).read_text())
-        if any(old.get(k) != new.get(k) for k in old.keys() | new.keys() if k not in {"scripts", "devDependencies"}):
-            paths.add("package-lock.json")
+    paths.update(git("ls-files", "-o", "--exclude-standard", "-z").split("\0"))
+    paths.discard("")
     return paths
 
 
@@ -190,6 +232,9 @@ def selected_pages(paths, targets):
     broad = set()
     for path in paths:
         for center in affected([path]):
+            if entries := detail_pages(path):
+                pages[center].update(entries[center])
+                continue
             parts = path.split("/")
             module = "/".join(parts[3:-1])
             labels = next((labels for key, labels in PAGE_LABELS.get(center, {}).items()
@@ -306,6 +351,7 @@ def main():
     # 旧克隆的本地钩子不会随 Git 更新，兼容其调用但不读取仓库或启动巡检。
     parser.add_argument("--staged", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--list", action="store_true")
+    parser.add_argument("--files", nargs="+", help="本次任务的已变更文件，路径相对仓库根目录")
     parser.add_argument("--formal", action="store_true")
     parser.add_argument("--fresh", action="store_true", help="忽略本地缓存，重新构建并单轮巡检")
     args = parser.parse_args()
@@ -316,7 +362,16 @@ def main():
         print("CI/发布环境不连接本机开发库")
         return
     base = git("rev-parse", "HEAD")
-    paths = changed_paths()
+    files = args.files
+    if files is None and "ERP_PERF_FILES" in os.environ:
+        files = os.environ["ERP_PERF_FILES"].splitlines()
+    if args.formal and files is not None:
+        raise ValueError("正式对照不接受任务文件范围")
+    paths = task_paths(changed_paths(), files)
+    if files is not None:
+        print("本次选测文件", *sorted(paths))
+    if not args.formal:
+        paths = runtime_paths(paths)
     targets = affected(paths)
     pages = {} if args.formal else selected_pages(paths, targets)
     if pages:

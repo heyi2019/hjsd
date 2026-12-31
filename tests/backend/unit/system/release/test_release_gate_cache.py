@@ -918,6 +918,57 @@ def test_performance_report_grades_coverage_and_merge():
     """], cwd=_repo.REPO_ROOT / 'frontend/scripts/testing/performance', check=True)
 
 
+def test_performance_gate_task_files_and_type_only_changes(monkeypatch, tmp_path, capsys):
+    """并行改动仅按任务文件选测，纯声明不扩大范围，丢失运行时代码仍做全站检查。"""
+    import runpy
+    import sys
+
+    gate = runpy.run_path(str(_repo.REPO_ROOT / 'scripts/ops/performance_gate.py'))
+    env = gate['main'].__globals__
+    detail = 'frontend/src/business/shared/order_detail/OrderDetailAllocationSection.tsx'
+    ledger = 'frontend/H5/business/orders/ledger/H5OrderLedgerDetail.tsx'
+    types = 'frontend/src/shared/api/types/profitAllocation.ts'
+    concurrent = 'frontend/scripts/testing/performance/audit.mjs'
+    changes = {detail, ledger, types, concurrent, 'package-lock.json'}
+    monkeypatch.setitem(env, 'changed_paths', lambda: changes)
+    monkeypatch.setitem(env, 'git', lambda *args: 'export interface Previous {}')
+    monkeypatch.setenv('ERP_PERF_FILES', ledger + '\n' + types)
+    monkeypatch.setattr(sys, 'argv', ['performance_gate.py', '--list'])
+    gate['main']()
+    preview = capsys.readouterr().out
+    assert '纯类型声明' in preview
+    assert '选测页面 {"business": ["订单台账"]}' in preview
+    assert '性能巡检范围 business\n' in preview
+    assert set(gate['affected'](changes)) == set(gate['CENTERS'])
+    assert gate['affected']([detail]) == ['business', 'customers', 'funds', 'operations', 'workbench']
+    pages = gate['selected_pages']([detail], gate['affected']([detail]))
+    assert '分润对账' in pages['operations'] and '资金明细' in pages['funds']
+    scenes = json.loads((gate['PERFORMANCE'] / 'scenes.json').read_text())
+    assert all(set(labels) <= set(scenes[center][2]) for center, labels in pages.items())
+    for invalid in ([], [''], [ledger, 'missing.ts']):
+        with pytest.raises(ValueError):
+            gate['task_paths'](changes, invalid)
+    monkeypatch.setattr(sys, 'argv', ['performance_gate.py', '--formal'])
+    with pytest.raises(ValueError, match='正式对照'):
+        gate['main']()
+    monkeypatch.setitem(env, 'git', lambda *args: 'export const runtime = 1;')
+    assert gate['runtime_paths']({types}) == {types}
+    # 实际日常入口与预览一致，不启动浏览器或写入共享报告。
+    monkeypatch.setattr(sys, 'argv', ['performance_gate.py', '--files', ledger])
+    monkeypatch.setitem(env, 'ROOT', tmp_path)
+    monkeypatch.setitem(env, 'snapshot', lambda *args: None)
+
+    def record(folder, parent, base, targets, pages, fresh):
+        assert targets == ['business'] and pages == {'business': ['订单台账']}
+        (parent / 'gate.json').write_text('{}')
+        return parent
+
+    monkeypatch.setitem(env, 'daily', record)
+    monkeypatch.setattr(env['subprocess'], 'run', lambda *args, **kwargs: None)
+    gate['main']()
+    assert (tmp_path / 'outputs/performance/gate.json').exists()
+
+
 def test_performance_gate_page_selection_and_formal_coverage(tmp_path, monkeypatch):
     """按页签选测，公共层扩大覆盖，正式对照独立运行两版十轮。"""
     import runpy

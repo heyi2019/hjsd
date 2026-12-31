@@ -113,6 +113,12 @@ def test_cashflow_edit_requires_original_values(seeded_client, seeded_db, header
 
 
 def test_order_detail_edit_updates_cashflow_and_operators(seeded_client, seeded_db, headers):
+    from app.domain.users import User
+    from app.core.security import CurrentUser
+    from app.business.shared.order_detail.view.execution_export import load_order_execution_details_for_export
+
+    seeded_db.get(User, 1).display_name = "三三"
+    seeded_db.get(User, 2).display_name = "小轩"
     account = create_account(seeded_db, game_account="cashflow-amount-pool-edit", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
     order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
     post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount=Decimal("100"), occurred_on=date(2026, 10, 1), actor="pytest")
@@ -157,6 +163,12 @@ def test_order_detail_edit_updates_cashflow_and_operators(seeded_client, seeded_
     assert detail.status_code == 200
     shown = detail.json()["detail_view"]["finance_rows"][0]
     assert shown["operator_user_ids"] == [1, 2]
+    edits = [row["note"] for row in detail.json()["detail_view"]["execution_rows"] if row["action"] == "修改收支"]
+    note = next(text for text in edits if "操作人：" in text)
+    assert " → 三三、小轩" in note
+    admin = CurrentUser.build(id=1, username="admin", roles=["ADMIN"], owner_scope="ALL")
+    exported = load_order_execution_details_for_export(seeded_db, [order.id], admin)[0]
+    assert any(row.note == note for row in exported.detail_view.execution_rows)
 
 
 @pytest.mark.parametrize("zero_refund_first", [False, True])

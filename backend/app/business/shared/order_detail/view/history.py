@@ -67,6 +67,11 @@ def history_labels(db: Session, audits: Iterable[AuditLog], include_allocations:
                 "ACCOUNT_UPDATE", "ORDER_UPDATE", "ORDER_CANCEL", "CASHFLOW_UPDATE",
             }:
                 yield None, log.actor
+                if log.entity_type in {"cashflow", "inventory_cashflow_edit"}:
+                    for snapshot in (log.before_json, log.after_json):
+                        ids = (snapshot or {}).get("operator_user_ids")
+                        if isinstance(ids, list) and all(type(uid) is int for uid in ids):
+                            yield ids, None
             elif include_allocations and log.action in {"PROFIT_ALLOCATION_SET", "ORDER_PROFIT_CHANGE"}:
                 yield None, log.actor
                 for data in (log.before_json, log.after_json):
@@ -160,8 +165,9 @@ def _changes(audits: list[AuditLog], user: CurrentUser, complete: bool, flows: d
             changes = _diff(before, after, {**_FIELDS, "amount": "金额", "pool_id": "资金账户编号"})
             if before.get("operator_user_ids") != after.get("operator_user_ids"):
                 old, new = (data.get("operator_user_ids") or [] for data in (before, after))
-                if all(isinstance(ids, list) and all(isinstance(i, int) for i in ids) for ids in (old, new)):
-                    changes = f"{changes}；操作人编号：{old} → {new}".lstrip("；")
+                if all(isinstance(ids, list) and all(type(i) is int for i in ids) for ids in (old, new)):
+                    labels = OperatorDisplay(names, {})
+                    changes = f"{changes}；操作人：{labels.label(old) or '空'} → {labels.label(new) or '空'}".lstrip("；")
             yield log, "FINANCE", "修改收支", f"{log.entity_id} {changes}".strip()
         elif log.action in {"ACCOUNT_UPDATE", "ORDER_UPDATE"} and log.entity_type in {
             "account", "order", "inventory_order_edit"

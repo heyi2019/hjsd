@@ -46,6 +46,11 @@ export interface DocumentSequence {
 }
 
 export interface NotificationItem {
+  completed_label?: string | null;
+  allocated_order_id?: number | null;
+  inventory_order_id?: number | null;
+  deposit_ledger?: string | null;
+  contract_no?: string | null;
   proof_order_id?: number | null;
   proof_account_id?: number | null;
   is_pinned?: boolean;

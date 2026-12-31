@@ -94,14 +94,14 @@ function ReconciliationSwitch(props: TabProps) {
   function switchPanel(show: boolean) {
     const next = new URLSearchParams(query);
     if (show) next.set("proof", "all");
-    else next.delete("proof");
+    else { next.delete("proof"); next.delete("reviewed"); }
     next.set("tab", "reconciliations");
     setQuery(next, { replace: true, state });
   }
   return <>
     <Segmented className="proof-check__switch" value={proof ? "凭证核对" : "账户核对"}
       options={["账户核对", "凭证核对"]} onChange={value => switchPanel(value === "凭证核对")} />
-    {proof ? props.active && <ProofCheckPanel key={dataOwnerKey + proof} number={proof === "all" ? undefined : proof}
+    {proof ? props.active && <ProofCheckPanel key={dataOwnerKey + proof + query.get("reviewed")} initialReviewed={query.get("reviewed") === "1"} number={proof === "all" ? undefined : proof}
       clear={() => switchPanel(true)} /> : <AccountReconciliation {...props} />}
   </>;
 }

@@ -1,3 +1,4 @@
+import { NotificationRow } from "@/workbench/notifications/NotificationRow";
 import { Skeleton, Spin } from "antd";
 import { BellFilled, BellOutlined, CalendarOutlined, ClockCircleOutlined, FileTextOutlined } from "@ant-design/icons";
 import { DataState } from "@/shared/ui/DataState";
@@ -19,6 +20,7 @@ type Props = {
   refreshing?: boolean;
   error: string | null;
   onRetry: () => void;
+  actionLabel?: (item: NotificationItem) => string | null;
   reminder?: ReactNode;
   children: ReactNode;
 };
@@ -37,24 +39,25 @@ function highlightOrderNumbers(message: string) {
   );
 }
 
-export function H5LatestMessages({ inboxTitle, expanded, onToggle, items, displayMessage, onOpen, loading, refreshing, error, onRetry, reminder, children }: Props) {
+export function H5LatestMessages({ inboxTitle, expanded, onToggle, items, displayMessage, onOpen, loading, refreshing, error, onRetry, actionLabel, reminder, children }: Props) {
   return <div className="h5-latest-messages">
     <header>
-      <h3><BellFilled aria-hidden />{expanded ? inboxTitle : "最新消息"}{!expanded && loading && (refreshing || items.length > 0) && <Spin size="small" aria-label="正在更新消息" />}</h3>
+      <h3><BellFilled aria-hidden />{expanded ? inboxTitle : "最新"}{!expanded && loading && (refreshing || items.length > 0) && <Spin size="small" aria-label="正在更新消息" />}</h3>
       <H5DisclosureButton expanded={expanded} label={expanded ? "收起消息" : "查看全部消息"} onClick={onToggle}>
         {expanded ? "收起消息" : "全部消息"}
       </H5DisclosureButton>
     </header>
     {expanded ? children : <section aria-label="最新消息">
       {reminder}
-      {items.slice(0, LATEST_PREVIEW_SIZE).map((item) => <button type="button" key={item.id} disabled={refreshing} className="h5-latest-messages__row" onClick={() => onOpen(item)}>
+      {items.slice(0, LATEST_PREVIEW_SIZE).map((item) => <NotificationRow key={item.id} preview readAt={item.read_at}
+        disabled={refreshing} description={actionLabel?.(item)} onOpen={() => onOpen(item)}>
         <MessageIcon item={item} />
-        <span>
+        <span className="h5-latest-messages__text">
           {item.is_pinned && <strong className="h5-latest-messages__pin">置顶</strong>}
           {highlightOrderNumbers(displayMessage(item))}
         </span>
         {item.created_at && <time dateTime={item.created_at}>{formatDateTimeMinute(item.created_at)}</time>}
-      </button>)}
+      </NotificationRow>)}
       <DataState className="h5-latest-messages__notice" loading={loading && !refreshing && !items.length}
         loadingLabel="正在加载消息" loadingContent={<Skeleton active title={false} paragraph={{ rows: LATEST_PREVIEW_SIZE }} />} errorText={error} onRetry={onRetry} retryText="点击重试"
         emptyText={reminder || items.length ? null : "暂无最新消息"} />

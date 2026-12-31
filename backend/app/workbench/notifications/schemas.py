@@ -12,6 +12,11 @@ class NotificationOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
+    completed_label: str | None = None
+    allocated_order_id: int | None = None
+    inventory_order_id: int | None = None
+    deposit_ledger: str | None = None
+    contract_no: str | None = None
     proof_order_id: int | None = None
     proof_account_id: int | None = None
     is_pinned: bool = False
@@ -51,9 +56,12 @@ class PendingProfitOrderOut(BaseModel):
     notification_id: int | None = None
 
 
+NotificationCategory = Literal["latest", "todo", "sale", "inventory", "contract", "funds", "deposit"]
+
+
 class NotificationReadRequest(BaseModel):
     ids: list[int] = Field(min_length=1, max_length=10)
-    category: Literal["latest", "sale", "inventory", "contract", "funds", "deposit"]
+    category: NotificationCategory
 
 
 class NotificationReadOut(BaseModel):

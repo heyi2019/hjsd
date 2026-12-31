@@ -172,6 +172,8 @@ class ProofCheckOut(BaseModel):
     version: str
     notified: bool
     reviewed_by: str | None
+    scanned_at: datetime | None = None
+    read_at: datetime | None = None
     reviewed_at: datetime | None
     reason: str | None
 

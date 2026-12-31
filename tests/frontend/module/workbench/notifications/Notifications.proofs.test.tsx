@@ -1,0 +1,159 @@
+import "./notificationFixtures";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act } from "react";
+import { expect, it, vi } from "vitest";
+import { renderLightWithPeriod as renderLight } from "@fixtures/shared/render";
+import { proofChecksApi } from "@/shared/api/proofChecks.api";
+import { WorkbenchPage } from "@/workbench/WorkbenchPage";
+import { Notifications } from "@/workbench/notifications/Notifications";
+import { workbenchApi } from "@/shared/api/workbench.api";
+import { notificationsApi } from "@/shared/api/notifications.api";
+import { appMessage } from "@/shared/ui/appFeedback";
+
+const proofPage = {
+  total: 2,
+  items: ["HS0069", "TH0067"].map((order_no, index) => ({
+    order_no, flow_no: "ZC0043" + (8 + index), amount: "100", occurred_on: "2026-12-31", pool_id: 4,
+    pool_name: "测试账户", ledger_type: "BUSINESS" as const, order_id: index + 1, account_id: index + 1,
+    proof_amount: index ? null : "125.00", difference: index ? null : "25.00",
+    issues: [index ? "missing" as const : "mismatch" as const], proof_files: [], version: "v1", notified: false,
+    reviewed_by: null, reviewed_at: null, reason: null,
+  })),
+};
+
+it("凭证异常逐笔展示，点击正文直达核对，不显示重复操作文字", async () => {
+  const navigate = vi.fn();
+  const view = renderLight(<Notifications onPartyNavigate={navigate} />, { user: "admin" });
+  await act(async () => { await Promise.resolve(); });
+  expect(screen.queryByText("去核对")).not.toBeInTheDocument();
+  vi.mocked(proofChecksApi.list).mockResolvedValueOnce(proofPage);
+  view.rerender(<Notifications key="new" onPartyNavigate={navigate} />);
+  const actions = await screen.findAllByRole("button", { name: /ZC0043[89]/ });
+  expect(screen.queryByText("去核对")).toBeNull();
+  expect(actions).toHaveLength(2);
+  expect(screen.getByText("差额 +25.00")).toBeVisible();
+  expect(screen.getByText("凭证 125.00")).toBeVisible();
+  expect(screen.getByText(/TH0067 · ZC00439 · 缺少凭证/)).toBeVisible();
+  expect(screen.getByText("测试账户")).toBeVisible();
+  expect(screen.getAllByText("流水日期 2026-12-31")).toHaveLength(2);
+  expect(screen.getAllByText("未读")).toHaveLength(2);
+  fireEvent.click(actions[0]);
+  await waitFor(() => expect(navigate).toHaveBeenCalledTimes(1));
+  expect(screen.getByText("已读")).toBeVisible();
+  expect(screen.getByText("未读")).toBeVisible();
+  fireEvent.click(actions[1]);
+  await waitFor(() => expect(navigate).toHaveBeenCalledTimes(2));
+  expect(proofChecksApi.markRead).toHaveBeenCalledTimes(2);
+  expect(screen.getAllByText("已读")).toHaveLength(2);
+  expect(screen.getByText(/TH0067 · ZC00439/)).toBeInTheDocument();
+  expect(navigate).toHaveBeenNthCalledWith(1, "/funds?tab=reconciliations&proof=ZC00438");
+  expect(navigate).toHaveBeenNthCalledWith(2, "/funds?tab=reconciliations&proof=ZC00439");
+});
+
+it("凭证消息正文保存失败留在原位，重试成功才进入单笔核对，手机回前台刷新已读", async () => {
+  const navigate = vi.fn();
+  const feedback = vi.spyOn(appMessage, "error").mockImplementation(() => undefined as never);
+  vi.mocked(proofChecksApi.list).mockResolvedValueOnce(proofPage);
+  vi.mocked(proofChecksApi.markRead).mockRejectedValueOnce(new Error("offline"));
+  renderLight(<Notifications mobile onPartyNavigate={navigate} />, { user: "admin" });
+  fireEvent.click(await screen.findByText(/TH0067 · ZC00439/));
+  const retry = await screen.findByText("重试");
+  expect(navigate).not.toHaveBeenCalled();
+  expect(screen.getAllByText("未读")).toHaveLength(2);
+  fireEvent.click(retry);
+  await waitFor(() => expect(navigate).toHaveBeenCalledWith("/funds?tab=reconciliations&proof=ZC00439"));
+  expect(screen.getByText("已读")).toBeVisible();
+  vi.mocked(proofChecksApi.list).mockResolvedValueOnce({ ...proofPage,
+    items: proofPage.items.map(row => ({ ...row, read_at: "2026-12-31T17:51:00" })) });
+  fireEvent(document, new Event("visibilitychange"));
+  await waitFor(() => expect(screen.getAllByText("已读")).toHaveLength(2));
+  feedback.mockRestore();
+});
+
+it("缺少核实权限时工作台不查询凭证异常笔数", async () => {
+  renderLight(<WorkbenchPage onWorkbenchNavigate={vi.fn()} />, { user: "viewer" });
+  await waitFor(() => expect(workbenchApi.summary).toHaveBeenCalled());
+  await act(async () => { await Promise.resolve(); });
+  expect(proofChecksApi.list).not.toHaveBeenCalled();
+  expect(screen.queryByText("去核对")).not.toBeInTheDocument();
+});
+
+it("凭证异常计数失败时不展示旧提醒，重新进入可恢复", async () => {
+  const navigate = vi.fn();
+  vi.mocked(proofChecksApi.list).mockResolvedValueOnce(proofPage).mockRejectedValueOnce(new Error("不可用")).mockResolvedValueOnce({items: proofPage.items.slice(0, 1), total: 1});
+  const view = renderLight(<Notifications onPartyNavigate={navigate} />, { user: "admin" });
+  expect(await screen.findByText(/TH0067 · ZC00439/)).toBeInTheDocument();
+  view.rerender(<Notifications key="failed" onPartyNavigate={navigate} />);
+  await act(async () => { await Promise.resolve(); });
+  expect(screen.queryByText("去核对")).not.toBeInTheDocument();
+  view.rerender(<Notifications key="retry" onPartyNavigate={navigate} />);
+  expect(await screen.findByText(/HS0069 · ZC00438/)).toBeInTheDocument();
+});
+
+it("首页凭证核实通知已读后保留，跳转仅定位对应流水", async () => {
+  const navigate = vi.fn();
+  vi.mocked(notificationsApi.list).mockResolvedValue({ items: [{
+    id: 75, notification_type: "PROOF_NOTIFY", title: "支付凭证待核实", message: "核实流水 SR00015",
+    entity_type: "cashflow", entity_id: "SR00015", created_at: "2026-12-01T12:30:00", read_at: null,
+  }], next_cursor: null });
+  renderLight(<Notifications onPartyNavigate={navigate} />, { user: "admin" });
+  fireEvent.click(await screen.findByText("核实流水 SR00015"));
+  fireEvent.click(await screen.findByText("查看凭证核对"));
+  expect(navigate).toHaveBeenCalledWith("/funds?tab=reconciliations&proof=SR00015");
+  expect(await screen.findByText("已读")).toBeInTheDocument();
+});
+
+it("消息行只显示阅读状态，双操作在详情选择，已核对记录仍可查看", async () => {
+  const base = { read_at: "2026-12-01T00:00:00", title: "提醒", message: "业务提醒" };
+  vi.mocked(notificationsApi.list).mockImplementation(async ({ category }) => ({
+    items: category === "contract" ? [
+      { ...base, id: 71, entity_id: "7", entity_type: "installment_schedule", contract_no: "HS0071-FQ", notification_type: "INSTALLMENT_DUE" },
+      { ...base, id: 72, entity_id: "8", entity_type: "installment_schedule", contract_no: "HS0072-FQ", notification_type: "INSTALLMENT_DUE", completed_label: "已收款" },
+    ] : category === "inventory" ? [
+      { ...base, id: 73, entity_id: "9", entity_type: "account", inventory_order_id: 32, notification_type: "INVENTORY_AGING" },
+      { ...base, id: 74, entity_id: "10", entity_type: "account", inventory_order_id: 33, notification_type: "INVENTORY_AGING", completed_label: "已售出" },
+    ] : category === "funds" ? [
+      { ...base, id: 75, entity_id: "11", entity_type: "deposit", deposit_ledger: "BUSINESS", notification_type: "DEPOSIT_OUTSTANDING" },
+      { ...base, id: 76, entity_id: "12", entity_type: "deposit", deposit_ledger: "STUDIO", notification_type: "DEPOSIT_OUTSTANDING", completed_label: "已退回" },
+    ] : [], next_cursor: null,
+  }));
+  const navigate = vi.fn();
+  vi.mocked(proofChecksApi.list).mockImplementation(async ({ reviewed }) => reviewed
+    ? { items: [{ ...proofPage.items[0], reviewed_at: "2026-12-31T00:00:00" }], total: 1 } : { items: [], total: 0 });
+  renderLight(<Notifications onPartyNavigate={navigate} />, { user: "admin" });
+  for (const [tab, done, actions] of [
+    ["合约消息", "已收款", ["去收款", "去跟进"]],
+    ["库存消息", "已售出", ["去上架", "查看库存"]],
+    ["资金消息", "已退回", ["去退押金"]],
+  ] as const) {
+    fireEvent.click(screen.getByRole("tab", { name: tab }));
+    const rows = await screen.findAllByRole("button", { name: /业务提醒/ });
+    expect(rows).toHaveLength(2);
+    for (const row of rows) expect(within(row).getAllByText("已读")).toHaveLength(1);
+    expect(screen.queryByText(done)).toBeNull();
+    for (const label of actions) expect(screen.queryByText(label)).toBeNull();
+    if (actions.length > 1) {
+      fireEvent.click(rows[0]);
+      const dialog = within(await screen.findByRole("dialog"));
+      for (const label of actions) expect(dialog.getByText(label)).toBeVisible();
+      fireEvent.click(dialog.getByRole("button", { name: "Close" }));
+    } else expect(rows[0]).toHaveAttribute("aria-description", actions[0]);
+  }
+  expect(screen.queryByText("已核对")).toBeNull();
+  fireEvent.click(await screen.findByRole("button", { name: /ZC00438/ }));
+  await waitFor(() => expect(navigate).toHaveBeenCalledWith("/funds?tab=reconciliations&proof=ZC00438&reviewed=1"));
+});
+
+it("手机预览合并凭证与普通消息最多三条，已读状态及识别时间可见", async () => {
+  vi.mocked(proofChecksApi.list).mockResolvedValue({ ...proofPage, items: proofPage.items.map(row =>
+    ({ ...row, scanned_at: "2026-12-31T16:41:00" })) });
+  vi.mocked(notificationsApi.list).mockResolvedValue({ next_cursor: null, items: [1, 2, 3].map(id => ({
+    id, title: "提醒", message: "普通通知" + id, entity_type: "other", entity_id: String(id), read_at: "2026-12-31T16:30:00",
+  })) });
+  renderLight(<Notifications mobile onPartyNavigate={vi.fn()} />, { user: "admin" });
+  expect(await screen.findByText("普通通知1")).toBeVisible();
+  expect(await screen.findAllByText(/识别时间 2026-12-31 16:41/)).toHaveLength(2);
+  expect(screen.queryByText("普通通知2")).toBeNull();
+  expect(screen.getByText("已读")).toBeVisible();
+  expect(screen.getAllByText("未读")).toHaveLength(2);
+});

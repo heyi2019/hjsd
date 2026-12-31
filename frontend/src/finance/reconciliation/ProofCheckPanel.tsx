@@ -63,9 +63,9 @@ function ReviewDialog({ row, action, onClose, onDone }: {
   </FeatureModal>;
 }
 
-export function ProofCheckPanel({ number, clear }: { number?: string; clear: () => void }) {
+export function ProofCheckPanel({ number, clear, initialReviewed = false }: { number?: string; initialReviewed?: boolean; clear: () => void }) {
   const { can, dataOwnerKey } = useSession();
-  const [reviewed, setReviewed] = useState(false);
+  const [reviewed, setReviewed] = useState(initialReviewed);
   const [issue, setIssue] = useState<ProofIssue>();
   const [page, setPage] = useState(1);
   const [revision, setRevision] = useState(0);

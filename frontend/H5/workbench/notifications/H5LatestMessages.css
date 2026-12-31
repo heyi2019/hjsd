@@ -63,13 +63,6 @@
   }
   & :is(.notification__read, .notification__unread) { grid-area: 3 / 2; }
   & .notification__read { color: var(--color-text-tertiary); }
-  & .notification__unread {
-    padding-inline: var(--space-2);
-    border-radius: var(--radius-pill);
-    color: var(--color-primary-text);
-    background: var(--h5-accent-soft);
-    font-weight: 600;
-  }
 }
 
 .h5-latest-messages > header {
@@ -136,7 +129,7 @@
   width: 100%;
   text-align: start;
   color: var(--color-text-primary);
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, 1fr) auto;
   gap: var(--space-1) var(--space-2);
   line-height: 1.35;
   font-size: var(--fs-14);
@@ -144,6 +137,16 @@
   border-top: var(--border-w) solid var(--h5-line);
   overflow-wrap: anywhere;
   text-wrap: pretty;
+  & :is(.h5-latest-messages__text, .notification__title) { grid-column: 2 / -1; }
+  & > time { grid-area: 2 / 2; align-self: center; }
+  & :is(.notification__read, .notification__unread) { grid-area: 2 / 3; }
+  &.notification__proof {
+    & .h5-latest-messages__icon { grid-row: 1 / 4; }
+    & .notification__proof-summary { grid-area: 2 / 2 / 3 / -1; white-space: normal; }
+    & .notification__time { grid-area: 3 / 2; text-align: start; font: var(--font-caption-2); }
+    & :is(.notification__read, .notification__unread) { grid-area: 3 / 3; }
+    & .notification__retry { grid-area: 4 / 2 / 5 / -1; color: var(--color-primary-text); }
+  }
 }
 
 .h5-latest-messages__row .h5-latest-messages__icon {
@@ -230,4 +233,11 @@
 
 :root[data-h5-period][data-dark-surface="black"] .notifications-detail .ant-descriptions-bordered .ant-descriptions-row > :is(th, td) {
   padding-inline: var(--space-1-half);
+}
+
+
+.h5-latest-messages .notification__unread { background: var(--h5-accent-soft); }
+.h5-latest-messages :is(.notification__read, .notification__unread) {
+  white-space: nowrap;
+  font-size: var(--fs-footnote);
 }

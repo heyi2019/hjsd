@@ -1,10 +1,12 @@
+import { isPendingAllocation, isProfitNotification, notificationCategories } from "./notificationCategories";
+import { markNotificationRead, withReadTime } from "./notificationRead";
 import { canWarmModules } from "@/shared/lib/networkWarmup";
 import { pageLoaders } from "@/app/pageLoaders";
 import { OrdersLedgerPanel } from "@/business/businessPanels";
 import { canViewOrderAllocation } from "@/shared/lib/inventory/inventoryPermissions";
 import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { notificationsApi, type NotificationCategory, type ProfitNotificationDetail } from "../../shared/api/notifications.api";
+import type { NotificationCategory, ProfitNotificationDetail } from "../../shared/api/notifications.api";
 import { useNotificationDetails } from "./useNotificationDetails";
 import { useReminderSync } from "./useReminderSync";
 import type { NotificationItem } from "../../shared/api/types/common";
@@ -12,19 +14,12 @@ import { useSession } from "../../shared/state/session";
 import { appMessage } from "../../shared/ui/appFeedback";
 import { LATEST_PREVIEW_SIZE, readInboxPage } from "./inboxEntry";
 
-function isPendingAllocation(item: NotificationItem) {
-  return item.notification_type === "PROFIT_PENDING" && item.entity_type === "order";
-}
-
-export function isProfitNotification(item: NotificationItem) {
-  return item.entity_type === "order" && (item.notification_type === "PROFIT_PENDING" || item.notification_type === "PROFIT_ALLOCATED");
-}
-
 export function useNotifications({
-  onPendingProfitNotificationsClick, cancelPendingProfitNavigation, onInboxReady, warmAllocation = true, active = true, preview = false,
+  onPendingProfitNotificationsClick, cancelPendingProfitNavigation, onInboxReady, mobile = false, warmAllocation = true, active = true, preview = false,
 }: {
   onInboxReady?: () => void;
   warmAllocation?: boolean;
+  mobile?: boolean;
   onPendingProfitNotificationsClick?: (id?: number) => void | Promise<void>;
   cancelPendingProfitNavigation?: () => void;
   active?: boolean;
@@ -45,15 +40,7 @@ export function useNotifications({
   const [notificationError, setNotificationError] = useState<string | null>(null);
   const [notificationLoading, setNotificationLoading] = useState(true);
   const [requestedCategory, setCategory] = useState<NotificationCategory>("latest");
-  const canCheckProof = can("finance.read") && can("reconciliation.read") && can("reconciliation.resolve")
-    && (can("cashflow.read") || can("cashflow.read.studio"));
-  const categories = [
-    { key: "latest", label: "最新消息", allowed: true },
-    { key: "sale", label: "售出消息", allowed: can("notification.profit") },
-    { key: "inventory", label: "库存消息", allowed: can("inventory.read") },
-    { key: "contract", label: "合约消息", allowed: can("installment.read") },
-    { key: "funds", label: "资金消息", allowed: can("cashflow.read") || can("cashflow.read.studio") || can("deposit.read") || can("deposit.read.studio") },
-  ].filter(item => item.allowed).map(({ key, label }) => ({ key, label }));
+  const { categories, canCheckProof } = notificationCategories(can, mobile);
   const category = categories.some(item => item.key === requestedCategory) ? requestedCategory : "latest";
   const [retryItem, setRetryItem] = useState<NotificationItem | null>(null);
   const [reload, setReload] = useState(0);
@@ -95,7 +82,7 @@ export function useNotifications({
       }
       if (page.next_cursor && state.seen.has(page.next_cursor)) throw new Error("消息分页游标异常");
       if (page.next_cursor) state.seen.add(page.next_cursor);
-      // 已读项会从最新消息中移除，跨页去重不能只依赖仍在展示的行。
+      // 分类内标记已读可能改变排序，跨页按消息 ID 去重。
       const additions = page.items.filter((item) => {
         if (state.messageIds.has(item.id)) return false;
         state.messageIds.add(item.id);
@@ -178,7 +165,7 @@ export function useNotifications({
     };
   }, [active, preview, category, notifications.length, notificationLoading, selected]);
 
-  const openNotification = async (item: NotificationItem) => {
+  const openNotification = async (item: NotificationItem, shortcut?: () => void) => {
     if (busy.current.has(item.id)) return;
     busy.current.add(item.id);
     const generation = cursor.current.generation;
@@ -192,41 +179,19 @@ export function useNotifications({
       setNotificationError(null);
       setRetryItem(null);
       cancelPendingProfitNavigation?.();
-      setSelected(item);
+      if (shortcut) shortcut();
+      else setSelected(item);
       if (item.read_at) return;
 
       previews.clear();
       optimisticRead = true;
-      const optimisticReadAt = new Date().toISOString();
-      setNotifications((current) => category === "latest" && item.notification_type !== "PROOF_NOTIFY"
-        ? current.filter((entry) => entry.id !== item.id)
-        : current.map((entry) => entry.id === item.id ? { ...entry, read_at: optimisticReadAt } : entry));
-
-      const result = await notificationsApi.markReadBatch([item.id], category);
-      if (cursor.current.generation !== generation) return;
-      if (!result.read_ids.includes(item.id) || (category !== "latest" && !result.read_at)) {
-        throw new Error("标记已读失败，请重试。");
-      }
-      if (category !== "latest") {
-        setNotifications((current) => {
-          const remaining = current.filter((entry) => entry.id !== item.id);
-          const updated = { ...item, read_at: result.read_at };
-          const position = remaining.findIndex((entry) => entry.id === result.next_read_id);
-          if (position >= 0) {
-            if (!remaining[position].read_at) remaining[position] = { ...remaining[position], read_at: updated.read_at };
-            remaining.splice(position, 0, updated);
-          } else remaining.push(updated);
-          return remaining;
-        });
-      }
+      setNotifications(withReadTime(item.id, new Date().toISOString()));
+      const reorder = await markNotificationRead(item, category);
+      if (cursor.current.generation === generation && reorder) setNotifications(reorder);
     } catch {
       if (cursor.current.generation !== generation) return;
       if (optimisticRead) {
-        setNotifications((current) => category === "latest" && item.notification_type !== "PROOF_NOTIFY"
-          ? [...current.filter((entry) => entry.id !== item.id), item]
-            .sort((a, b) => Number(Boolean(b.is_pinned && b.notification_type === "PROFIT_PENDING")) - Number(Boolean(a.is_pinned && a.notification_type === "PROFIT_PENDING"))
-              || Number(Boolean(b.is_pinned)) - Number(Boolean(a.is_pinned)) || (b.created_at ?? "").localeCompare(a.created_at ?? "") || b.id - a.id)
-          : current.map((entry) => entry.id === item.id ? { ...entry, read_at: item.read_at } : entry));
+        setNotifications(withReadTime(item.id, item.read_at));
         void appMessage.error("未能保存已读状态，已恢复未读。");
       }
       setNotificationError("标记已读失败，请重试。");

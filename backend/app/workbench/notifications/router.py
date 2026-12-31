@@ -1,6 +1,8 @@
 """SYS-01-04 系统通知接口。"""
 from __future__ import annotations
 
+from typing import get_args
+
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 from sqlalchemy import select
@@ -22,6 +24,7 @@ from app.shared.scope import owner_scope_filter
 from app.shared.user_identity import actor_display_names
 from app.workbench.notifications.profit_details import profit_details_for_notifications
 from app.workbench.notifications import query, schemas, service
+from .visibility import visibility_filter
 from app.workbench.notifications._writes import ReminderSync
 from app.workbench.notifications.automation import resolve_completed_reminders
 from app.workbench.notifications.deposits import refresh_unread_deposit_amounts, sync_deposit_notifications_for_user
@@ -54,22 +57,17 @@ def pending_profit_order(
 ) -> schemas.PendingProfitOrderOut:
     if not user.can_view_order_allocation():
         raise PermissionDenied("当前角色无权查看订单分润")
+    candidates = select(Notification).where(
+        Notification.recipient_user_id == user.id,
+        Notification.notification_type == PROFIT_PENDING,
+        Notification.entity_type == "order",
+        visibility_filter(db, user),
+    )
     if notification_id is not None:
-        item = db.scalar(select(Notification).where(
-            Notification.id == notification_id,
-            Notification.recipient_user_id == user.id,
-            Notification.notification_type == PROFIT_PENDING,
-            Notification.entity_type == "order",
-            query.visibility_filter(db, user),
-        ))
+        candidates = candidates.where(Notification.id == notification_id)
     else:
-        item = db.scalar(select(Notification).where(
-            Notification.recipient_user_id == user.id,
-            Notification.read_at.is_(None),
-            Notification.notification_type == PROFIT_PENDING,
-            Notification.entity_type == "order",
-            query.visibility_filter(db, user),
-        ).order_by(Notification.id.desc()).limit(1))
+        candidates = candidates.where(Notification.read_at.is_(None)).order_by(Notification.id.desc()).limit(1)
+    item = db.scalar(candidates)
     if item is None:
         return schemas.PendingProfitOrderOut(order_no=None, order_id=None)
     stmt = select(Order.id).where(Order.order_no == item.entity_id)
@@ -97,7 +95,7 @@ def profit_notification_details(
 
 @router.get("/notifications/inbox", response_model=schemas.NotificationInboxOut)
 def notification_inbox(
-    category: str = Query(default="latest", pattern="^(latest|sale|inventory|contract|funds|deposit)$"),
+    category: str = Query(default="latest", pattern="^(" + "|".join(get_args(schemas.NotificationCategory)) + ")$"),
     cursor: str | None = Query(default=None, max_length=1024),
     limit: int = Query(default=10, ge=1, le=50),
     db: Session = Depends(get_db),
@@ -120,19 +118,12 @@ def mark_notifications_read(
 ) -> schemas.NotificationReadOut:
     # 同一接收人的并发已读操作按事务排序，保证返回的位置包含先提交的消息。
     db.scalar(select(User.id).where(User.id == user.id).with_for_update())
-    visible_ids = list(db.scalars(select(Notification.id).where(
-        Notification.id.in_(payload.ids),
-        Notification.recipient_user_id == user.id,
-        query.visibility_filter(db, user),
-    )))
     ids = service.mark_read_batch(
-        db,
-        visible_ids,
-        recipient_user_id=user.id,
-        actor=user.username,
+        db, payload.ids, recipient_user_id=user.id, actor=user.username,
+        visibility=visibility_filter(db, user),
     )
     read_at, next_read_id = (None, None)
-    if len(ids) == 1 and payload.category in ("sale", "inventory", "contract", "funds", "deposit"):
+    if len(ids) == 1 and payload.category in service.CATEGORY_TYPES:
         read_at, next_read_id = query.read_position(db, user=user, category=payload.category, notification_id=ids[0])
     return schemas.NotificationReadOut(read_ids=ids, read_at=read_at, next_read_id=next_read_id)
 

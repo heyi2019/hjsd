@@ -35,13 +35,18 @@ export function ContractFollowups({ contract }: { contract: Installment }) {
 
 type FollowupEditor = { source: CollectionFollowup | null; previousId: number | null };
 
-function FollowupHistory({ contract, scope, expanded }: { contract: Installment; scope: string; expanded: boolean }) {
+export function FollowupHistory({ contract, scope, expanded, onFinish }: { contract: Installment; scope: string; expanded: boolean; onFinish?: () => void }) {
   const { can } = useSession();
   const session = useRequestSession(scope);
   const { rows, loaded, loading, error, reload, invalidate } = useContractFollowups(contract, scope, expanded);
   const { config } = useOrderFormConfig(rows.some(row => Object.keys(row.form_extra ?? {}).length) ? "INSTFOLLOW" : undefined);
   const [editor, setEditor] = useState<FollowupEditor | null>(null);
   const previousId = rows[0]?.id ?? null;
+  const [opening, setOpening] = useState(Boolean(onFinish));
+  if (opening && loaded) {
+    setOpening(false);
+    setEditor({ source: null, previousId });
+  }
   const source = editor?.source;
   const rowsById = useMemo(() => new Map(rows.map(row => [row.id, row])), [rows]);
   const available = useMemo(() => {
@@ -84,6 +89,7 @@ function FollowupHistory({ contract, scope, expanded }: { contract: Installment;
     if (!session.isCurrent(token)) return;
     setEditor(null);
     draft.reset();
+    onFinish?.();
   });
 
   return <>
@@ -131,7 +137,7 @@ function FollowupHistory({ contract, scope, expanded }: { contract: Installment;
       <CustomFieldSections />
       <Space>
         <PermissionButton type="primary" htmlType="submit" permission="installment.pay" disabled={blocked} loading={action.pending}>{source ? "确认重新约期" : "保存跟进"}</PermissionButton>
-        <PermissionButton permission="installment.pay" disabled={action.pending} onClick={() => { setEditor(null); action.clearError(); draft.reset(); }}>取消</PermissionButton>
+        <PermissionButton permission="installment.pay" disabled={action.pending} onClick={() => { setEditor(null); action.clearError(); draft.reset(); onFinish?.(); }}>取消</PermissionButton>
       </Space>
     </Form></FieldConfigScope>}
     {expanded && loaded && !error && !rows.length && <Typography.Paragraph type="secondary">暂无跟进记录</Typography.Paragraph>}

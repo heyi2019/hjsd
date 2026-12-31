@@ -7,7 +7,7 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.business.profit_allocation.notifications import (
-    ALLOCATED_MESSAGE, PENDING_MESSAGE, PROFIT_ALLOCATED, PROFIT_PENDING,
+    ALLOCATED_MESSAGE, PENDING_MESSAGE, PROFIT_ALLOCATED, PROFIT_PENDING, PROFIT_REMOVED,
 )
 from app.domain.notifications import Notification
 
@@ -17,6 +17,20 @@ INSTALLMENT_MISSED = "INSTALLMENT_MISSED"
 INSTALLMENT_FOLLOWUP = "INSTALLMENT_FOLLOWUP"
 INSTALLMENT_DUE = "INSTALLMENT_DUE"
 INSTALLMENT_OVERDUE = "INSTALLMENT_OVERDUE"
+
+
+PERIODS = (INSTALLMENT_DUE, INSTALLMENT_OVERDUE)
+FOLLOWUPS = (INSTALLMENT_FOLLOWUP, INSTALLMENT_MISSED)
+PROFIT_TYPES = (PROFIT_PENDING, PROFIT_ALLOCATED, PROFIT_REMOVED)
+CATEGORY_TYPES = {
+    "sale": PROFIT_TYPES,
+    "inventory": (INVENTORY_AGING,),
+    "funds": (DEPOSIT_OUTSTANDING, "PROOF_NOTIFY"),
+    "deposit": (DEPOSIT_OUTSTANDING,),
+    "contract": (*PERIODS, *FOLLOWUPS),
+}
+RESTRICTED_TYPES = frozenset(kind for types in CATEGORY_TYPES.values() for kind in types) | {"PROOF_CLOSED"}
+OVERVIEW_CATEGORIES = ("latest", "todo")
 
 
 _LEGACY_PROFIT_MESSAGES = {
@@ -40,10 +54,14 @@ def mark_read_batch(
     *,
     recipient_user_id: int,
     actor: str,
+    visibility=None,
 ) -> list[int]:
-    ids = list(session.scalars(select(Notification.id).where(
+    candidates = select(Notification.id).where(
         Notification.id.in_(notification_ids), Notification.recipient_user_id == recipient_user_id,
-    )).all())
+    )
+    if visibility is not None:
+        candidates = candidates.where(visibility)
+    ids = list(session.scalars(candidates))
     if ids:
         session.execute(update(Notification).where(
             Notification.id.in_(ids), Notification.recipient_user_id == recipient_user_id,

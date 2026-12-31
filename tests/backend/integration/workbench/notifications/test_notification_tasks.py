@@ -1,0 +1,96 @@
+"""API-01 / NOTIFY-01 / NOTIFY-02 已读待办保留及分润、合约办理后的状态。"""
+from __future__ import annotations
+
+from datetime import date
+from decimal import Decimal
+
+from sqlalchemy import select
+
+from app.business.profit_allocation.notifications import PROFIT_PENDING
+from app.core.tokens import build_access_token
+from app.domain.options import OptionSet
+from app.workbench.notifications.service import mark_read_batch
+
+from integration.workbench.notifications.installment_reminder_data import _user, _schedule, _sync, _notifications
+from integration.workbench.notifications.notification_data import _make_unread
+from integration.workbench.notifications.profit_notification_data import (
+    _uid, _order, _buy, _sell, _set_person_allocations, _notifs,
+)
+
+
+def test_latest_pins_pending_until_allocated_even_after_read(seeded_db, seeded_client, headers):
+    order = _order(seeded_db, "pin")
+    _buy(seeded_db, order)
+    _sell(seeded_db, order, operator_ids=[1])
+    pending, = _notifs(seeded_db, 1, PROFIT_PENDING)
+    _make_unread(seeded_db, recipient_user_id=1)
+
+    def latest(**params):
+        result = seeded_client.get("/api/notifications/inbox", params={"category": "todo", "limit": 1, **params}, headers=headers)
+        assert result.status_code == 200, result.text
+        return result.json()
+
+    first = latest()
+    assert first["items"][0]["id"] == pending.id
+    assert first["items"][0]["is_pinned"]
+    assert first["next_cursor"] is None  # 非待办不出现在待办页
+    mark_read_batch(seeded_db, [pending.id], recipient_user_id=1, actor="pytest")
+    assert latest()["items"][0]["id"] == pending.id
+    _set_person_allocations(seeded_db, order, [{"user_id": _uid(seeded_db, "seeduser2"), "role": "OWNER", "allocation_rate": "60"}])
+    assert latest(limit=10)["items"] == []
+    recent = latest(category="latest", limit=10)["items"]
+    assert next(row for row in recent if row["id"] == pending.id)["completed_label"] == "已分配"
+    history = seeded_client.get("/api/notifications/inbox", params={"category": "sale"}, headers=headers).json()["items"]
+    assert next(item for item in history if item["id"] == pending.id)["completed_label"] == "已分配"
+
+
+def test_sync_auto_reads_only_visible_settled_periods_once(seeded_db, seeded_client):
+    from app.domain.foundation import AuditLog
+    from app.domain.users import User
+
+    user = _user()
+    operator = seeded_db.get(User, user.id)
+    operator.role = "OPERATOR"
+    operator.owner_scope = "SELF"
+    seeded_db.flush()
+    auth = {"Authorization": f"Bearer {build_access_token(user)}"}
+    order, first = _schedule(seeded_db, 1, due=date(2000, 1, 1))
+    _, partial = _schedule(seeded_db, 2, due=date(2000, 1, 1))
+    assert _sync(seeded_db, user) == 2
+    first.received_amount = Decimal("70")
+    first.waived_amount = Decimal("30")
+    partial.received_amount = Decimal("99")
+    seeded_db.flush()
+
+    def sync():
+        response = seeded_client.post("/api/notifications/sync-reminders", headers=auth)
+        assert response.status_code == 200, response.text
+        return response.json().get("resolved", 0)
+
+    assert sync() == 0
+    seeded_db.add(OptionSet(code="BUSINESS_OVERVIEW_REMINDERS", label="提醒设置", options=[
+        {"value": "auto_read_installment", "label": "1"}]))
+    order.owner_id = 2
+    seeded_db.flush()
+    assert sync() == 0
+    order.owner_id = 1
+    seeded_db.flush()
+    assert sync() == 1
+    assert sync() == 0
+    notices = {item.entity_id: item for item in _notifications(seeded_db)}
+    assert notices[str(first.id)].read_at is not None and notices[str(partial.id)].read_at is None
+    def inbox(category):
+        response = seeded_client.get("/api/notifications/inbox", headers=auth, params={"category": category})
+        assert response.status_code == 200
+        return {item["entity_id"]: item for item in response.json()["items"]}
+
+    assert inbox("contract")[str(first.id)]["completed_label"] == "已结清"
+    assert str(first.id) not in inbox("todo")
+    assert inbox("latest")[str(first.id)]["completed_label"] == "已结清"
+    assert inbox("todo")[str(partial.id)]["contract_no"]
+    partial.received_amount = partial.due_amount
+    seeded_db.flush()
+    assert inbox("contract")[str(partial.id)]["completed_label"] == "已收款"
+    assert str(partial.id) not in inbox("todo")
+    audit = seeded_db.scalars(select(AuditLog).where(AuditLog.action == "REMINDER_AUTO_READ")).one()
+    assert audit.after_json["notifications"] == {"INSTALLMENT_OVERDUE": [notices[str(first.id)].notification_no]}

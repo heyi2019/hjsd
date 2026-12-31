@@ -328,6 +328,22 @@ def test_proof_exception_notify_creator_and_confirm(seeded_db, seeded_client, tm
     row, = seeded_client.get(url).json()["items"]
     assert row["issues"] == ["mismatch"] and row["difference"] == "50.00"
     assert "隐私" not in str(row)
+    assert row["read_at"] is None and row["scanned_at"]
+    read = {"version": row["version"]}
+    assert seeded_client.post(target + "/read", json={"version": "0" * 64}).status_code == 409
+    for _ in range(2):
+        saved = seeded_client.post(target + "/read", json=read)
+        assert saved.status_code == 200 and saved.json()["read_at"]
+        assert seeded_client.get(url).json()["items"][0]["read_at"] == saved.json()["read_at"]
+    assert len(list(seeded_db.scalars(select(AuditLog.id).where(AuditLog.action == "PROOF_READ")))) == 1
+    from app.shared.audit import record_audit
+    record_audit(seeded_db, action="PROOF_UNREAD", entity_type="cashflow", entity_id=flow.flow_no,
+                 actor=reviewer.username, after={"user_id": reviewer.id, "version": row["version"]})
+    assert seeded_client.get(url).json()["items"][0]["read_at"] is None
+    assert seeded_client.post(target + "/read", json=read).status_code == 200
+    assert seeded_client.get(url).json()["items"][0]["read_at"]
+    current = creator
+    assert seeded_client.get(url).json()["items"][0]["read_at"] is None
     data = {"action": "notify", "version": row["version"]}
     current = replace(reviewer, pool_ids=frozenset({2}))
     assert seeded_client.get(url).json()["items"] == []
@@ -371,6 +387,7 @@ def test_proof_exception_notify_creator_and_confirm(seeded_db, seeded_client, tm
     assert not seeded_client.get(url).json()["items"]
     assert seeded_client.get("/api/cashflows?proof_exception=true").json()["total"] == 0
     done, = seeded_client.get(url + "?reviewed=true").json()["items"]
+    assert done["read_at"]
     assert done["reviewed_by"] == reviewer.username and done["reason"] == confirm["reason"]
     assert done["reviewed_at"] and flow.amount == Decimal("11238")
     assert list(seeded_db.scalars(select(AuditLog.action).where(
@@ -382,7 +399,11 @@ def test_proof_exception_notify_creator_and_confirm(seeded_db, seeded_client, tm
     assert not seeded_client.get(url).json()["items"]
     flow.amount = Decimal("11287")
     seeded_db.flush()
-    assert seeded_client.get(url).json()["items"][0]["difference"] == "1.00"
+    current = reviewer
+    changed, = seeded_client.get(url).json()["items"]
+    assert changed["difference"] == "1.00"
+    assert changed["version"] != row["version"] and changed["read_at"] is None
+    assert seeded_client.post(target + "/read", json=read).status_code == 409
 
 
 def test_proof_exception_multiple_candidates_duplicates_and_failed_ocr(seeded_db, tmp_path, monkeypatch):

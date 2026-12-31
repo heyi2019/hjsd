@@ -11,7 +11,7 @@ from app.domain.trade_models.installment import InstallmentSchedule
 from app.shared.audit import record_audit
 from app.shared.orders.installment_amounts import period_unpaid
 from ._writes import ReminderSync
-from .query import visibility_filter
+from .visibility import visibility_filter
 from .service import DEPOSIT_OUTSTANDING, INSTALLMENT_DUE, INSTALLMENT_OVERDUE, INVENTORY_AGING, mark_read_batch
 
 

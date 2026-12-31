@@ -1,4 +1,5 @@
 """支付凭证核对及人工通知。"""
+from datetime import datetime
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Query, Response
@@ -9,7 +10,7 @@ from app.core.database import get_db
 from app.core.schemas import RequestModel
 from app.core.security import CurrentUser
 from app.settings.auth.session import require_permissions
-from .proof_checks import Action, handle_proof, proof_check_page
+from .proof_checks import Action, handle_proof, mark_proof_read, proof_check_page
 from .reconciliation_schemas import ProofChecksOut, ProofCountOut
 
 router = APIRouter(prefix="/reconciliations/proof-checks", tags=["支付凭证核对"])
@@ -52,3 +53,17 @@ def process_proof(
 ):
     handle_proof(db, user, flow_no, payload.action, payload.version, payload.reason)
     return {"ok": True}
+
+
+class ProofRead(RequestModel):
+    version: str = Field(pattern="^[0-9a-f]{64}$")
+    reviewed: bool = False
+
+
+@router.post("/{flow_no}/read", response_model=dict[str, bool | datetime])
+def read_proof(
+    flow_no: str, payload: ProofRead, db: Session = Depends(get_db),
+    user: CurrentUser = require_permissions("finance.read", "reconciliation.read", "reconciliation.resolve"),
+):
+    read_at = mark_proof_read(db, user, flow_no, payload.version, payload.reviewed)
+    return {"ok": True, "read_at": read_at}

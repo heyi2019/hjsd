@@ -2,7 +2,7 @@ import { api } from "./client";
 import type { CacheAwareRequestConfig } from "./getCache";
 import type { NotificationItem } from "./types/common";
 
-export type NotificationCategory = "latest" | "sale" | "inventory" | "contract" | "funds";
+export type NotificationCategory = "latest" | "todo" | "sale" | "inventory" | "contract" | "funds";
 
 export interface ProfitNotificationDetail {
   notification_id: number;

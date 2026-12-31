@@ -22,7 +22,7 @@ export type ContractModalController = ContractTableController & {
   initial?: Record<string, unknown>;
 } & ReturnType<typeof useContractPaymentActions> & ReturnType<typeof useContractDispositionActions>;
 
-function ContractDialog({ table, draft, close }: {
+export function ContractDialog({ table, draft, close }: {
   table: ContractTableController;
   draft: Draft;
   close: () => void;

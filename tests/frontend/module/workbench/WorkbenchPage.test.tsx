@@ -262,10 +262,10 @@ describe("WorkbenchPage：动作入口（数据已迁数据中心）", () => {
     }
     fireEvent.click(await screen.findByRole("button", { name: /等待分润/ }));
     expect(notificationsApi.pendingOrder).toHaveBeenCalledWith(17);
-    if (step === "切换分类") fireEvent.click(screen.getByRole("tab", { name: "库存消息" }));
+    if (step === "切换分类") fireEvent.click(screen.getByRole("tab", { name: "库存" }));
     else fireEvent.click(screen.getByRole("button", { name: step === "打开其他消息" ? /另一条消息/ : step }));
     await act(async () => { finish({ order_no: "HS0002", order_id: 22, notification_id: 17 }); });
-    if (step === "切换分类") expect(screen.getByRole("tab", { name: "库存消息" })).toHaveAttribute("aria-selected", "true");
+    if (step === "切换分类") expect(screen.getByRole("tab", { name: "库存" })).toHaveAttribute("aria-selected", "true");
     else if (step === "打开其他消息") expect(await screen.findByRole("dialog")).toHaveTextContent("另一条消息");
     else expect(screen.getByRole("button", { name: step === "查看全部消息" ? "收起消息" : "查看全部消息" })).toBeVisible();
     expect(navigate).not.toHaveBeenCalled();
@@ -293,7 +293,8 @@ describe("WorkbenchPage：动作入口（数据已迁数据中心）", () => {
     expect(screen.getByText("我的订单")).toBeVisible();
     expect(screen.getByText(second)).toBeVisible();
     expect(screen.getByText("在库账号")).not.toBeVisible();
-    expect(screen.queryByRole("tab", { name: "售出消息" })).toBeNull();
+    expect(screen.queryByRole("tab", { name: "售出" })).toBeNull();
+    expect(screen.getByRole("heading", { name: "最新" })).toBeVisible();
     const preview = screen.getByRole("region", { name: "最新消息" });
     expect(within(preview).getAllByRole("button").map((row) => row.textContent)).toEqual([
       expect.stringContaining("库存账号已超期"), expect.stringContaining("HS0002 待配置分润"), expect.stringContaining("分期即将到期"),
@@ -307,7 +308,8 @@ describe("WorkbenchPage：动作入口（数据已迁数据中心）", () => {
     expect(toggleMessages).toHaveAttribute("aria-expanded", "false");
     fireEvent.click(toggleMessages);
     expect(toggleMessages).toHaveAttribute("aria-expanded", "true");
-    expect(await screen.findByRole("tab", { name: "售出消息" })).toBeVisible();
+    expect(await screen.findByRole("tab", { name: "最新" })).toBeVisible();
+    expect(await screen.findByRole("tab", { name: "售出" })).toBeVisible();
     expect(await screen.findByText("更早的消息")).toBeVisible();
     expect(notificationsApi.markReadBatch).not.toHaveBeenCalled();
   });

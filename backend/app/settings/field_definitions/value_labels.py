@@ -299,6 +299,8 @@ NESTED_VALUE_LABELS: dict[str, dict[str, str]] = {
         "RECONCILIATION_RESOLVE": "处置对账差异",
         "CALIBRATION_CORRECT": "更正校准余额",
         "CASHFLOW_CREATE": "登记资金流水",
+        "PROOF_UNREAD": "凭证异常消息标为未读",
+        "PROOF_READ": "查看凭证异常消息",
         "PROOF_NOTIFY": "通知录入人核实凭证",
         "PROOF_SCAN": "识别支付凭证",
         "PROOF_REVIEW": "核对支付凭证",

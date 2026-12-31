@@ -27,6 +27,8 @@ from app.shared.user_identity import former_active_user_ids
 
 from .proof_scan import SCAN
 
+READ = "PROOF_READ"
+UNREAD = "PROOF_UNREAD"
 REVIEW = "PROOF_REVIEW"
 NOTIFY = "PROOF_NOTIFY"
 Action = Literal["notify", "confirm"]
@@ -140,18 +142,27 @@ def proof_check_page(db: Session, user: CurrentUser, *, reviewed=False, flow_num
     groups, owners = _candidates(db, user, flow_numbers)
     if not groups:
         return [], 0
-    scans, reviews, notices = {}, {}, {}
+    scan_times = {}
+    scans, reviews, notices, reads = {}, {}, {}, {}
     numbers = list(groups)
     # 同一工作室内的长列表使用一个数组参数，避免分块展开数千个占位符。
     array_numbers = bindparam("proof_flow_numbers", numbers, type_=ARRAY(String))
     logs = db.execute(select(AuditLog.entity_id, AuditLog.action, AuditLog.after_json,
                              AuditLog.actor, AuditLog.occurred_at, AuditLog.reason).where(
-        AuditLog.entity_type == "cashflow", AuditLog.action.in_((SCAN, REVIEW, NOTIFY)),
+        AuditLog.entity_type == "cashflow", or_(
+            AuditLog.action.in_((SCAN, REVIEW, NOTIFY)),
+            and_(AuditLog.action.in_((READ, UNREAD)), AuditLog.after_json["user_id"].as_string() == str(user.id)),
+        ),
         AuditLog.entity_id == any_(array_numbers),
     ).order_by(AuditLog.id))
     for log in logs:
         if log.action == SCAN:
+            scan_times[log.after_json["attachment_id"]] = log.occurred_at
             scans[log.after_json["attachment_id"]] = log.after_json["amounts"]
+        elif log.action == UNREAD:
+            reads.pop((log.entity_id, log.after_json["version"]), None)
+        elif log.action == READ:
+            reads[log.entity_id, log.after_json["version"]] = log.occurred_at
         elif log.action == REVIEW:
             reviews[log.entity_id] = log
         else:
@@ -196,10 +207,25 @@ def proof_check_page(db: Session, user: CurrentUser, *, reviewed=False, flow_num
             proof_amount=str(proof) if proof is not None else None,
             difference=str(to_money(proof - row.amount)) if proof is not None else None,
             issues=issues, version=version, notified=notices.get(number) == version,
+            scanned_at=max((scan_times[file.file_id] for file in files), default=None),
+            read_at=reads.get((number, version)),
             reviewed_by=review.actor if done else None, reviewed_at=review.occurred_at if done else None,
             reason=review.reason if done else None,
         ))
     return results, total
+
+
+def mark_proof_read(db: Session, user: CurrentUser, number: str, version: str, reviewed: bool):
+    # 按用户串行校验版本和已读记录，重复点击不追加审计，也不核销异常。
+    db.scalar(select(User.id).where(User.id == user.id).with_for_update())
+    rows = proof_checks(db, user, reviewed=reviewed, flow_numbers={number})
+    row = next((item for item in rows if item["flow_no"] == number and item["version"] == version), None)
+    if row is None:
+        raise Conflict("凭证异常已变化，请刷新消息")
+    if row["read_at"]:
+        return row["read_at"]
+    return record_audit(db, action=READ, entity_type="cashflow", entity_id=number, actor=actor_name(user),
+                        after={"user_id": user.id, "version": version}).occurred_at
 
 
 def handle_proof(db: Session, user: CurrentUser, number: str, action: Action, version: str, reason: str):

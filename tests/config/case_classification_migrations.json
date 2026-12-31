@@ -5,12 +5,12 @@
     "new_id": "IT-A01-2083"
   },
   {
-    "nodeid": "tests/backend/integration/workbench/notifications/test_notifications_service.py::test_create_notification_rejects_blank_message_title_and_entity",
+    "nodeid": "tests/backend/integration/workbench/notifications/test_notification_inbox.py::test_create_notification_rejects_blank_message_title_and_entity",
     "old_id": "IT-SYS08-030",
     "new_id": "IT-A01-2049"
   },
   {
-    "nodeid": "tests/backend/integration/workbench/notifications/test_notifications_service.py::test_list_notifications_unread_only_filters",
+    "nodeid": "tests/backend/integration/workbench/notifications/test_notification_inbox.py::test_list_notifications_unread_only_filters",
     "old_id": "IT-SYS08-032",
     "new_id": "IT-A01-2129"
   },
@@ -35,7 +35,7 @@
     "new_id": "IT-A01-2090"
   },
   {
-    "nodeid": "tests/backend/integration/workbench/notifications/test_profit_notifications.py::test_set_allocations_repeat_is_idempotent",
+    "nodeid": "tests/backend/integration/workbench/notifications/test_profit_notification_changes.py::test_set_allocations_repeat_is_idempotent",
     "old_id": "IT-SYS08-135",
     "new_id": "IT-A01-2091"
   },

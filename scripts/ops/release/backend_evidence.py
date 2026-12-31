@@ -434,7 +434,7 @@ def fixture_delta(before, after):
     return {name for name in left if left[name] != right[name]}, set()
 
 
-def proofs(root, tree, files, identity, neutral=None, reasons=None, *, parent=None, migrations=None, case_migrations=None):
+def proofs(root, tree, files, identity, neutral=None, reasons=None, *, parent=None, migrations=None, case_migrations=None, sources=None):
     full = identity[0] == '后端全量'
     runtime = runtime_digest(root, tree, identity)
     timeless = runtime_digest(root, tree, [identity[0], neutral, *identity[2:]]) if neutral else runtime
@@ -472,7 +472,7 @@ def proofs(root, tree, files, identity, neutral=None, reasons=None, *, parent=No
 
     @lru_cache(None)
     def imports(path):
-        parsed = ast.parse((root / path).read_bytes())
+        parsed = ast.parse(sources[path] if sources and path in sources else (root / path).read_bytes())
         if neutral:
             calls[path] = calendar_calls(parsed, path)
             if path.startswith('tests/') and Path(path).name != 'conftest.py':
@@ -912,7 +912,103 @@ def proofs(root, tree, files, identity, neutral=None, reasons=None, *, parent=No
     return result
 
 
-def lookup(folder, keys, legacy_runtimes=(), *, neutral_runtime=None, past=(), day_reasons=None, migrations=None, misses=None):
+# 这些专项使用临时仓库的版本或仅检查部署、清单和文件头，不消费发布版本。
+RELEASE_CHECKS = {
+    'release/test_backup_scripts.py', 'release/test_deploy_migration_contract.py',
+    'release/test_deploy_script_contract.py', 'release/test_release_image_layers.py',
+    'release/test_public_release_security.py', 'testing/test_manifest_parity.py',
+    'testing/test_promise_declaration.py', 'testing/test_group_coverage.py', 'testing/test_db_channel.py',
+}
+VERSION_PATHS = {'VERSION', 'frontend/VERSION', 'frontend/H5/VERSION', 'docs/版本管理.md'}
+
+
+def scan_inputs(source):
+    """承诺守卫读取文件头，数据库守卫读取 db 标记和自建连接调用。"""
+    parsed = ast.parse(source)
+    markers, calls = [], set()
+    for node in ast.walk(parsed):
+        if isinstance(node, (ast.Assign, ast.AnnAssign)):
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            if any(isinstance(t, ast.Name) and t.id == 'pytestmark' for t in targets):
+                markers.append(ast.dump(node))
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            markers.extend(ast.dump(d) for d in node.decorator_list if 'pytest.mark.db' in ast.unparse(d))
+        if isinstance(node, ast.Call):
+            name = getattr(node.func, 'attr', getattr(node.func, 'id', ''))
+            if name in ('create_engine', 'connect'):
+                calls.add(name)
+    return ast.get_docstring(parsed), (markers, calls)
+
+
+def release_aliases(root, tree, commit, keys, identity, neutral, receipt, *, release_sha=None):
+    """仅用祖先树重建旧通过键。环境、命令、文件集合及未审查的输入须保持一致。"""
+    candidates = {p for p in keys if p.startswith('tests/backend/unit/system/')
+                  and p.removeprefix('tests/backend/unit/system/') in RELEASE_CHECKS}
+    if not candidates or identity[0] != '后端选测' or not (root / '.git').exists():
+        return {}
+
+    def git(*args):
+        return subprocess.check_output(['git', *args], cwd=root, timeout=15, stderr=subprocess.DEVNULL).decode()
+
+    aliases = {}
+    try:
+        for rev in git('rev-list', '--first-parent', '--max-count=24', commit).splitlines()[1:]:
+            if not receipt(rev).is_file() or '后端选测' not in json.loads(receipt(rev).read_text())['stages']:
+                continue
+            old = {p: meta for row in git('ls-tree', '-rz', rev).split('\0') if row
+                   for meta, p in [row.split('\t', 1)]}
+            if old.keys() != tree.keys():
+                break
+            changed = {p for p in tree if old[p] != tree[p]}
+            # 未改动测试和执行依赖时，允许发布调度、文档及独立浏览器测试演进。
+            other = changed - VERSION_PATHS - EVIDENCE
+            other -= {'scripts/ops/local_release.py', 'scripts/ops/release/gate_cache.py',
+                      'scripts/ops/release/web_evidence.py'}
+            tests = {p for p in other if p.startswith('tests/backend/unit/system/') and Path(p).match('test_*.py')}
+            if any(not old[p].startswith('100644 blob ') or not tree[p].startswith('100644 blob ') for p in changed):
+                break
+            other -= {'docs/testing/测试用例库.csv', 'docs/testing/测试用例库.md', 'docs/testing/测试预热规范.md'}
+            if any(not (p.startswith('tests/e2e/') and p.endswith('.spec.ts')) for p in other - tests):
+                break
+            eligible = candidates - changed
+            guards = 'tests/backend/unit/system/testing/'
+            if release_sha:
+                eligible.discard(guards + 'test_group_coverage.py')
+            sources = {p: git('show', f'{rev}:{p}') for p in changed if p.endswith('.py')}
+            for path in tests:
+                before = scan_inputs(sources[path])
+                after = scan_inputs((root / path).read_bytes())
+                if before[0] != after[0]:
+                    eligible.discard(guards + 'test_promise_declaration.py')
+                if before[1] != after[1]:
+                    eligible.discard(guards + 'test_db_channel.py')
+            if not eligible:
+                break
+            prior = [*identity]
+            prior[2] = git('show', f'{rev}:VERSION').strip()
+            # 重新生成旧文件证据，不信任历史进程环境，也不放宽日期敏感测试的日期。
+            original = proofs(root, old, eligible, prior, sources=sources)
+            old_runtime = {runtime_digest(root, old, prior)}
+            if neutral:
+                stable = runtime_digest(root, old, [prior[0], neutral, *prior[2:]])
+                old_runtime.add(stable)
+                current = runtime_digest(root, tree, [identity[0], neutral, *identity[2:]])
+                for path in eligible:
+                    if keys[path]['环境或运行配置'] == current:
+                        original[path]['环境或运行配置'] = stable
+            fields = sorted(changed & runtime_inputs(root, tree, identity).keys())
+            if prior[2] != identity[2]:
+                fields.insert(0, f'项目版本 {prior[2]} → {identity[2]}')
+            if fields:
+                aliases['runtime'] = (old_runtime, '、'.join(fields))
+            aliases.update(original)
+            break
+    except (OSError, ValueError, KeyError, TypeError, SyntaxError, subprocess.SubprocessError):
+        return {}
+    return aliases
+
+
+def lookup(folder, keys, legacy_runtimes=(), *, neutral_runtime=None, past=(), day_reasons=None, migrations=None, misses=None, aliases=None):
     hits, reasons = {}, Counter()
     for name, key in keys.items():
         path = folder / (digest(name) + '.json')
@@ -922,6 +1018,15 @@ def lookup(folder, keys, legacy_runtimes=(), *, neutral_runtime=None, past=(), d
             previous = data['inputs']
             if not isinstance(previous, dict) or data['digest'] != digest([name, previous]):
                 raise ValueError()
+            if previous == key:
+                hits[name] = previous
+                continue
+            if callable(aliases):
+                aliases = aliases()
+            if previous == (aliases or {}).get(name):
+                hits[name] = previous
+                print(f'后端专项复用 {name} 已核验旧版本、运行配置和专项依赖', flush=True)
+                continue
             runtime = previous.get('环境或运行配置')
             # 同一测试在不同运行环境交替预热时，按本轮运行指纹查回相应记录。
             target = key['环境或运行配置']
@@ -949,6 +1054,9 @@ def lookup(folder, keys, legacy_runtimes=(), *, neutral_runtime=None, past=(), d
             if compatible or runtime in past:
                 previous = {**previous, '环境或运行配置': key['环境或运行配置']}
             reason = next((label + '变化' for label in key if previous.get(label) != key[label]), reason)
+            if aliases and 'runtime' in aliases and runtime in aliases['runtime'][0]:
+                changes = [label for label in key if label != '环境或运行配置' and previous.get(label) != key[label]]
+                reason = '、'.join(changes or ['版本相关输入']) + '变化（' + aliases['runtime'][1] + '）'
         except FileNotFoundError:
             pass
         except (ValueError, KeyError, TypeError, OSError, StopIteration):

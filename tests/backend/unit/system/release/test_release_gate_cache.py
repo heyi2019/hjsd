@@ -1660,6 +1660,51 @@ def test_backend_dependency_proofs_follow_imports_and_fixtures(tmp_path):
     other_env = evidence['legacy_runtimes'](tmp_path, tree, 'HEAD', ['后端全量', 'other'], None)
     assert not evidence['lookup'](tmp_path, current, other_env)
 
+    # 临时仓库的模拟 VERSION 不应随 ERP 升版失效。环境、命令和真实部署输入仍须一致。
+    import subprocess
+    repo = tmp_path / 'release'
+    repo.mkdir()
+
+    def git(*args):
+        return subprocess.check_output(['git', *args], cwd=repo, text=True).strip()
+
+    def snapshot():
+        git('add', '--', 'VERSION', 'tests', 'deploy')
+        git('-c', 'user.name=test', '-c', 'user.email=test@example.invalid', 'commit', '-qm', 'snapshot')
+        return {p: meta for row in git('ls-tree', '-rz', 'HEAD').split('\0') if row
+                for meta, p in [row.split('\t', 1)]}
+
+    git('init', '-q')
+    target = 'tests/backend/unit/system/release/test_deploy_migration_contract.py'
+    for file, body in [(target, 'def test_file(tmp_path): (tmp_path / "VERSION").write_text("1")'),
+                       ('VERSION', '1.0.0'), ('deploy/start.sh', 'true')]:
+        (repo / file).parent.mkdir(parents=True, exist_ok=True)
+        (repo / file).write_text(body)
+    old = snapshot()
+    base = git('rev-parse', 'HEAD')
+    receipt = tmp_path / base
+    receipt.write_text(json.dumps({'stages': {'后端选测': {}}}))
+    previous = proofs(repo, old, {target}, ['后端选测', 'env', '1.0.0', 'pytest'])
+    (repo / 'VERSION').write_text('1.1.0')
+    current_tree = snapshot()
+
+    def replay(environment='env', command='pytest'):
+        identity = ['后端选测', environment, '1.1.0', command]
+        current_keys = proofs(repo, current_tree, {target}, identity)
+        return evidence['release_aliases'](repo, current_tree, 'HEAD', current_keys, identity, None,
+                                           lambda sha: tmp_path / sha).get(target)
+
+    assert replay() == previous[target]
+    assert replay('different') != previous[target]
+    assert replay(command='other') != previous[target]
+    (repo / 'deploy/start.sh').write_text('false')
+    current_tree = snapshot()
+    assert replay() is None
+    scan = evidence['scan_inputs']
+    assert scan('def test_a(): pass') == scan('def test_a(): assert True')
+    assert scan('"""new"""')[0] != scan('"""old"""')[0]
+    assert scan('@pytest.mark.db\ndef test_a(): pass')[1] != scan('def test_a(): pass')[1]
+
     # 跨日只复用无时钟依赖的文件，间接调用和夹具也要参与判断。
     calendar = {}
     today, _ = cache_module().environment_digests(tmp_path, {}, backend_calendar=calendar)

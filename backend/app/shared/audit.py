@@ -28,6 +28,7 @@ def record_audit(
     after: Mapping[str, Any] | None = None,
     reason: str | None = None,
     request_id: str | None = None,
+    flush: bool = True,
 ) -> AuditLog:
     """写一条审计日志（只追加，不可修改或删除）。"""
     entry = AuditLog(
@@ -45,7 +46,8 @@ def record_audit(
         occurred_at=now_second(),
     )
     session.add(entry)
-    session.flush()
+    if flush:
+        session.flush()
     return entry
 
 

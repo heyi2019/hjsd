@@ -278,3 +278,24 @@ def test_reopened_contract_can_deliver_after_backdated_repayment(seeded_db, seed
     rows = {r["action"]: r for r in detail["detail_view"]["execution_rows"] if r["category"] == "INSTALLMENT"}
     assert rows["分期减免"]["occurred_at"][:10] == day(7)
     assert rows["提前结清（历史）"]["occurred_at"][:10] == day(2)
+
+
+def test_profit_change_recovery_audits_both_orders(seeded_db):
+    """分期回收一次在原单记估值收入、在新单记入库成本，关联同一回收事件。"""
+    from app.business.installments.dispositions.recovery import recover_account
+    from app.domain.foundation import AuditLog
+    stock = _account(seeded_db, "profit-history")
+    order = _order(seeded_db, order_type="HS", account_id=stock.id)
+    _buy(seeded_db, order.id, "100")
+    contract = _contract(seeded_db, order.id, contract_type="STOCK_SALE", down_payment="0",
+                         periods=1, per_period="200", first_due_on=PAST)
+    contract.status = "OVERDUE"
+    seeded_db.commit()
+    recover_account(seeded_db, contract.id, occurred_on=TODAY, actor="pytest", note="回收", recovery_cost=50)
+    seeded_db.commit()
+    logs = seeded_db.scalars(select(AuditLog).where(AuditLog.action == "ORDER_PROFIT_CHANGE",
+                                                   AuditLog.reason.contains("分期回收"))).all()
+    assert len(logs) == 2
+    assert len({log.reason for log in logs}) == 1
+    assert {log.entity_id == order.order_no: Decimal(log.after_json["profit"]) - Decimal(log.before_json["profit"])
+            for log in logs} == {True: Decimal(50), False: Decimal(-50)}

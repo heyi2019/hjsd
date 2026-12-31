@@ -215,7 +215,7 @@ def list_actions(
         action for action in dict.fromkeys([*known, *observed])
         if action and action.upper() not in _RETIRED_ACTIONS
         and (payroll or not action.upper().startswith("PAYROLL_"))
-        and (user.can_view_order_allocation() or action.upper() != AuditAction.PROFIT_ALLOCATION_SET.value)
+        and (user.can_view_order_allocation() or action.upper() not in {AuditAction.PROFIT_ALLOCATION_SET.value, AuditAction.ORDER_PROFIT_CHANGE.value})
     ])
 
 

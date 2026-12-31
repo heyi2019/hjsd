@@ -28,6 +28,7 @@ from app.settings.field_definitions.router import router as foundation_router
 from app.business.inventory_ledger.inventory_ledger_router import router as stocks_router
 from app.settings.audit.router import router as audit_router
 from app.settings.branding.router import router as branding_router
+from app.business.profit_allocation.profit_audit import register_profit_audit
 from app.business.profit_allocation.router import router as profit_allocation_router
 from app.settings.ai_configuration.artwork.router import router as artwork_settings_router
 from app.settings.ai_configuration.openai_network import assistant_router as openai_assistant_router
@@ -77,6 +78,7 @@ def _register_finance_operations() -> None:
 
 # 独立服务调用和应用工厂共用同一组资金操作。
 _register_finance_operations()
+register_profit_audit()
 
 
 def install_exception_handlers(app: FastAPI) -> None:

@@ -367,6 +367,20 @@ describe("AuditPanel：审计记录", () => {
     await waitFor(() => expect(auditApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ entity_type: undefined })));
   });
 
+  it("订单利润变化显示同名员工各自分润和待调整状态，不展示快照中的其他字段", async () => {
+    vi.mocked(auditApi.list).mockResolvedValue(listResponse([{ ...rows[0], entity_type: "order", action: "ORDER_PROFIT_CHANGE",
+      before: { profit: "875.00", shares: [{ user_id: 4, name: "同名员工", amount: "437.50" },
+        { user_id: 10, name: "同名员工", amount: "87.50" }, { user_id: null, name: "公司", amount: "350.00" }] },
+      after: { profit: "75.00", needs_adjustment: true, shares: [], note: "禁止回显" },
+    }]));
+    renderLight(<AuditPanel />, { user: "admin" });
+    await ui.click(await screen.findByRole("button", { name: "查看变更详情" }));
+    expect(await screen.findByText("待调整")).toBeVisible();
+    expect(screen.getAllByText("同名员工")).toHaveLength(2);
+    for (const value of ["875.00", "75.00", "437.50", "87.50", "350.00"]) expect(screen.getByText(value)).toBeVisible();
+    expect(document.body.textContent).not.toContain("禁止回显");
+  });
+
   it("审计变更仅展示允许对比的字段，隐藏凭证及未变更值", async () => {
     vi.mocked(auditApi.list).mockResolvedValue(listResponse([{ ...rows[0], entity_type: "role", action: "ROLE_UPDATE",
       before: { name: "旧角色", permissions: ["order.read", "unknown.permission"], game_password: "禁止回显", sort_order: 3 },

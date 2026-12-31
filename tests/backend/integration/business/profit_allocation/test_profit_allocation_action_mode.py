@@ -328,3 +328,83 @@ def test_saved_recipients_and_percentage_audit_survive_unchanged_form(seeded_cli
     assert seeded_client.put(url, headers=headers, json={
         "items": changed, "amounts_changed": False, "expected_revision": view["revision"],
     }).status_code == 409
+
+
+def test_profit_change_audit_preserves_distribution_and_rollback(seeded_db, seeded_client, headers):
+    """同一事务按单记录利润及人员变化，回滚、净额不变、重读不重复记账。"""
+    from app.finance.cashflow.writes.create import create_cashflow
+    db = seeded_db
+    oid = _order_with_profit(db, buy="9100", sell="9975")
+    policy_allocations.set_allocations(db, oid, actor="pytest", items=[
+        {"allocation_type": "BUY", "employee_ids": [1], "role": "BUYER", "allocation_rate": "30"},
+        {"allocation_type": "SELL", "employee_ids": [1], "role": "SALES", "allocation_rate": "20"},
+        {"allocation_type": "OPERATION", "employee_ids": [2], "role": "SERVICE", "allocation_rate": "10"},
+    ])
+    db.commit()
+
+    def expense(value):
+        return create_cashflow(db, pool_id=1, occurred_on=D, direction="OUT", category="OTHER",
+                               amount=value, actor="seeduser2", order_id=oid)
+
+    def logs():
+        return db.scalars(select(AuditLog).where(AuditLog.action == "ORDER_PROFIT_CHANGE").order_by(AuditLog.id)).all()
+
+    count = len(logs())
+    first = expense("60")
+    nested = db.begin_nested()
+    expense("123")
+    nested.rollback()
+    second = expense("40")
+    db.commit()
+    assert len(logs()) == count + 1
+    entry = logs()[-1]
+    assert entry.actor == "seeduser2"
+    assert {x["number"] for x in entry.after_json["sources"]} == {first.flow_no, second.flow_no}
+    assert (entry.before_json["profit"], entry.after_json["profit"]) == ("875.00", "775.00")
+    assert [r["resolved_amount"] for r in entry.before_json["allocations"]] == ["262.50", "175.00", "87.50", "350.00"]
+    assert [r["resolved_amount"] for r in entry.after_json["allocations"]] == ["232.50", "155.00", "77.50", "310.00"]
+    assert {r["user_id"]: r["amount"] for r in entry.after_json["shares"]} == {1: "387.50", 2: "77.50", None: "310.00"}
+    response = seeded_client.get(f"/api/orders/{oid}/execution-detail", headers=headers)
+    assert response.status_code == 200, response.text
+    rows = response.json()["detail_view"]["execution_rows"]
+    note = next(r["note"] for r in rows if r["action"] == "订单利润变化" and first.flow_no in r["note"])
+    for amount in ("437.50", "387.50", "87.50", "77.50", "350.00", "310.00"):
+        assert amount in note
+    first.amount = Decimal("50")
+    second.amount = Decimal("50")
+    db.commit()
+    expense("123")
+    db.rollback()
+    db.commit()
+    assert len(logs()) == count + 1
+
+
+def test_profit_change_locked_and_rebate_visibility(seeded_db, seeded_client, monkeypatch):
+    """返点变更实时利润，工资锁定金额不动，分润权限和资金账户范围同时生效。"""
+    from app.core.security import CurrentUser
+    from app.finance.payroll.order_locks import lock_orders
+    from app.finance.rebates.rebate_create import create_rebate
+    from app.settings.auth.session import get_current_user
+
+    oid = _order_with_profit(seeded_db)
+    policy_allocations.set_allocations(seeded_db, oid, items=[{"user_id": 1, "role": "OWNER", "allocation_rate": "60"}])
+    lock_orders(seeded_db, [oid], month=date(2026, 10, 16), actor="pytest")
+    seeded_db.commit()
+    rebate = create_rebate(seeded_db, pool_id=1, source_order_id=oid, rebate_type="SELL",
+                           amount=Decimal("50"), collected_on=D, actor="seeduser1")
+    seeded_db.commit()
+    grants = {"order.read", "order.allocation.read", "finance.read", "finance.detail.read", "audit.read"}
+    for pools, excluded in (({1}, "order.allocation.read"), ({2}, ""), ({1}, "finance.detail.read"), ({1}, "")):
+        user = CurrentUser(id=1, username="staff", permissions=frozenset(grants - {excluded}),
+                           pool_ids=frozenset(pools), owner_scope="ALL")
+        monkeypatch.setitem(seeded_client.app.dependency_overrides, get_current_user, lambda: user)
+        result = seeded_client.get("/api/audit-logs", params={"action": "ORDER_PROFIT_CHANGE"})
+        assert result.status_code == 200, result.text
+        rows = result.json()["items"]
+        if excluded or 1 not in pools:
+            assert not rows
+            continue
+        change = next(r for r in rows if rebate.rebate_no in r["reason"])
+        assert change["after"]["locked"]
+        assert change["before"]["allocations"] == change["after"]["allocations"]
+        assert (change["before"]["profit"], change["after"]["profit"]) == ("500.00", "550.00")

@@ -324,6 +324,7 @@ NESTED_VALUE_LABELS: dict[str, dict[str, str]] = {
         "FIELD_DEFINITION_CHANGE": "变更表单字段配置",
         "ORDER_FORM_FIELD_CHANGE": "变更订单表单字段",
         "POLICY_CHANGE": "变更经营规则",
+        "ORDER_PROFIT_CHANGE": "订单利润变化",
         "PROFIT_ALLOCATION_SET": "设置利润分润",
         "EXCEPTION_APPROVE": "审批异常",
         "REPORT_EXPORT": "导出报表",

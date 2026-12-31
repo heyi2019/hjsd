@@ -41,10 +41,42 @@ function describe(key: keyof typeof fields, value: unknown, entity: string) {
       && (typeof value === "number" || typeof value === "string") && /^-?\d+(\.\d+)?$/.test(String(value))) return String(value);
 }
 
-function changes({ before, after, entity_type }: AuditLogRow) {
+function profitChanges(previous: Record<string, unknown>, next: Record<string, unknown>) {
+  const amount = (value: unknown) => typeof value === "string" && /^-?\d+(\.\d{1,2})?$/.test(value) ? value : undefined;
+  const from = amount(previous.profit);
+  const to = amount(next.profit);
+  if (!from || !to) return [];
+  const items = [{ label: "订单利润", from, to }];
+  function shares(data: Record<string, unknown>) {
+    const values = new Map<number | null, { name: string; amount: string }>();
+    if (Array.isArray(data.shares)) for (const row of data.shares) {
+      const value = amount(row?.amount);
+      if (value && typeof row.name === "string" && (row.user_id === null || Number.isInteger(row.user_id))) {
+        values.set(row.user_id, { name: row.user_id === null ? "公司" : row.name, amount: value });
+      }
+    }
+    return values;
+  }
+  const oldShares = shares(previous);
+  const newShares = shares(next);
+  const state = (data: Record<string, unknown>) => data.locked ? "工资已锁定" : data.suspended ? "暂停分润"
+    : data.needs_adjustment ? "待调整" : Array.isArray(data.shares) && data.shares.length ? "已分润" : "未分润";
+  if (state(previous) !== state(next) || previous.locked || next.locked || next.suspended || next.needs_adjustment) {
+    items.push({ label: "分润状态", from: state(previous), to: state(next) });
+  }
+  for (const id of new Set([...oldShares.keys(), ...newShares.keys()])) {
+    const old = oldShares.get(id);
+    const current = newShares.get(id);
+    items.push({ label: current?.name ?? old!.name, from: old?.amount ?? "—", to: current?.amount ?? "—" });
+  }
+  return items;
+}
+
+function changes({ before, after, entity_type, action }: AuditLogRow) {
   if (!before || !after || typeof before !== "object" || typeof after !== "object") return [];
   const previous = before as Record<string, unknown>;
   const next = after as Record<string, unknown>;
+  if (entity_type === "order" && action === "ORDER_PROFIT_CHANGE") return profitChanges(previous, next);
   const items = (Object.keys(fields) as (keyof typeof fields)[]).flatMap(key => {
     const from = describe(key, previous[key], entity_type ?? "");
     const to = describe(key, next[key], entity_type ?? "");
@@ -74,7 +106,7 @@ export function AuditChange({ row }: { row: AuditLogRow }) {
   return <div className="audit-change">
     <Popover trigger="click" title="变更详情" content={<div className="audit-change-detail">
       <div><span>字段</span><span>修改前</span><span>修改后</span></div>
-      {items.map(item => <div key={item.label}><span>{item.label}</span><span>{item.from}</span><strong>{item.to}</strong></div>)}
+      {items.map((item, index) => <div key={item.label + index}><span>{item.label}</span><span>{item.from}</span><strong>{item.to}</strong></div>)}
       {row.reason && <p>{reason}</p>}
     </div>}>
       <button type="button" className="audit-object-link" aria-label="查看变更详情" onClick={event => event.stopPropagation()}>

@@ -67,11 +67,12 @@ def history_labels(db: Session, audits: Iterable[AuditLog], include_allocations:
                 "ACCOUNT_UPDATE", "ORDER_UPDATE", "ORDER_CANCEL", "CASHFLOW_UPDATE",
             }:
                 yield None, log.actor
-            elif include_allocations and log.action == "PROFIT_ALLOCATION_SET":
+            elif include_allocations and log.action in {"PROFIT_ALLOCATION_SET", "ORDER_PROFIT_CHANGE"}:
                 yield None, log.actor
-                for item in (log.after_json or {}).get("allocations") or []:
-                    if isinstance(item, dict) and isinstance(item.get("user_id"), int):
-                        yield [item["user_id"]], None
+                for data in (log.before_json, log.after_json):
+                    for item in (data or {}).get("allocations") or []:
+                        if isinstance(item, dict) and isinstance(item.get("user_id"), int):
+                            yield [item["user_id"]], None
     return OperatorDisplay.load(db, records())
 
 
@@ -127,11 +128,26 @@ def _snapshots(audits: list[AuditLog], user: CurrentUser):
             yield group[-1], before, after
 
 
+def _profit_text(data, names):
+    text = f"{data.get('profit', '—')}元"
+    if data.get("suspended"):
+        return text + "（暂停分润）"
+    if data.get("needs_adjustment"):
+        return text + "（分润待调整）"
+    if data.get("allocations"):
+        status = "工资已锁定，" if data.get("locked") else ""
+        return f"{text}（{status}{_allocation_text(data['allocations'], names)}）"
+    return text
+
+
 def _changes(audits: list[AuditLog], user: CurrentUser, complete: bool, flows: dict, names: dict[int, str]):
     previous = []
     for log, before, after in _snapshots(audits, user):
         if log.action == "ORDER_CANCEL" and log.entity_type == "order":
             yield log, "CHANGE", "取消订单", log.reason or "-"
+        elif log.action == "ORDER_PROFIT_CHANGE" and user.can_view_order_allocation() and complete:
+            note = f"{_profit_text(before, names)} → {_profit_text(after, names)}"
+            yield log, "ALLOCATION", "订单利润变化", f"{note}，{log.reason}" if log.reason else note
         elif log.action == "PROFIT_ALLOCATION_SET" and user.can_view_order_allocation() and complete:
             current = after.get("allocations") or []
             action = "取消分润" if not current else "修改分润" if previous else "设置分润"

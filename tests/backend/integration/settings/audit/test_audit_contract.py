@@ -339,6 +339,7 @@ class TestAuditLogApi:
         actions = seeded_client.get("/api/audit-logs/actions", headers=headers)
         assert actions.status_code == 200, actions.text
         assert AuditAction.PROFIT_ALLOCATION_SET.value in actions.json()["items"]
+        assert AuditAction.ORDER_PROFIT_CHANGE.value in actions.json()["items"]
         assert "ROUTE_UPDATE" not in actions.json()["items"]
         assert "CASHFLOW_REVERSE" not in actions.json()["items"]
         old = seeded_client.get("/api/audit-logs", headers=headers, params={"action": "ROUTE_UPDATE"})

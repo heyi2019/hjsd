@@ -448,6 +448,7 @@ class AuditAction(StrEnum):
     POLICY_CHANGE = "POLICY_CHANGE"
     # 分润单独成动作：此前与政策变更共用 EXCEPTION_APPROVE，审计页按「异常审批」
     # 筛选会把分润设置一起筛出来，语义失真。
+    ORDER_PROFIT_CHANGE = "ORDER_PROFIT_CHANGE"
     PROFIT_ALLOCATION_SET = "PROFIT_ALLOCATION_SET"  # 设置订单利润分润
     EXCEPTION_APPROVE = "EXCEPTION_APPROVE"
     REPORT_EXPORT = "REPORT_EXPORT"

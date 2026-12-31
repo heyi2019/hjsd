@@ -262,14 +262,22 @@ class TestAccountsApi:
         response = seeded_client.get(f"/api/orders/{order.id}/execution-detail", headers=headers)
         assert response.status_code == 200
         rows = [row for row in response.json()["detail_view"]["execution_rows"] if row["category"] == "ALLOCATION"]
-        assert sorted(row["action"] for row in rows) == sorted(["设置分润", "修改分润", "取消分润"])
+        assert sorted(row["action"] for row in rows) == sorted(["设置分润", "修改分润", "取消分润", "订单利润变化"])
+        profit = next(row for row in rows if row["action"] == "订单利润变化")
+        assert profit["note"].startswith("0.00元 → -500.00元，新增流水")
+        assert profit["operator"] == "pytest"
+        from app.business.shared.order_detail.view.execution_export import load_order_execution_details_for_export
+        admin = CurrentUser.build(id=1, username="admin", roles=["ADMIN"], owner_scope="ALL")
+        exported = load_order_execution_details_for_export(seeded_db, [order.id], admin)[0]
+        assert any(row.note == profit["note"] for row in exported.detail_view.execution_rows)
+        rows = [row for row in rows if row["action"] != "订单利润变化"]
         change = next(row for row in rows if row["action"] == "修改分润")
         assert all(row["operator"] == "小轩" for row in rows)
         assert next(row for row in rows if row["action"] == "设置分润")["note"] == "小轩：0.00元、公司：0.00元"
         assert change["note"] == "小轩：40.00元、公司：-5.00元"
         assert next(row for row in rows if row["action"] == "取消分润")["note"] == "-"
         permissions = {PERM_AUDIT_READ, PERM_FINANCE_READ, "finance.detail.read", "order.read", "order.allocation.read"}
-        for missing in (PERM_AUDIT_READ, "order.allocation.read"):
+        for missing in (PERM_AUDIT_READ, "order.allocation.read", "finance.detail.read"):
             user = CurrentUser(id=1, username="limited", permissions=frozenset(permissions - {missing}), pool_ids=frozenset({1}))
             detail = assemble_order_execution_detail(seeded_db, order, account, user)
             assert not any(row.category == "ALLOCATION" for row in detail.detail_view.execution_rows)

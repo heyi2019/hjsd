@@ -256,6 +256,10 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
     const modal = await screen.findByRole("dialog");
     expect(await within(modal).findByRole("img", { name: "作图1" })).toHaveAttribute("src", "data:image/png;base64,cHJvZmlsZQ==");
     expect(ordersApi.executionDetail).toHaveBeenCalledWith(21, { fresh: true });
+    fireEvent.click(within(modal).getByAltText("作图1"));
+    await waitFor(() => expect(document.querySelector(".ant-image-preview-img")).toHaveAttribute("src", fullAccount.account_images[0]));
+    fireEvent.click(document.querySelector(".ant-image-preview-img")!);
+    expect(document.querySelector(".ant-image-preview-img")).toBeNull();
     await ui.click(within(modal).getByRole("button", { name: "编辑" }));
     expect(within(modal).getByRole("button", { name: "保存图片" })).toBeDisabled();
     expect(ordersApi.updateExecution).not.toHaveBeenCalled();

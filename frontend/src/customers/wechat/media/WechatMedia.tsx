@@ -1,6 +1,7 @@
 import { H5Actions } from "@h5/shared/ui/H5Actions";
 import { PermissionButton } from "@/shared/ui";
-import { Alert, Typography } from "antd";
+import { useImagePreview } from "@/shared/hooks/useImagePreview";
+import { Alert, Image, Typography } from "antd";
 import { useEffect, useState } from "react";
 import { normalizeError } from "../../../shared/api/client";
 import { downloadBlob } from "../../../shared/api/download";
@@ -18,6 +19,7 @@ export function WechatMedia(props: MediaProps) {
 }
 
 function MessageMedia({ message, settings, canManage, onRecognitionChanged }: MediaProps) {
+  const preview = useImagePreview();
   const [mediaUrl, setMediaUrl] = useState("");
   const mediaAction = useAsyncAction();
   const [item, setItem] = useState<Item | null>(null);
@@ -34,10 +36,13 @@ function MessageMedia({ message, settings, canManage, onRecognitionChanged }: Me
   }, [message.id, isVoice, session]);
   useEffect(() => () => { if (mediaUrl) URL.revokeObjectURL(mediaUrl); }, [mediaUrl]);
   const loadMedia = async () => {
+    if (!isVoice && mediaUrl) { preview.onVisibleChange(true); return; }
     const token = session.current();
     await mediaAction.run(async () => {
       const blob = isVoice ? await wechatApi.voice(message.id) : await wechatApi.image(message.id);
-      if (session.isCurrent(token)) setMediaUrl(URL.createObjectURL(blob));
+      if (!session.isCurrent(token)) return;
+      setMediaUrl(URL.createObjectURL(blob));
+      if (!isVoice) preview.onVisibleChange(true);
     });
   };
   const download = async () => {
@@ -57,7 +62,7 @@ function MessageMedia({ message, settings, canManage, onRecognitionChanged }: Me
     {loaded && !item && !error && <Typography.Text type="secondary">{isVoice ? "可播放或转写的语音尚未生成" : "可查看或识别的图片尚未生成"}</Typography.Text>}
     {item && <PermissionButton permission="wechat.read" size="small" loading={mediaAction.pending} onClick={() => void loadMedia()}>{isVoice ? "播放语音" : "查看图片"}</PermissionButton>}
     {item && <PermissionButton permission="wechat.export" size="small" loading={mediaAction.pending} onClick={() => void download()}>{isVoice ? "下载语音" : "下载图片"}</PermissionButton>}
-    {mediaUrl && (isVoice ? <audio controls src={mediaUrl} /> : <img src={mediaUrl} alt="微信聊天图片" className="wechat-media-image" />)}
+    {mediaUrl && (isVoice ? <audio controls src={mediaUrl} /> : <Image preview={preview} src={mediaUrl} alt="微信聊天图片" className="wechat-media-image" />)}
     {item?.status === "FAILED" && <Typography.Text type="danger">识别失败，可重试</Typography.Text>}
     {item?.text && <p>{item.text}</p>}
     {enabled && canManage && item && <PermissionButton permission="wechat.manage" size="small" loading={action.pending} onClick={() => void run()}>{isVoice ? "转写语音" : "识别图片"}</PermissionButton>}

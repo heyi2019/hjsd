@@ -1,3 +1,4 @@
+import { EvidencePreview } from "@/shared/forms/evidence/EvidencePreview";
 import { useImagePreview } from "@/shared/hooks/useImagePreview";
 import { useEffect, useState } from "react";
 import { Alert, Image } from "antd";
@@ -17,6 +18,7 @@ function thumbnailSource(file: File) {
 
 /** 每个选图独立持有预览地址，移除、提交清空或退出时随之释放。 */
 function UploadPreview({ file, onMove }: { file: File; onMove?: (target: number) => void }) {
+  const [open, setOpen] = useState(false);
   const drag = useScreenshotDrag(onMove);
   const [url, setUrl] = useState("");
   useEffect(() => {
@@ -26,9 +28,16 @@ function UploadPreview({ file, onMove }: { file: File; onMove?: (target: number)
     setUrl(src);
     return () => URL.revokeObjectURL(src);
   }, [file]);
-  return url ? <a {...drag} draggable={onMove ? false : undefined} href={url} target="_blank" rel="noreferrer">
-    <img draggable={onMove ? false : undefined} src={url} alt={file.name} loading="lazy" decoding="async" />
-  </a> : null;
+  return url ? <>
+    <button type="button" className="art-image-open" {...drag} draggable={onMove ? false : undefined}
+      onClick={event => {
+        drag.onClick?.(event);
+        if (!event.defaultPrevented) setOpen(true);
+      }}>
+      <img draggable={false} src={url} alt={file.name} loading="lazy" decoding="async" />
+    </button>
+    {open && <EvidencePreview source={url} onClose={() => setOpen(false)} />}
+  </> : null;
 }
 
 function StitchPreview({ result }: { result: Blob }) {

@@ -1,3 +1,5 @@
+import { Image } from "antd";
+import { useImagePreview } from "@/shared/hooks/useImagePreview";
 import { useEffect, useRef, useState } from "react";
 import { artworkImage, type Job } from "@/shared/api/artwork.api";
 
@@ -34,6 +36,7 @@ export function AssetImage({ id, preview = false }: { id: number; preview?: bool
 }
 
 function ImageContent({ id, preview }: { id: number; preview: boolean }) {
+  const imagePreview = useImagePreview();
   const placeholder = useRef<HTMLSpanElement>(null);
   const [url, setUrl] = useState("");
   useEffect(() => {
@@ -70,6 +73,6 @@ function ImageContent({ id, preview }: { id: number; preview: boolean }) {
   }, [id, preview]);
   if (url === "error") return <span>图片读取失败</span>;
   if (!url) return <span ref={placeholder} className={preview ? "art-preview-loading" : undefined}>加载图片…</span>;
-  const image = <img alt={`图片 ${id}`} src={url} />;
-  return preview ? image : <a href={url} target="_blank" rel="noreferrer">{image}</a>;
+  const alt = `图片 ${id}`;
+  return preview ? <img alt={alt} src={url} /> : <Image src={url} alt={alt} preview={{ ...imagePreview, maxScale: 32 }} />;
 }

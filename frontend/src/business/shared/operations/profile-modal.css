@@ -93,3 +93,9 @@
   & .order-profile-content .ant-upload-select { background: var(--profile-fill); color: var(--color-primary); }
   & .order-profile-content .ant-upload-select .anticon { margin-bottom: var(--space-2); font-size: var(--fs-title-3); }
 }
+
+/* 作图卡片的悬浮遮罩不能挡住缩略图，保留预览和移除按钮。 */
+.order-profile-description-editor .ant-upload-list-picture-card {
+  & .ant-upload-list-item::before, & .ant-upload-list-item-actions { pointer-events: none; }
+  & .ant-upload-list-item-actions > :is(a, button) { pointer-events: auto; }
+}

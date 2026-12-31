@@ -26,6 +26,16 @@ it("开启后手动提交图片识别并显示结果", async () => {
   vi.mocked(wechatApi.recognizeImage).mockResolvedValue({ message_id: 4, status: "COMPLETE", text: "测试识别结果" } as never);
   const onRecognitionChanged = vi.fn();
   render(<WechatMedia message={{ id: 4, sent_at: 1, sender: "客户", kind: "image", content: "[图片]" }} settings={{ voice_enabled: false, image_enabled: true }} canManage onRecognitionChanged={onRecognitionChanged} />);
+  vi.mocked(wechatApi.image).mockResolvedValue(new Blob(["image"], { type: "image/png" }));
+  const view = await screen.findByRole("button", { name: "查看图片" });
+  fireEvent.click(view);
+  await waitFor(() => expect(document.querySelector(".ant-image-preview-img")).toBeVisible());
+  fireEvent.click(document.querySelector(".ant-image-preview-img")!);
+  await waitFor(() => expect(document.querySelector(".ant-image-preview-img")).not.toBeVisible());
+  fireEvent.click(view);
+  await waitFor(() => expect(document.querySelector(".ant-image-preview-img")).toBeVisible());
+  expect(wechatApi.image).toHaveBeenCalledTimes(1);
+  fireEvent.click(document.querySelector(".ant-image-preview-img")!);
   fireEvent.click(await screen.findByRole("button", { name: "识别图片" }));
   await waitFor(() => expect(wechatApi.recognizeImage).toHaveBeenCalledWith(4));
   expect(await screen.findByText("测试识别结果")).toBeInTheDocument();

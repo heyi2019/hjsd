@@ -31,6 +31,10 @@ function setup() {
 it("拼图按调整后的顺序生成，撤销清空可恢复预览，新一组不混入旧图片", async () => {
   const { choose, click, order } = setup();
   choose("a.png", "b.png");
+  fireEvent.click(await screen.findByAltText("a.png"));
+  await waitFor(() => expect(document.querySelector(".ant-image-preview-img")).toHaveAttribute("src", "blob:preview"));
+  fireEvent.click(document.querySelector(".ant-image-preview-img")!);
+  expect(document.querySelector(".ant-image-preview-img")).toBeNull();
   click("第1张后移");
   expect(order()).toEqual(["b.png", "a.png"]);
   click("撤销上一步");

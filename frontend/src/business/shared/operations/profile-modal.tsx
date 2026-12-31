@@ -1,3 +1,4 @@
+import { EvidencePreview } from "@/shared/forms/evidence/EvidencePreview";
 import { LocalActionButton } from "@/shared/ui/LocalActionButton";
 import { FileTextOutlined, PictureOutlined, EditOutlined, PlusOutlined } from "@ant-design/icons";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
@@ -44,6 +45,7 @@ export function OrderProfileModal({
   const mobile = useH5Viewport();
   const descriptionId = useId();
   const [description, setDescription] = useState("");
+  const [preview, setPreview] = useState<UploadFile>();
   const [images, setImages] = useState<UploadFile[]>([]);
   const [hasExisting, setHasExisting] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -78,6 +80,7 @@ export function OrderProfileModal({
   const cancelEditing = useModalDiscard(editing, saving, cancelEdit, () => dirty, targetKey);
 
   useLayoutEffect(() => {
+    setPreview(undefined);
     if (!target) return;
     operationTime.current = null;
     initialOperators.current = undefined;
@@ -249,6 +252,7 @@ export function OrderProfileModal({
               accept="image/*"
               maxCount={9}
               fileList={images}
+              onPreview={file => setPreview(file)}
               beforeUpload={() => false}
               onChange={({ fileList }) => { operationTime.current = null; setImages(fileList.slice(0, 9)); }}
             >
@@ -257,6 +261,7 @@ export function OrderProfileModal({
                 <div>添加图片</div>
               </>}
             </Upload>
+            {preview && <ProfileImagePreview file={preview} onClose={() => setPreview(undefined)} />}
             {!mobile && editing && <div className="order-profile-upload-hint">支持 JPG、PNG 等格式，点击缩略图可预览。</div>}
             {mobile && !images.length && <div className="h5-profile-upload-hint">最多 9 张图片<br />支持 JPG、PNG 等格式</div>}
           </Space>
@@ -283,4 +288,15 @@ export function OrderProfileModal({
     </BusinessRegistrationModal>
   );
   return <>{dialog}{confirmation}{cancelEditing.confirmation}</>;
+}
+
+function ProfileImagePreview({ file, onClose }: { file: UploadFile; onClose: () => void }) {
+  const [localUrl, setLocalUrl] = useState("");
+  useLayoutEffect(() => {
+    if (!file.originFileObj) return;
+    const url = URL.createObjectURL(file.originFileObj);
+    setLocalUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
+  return <EvidencePreview source={file.url || localUrl || file.thumbUrl || ""} onClose={onClose} />;
 }

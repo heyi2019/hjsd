@@ -263,5 +263,6 @@
 .art-stitch-preview > .ant-btn { margin-inline-start: auto; }
 .art-stitch-tools { display: grid; grid-template-columns: repeat(4, auto); gap: var(--space-1); }
 .art-stitch-tools > .ant-btn { padding-inline: var(--space-1); }
-.art-picks a[draggable="false"] { touch-action: none; user-select: none; cursor: grab; }
-.art-picks a[draggable="false"]:active { cursor: grabbing; opacity: .65; }
+.art-image-open { width: 100%; border: 0; padding: 0; background: transparent; cursor: zoom-in; }
+.art-picks .art-image-open[draggable="false"] { touch-action: none; user-select: none; cursor: grab; }
+.art-picks .art-image-open[draggable="false"]:active { cursor: grabbing; opacity: .65; }

@@ -498,8 +498,8 @@ _CORE_SPECS = f"{_TRADE_SPECS},{_AUTH_SPECS},{_IMPORT_SPEC},{_SMOKE_SPEC}"
         "frontend/src/workbench/quick-access/QuickAccess.tsx",
         "frontend/src/workbench/ai_finder/AiFinderModal.tsx",
     )),
+    ("backend/app/settings/auth/service.py", "false", "selected", f"{_AUTH_SPECS},{_IMPORT_SPEC}"),
     *((path, "false", "selected", _AUTH_SPECS) for path in (
-        "backend/app/settings/auth/service.py",
         "frontend/src/settings/users/roles/RolesPanel.tsx",
         "tests/e2e/settings/auth/auth-login.spec.ts,frontend/src/settings/auth/LoginPage.tsx",
     )),
@@ -1237,6 +1237,23 @@ def test_changed_reconciliation_links_mirrored_tests_features_and_flows(monkeypa
             "test_flow_sale.py"} <= names
     assert "test_studio_import.py" not in names
     assert "test_public_release_security.py" not in names
+
+    from catalog import AssociationIndex
+    index = AssociationIndex(REPO)
+    source = 'backend/app/finance/cashflow/writes/create.py'
+    ids = index.features_for([source])
+    assert 'D02' in ids
+    assert 'tests/e2e/finance/transfer-and-installment.spec.ts' in index.linked('e2e', ids)
+    assert any(p.endswith('test_flow_sale.py') for p in index.linked('backend', ids))
+    assert not index.features_for([source.replace('/writes/', '/writes_extra/')])
+    assert not index.features_for(['tests/frontend/unit/not_registered.test.ts'])
+    assert not index.linked('e2e', set())
+    assert any(p.endswith('FinancePage.reconciliation.test.tsx') for p in
+               index.mirrors(['frontend/src/finance/FinancePage.tsx']))
+    assert not index.mirrors(['frontend/src/customers/FinancePage.tsx'])
+    page = 'frontend/src/finance/FinancePage.tsx'
+    targets = index.mirrors([page])
+    assert index.mirror_dependencies([page, source], targets) == {test: {page} for test in targets}
 
 
 def test_reverse_imports_follow_relative_imports_and_cycles(tmp_path):

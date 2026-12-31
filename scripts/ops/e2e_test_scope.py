@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+from functools import lru_cache
 import os
 import runpy
 import subprocess
@@ -312,7 +313,38 @@ def installment_scope(root, base, commit, paths):
     return result
 
 
-def select(paths: list[str], full: bool) -> tuple[str, list[str]]:
+@lru_cache(maxsize=1)
+def associations(root):
+    catalog = root / 'tests/config/catalog.py'
+    if catalog.is_file():
+        return runpy.run_path(str(catalog))['AssociationIndex'](root)
+
+
+PREVIEW = {'frontend/src/shared/forms/evidence/EvidencePreview.tsx', 'frontend/src/shared/hooks/useImagePreview.ts'}
+
+
+@lru_cache(maxsize=2)
+def preview_specs(training):
+    # 仅登记预览入口。凭证参与订单、资金和角色授权，作图与工作台还需覆盖工作台跳转。
+    workbench = (SMOKE_SPEC, TRANSFER)
+    evidence = (*TRADE_SPECS, AUTH_SPECS[1], SMOKE_SPEC)
+    previews = {
+        **dict.fromkeys(PREVIEW, evidence),
+        'frontend/src/settings/config_center/business_categories/games/CatalogImages.tsx': (SMOKE_SPEC, ORDER_IMPORT),
+        'frontend/src/workbench/weibo_publisher/review/WeiboPostPreview.tsx': workbench,
+        'frontend/src/workbench/artwork/ArtworkMedia.tsx': workbench,
+        'frontend/src/workbench/artwork/ArtworkPage.css': workbench,
+        'frontend/src/workbench/artwork/screenshots/ScreenshotEditor.tsx': workbench,
+        'frontend/src/customers/wechat/media/WechatMedia.tsx': (SMOKE_SPEC,),
+    }
+    if training:
+        # 样图学习库只经设置页的训练面板加载，保留设置导航和工作台入口验证。
+        for name in ('AiTrainingPanel.css', 'TrainingLearningLibrary.tsx'):
+            previews['frontend/src/settings/ai_training/' + name] = (SMOKE_SPEC, ORDER_IMPORT)
+    return previews
+
+
+def select(paths: list[str], full: bool, *, legacy=False, training=True) -> tuple[str, list[str]]:
     if full:
         return "all", []
     selected: list[str] = []
@@ -320,9 +352,11 @@ def select(paths: list[str], full: bool) -> tuple[str, list[str]]:
         parts = PurePosixPath(path).parts
         if not path or path.startswith("/") or ".." in parts or any(ch in path for ch in "\r\n\x00"):
             return "all", []
-        if path in SHARED or (path.startswith(SHARED_PREFIXES) and path not in CUSTOMER_API_FILES):
+        if not legacy and path in preview_specs(training):
+            specs = preview_specs(training)[path]
+        elif path in SHARED or (path.startswith(SHARED_PREFIXES) and path not in CUSTOMER_API_FILES):
             return "all", []
-        if path in MOCK_SOURCES or (path.startswith("tests/fixtures/shared/ui/") and path.endswith(".json")):
+        elif path in MOCK_SOURCES or (path.startswith("tests/fixtures/shared/ui/") and path.endswith(".json")):
             specs = (SMOKE_SPEC, BUSINESS_WRITE)
         elif path in SOURCE_FILES:
             specs = SOURCE_FILES[path]
@@ -333,6 +367,15 @@ def select(paths: list[str], full: bool) -> tuple[str, list[str]]:
         else:
             specs = next((group for prefix, group in SOURCE_PREFIXES if path.startswith(prefix)), ())
             if not specs and path.startswith(("frontend/src/", "frontend/H5/", "backend/app/")):
+                return "all", []
+        if specs and path.startswith(('backend/app/', 'frontend/src/', 'frontend/H5/')):
+            try:
+                index = associations(ROOT)
+                if index:
+                    codes = index.features_for([path])
+                    linked = index.linked('e2e', codes).intersection(CORE_SPECS)
+                    specs = (*specs, *sorted(linked))
+            except (OSError, KeyError, ValueError):
                 return "all", []
         for spec in specs:
             if not (ROOT / spec).is_file():

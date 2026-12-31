@@ -4,7 +4,7 @@ import csv
 from collections import defaultdict
 from pathlib import Path
 
-from catalog import BACKEND_FILE_TO_FUNC, CROSS_MODULE_FILES
+from catalog import AssociationIndex
 
 
 def consumers(root, sources, tests):
@@ -40,11 +40,6 @@ def consumers(root, sources, tests):
     return seen
 
 
-def _rows(root, name):
-    with (root / "docs/testing" / name).open(encoding="utf-8-sig", newline="") as stream:
-        yield from csv.DictReader(stream)
-
-
 def _scope(path):
     parts = Path(path).parts
     if len(parts) >= 5 and "shared" not in parts and not parts[3].startswith("_"):
@@ -58,21 +53,13 @@ def related_tests(root, sources, tests):
                           for p in sources):
         return None
     mirrored = defaultdict(set)
-    features = defaultdict(set)
     for test in tests:
         mirrored[Path(test).parts[3:5]].add(test)
-        feature = BACKEND_FILE_TO_FUNC.get(Path(test).name)
-        if feature:
-            features[test].add(feature)
     if any(not mirrored[_scope(p)] for p in sources):
         return None
 
     try:
-        for row in _rows(root, "测试用例库.csv"):
-            test = row["自动化测试文件及函数"].split("::")[0]
-            if test.startswith("tests/backend/") and row["功能编号"]:
-                features[test].add(row["功能编号"])
-        ledger = [row for row in _rows(root, "测试元数据台账.csv") if row["记录类型"] == "FEATURE"]
+        index = AssociationIndex(root)
         affected = consumers(root, sources, tests)
     except (OSError, SyntaxError, UnicodeError, csv.Error, KeyError):
         return None
@@ -88,21 +75,13 @@ def related_tests(root, sources, tests):
         if not mirrored[scope]:
             return None
         selected.update(mirrored[scope])
-        for row in ledger:
-            for entry in row["代码域/路由"].split(";"):
-                prefix = entry.strip().rstrip("/")
-                if len(Path(prefix).parts) >= 4 and (path == prefix or path.startswith(prefix + "/")):
-                    ids.add(row["功能编号"])
-    for test in selected:
-        ids.update(features[test])
-    if not ids or any(not features[test] for test in selected):
+        ids.update(index.features_for([path]))
+    if any(not index.features.get(test) for test in selected):
         return None
-    modules = {row["模块"] for row in ledger if row["功能编号"] in ids}
-    if not modules:
+    ids.update(index.features_for(selected))
+    if not ids.intersection(index.modules):
         return None
-    for test in tests:
-        if features[test] & ids or CROSS_MODULE_FILES.get(Path(test).name, set()) & modules:
-            selected.add(test)
+    selected.update(index.linked('backend', ids))
     # 直接引用者单独补入，避免应用工厂的测试反向展开整个系统模块。
     selected.update(affected.intersection(tests))
     return sorted(ids), [test for test in tests if test in selected]

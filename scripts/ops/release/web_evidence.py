@@ -34,27 +34,29 @@ def _consume(receipt, keys, fingerprints, module, unaffected, browser, paths):
         if receipt.exists():
             print(('E2E 补测原因' if browser else '前端补测原因') + '：缓存损坏，重新核验', flush=True)
         data = {'passed': {}}
-    hits = {p: key for p, key in keys.items() if data['passed'].get(p) == key}
+    hits = {}
     restored = 0
-    history = EvidenceHistory(receipt.name, data)
-    if module:
-        for target in keys.keys() - hits.keys():
-            old = data['passed'].get(target)
-            if history.get(target, keys[target]) == keys[target]:
+    history = EvidenceHistory(receipt.name, data if module else {})
+
+    def match(candidates):
+        nonlocal restored
+        for target in (keys.keys() & candidates.keys()) - hits.keys():
+            source = history.match(target, candidates[target], data['passed'].get(target))
+            if source:
                 hits[target] = keys[target]
-                restored += 1
-            if isinstance(old, str) and re.fullmatch('[a-f0-9]{64}', old):
-                history.put(target, old, old)
+                restored += int(source == 'history')
+
+    match(keys)
     if unaffected and (keys.keys() & (data['passed'].keys() | history.entries.keys())) - hits.keys():
         for prior in unaffected():
-            for p in (keys.keys() & prior.keys()) - hits.keys():
-                if prior[p] == data['passed'].get(p):
-                    hits[p] = keys[p]
-                elif module and history.get(p, prior[p]) == prior[p]:
-                    restored += 1
-                    hits[p] = keys[p]
+            match(prior)
             if hits.keys() == keys.keys():
                 break
+    if module:
+        for target, old in data['passed'].items():
+            if (target in keys and old != keys[target] and isinstance(old, str)
+                    and re.fullmatch('[a-f0-9]{64}', old)):
+                history.put(target, old, old)
     label = 'E2E' if browser else '前端'
     if restored:
         print(f'{label}历史找回 {restored} 项', flush=True)
@@ -152,7 +154,7 @@ DAILY_BROWSER = 'scripts/ops/test_e2e_changed.py'
 GRAPH_TOOL = 'frontend/scripts/testing/shared-ui-impact.mjs'
 PREVIEW_STYLES = {'frontend/src/business/shared/operations/profile-modal.css',
                   'frontend/src/workbench/artwork/ArtworkPage.css'}
-PREVIEW = {'frontend/src/shared/forms/evidence/EvidencePreview.tsx', 'frontend/src/shared/hooks/useImagePreview.ts'}
+PREVIEW = runpy.run_path(str(Path(__file__).resolve().parents[1] / 'e2e_test_scope.py'))['PREVIEW']
 
 
 def frontend_keys(tree, graph, identity, *, legacy=False):
@@ -200,6 +202,9 @@ def frontend_keys(tree, graph, identity, *, legacy=False):
         for paths, field in ((preview, 'previewDeps'), (styles, 'styleDeps')):
             if paths:
                 files = set(files) | paths.intersection(graph.get(field, {}).get(p, paths))
+        # 同名文件用于补齐未解析引用。已追踪到具体组件的测试不依赖同名页面壳。
+        if traced is None:
+            files = set(files).union(graph.get('mirrors', {}).get(p, ()))
         inputs[p] = [shared, tree[p], digest({d: tree[d] for d in files}), readers.get(p)]
     return {p: digest([p, values]) for p, values in inputs.items()}, inputs
 
@@ -502,6 +507,10 @@ def run_web(cache, module, title, cwd, args, env, runner, check):
             data = json.loads(graph)
             if data['deps'].keys() != files:
                 raise ValueError('依赖图缺少测试')
+            catalog = Path(__file__).resolve().parents[3] / 'tests/config/catalog.py'
+            if (root / 'tests/config/catalog.py').is_file():
+                index = runpy.run_path(str(catalog))['AssociationIndex'](root)
+                data['mirrors'] = index.mirror_dependencies(data['local'], files)
             keys, fingerprints = frontend_keys(tree, data, identity)
     except (OSError, subprocess.SubprocessError, KeyError, TypeError, ValueError) as exc:
         print(f'{title}凭据无法核对，执行原计划：{exc}', flush=True)
@@ -608,9 +617,20 @@ def run_frontend(cache, module, receipt, keys, hits, fingerprints, directory, fu
             reported = set(rows)
             if len(rows) != len(reported) or not reported <= keys.keys():
                 raise ValueError('前端文件报告包含重复或计划外路径')
-            if name != 'layers' and (reported & passed or reported & hits.keys()):
+            if name == 'layers':
+                # 整层摘要含缓存命中项，仅用于核对，不能替代逐文件报告。
+                if not reported <= passed | hits.keys():
+                    raise ValueError('前端分层摘要缺少文件证据')
+                continue
+            if reported & passed or reported & hits.keys():
                 raise ValueError('前端文件重复执行')
             passed.update(rows)
+    pending = _store['pending_targets'](keys, hits)
+    if not failure and not marker.exists():
+        try:
+            _store['verify_execution'](pending, passed)
+        except ValueError as error:
+            raise subprocess.CalledProcessError(1, args) from error
     verified = {**hits, **{p: keys[p] for p in passed}}
     if marker.exists():
         failure = failure or subprocess.CalledProcessError(1, args)
@@ -619,8 +639,6 @@ def run_frontend(cache, module, receipt, keys, hits, fingerprints, directory, fu
         save(module, receipt, verified, fingerprints)
     if failure:
         raise failure
-    if verified.keys() != keys.keys():
-        raise subprocess.CalledProcessError(1, args)
     return result
 
 
@@ -635,22 +653,6 @@ def browser_keys(root, tree, identity, expected, *, fingerprints=None, parts=Non
     specs = {p for p in tree if p.startswith('tests/e2e/') and p.endswith('.spec.ts')}
     scope = runpy.run_path(str(root / 'scripts/ops/e2e_test_scope.py'))
     select = scope['select']
-    # 仅登记预览入口。凭证参与订单、资金和角色授权，作图与工作台还需覆盖工作台跳转。
-    workbench = (scope['SMOKE_SPEC'], scope['TRANSFER'])
-    evidence = (*scope['TRADE_SPECS'], scope['AUTH_SPECS'][1], scope['SMOKE_SPEC'])
-    previews = {
-        **dict.fromkeys(PREVIEW, evidence),
-        'frontend/src/settings/config_center/business_categories/games/CatalogImages.tsx': (scope['SMOKE_SPEC'], scope['ORDER_IMPORT']),
-        'frontend/src/workbench/weibo_publisher/review/WeiboPostPreview.tsx': workbench,
-        'frontend/src/workbench/artwork/ArtworkMedia.tsx': workbench,
-        'frontend/src/workbench/artwork/ArtworkPage.css': workbench,
-        'frontend/src/workbench/artwork/screenshots/ScreenshotEditor.tsx': workbench,
-        'frontend/src/customers/wechat/media/WechatMedia.tsx': (scope['SMOKE_SPEC'],),
-    }
-    if training:
-        # 样图学习库只经设置页的训练面板加载，保留设置导航和工作台入口验证。
-        for name in ('AiTrainingPanel.css', 'TrainingLearningLibrary.tsx'):
-            previews['frontend/src/settings/ai_training/' + name] = (scope['SMOKE_SPEC'], scope['ORDER_IMPORT'])
     shared, scoped = {}, {p: {} for p in specs}
     for path, oid in tree.items():
         # 按当前选择器重算业务映射。执行器、配置、规格正文和回调仍独立核验。
@@ -661,8 +663,7 @@ def browser_keys(root, tree, identity, expected, *, fingerprints=None, parts=Non
                 or path in BROWSER_TOOLS):
             continue
         if path.startswith(('backend/app/', 'frontend/src/', 'frontend/H5/')):
-            mode, consumers = (('selected', previews[path]) if not legacy and path in previews
-                               else select([path], False))
+            mode, consumers = select([path], False, legacy=legacy, training=training)
             if mode == 'selected' and set(consumers) <= specs:
                 for spec_path in consumers:
                     scoped[spec_path][path] = oid
@@ -685,7 +686,9 @@ def browser_keys(root, tree, identity, expected, *, fingerprints=None, parts=Non
 
 
 def run_cases(module, receipt, keys, hits, expected, evidence, directory, cwd, args, env, runner, check, fingerprints=None):
-    pending = {k: v for k, v in expected.items() if digest(k) not in hits}
+    pending_ids = _store['pending_targets'](keys, hits)
+    pending = {k: v for k, v in expected.items() if digest(k) in pending_ids}
+    _store['verify_execution'](pending_ids, [digest(k) for k in pending])
     report = directory / 'actual.json'
     parallel = 'test:e2e:parallel' in args or '--selected-cases' in args
     if hits:

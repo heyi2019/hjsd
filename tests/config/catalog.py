@@ -16,6 +16,8 @@
 from __future__ import annotations
 
 import csv
+from collections import defaultdict
+from pathlib import Path
 import os
 import re
 
@@ -601,6 +603,81 @@ def e2e_file_modules(fname: str) -> tuple[str, set[str]]:
 # ---------------------------------------------------------------------------
 # run_regression.py 的 unit 组（决定 UT 类型）
 # ---------------------------------------------------------------------------
+class AssociationIndex:
+    """从功能台账、冻结用例编号和目录生成关联。标签用于补选，不能替代运行证据。"""
+
+    def __init__(self, root):
+        self.features = defaultdict(set)
+        self.prefixes = defaultdict(set)
+        self.modules = {}
+        self.by_feature = defaultdict(set)
+        self.by_name = defaultdict(set)
+        root = Path(root)
+        tables = {'backend': BACKEND_FILE_TO_FUNC, 'frontend': FRONTEND_FILE_TO_FUNC, 'e2e': E2E_FILE_TO_FUNC}
+        with (root / 'docs/testing/测试元数据台账.csv').open(encoding='utf-8-sig', newline='') as stream:
+            for row in csv.DictReader(stream):
+                if row['记录类型'] != 'FEATURE':
+                    continue
+                code = row['功能编号']
+                self.modules[code] = row['模块']
+                for raw in row['代码域/路由'].split(';'):
+                    prefix = raw.strip().rstrip('/')
+                    if len(Path(prefix).parts) >= 4:
+                        self.prefixes[prefix].add(code)
+        with (root / 'docs/testing/测试用例库.csv').open(encoding='utf-8-sig', newline='') as stream:
+            for row in csv.DictReader(stream):
+                test = row['自动化测试文件及函数'].partition('::')[0]
+                if row['功能编号'] in self.modules:
+                    self.features[test].add(row['功能编号'])
+        for layer, table in tables.items():
+            for file in (root / 'tests' / layer).rglob('*'):
+                if not file.is_file() or file.is_symlink():
+                    continue
+                path = file.relative_to(root).as_posix()
+                if file.name in table:
+                    self.features[path].add(table[file.name])
+                elif path not in self.features:
+                    continue
+                for code in self.features[path]:
+                    self.by_feature[layer, code].add(path)
+                if layer == 'frontend' and len(file.relative_to(root).parts) >= 5:
+                    domain = file.relative_to(root).parts[3]
+                    self.by_name[domain, file.name.split('.')[0]].add(path)
+
+    def features_for(self, paths):
+        codes = set()
+        for path in paths:
+            codes.update(self.features.get(path, ()))
+            for prefix in (Path(path), *Path(path).parents):
+                codes.update(self.prefixes.get(prefix.as_posix(), ()))
+        return codes
+
+    def mirrors(self, paths):
+        matched = set()
+        for path in paths:
+            parts = Path(path).parts
+            if len(parts) >= 4 and parts[:2] in (('frontend', 'src'), ('frontend', 'H5')):
+                matched.update(self.by_name.get((parts[2], parts[-1].split('.')[0]), ()))
+        return matched
+
+    def mirror_dependencies(self, sources, tests):
+        dependencies = defaultdict(set)
+        for source in sources:
+            for test in self.mirrors([source]).intersection(tests):
+                dependencies[test].add(source)
+        return dependencies
+
+    def linked(self, layer, codes):
+        matched = set()
+        for code in codes:
+            matched.update(self.by_feature.get((layer, code), ()))
+        if layer == 'backend':
+            modules = {self.modules[c] for c in codes if c in self.modules}
+            matched.update(path for path in self.features if path.startswith('tests/backend/')
+                           and CROSS_MODULE_FILES.get(Path(path).name, set()) & modules)
+        return matched
+
+
 def _group_files(group_name: str) -> set[str]:
     text = open(RUN_REG, encoding="utf-8").read()
     m = re.search(r'"%s":\s*\[(.*?)\]' % re.escape(group_name), text, re.S)

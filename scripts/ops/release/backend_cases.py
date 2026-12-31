@@ -176,8 +176,10 @@ def finish(module, plan, success):
         raise ValueError('pytest 复用节点不匹配')
     reports = json.loads((work / 'reports.json').read_text())
     completed = {node for node, phases in reports.items() if phases == ['setup', 'call', 'teardown']}
-    if not set(reports) <= scheduled or (success and set(reports) != scheduled):
-        raise ValueError('pytest 节点执行报告不完整')
+    try:
+        _store['verify_execution'](scheduled, reports, complete=success)
+    except ValueError as error:
+        raise ValueError('pytest 节点执行报告不完整') from error
     if not success and completed == scheduled:
         raise ValueError('进程异常退出，无法定位失败节点')
     for record in work.glob('observed-*.json'):

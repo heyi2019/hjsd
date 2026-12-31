@@ -550,7 +550,11 @@ def frontend_suites(root: Path, base: str, commit: str, paths: list[str]) -> lis
             if not isinstance(tests, list) or not tests or not all(isinstance(t, str) for t in tests):
                 return None
             suites.update(tests)
-        except (OSError, ValueError, subprocess.SubprocessError):
+            catalog = Path(__file__).resolve().parents[3] / 'tests/config/catalog.py'
+            if (root / 'tests/config/catalog.py').is_file():
+                index = runpy.run_path(str(catalog))['AssociationIndex'](root)
+                suites.update(index.mirrors(pages))
+        except (OSError, KeyError, ValueError, subprocess.SubprocessError):
             return None
     if not suites or any(not p.startswith('tests/frontend/') or '..' in Path(p).parts
                          or not (root / p).is_file() or (root / p).is_symlink() for p in suites):

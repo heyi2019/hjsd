@@ -1188,13 +1188,22 @@ def proofs(root, tree, files, identity, neutral=None, reasons=None, *, parent=No
 
 
 # 这些专项使用临时仓库的版本或仅检查部署、清单和文件头，不消费发布版本。
-RELEASE_CHECKS = {
+# 镜像保留和恢复演练使用临时版本，仍依赖本机发布入口的实际实现。
+LOCAL_CONTRACTS = {'release/test_image_retention.py', 'release/test_release_backup_contract.py'}
+RELEASE_CHECKS = LOCAL_CONTRACTS | {
     'release/test_backup_scripts.py', 'release/test_deploy_migration_contract.py',
     'release/test_deploy_script_contract.py', 'release/test_release_image_layers.py',
     'release/test_public_release_security.py', 'testing/test_manifest_parity.py',
     'testing/test_promise_declaration.py', 'testing/test_group_coverage.py', 'testing/test_db_channel.py',
 }
 VERSION_PATHS = {'VERSION', 'frontend/VERSION', 'frontend/H5/VERSION', 'docs/版本管理.md'}
+
+
+def release_candidates(keys, changed=()):
+    reviewed = RELEASE_CHECKS
+    if 'scripts/ops/local_release.py' in changed:
+        reviewed = reviewed - LOCAL_CONTRACTS
+    return set(keys) & {'tests/backend/unit/system/' + name for name in reviewed}
 
 
 def scan_inputs(source):
@@ -1213,6 +1222,13 @@ def scan_inputs(source):
             if name in ('create_engine', 'connect'):
                 calls.add(name)
     return ast.get_docstring(parsed), (markers, calls)
+
+
+def exclude_changed_scans(candidates, old, new):
+    guards = ('test_promise_declaration.py', 'test_db_channel.py')
+    for guard, before, after in zip(guards, scan_inputs(old), scan_inputs(new), strict=True):
+        if before != after:
+            candidates.discard('tests/backend/unit/system/testing/' + guard)
 
 
 SPECIAL_COMMAND = {'cwd': '<ROOT>', 'args': ['bash', 'scripts/ops/test-local.sh', '-q']}
@@ -1241,9 +1257,7 @@ def full_contract_hits(root, tree, commit, keys, identity, neutral, module):
     """仅从同环境的已核验全量阶段提取未受影响的专项。缺少文件凭据或存在更新尝试时补测。"""
     if identity[0] != '后端选测' or identity[3] != SPECIAL_COMMAND or not neutral:
         return set()
-    # 保留策略、备份恢复专项只读取模拟版本；仅限下方受控差异，不能泛化到部署脚本变化。
-    reviewed = RELEASE_CHECKS | {'release/test_image_retention.py', 'release/test_release_backup_contract.py'}
-    candidates = set(keys) & {'tests/backend/unit/system/' + name for name in reviewed}
+    candidates = release_candidates(keys)
     if not candidates:
         return set()
 
@@ -1284,11 +1298,7 @@ def full_contract_hits(root, tree, commit, keys, identity, neutral, module):
             module.validate_evidence(proof, root, rev, saved['version'], saved['plan'])
             sources = {p: git('show', f'{rev}:{p}') for p in changed if p.endswith('.py')}
             if gate_test in changed:
-                before, after = scan_inputs(sources[gate_test]), scan_inputs((root / gate_test).read_bytes())
-                if before[0] != after[0]:
-                    candidates.discard('tests/backend/unit/system/testing/test_promise_declaration.py')
-                if before[1] != after[1]:
-                    candidates.discard('tests/backend/unit/system/testing/test_db_channel.py')
+                exclude_changed_scans(candidates, sources[gate_test], (root / gate_test).read_bytes())
             original = proofs(root, old, candidates, ['后端全量', identity[1], saved['version'], command],
                               neutral, sources=sources)
             hits = set()
@@ -1307,10 +1317,9 @@ def full_contract_hits(root, tree, commit, keys, identity, neutral, module):
     return set()
 
 
-def release_aliases(root, tree, commit, keys, identity, neutral, receipt, *, release_sha=None):
+def release_aliases(root, tree, commit, keys, identity, neutral, receipt, *, release_sha=None, offline=None):
     """仅用祖先树重建旧通过键。环境、命令、文件集合及未审查的输入须保持一致。"""
-    candidates = {p for p in keys if p.startswith('tests/backend/unit/system/')
-                  and p.removeprefix('tests/backend/unit/system/') in RELEASE_CHECKS}
+    candidates = release_candidates(keys)
     if not candidates or identity[0] != '后端选测' or not (root / '.git').exists():
         return {}
 
@@ -1337,18 +1346,13 @@ def release_aliases(root, tree, commit, keys, identity, neutral, receipt, *, rel
             other -= {'docs/testing/测试用例库.csv', 'docs/testing/测试用例库.md', 'docs/testing/测试预热规范.md'}
             if any(not (p.startswith('tests/e2e/') and p.endswith('.spec.ts')) for p in other - tests):
                 break
-            eligible = candidates - changed
+            eligible = release_candidates(candidates, changed) - changed
             guards = 'tests/backend/unit/system/testing/'
             if release_sha:
                 eligible.discard(guards + 'test_group_coverage.py')
             sources = {p: git('show', f'{rev}:{p}') for p in changed if p.endswith('.py')}
             for path in tests:
-                before = scan_inputs(sources[path])
-                after = scan_inputs((root / path).read_bytes())
-                if before[0] != after[0]:
-                    eligible.discard(guards + 'test_promise_declaration.py')
-                if before[1] != after[1]:
-                    eligible.discard(guards + 'test_db_channel.py')
+                exclude_changed_scans(eligible, sources[path], (root / path).read_bytes())
             if not eligible:
                 break
             prior = [*identity]
@@ -1369,6 +1373,8 @@ def release_aliases(root, tree, commit, keys, identity, neutral, receipt, *, rel
             if fields:
                 aliases['runtime'] = (old_runtime, '、'.join(fields))
             aliases.update(original)
+            if offline:
+                aliases['offline'] = offline_keys(root, old, original, prior, neutral, offline)
             break
     except (OSError, ValueError, KeyError, TypeError, SyntaxError, subprocess.SubprocessError):
         return {}
@@ -1386,18 +1392,19 @@ def lookup(folder, keys, legacy_runtimes=(), *, neutral_runtime=None, past=(), d
             previous = data['inputs']
             if not isinstance(previous, dict) or data['digest'] != digest([name, previous]):
                 raise ValueError()
-            if previous == key:
-                hits[name] = previous
-                continue
             history = EvidenceHistory('pytest-file', data)
-            if history.get(name, key) == key:
-                restored += 1
+            match = history.match(name, key, previous)
+            if match:
+                restored += int(match == 'history')
                 hits[name] = key
                 continue
             if callable(aliases):
                 aliases = aliases()
-            if previous == (aliases or {}).get(name):
-                hits[name] = previous
+            candidates = (aliases or {}, (aliases or {}).get('offline', {}))
+            prior = next((row[name] for row in candidates
+                          if name in row and history.match(name, row[name], previous)), None)
+            if prior is not None:
+                hits[name] = prior
                 print(f'后端专项复用 {name} 已核验旧版本、运行配置和专项依赖', flush=True)
                 continue
             runtime = previous.get('环境或运行配置')

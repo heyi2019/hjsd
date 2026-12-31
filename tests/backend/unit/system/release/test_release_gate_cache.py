@@ -1499,35 +1499,30 @@ def test_warm_file_evidence_requires_complete_results_and_identical_inputs(tmp_p
     backend.write_text('<testsuites><testsuite tests="4"><testcase file="a.py"/>'
                        '<testcase file="b.py"/><testcase file="b.py"><failure/></testcase>'
                        '<testcase file="c.py"><skipped/></testcase></testsuite></testsuites>')
-    assert scope['passing_files'](backend, tmp_path) == {'a.py'}
-    assert scope['passing_files'](backend, tmp_path, allow_skipped=True) == {'a.py', 'c.py'}
+    assert scope['passing_files'](backend) == {'a.py'}
+    assert scope['passing_files'](backend, allow_skipped=True) == {'a.py', 'c.py'}
     backend.write_text('<testsuites><testsuite tests="49" failures="1" skipped="1"><testcase file="a.py"/>'
                        '<testcase file="b.py"/><testcase file="b.py"><failure/></testcase>'
                        '<testcase file="c.py"><skipped/></testcase></testsuite></testsuites>')
     log = tmp_path / 'gate.log'
     log.write_text('1 failed, 2 passed, 1 skipped, 45 subtests passed in 10.00s\n')
-    assert scope['passing_files'](backend, tmp_path, log_offset=0) == {'a.py'}
-    assert not scope['passing_files'](backend, tmp_path, log_offset=log.stat().st_size)
+    assert scope['passing_files'](backend, log_offset=0) == {'a.py'}
+    assert not scope['passing_files'](backend, log_offset=log.stat().st_size)
     log.write_text('1 failed, 3 passed, 1 skipped, 45 subtests passed in 10.00s\n')
-    assert not scope['passing_files'](backend, tmp_path, log_offset=0)
-    frontend = tmp_path / 'frontend.json'
-    frontend.write_text(json.dumps({'testResults': [
-        {'name': str(tmp_path / 'a.ts'), 'status': 'passed', 'assertionResults': [{'status': 'passed'}]},
-        {'name': str(tmp_path / 'b.ts'), 'status': 'passed', 'assertionResults': []},
-        {'name': str(tmp_path / 'c.ts'), 'status': 'failed', 'assertionResults': [{'status': 'failed'}]}]}))
-    assert scope['passing_files'](frontend, tmp_path) == {'a.ts'}
-    assert not scope['passing_files'](tmp_path / 'missing.xml', tmp_path)
+    assert not scope['passing_files'](backend, log_offset=0)
+    assert not scope['passing_files'](tmp_path / 'missing.xml')
     backend.write_text('<testsuites><testsuite tests="2"><testcase file="a.py"/></testsuite></testsuites>')
-    assert not scope['passing_files'](backend, tmp_path)
-    files = {'tests/backend/unit/test_a.py': 'a', 'tests/backend/unit/test_b.py': 'b'}
-    tree = {**files, 'backend/app/orders.py': 'source', 'tests/backend/conftest.py': 'fixture'}
-    keys = scope['file_keys'](tree, files, 'env')
-    for path in ('backend/app/orders.py', 'tests/backend/conftest.py'):
-        assert all(scope['file_keys']({**tree, path: 'changed'}, files, 'env')[p] != keys[p] for p in files)
-    assert not set(scope['file_keys'](tree, files, 'new-env').values()).intersection(keys.values())
-    a, b = files
-    changed = scope['file_keys']({**tree, a: 'fixed'}, files, 'env')
-    assert changed[b] == keys[b] and changed[a] != keys[a]
+    assert not scope['passing_files'](backend)
+    store = runpy.run_path(str(_repo.REPO_ROOT / 'scripts/ops/release/evidence_store.py'))
+    scheduled = store['pending_targets']({'a', 'b'}, {'b'})
+    assert scheduled == {'a'}
+    store['verify_execution'](scheduled, ['a'])
+    store['verify_execution'](scheduled, [], complete=False)
+    for actual in ([], ['b'], ['a', 'a'], ['a', 'b']):
+        with pytest.raises(ValueError):
+            store['verify_execution'](scheduled, actual)
+    with pytest.raises(ValueError):
+        store['pending_targets']({'a'}, {'b'})
 
 
 @pytest.mark.parametrize('full', [False, True])
@@ -2244,6 +2239,8 @@ def test_browser_chains_keep_finance_dependencies_and_reject_incomplete_mapping(
     monkeypatch.syspath_prepend(str(_repo.REPO_ROOT / 'scripts/ops'))
     import local_release as release
     scope = runpy.run_path(str(_repo.REPO_ROOT / 'scripts/ops/e2e_test_scope.py'))
+    assert scope['ORDER_IMPORT'] in scope['select'](['backend/app/settings/auth/router.py'], False)[1]
+    assert scope['select'](['frontend/src/shared/hooks/useImagePreview.ts'], False)[0] == 'selected'
     deposits = 'frontend/src/finance/deposits/DepositModal.tsx'
     transfers = 'frontend/src/finance/transfers/TransferModal.tsx'
     payment = 'frontend/src/business/installments/hooks/useContractActions.ts'
@@ -2318,7 +2315,6 @@ def test_browser_chains_keep_finance_dependencies_and_reject_incomplete_mapping(
 
 def test_imported_test_helpers_invalidate_dependent_file_proofs(tmp_path):
     import runpy
-    scope = runpy.run_path(str(_repo.REPO_ROOT / 'scripts/ops/release/file_evidence.py'))
     shared = 'tests/backend/unit/test_shared_values.py'
     caller = 'tests/backend/unit/test_amount.py'
     web = 'tests/frontend/unit/format.test.ts'
@@ -2328,8 +2324,17 @@ def test_imported_test_helpers_invalidate_dependent_file_proofs(tmp_path):
         path = tmp_path / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(code)
-    assert scope['shared_tests'](tmp_path, {shared, caller}) == {shared}
-    assert scope['shared_tests'](tmp_path, {web, view}) == {web}
+    # 直接验证生产使用的 Python 导入解析和 Vitest 依赖图，辅助文件变更须影响调用者。
+    base = _repo.REPO_ROOT / 'scripts/ops/release'
+    backend = runpy.run_path(str(base / 'backend_evidence.py'))
+    frontend = runpy.run_path(str(base / 'web_evidence.py'))
+    tree = {name: 'old' for name in (shared, caller, web, view)}
+    def fingerprint(inputs):
+        return backend['proofs'](tmp_path, inputs, {caller}, ['后端选测', 'env'])[caller]
+    assert fingerprint(tree) != fingerprint({**tree, shared: 'new'})
+    graph = {'local': [web, view], 'externalTests': [], 'deps': {view: [view, web]}}
+    assert frontend['frontend_keys'](tree, graph, 'env')[0] != frontend['frontend_keys'](
+        {**tree, web: 'new'}, graph, 'env')[0]
 
 
 def test_installment_read_scope_rejects_unknown_callers_and_other_functions(tmp_path):

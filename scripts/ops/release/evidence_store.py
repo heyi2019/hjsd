@@ -42,6 +42,16 @@ class EvidenceHistory:
                     return row[1]
         return None
 
+    def match(self, target, inputs, current):
+        """只接受当前或历史中完整匹配的输入。调用者先校验主凭据与候选依赖。"""
+        if inputs is None:
+            return None
+        if current == inputs:
+            return 'current'
+        if self.get(target, inputs) == inputs:
+            return 'history'
+        return None
+
     def put(self, target, inputs, value):
         key = digest([self.namespace, target, inputs])
         rows = self.entries.get(target, [])
@@ -62,3 +72,18 @@ class EvidenceHistory:
 def changed_fields(previous, current):
     """报告同时变化的各输入分组，不输出环境值。"""
     return [name for name in current if previous.get(name) != current[name]] + sorted(previous.keys() - current.keys())
+
+def pending_targets(planned, reused):
+    """运行器决定收集范围。未被收集的旧结果不能抵扣新计划。"""
+    planned, reused = set(planned), set(reused)
+    if not reused <= planned:
+        raise ValueError('计划外复用目标')
+    return planned - reused
+
+
+def verify_execution(pending, executed, *, complete=True):
+    """补测必须与命中互斥；失败或交接只保留已经核验的子集。"""
+    expected, observed = set(pending), set(executed)
+    if len(observed) != len(executed) or not observed <= expected or (complete and observed != expected):
+        raise ValueError(f'补测清单不一致：计划 {len(expected)}，实际 {len(executed)}，'
+                         f'额外 {len(observed - expected)}，缺少 {len(expected - observed)}')

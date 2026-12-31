@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import and_, false, func, or_, select
+from sqlalchemy import and_, case, false, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.business.profit_allocation.ledger_status import matching_allocation_orders
@@ -13,6 +13,7 @@ from app.core.errors import Validation
 from app.core.security import CurrentUser
 from app.domain.notifications import Notification
 from app.domain.trade_models.order import Order
+from app.shared.scope import owner_scope_filter
 from app.shared.reminder_config import read_reminder_config
 from .inventory import mask_inventory_costs
 from .pagination import InboxCursor, older_than, page_rows
@@ -22,7 +23,7 @@ from .service import (
     DEPOSIT_OUTSTANDING, INSTALLMENT_DUE, INSTALLMENT_OVERDUE, INVENTORY_AGING, inbox_message,
 )
 from .tasks import describe_tasks, pending_tasks
-from .visibility import visibility_filter
+from .visibility import can_receive_profit, visibility_filter
 
 
 def _notification_query(recipient_user_id: int, *, category: str):
@@ -32,7 +33,7 @@ def _notification_query(recipient_user_id: int, *, category: str):
 
 
 def read_position(session: Session, *, user: CurrentUser, category: str, notification_id: int) -> tuple[datetime | None, int | None]:
-    base = _notification_query(user.id, category=category).where(visibility_filter(session, user))
+    base = _notification_query(user.id, category=category).where(visibility_filter(session, user, category=category))
     item = session.scalar(base.where(Notification.id == notification_id))
     if item is None or item.read_at is None:
         return None, None
@@ -41,7 +42,25 @@ def read_position(session: Session, *, user: CurrentUser, category: str, notific
     return item.read_at, next_id
 
 
-def _latest_phases(session: Session, base, config: dict[str, Any], user=None, *, todo=False):
+def _pending_numbers(session, recipient_user_id, user, config, allocation_by_number):
+    if user is not None and not (can_receive_profit(user) and user.can_view_order_allocation()):
+        return []
+    reminders = select(Notification.entity_id).where(
+        Notification.recipient_user_id == recipient_user_id,
+        Notification.notification_type == PROFIT_PENDING, Notification.entity_type == "order",
+    )
+    candidates = select(Order).where(Order.order_no.in_(reminders))
+    if user is not None:
+        scope = owner_scope_filter(Order.owner_id, user, session)
+        if scope is not None:
+            candidates = candidates.where(scope)
+    # 台账判定已按有效归期应用分润起算日，不再嵌套一遍订单和归期查询。
+    pending = matching_allocation_orders(session, candidates, "pending", reminder_config=config,
+                                         allocation_by_number=allocation_by_number)
+    return [order.order_no for order in pending]
+
+
+def _latest_phases(session: Session, base, config: dict[str, Any], user=None, *, todo=False, recipient_user_id: int, allocation_by_number):
     categories = {
         "profit_pending": (PROFIT_PENDING,),
         "profit_allocated": (),
@@ -58,25 +77,27 @@ def _latest_phases(session: Session, base, config: dict[str, Any], user=None, *,
         elif config[f"{group}_latest_pinned"]:
             ordinary_pins.extend(kind for kind in types if kind != PROFIT_PENDING)
 
+    pending_numbers = []
+    if config["profit_pending_latest_visible"] and (todo or config["profit_pending_latest_pinned"]):
+        pending_numbers = _pending_numbers(session, recipient_user_id, user, config, allocation_by_number)
+
     if todo:
         if user is None:
             raise Validation("待办查询需要当前用户")
-        base = pending_tasks(session, user, base, config)
+        base = pending_tasks(session, user, base, pending_numbers, recipient_user_id)
         pending = Notification.notification_type == PROFIT_PENDING if config["profit_pending_latest_pinned"] else false()
         pinned = Notification.notification_type.in_(ordinary_pins)
-        return base, {"pending": pending, "pinned": pinned, "unread": and_(~pending, ~pinned)}
+        return base, case((pending, 0), (pinned, 1), else_=2)
 
     pending_pin = None
-    if config["profit_pending_latest_visible"] and config["profit_pending_latest_pinned"]:
-        reminders = base.where(Notification.notification_type == PROFIT_PENDING, Notification.entity_type == "order")
-        candidates = select(Order).where(Order.order_no.in_(reminders.with_only_columns(Notification.entity_id)))
-        pending = matching_allocation_orders(session, candidates, "pending", reminder_config=config)
-        # 再售可能给同一人创建多条提醒，同一订单只把最新的一条作为待办置顶。
-        if pending:
-            latest_ids = reminders.where(Notification.entity_id.in_([order.order_no for order in pending])).with_only_columns(
-                func.max(Notification.id)
-            ).group_by(Notification.entity_id).correlate(None)
-            pending_pin = Notification.id.in_(latest_ids)
+    if pending_numbers:
+        # 再售时每个订单只置顶最新一条，外层列表仍按当前权限过滤。
+        latest_ids = select(func.max(Notification.id)).where(
+            Notification.recipient_user_id == recipient_user_id,
+            Notification.notification_type == PROFIT_PENDING, Notification.entity_type == "order",
+            Notification.entity_id.in_(pending_numbers),
+        ).group_by(Notification.entity_id).correlate(None)
+        pending_pin = Notification.id.in_(latest_ids)
 
     allocated = and_(Notification.notification_type == PROFIT_ALLOCATED, Notification.title != "订单分润已修改")
     modified = and_(Notification.notification_type == PROFIT_ALLOCATED, Notification.title == "订单分润已修改")
@@ -88,7 +109,7 @@ def _latest_phases(session: Session, base, config: dict[str, Any], user=None, *,
                  modified if config["profit_modified_latest_pinned"] else false())
     # 最新按置顶、通知时间排序，阅读状态不影响位置。
     pending = pending_pin if pending_pin is not None else false()
-    return base, {"pending": pending, "pinned": and_(~pending, pinned), "unread": and_(~pending, ~pinned)}
+    return base, case((pending, 0), (pinned, 1), else_=2)
 
 
 def inbox_page(session: Session, *, recipient_user_id: int, category: str, cursor: str | None, limit: int, user: CurrentUser | None = None) -> tuple[list[NotificationOut], str | None]:
@@ -98,19 +119,21 @@ def inbox_page(session: Session, *, recipient_user_id: int, category: str, curso
     base = _notification_query(recipient_user_id, category=category)
     config = read_reminder_config(session) if overview else None
     if user is not None:
-        base = base.where(visibility_filter(session, user, config=config))
+        base = base.where(visibility_filter(session, user, config=config, category=category))
+    allocation_by_number = {}
     if config is not None:
-        base, phases = _latest_phases(session, base, config, user, todo=category == "todo")
+        base, priority = _latest_phases(session, base, config, user, todo=category == "todo",
+                                      recipient_user_id=recipient_user_id, allocation_by_number=allocation_by_number)
     else:
-        phases = {"unread": or_(Notification.read_at.is_(None), Notification.read_at > position.snapshot),
-                  "read": Notification.read_at <= position.snapshot}
-    rows = page_rows(session, base, phases, position, limit,
-                     combined=overview and user is not None and not cursor)
+        unread = or_(Notification.read_at.is_(None), Notification.read_at > position.snapshot)
+        priority = case((unread, 0), else_=1)
+    rows = page_rows(session, base, priority, position, limit, overview=overview)
     items = [NotificationOut.model_validate(item).model_copy(update={
         "is_pinned": group in ("pending", "pinned"), "message": inbox_message(item),
     }) for group, item in rows[:limit]]
     if user is not None and items:
-        describe_tasks(session, user, items, todo=category == "todo")
-    mask_inventory_costs(session, user, items)
+        describe_tasks(session, user, items, todo=category == "todo", allocation_by_number=allocation_by_number)
+    elif items:
+        mask_inventory_costs(items, set())
     next_cursor = position.encode(category, *rows[limit - 1]) if len(rows) > limit else None
     return items, next_cursor

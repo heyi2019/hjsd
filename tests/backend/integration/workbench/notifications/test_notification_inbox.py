@@ -4,6 +4,7 @@ from __future__ import annotations
 import base64
 import json
 from datetime import date, datetime
+from unittest.mock import patch
 
 import pytest
 from sqlalchemy import select
@@ -131,8 +132,13 @@ def test_notification_cursor_keeps_later_unread_after_previous_page_is_read(seed
     seeded_db.flush()
     first, cursor = notification_query.inbox_page(seeded_db, recipient_user_id=2, category="sale", cursor=None, limit=2)
     assert [item.id for item in first] == [rows[0].id, rows[2].id]
-    next_page, _ = notification_query.inbox_page(seeded_db, recipient_user_id=2, category="sale", cursor=cursor, limit=2)
+    with patch.object(seeded_db, "execute", wraps=seeded_db.execute) as execute:
+        next_page, end = notification_query.inbox_page(
+            seeded_db, recipient_user_id=2, category="sale", cursor=cursor, limit=2,
+        )
+        assert execute.call_count == 1
     assert [item.id for item in next_page] == [rows[1].id]
+    assert end is None
 
 
 def test_platform_reminder_sync_only_allows_self_in_selected_team(seeded_db, seeded_client, headers, monkeypatch):

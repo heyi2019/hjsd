@@ -2,9 +2,10 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 from datetime import date, timedelta
 
-from sqlalchemy import String, and_, cast, func, or_, select
+from sqlalchemy import String, and_, cast, func, or_
 from sqlalchemy.orm import Session
 
 from app.core.money import to_money
@@ -27,20 +28,10 @@ def _cost_scope(db: Session, user: CurrentUser):
     return amounts if owner is None else owner & amounts
 
 
-def mask_inventory_costs(db: Session, user: CurrentUser | None, items: list[NotificationOut]) -> None:
-    """只改本次响应。历史消息中的库存和单号必须仍能匹配同一笔可见订单。"""
-    notices = [item for item in items if item.notification_type == service.INVENTORY_AGING and "成本" in item.message]
-    if not notices:
-        return
-    numbers = {item.id: item.message.partition(" · ")[0].removeprefix("订单 ") for item in notices}
-    allowed = set()
-    if user is not None:
-        rows = db.execute(select(Order.account_id, Order.order_no).where(
-            Order.order_no.in_(set(numbers.values())), Order.account_id.is_not(None), _cost_scope(db, user),
-        ))
-        allowed = {(str(account_id), number) for account_id, number in rows}
-    for item in notices:
-        if (item.entity_id, numbers[item.id]) not in allowed:
+def mask_inventory_costs(items: Iterable[NotificationOut], allowed: set[int]) -> None:
+    """仅对本页已核实来源订单和完整金额权限的通知展示历史成本。"""
+    for item in items:
+        if item.notification_type == service.INVENTORY_AGING and item.id not in allowed and "成本" in item.message:
             item.message = re.sub(r"成本[^·]*", "成本 — ", item.message).rstrip()
 
 

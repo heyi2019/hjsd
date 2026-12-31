@@ -18,7 +18,7 @@ from integration.workbench.notifications.profit_notification_data import (
 )
 
 
-def test_latest_pins_pending_until_allocated_even_after_read(seeded_db, seeded_client, headers):
+def test_latest_pins_pending_until_allocated_even_after_read(seeded_db, seeded_client, headers, monkeypatch):
     order = _order(seeded_db, "pin")
     _buy(seeded_db, order)
     _sell(seeded_db, order, operator_ids=[1])
@@ -30,6 +30,15 @@ def test_latest_pins_pending_until_allocated_even_after_read(seeded_db, seeded_c
         assert result.status_code == 200, result.text
         return result.json()
 
+    def duplicate_lookup(*args, **kwargs):
+        raise AssertionError("本页已判定的待分润订单不应再查已分配状态")
+
+    with monkeypatch.context() as patch:
+        patch.setattr("app.workbench.notifications.tasks.matching_allocation_orders", duplicate_lookup)
+        pinned = latest(category="latest")["items"][0]
+        assert pinned["id"] == pending.id and pinned["is_pinned"]
+        assert not pinned["completed_label"]
+
     first = latest()
     assert first["items"][0]["id"] == pending.id
     assert first["items"][0]["is_pinned"]
@@ -38,7 +47,9 @@ def test_latest_pins_pending_until_allocated_even_after_read(seeded_db, seeded_c
     assert latest()["items"][0]["id"] == pending.id
     _set_person_allocations(seeded_db, order, [{"user_id": _uid(seeded_db, "seeduser2"), "role": "OWNER", "allocation_rate": "60"}])
     assert latest(limit=10)["items"] == []
-    recent = latest(category="latest", limit=10)["items"]
+    with monkeypatch.context() as patch:
+        patch.setattr("app.workbench.notifications.tasks.matching_allocation_orders", duplicate_lookup)
+        recent = latest(category="latest", limit=10)["items"]
     assert next(row for row in recent if row["id"] == pending.id)["completed_label"] == "已分配"
     history = seeded_client.get("/api/notifications/inbox", params={"category": "sale"}, headers=headers).json()["items"]
     assert next(item for item in history if item["id"] == pending.id)["completed_label"] == "已分配"

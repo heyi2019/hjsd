@@ -52,7 +52,10 @@ def test_collection_followup_history_promise_and_reminder(seeded_client, seeded_
     assert save("stale-followup").status_code == 409
     assert not notifications()
     monkeypatch.setattr(reminders, "now_second", lambda: now + timedelta(hours=2))
-    assert len(notifications()) == len(notifications()) == 1
+    current = notifications()
+    assert len(current) == len(notifications()) == 1
+    assert current[0]["contract_no"] == contract.inst_no
+    assert not current[0]["completed_label"]
     for invalid in (str(first.json()["id"]), float(first.json()["id"]), True, 0, -1, 2147483648):
         rejected = save("second-followup", previous_id=invalid, result="未接通",
                         promised_amount=None, promised_on=None, next_at=None)
@@ -62,7 +65,10 @@ def test_collection_followup_history_promise_and_reminder(seeded_client, seeded_
     second = save("second-followup", previous_id=first.json()["id"], result="未接通",
                   promised_amount=None, promised_on=None, next_at=None)
     assert second.status_code == 201
-    assert not notifications()
+    history, = notifications()
+    assert history["id"] == current[0]["id"] and history["completed_label"] == "已处理"
+    todo = seeded_client.get("/api/notifications/inbox?category=todo", headers=headers).json()["items"]
+    assert all(row["id"] != history["id"] for row in todo)
     assert seeded_client.get(path, headers=headers).json() == [second.json(), first.json()]
     seeded_db.refresh(contract)
     assert contract.paid_amount == 0
@@ -388,6 +394,16 @@ def test_default_collection_through_reschedule_payment_confirmation_and_delivery
         rows = seeded_client.get("/api/notifications/inbox?category=contract", headers=headers).json()["items"]
         return {row["notification_type"] for row in rows if not row["read_at"]}
 
+    def assert_closed_followups():
+        # 跟进历史保留原阅读状态，已完成的跟进从待办移除。
+        assert unread() == {"INSTALLMENT_FOLLOWUP"}
+        rows = seeded_client.get("/api/notifications/inbox?category=contract", headers=headers).json()["items"]
+        history = [row for row in rows if row["notification_type"] == "INSTALLMENT_FOLLOWUP"]
+        assert len(history) == 2
+        assert all(row["completed_label"] == "已处理" for row in history)
+        todo = seeded_client.get("/api/notifications/inbox?category=todo", headers=headers).json()["items"]
+        assert not any(row["notification_type"] == "INSTALLMENT_FOLLOWUP" for row in todo)
+
     with monkeypatch.context() as clock:
         for module in (audit, registration):
             clock.setattr(module, "now_second", lambda: yesterday)
@@ -421,7 +437,7 @@ def test_default_collection_through_reschedule_payment_confirmation_and_delivery
     assert unread() == {"INSTALLMENT_FOLLOWUP", "INSTALLMENT_OVERDUE"}
     assert post("payments", paid_on=today, pool_id=1, amount="60").status_code == 200
     if sync_before_confirmation:
-        assert not unread()
+        assert_closed_followups()
     row, = listing("DEFAULTED")
     assert row["available_actions"] == ["settle_early"] and row["next_payment"] is None
     assert not listing("OVERDUE")
@@ -431,7 +447,7 @@ def test_default_collection_through_reschedule_payment_confirmation_and_delivery
     assert "deliver" in listing()[0]["available_actions"]
     assert post("deliver", delivered_on=today, note="已换绑").status_code == 200
     assert listing()[0]["status"] == "DELIVERED"
-    assert not unread()
+    assert_closed_followups()
     flows = seeded_db.scalars(select(Cashflow).where(Cashflow.source_id == item.inst_no)).all()
     assert len(flows) == 2 and sum(flow.amount for flow in flows) == Decimal("100")
 

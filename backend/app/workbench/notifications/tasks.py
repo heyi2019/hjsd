@@ -1,7 +1,7 @@
 """工作台待办过滤及当前页业务状态。已读与办理状态相互独立。"""
 from datetime import date
 
-from sqlalchemy import String, and_, cast, func, or_, select
+from sqlalchemy import String, and_, cast, false, func, or_, select
 
 from app.business.installments.collections.followups import active_followups
 from app.business.installments.collections.promises import missed_promises
@@ -17,7 +17,9 @@ from app.domain.trade_models.installment import Installment, InstallmentSchedule
 from app.domain.trade_models.order import Order
 from app.shared.orders.installment_amounts import period_unpaid
 from app.shared.orders.installment_overdue import FOLLOWUP_STATUSES
+from app.shared.orders.amount_scope import complete_amount_scope
 from app.shared.scope import owner_scope_filter
+from .inventory import mask_inventory_costs
 from .service import DEPOSIT_OUTSTANDING, FOLLOWUPS, INSTALLMENT_FOLLOWUP, INSTALLMENT_MISSED, INVENTORY_AGING, PERIODS, PROFIT_TYPES
 
 
@@ -26,15 +28,12 @@ def inventory_source():
                 func.starts_with(Notification.message, "订单 " + Order.order_no + " · "))
 
 
-def pending_tasks(db, user, base, config):
+def pending_tasks(db, user, base, pending_numbers, recipient_user_id):
     """先限定可见记录，再按业务对象去重，最后才使用消息游标。"""
     kind, key = Notification.notification_type, Notification.entity_id
-    pending = matching_allocation_orders(db, select(Order).where(Order.order_no.in_(
-        base.where(kind == PROFIT_PENDING).with_only_columns(key)
-    )), "pending", reminder_config=config) if user.can_view_order_allocation() and config["profit_pending_latest_visible"] else []
     conditions = [
         kind == "PROOF_NOTIFY",
-        and_(kind == PROFIT_PENDING, key.in_([row.order_no for row in pending])),
+        and_(kind == PROFIT_PENDING, key.in_(pending_numbers)),
         and_(kind == INVENTORY_AGING, select(Account.id).join(Order, Order.account_id == Account.id).where(
             inventory_source(), open_inventory_order()).exists()),
         and_(kind == DEPOSIT_OUTSTANDING, key.in_(select(cast(Deposit.id, String)).where(
@@ -46,22 +45,28 @@ def pending_tasks(db, user, base, config):
     if user.has("installment.read"):
         conditions.append(and_(kind == INSTALLMENT_FOLLOWUP, key.in_(
             active_followups(db, user).with_only_columns(cast(AuditLog.id, String)))))
-        if db.scalar(base.where(kind == INSTALLMENT_MISSED).with_only_columns(Notification.id).limit(1)):
+        if db.scalar(select(Notification.id).where(
+            Notification.recipient_user_id == recipient_user_id, kind == INSTALLMENT_MISSED).limit(1)):
             missed = [str(log.id) for log, _, _ in missed_promises(db, user, date.today())]
             conditions.append(and_(kind == INSTALLMENT_MISSED, key.in_(missed)))
     latest = base.where(or_(*conditions)).with_only_columns(func.max(Notification.id)).group_by(
         Notification.entity_type, key).correlate(None)
-    return base.where(Notification.id.in_(latest))
+    # latest 已包含收件人、权限和待办条件，按主键取回时无需重复展开。
+    return select(Notification).where(Notification.id.in_(latest))
 
 
 def _describe_inventory(db, user, by_id):
-    stmt = select(Notification.id, Order.id, Order.status, Account.status).select_from(Notification).join(
+    # 当前订单状态和历史成本权限必须匹配同一个库存、同一个来源订单。
+    allowed = set()
+    stmt = select(Notification.id, Order.id, Order.status, Account.status, complete_amount_scope(user)).select_from(Notification).join(
         Account, cast(Account.id, String) == Notification.entity_id).join(Order, Order.account_id == Account.id).where(
         Notification.id.in_(list(by_id)), Notification.notification_type == INVENTORY_AGING, inventory_source())
     scope = owner_scope_filter(Order.owner_id, user, db)
     if scope is not None:
         stmt = stmt.where(scope)
-    for notice, order_id, status, stock in db.execute(stmt):
+    for notice, order_id, status, stock, can_show_cost in db.execute(stmt):
+        if can_show_cost:
+            allowed.add(notice)
         item = by_id[notice]
         if user.has("order.read"):
             item.inventory_order_id = order_id
@@ -69,11 +74,14 @@ def _describe_inventory(db, user, by_id):
             item.completed_label = "已售出"
         elif status == "CANCELLED" or stock == "VOID":
             item.completed_label = "已出库"
+    mask_inventory_costs(by_id.values(), allowed)
 
 
 def _describe_deposits(db, items):
-    records = {str(row.id): row for row in db.scalars(select(Deposit).where(cast(Deposit.id, String).in_(
-        [item.entity_id for item in items if item.notification_type == DEPOSIT_OUTSTANDING])))}
+    keys = [item.entity_id for item in items if item.notification_type == DEPOSIT_OUTSTANDING]
+    stmt = select(Deposit.id, Deposit.ledger_type, Deposit.status, Deposit.paid_amount,
+                  Deposit.returned_amount, Deposit.lost_amount).where(cast(Deposit.id, String).in_(keys))
+    records = {str(row.id): row for row in db.execute(stmt)}
     for item in items:
         if item.notification_type == DEPOSIT_OUTSTANDING and (row := records.get(item.entity_id)):
             item.deposit_ledger = row.ledger_type
@@ -99,25 +107,35 @@ def _describe_periods(db, by_id):
             item.completed_label = "已取消" if status == "CANCELLED" else "已结案"
 
 
-def _describe_followups(db, user, by_id, kinds):
-    active = {str(row) for row in db.scalars(active_followups(db, user).with_only_columns(AuditLog.id))}
-    if INSTALLMENT_MISSED in kinds:
-        active.update(str(log.id) for log, _, _ in missed_promises(db, user, date.today()))
-    stmt = select(Notification.id, Installment.inst_no).select_from(Notification).join(
+def _describe_followups(db, user, by_id, kinds, *, todo):
+    # 合约号和跟进状态一次取回，仅返回当前页的数据。待办已在分页前判定。
+    active = false()
+    if not todo and INSTALLMENT_FOLLOWUP in kinds:
+        ids = active_followups(db, user).with_only_columns(AuditLog.id).correlate(None)
+        active = AuditLog.id.in_(ids)
+    missed = set()
+    if not todo and INSTALLMENT_MISSED in kinds:
+        missed = {str(log.id) for log, _, _ in missed_promises(db, user, date.today())}
+    stmt = select(Notification.id, Installment.inst_no, active).select_from(Notification).join(
         AuditLog, cast(AuditLog.id, String) == Notification.entity_id).join(
         Installment, cast(Installment.id, String) == AuditLog.entity_id).where(
         Notification.id.in_(list(by_id)), Notification.notification_type.in_(FOLLOWUPS))
-    for notice, number in db.execute(stmt):
+    for notice, number, is_active in db.execute(stmt):
         item = by_id[notice]
         item.contract_no = number
-        if item.entity_id not in active:
+        if item.notification_type == INSTALLMENT_MISSED:
+            is_active = item.entity_id in missed
+        if not todo and not is_active:
             item.completed_label = "已处理"
 
 
-def _describe_profit(db, user, items):
-    numbers = [item.entity_id for item in items if item.notification_type == PROFIT_PENDING]
-    allocated = {row.order_no: row.id for row in matching_allocation_orders(
-        db, select(Order).where(Order.order_no.in_(numbers)), "allocated")} if numbers else {}
+def _describe_profit(db, user, items, allocation_by_number):
+    numbers = {item.entity_id for item in items if item.notification_type == PROFIT_PENDING}
+    missing = numbers - allocation_by_number.keys()
+    allocated = {number: allocation_by_number[number] for number in numbers if allocation_by_number.get(number) is not None}
+    if missing:
+        allocated.update((row.order_no, row.id) for row in matching_allocation_orders(
+            db, select(Order).where(Order.order_no.in_(missing)), "allocated"))
     for item in items:
         if item.notification_type == PROFIT_ALLOCATED or (item.notification_type == PROFIT_PENDING and item.entity_id in allocated):
             item.completed_label = "已分配"
@@ -142,7 +160,7 @@ def _describe_proofs(session, user, items):
             item.proof_order_id, item.proof_account_id = order_ids.get(item.entity_id, (None, None))
 
 
-def describe_tasks(db, user, items, *, todo=False):
+def describe_tasks(db, user, items, *, todo=False, allocation_by_number=None):
     """输入仅限已通过 visibility_filter 的当前页，按业务类型批量取数。"""
     kinds = {item.notification_type for item in items}
     by_id = {item.id: item for item in items}
@@ -153,8 +171,8 @@ def describe_tasks(db, user, items, *, todo=False):
     if kinds.intersection(PERIODS):
         _describe_periods(db, by_id)
     if kinds.intersection(FOLLOWUPS):
-        _describe_followups(db, user, by_id, kinds)
+        _describe_followups(db, user, by_id, kinds, todo=todo)
     if not todo and kinds.intersection(PROFIT_TYPES):
-        _describe_profit(db, user, items)
+        _describe_profit(db, user, items, allocation_by_number or {})
     if "PROOF_NOTIFY" in kinds:
         _describe_proofs(db, user, items)

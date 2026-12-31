@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { type ProofCheck, proofChecksApi } from "@/shared/api/proofChecks.api";
 import { appMessage } from "@/shared/ui/appFeedback";
 import { useLatestRequest } from "@/shared/hooks/useLatestRequest";
+import { summaryHeadStart } from "../overview/summaryEntry";
 
 export function useProofReminders(enabled: boolean, owner: string, reviewed = false) {
   const busy = useRef(new Set<string>());
@@ -21,7 +22,14 @@ export function useProofReminders(enabled: boolean, owner: string, reviewed = fa
         if (request.isCurrent(token) && !busy.current.size) setResult({ owner, ...page });
       }).catch(() => { /* 同一工作室后台刷新失败时保留已展示的消息。 */ });
     };
-    refresh();
+    // 首屏与普通消息共用汇总的剩余等待时间。切换身份、撤权或前台刷新后丢弃旧任务。
+    const wait = reviewed ? undefined : summaryHeadStart();
+    if (wait) {
+      const token = request.current();
+      void wait.then(() => { if (request.isCurrent(token)) refresh(); });
+    } else {
+      refresh();
+    }
     const resume = () => { if (document.visibilityState === "visible") refresh(); };
     document.addEventListener("visibilitychange", resume);
     return () => {

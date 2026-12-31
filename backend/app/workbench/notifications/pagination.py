@@ -6,8 +6,8 @@ import json
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import and_, case, or_
-from sqlalchemy.orm import Session
+from sqlalchemy import and_, or_, select
+from sqlalchemy.orm import Session, aliased
 
 from app.core.errors import Validation
 from app.domain.notifications import Notification
@@ -48,27 +48,23 @@ class InboxCursor:
         return base64.urlsafe_b64encode(json.dumps(data).encode()).decode()
 
 
-def older_than(created_at: datetime, notification_id: int):
-    return or_(Notification.created_at < created_at,
-               and_(Notification.created_at == created_at, Notification.id < notification_id))
+def older_than(created_at: datetime, notification_id: int, row=Notification):
+    return or_(row.created_at < created_at,
+               and_(row.created_at == created_at, row.id < notification_id))
 
 
-def page_rows(session: Session, base, phases, position: InboxCursor, limit: int, *, combined: bool):
-    order = (Notification.created_at.desc(), Notification.id.desc())
-    # 最新与待办首页只执行一次权限与待办子查询。
-    if combined:
-        priority = case((phases["pending"], 0), (phases["pinned"], 1), else_=2)
-        stmt = base.add_columns(priority).order_by(priority, *order).limit(limit + 1)
-        return [(OVERVIEW_PHASES[rank], item) for item, rank in session.execute(stmt)]
-
-    rows = []
-    groups = list(phases)
-    for current in groups[groups.index(position.phase):]:
-        stmt = base.where(phases[current])
-        if current == position.phase and position.before_time is not None and position.before_id is not None:
-            stmt = stmt.where(older_than(position.before_time, position.before_id))
-        page = session.scalars(stmt.order_by(*order).limit(limit + 1 - len(rows)))
-        rows.extend((current, item) for item in page)
-        if len(rows) > limit:
-            break
-    return rows
+def page_rows(session: Session, base, priority, position: InboxCursor, limit: int, *, overview: bool):
+    """分组升序，组内按时间和编号倒序。跨组翻页也只执行一次列表查询。"""
+    groups = OVERVIEW_PHASES if overview else READ_PHASES
+    rank = priority.label("inbox_rank")
+    stmt = base.add_columns(rank)
+    row = Notification
+    if position.before_time is not None and position.before_id is not None:
+        ranked = stmt.subquery()
+        row = aliased(Notification, ranked)
+        rank = ranked.c.inbox_rank
+        current = groups.index(position.phase)
+        older = older_than(position.before_time, position.before_id, row)
+        stmt = select(row, rank).where(or_(rank > current, and_(rank == current, older)))
+    page = stmt.order_by(rank, row.created_at.desc(), row.id.desc()).limit(limit + 1)
+    return [(groups[index], item) for item, index in session.execute(page)]

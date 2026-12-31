@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from sqlalchemy import String, and_, cast, func, or_, select
+from sqlalchemy import String, and_, cast, false, func, or_, select
 from sqlalchemy.dialects.postgresql import JSONB, aggregate_order_by
 from sqlalchemy.orm import Session
 
@@ -12,7 +12,7 @@ from app.business.installments.collections.promises import visible_promises
 from app.business.profit_allocation.notifications import PROFIT_PENDING
 from app.core.security import (
     CurrentUser, PERM_NOTIFICATION_PROFIT, PERM_INVENTORY_READ, PERM_ORDER_READ,
-    PERM_INSTALLMENT_READ, PERM_DEPOSIT_READ, PERM_REPORT_READ,
+    PERM_INSTALLMENT_READ, PERM_REPORT_READ,
 )
 from app.domain.attachments import Attachment
 from app.domain.foundation import AuditLog
@@ -27,7 +27,7 @@ from app.shared.scope import owner_scope_filter
 from app.shared.reminder_config import read_reminder_config
 from .deposits import visible_deposits
 from .service import (
-    DEPOSIT_OUTSTANDING, INSTALLMENT_FOLLOWUP, INSTALLMENT_MISSED,
+    CATEGORY_TYPES, DEPOSIT_OUTSTANDING, INSTALLMENT_FOLLOWUP, INSTALLMENT_MISSED,
     INVENTORY_AGING, PERIODS, PROFIT_TYPES, RESTRICTED_TYPES,
 )
 
@@ -50,8 +50,12 @@ def _current_proof():
     return and_(Notification.notification_type == "PROOF_NOTIFY", Notification.entity_type == "cashflow", current_proof)
 
 
+def can_receive_profit(user: CurrentUser) -> bool:
+    return user.has(PERM_NOTIFICATION_PROFIT) and user.has_any((PERM_ORDER_READ, PERM_REPORT_READ))
+
+
 def _visible_profit(session, user, order_scope, config):
-    if not user.has(PERM_NOTIFICATION_PROFIT) or not user.has_any((PERM_ORDER_READ, PERM_REPORT_READ)):
+    if not can_receive_profit(user):
         return False
     visible_orders = select(Order.order_no)
     if order_scope is not None:
@@ -69,33 +73,48 @@ def _visible_profit(session, user, order_scope, config):
     )
 
 
-def visibility_filter(session: Session, user: CurrentUser, *, config: dict[str, Any] | None = None):
-    """历史业务提醒始终遵守当前用户的权限及数据范围。"""
-    other = Notification.notification_type.notin_(RESTRICTED_TYPES)
-    proof = _current_proof()
-    order_scope = owner_scope_filter(Order.owner_id, user, session)
-    profit_visible = _visible_profit(session, user, order_scope, config)
-    if not user.has_any((PERM_INVENTORY_READ, PERM_INSTALLMENT_READ, PERM_DEPOSIT_READ, "deposit.read.studio")):
-        return or_(other, proof, profit_visible)
-    from app.business.inventory.visibility import account_visibility_filter
-    visible_accounts = select(cast(Account.id, String))
-    account_scope = account_visibility_filter(session, user)
-    if account_scope is not None:
-        visible_accounts = visible_accounts.where(account_scope)
+def visibility_filter(session: Session, user: CurrentUser, *, config: dict[str, Any] | None = None,
+                      category: str | None = None):
+    """分类已限定类型。未指定分类的同步、已读和总览仍检查全部类型。"""
+    conditions = []
+    if category not in CATEGORY_TYPES:
+        category = None
+        conditions.append(Notification.notification_type.notin_(RESTRICTED_TYPES))
+    if category in (None, "funds"):
+        conditions.append(_current_proof())
+    if category in (None, "funds", "deposit"):
+        deposits = visible_deposits(user).with_only_columns(cast(Deposit.id, String))
+        conditions.append(and_(Notification.notification_type == DEPOSIT_OUTSTANDING,
+                               Notification.entity_type == "deposit", Notification.entity_id.in_(deposits)))
+    if category in (None, "inventory") and user.has(PERM_INVENTORY_READ):
+        from app.business.inventory.visibility import account_visibility_filter
+        accounts = select(cast(Account.id, String))
+        scope = account_visibility_filter(session, user)
+        if scope is not None:
+            accounts = accounts.where(scope)
+        conditions.append(and_(Notification.notification_type == INVENTORY_AGING,
+                               Notification.entity_type == "account", Notification.entity_id.in_(accounts)))
+    if category in (None, "sale", "contract"):
+        order_scope = owner_scope_filter(Order.owner_id, user, session)
+        if category != "contract":
+            conditions.append(_visible_profit(session, user, order_scope, config))
+        if category != "sale" and user.has(PERM_INSTALLMENT_READ):
+            conditions.append(_visible_contract(session, user, order_scope))
+    return or_(false(), *conditions)
+
+
+def _visible_contract(session, user, order_scope):
     visible_schedules = select(cast(InstallmentSchedule.id, String)).join(
         Installment, Installment.id == InstallmentSchedule.installment_id,
     ).join(Order, Order.id == Installment.order_id)
     if order_scope is not None:
         visible_schedules = visible_schedules.where(order_scope)
-    deposits = visible_deposits(user).with_only_columns(cast(Deposit.id, String))
-    return or_(other, proof, profit_visible,
-        and_(Notification.notification_type == DEPOSIT_OUTSTANDING, Notification.entity_type == "deposit", Notification.entity_id.in_(deposits)),
-        and_(user.has(PERM_INVENTORY_READ), Notification.notification_type == INVENTORY_AGING, Notification.entity_type == "account", Notification.entity_id.in_(visible_accounts)),
-        and_(user.has(PERM_INSTALLMENT_READ), Notification.notification_type == INSTALLMENT_MISSED,
+    return or_(
+        and_(Notification.notification_type == INSTALLMENT_MISSED,
              Notification.entity_type == "installment_followup",
              Notification.entity_id.in_(visible_promises(session, user).with_only_columns(cast(AuditLog.id, String)))),
-        and_(user.has(PERM_INSTALLMENT_READ), Notification.notification_type == INSTALLMENT_FOLLOWUP,
+        and_(Notification.notification_type == INSTALLMENT_FOLLOWUP,
              Notification.entity_type == "installment_followup",
              Notification.entity_id.in_(visible_followups(session, user).with_only_columns(cast(AuditLog.id, String)))),
-        and_(user.has(PERM_INSTALLMENT_READ), Notification.notification_type.in_(PERIODS), Notification.entity_type == "installment_schedule", Notification.entity_id.in_(visible_schedules)),
+        and_(Notification.notification_type.in_(PERIODS), Notification.entity_type == "installment_schedule", Notification.entity_id.in_(visible_schedules)),
     )

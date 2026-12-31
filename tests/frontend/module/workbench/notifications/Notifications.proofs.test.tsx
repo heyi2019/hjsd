@@ -1,10 +1,13 @@
 import "./notificationFixtures";
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { act } from "react";
 import { expect, it, vi } from "vitest";
 import { renderLightWithPeriod as renderLight } from "@fixtures/shared/render";
 import { proofChecksApi } from "@/shared/api/proofChecks.api";
 import { WorkbenchPage } from "@/workbench/WorkbenchPage";
+import { workbenchSummary } from "@fixtures/shared/api/api-responses";
+import { prepareSummaryEntry, summaryEntry } from "@/workbench/overview/summaryEntry";
+import { useProofReminders } from "@/workbench/notifications/useProofReminders";
 import { Notifications } from "@/workbench/notifications/Notifications";
 import { workbenchApi } from "@/shared/api/workbench.api";
 import { notificationsApi } from "@/shared/api/notifications.api";
@@ -156,4 +159,35 @@ it("手机预览合并凭证与普通消息最多三条，已读状态及识别�
   expect(screen.queryByText("普通通知2")).toBeNull();
   expect(screen.getByText("已读")).toBeVisible();
   expect(screen.getAllByText("未读")).toHaveLength(2);
+});
+
+it("工作台冷启动凭证查询复用汇总等待窗口，提前完成即读取，超时放行且撤权取消", async () => {
+  const original = window.location.href;
+  window.history.replaceState(null, "", "#/workbench");
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  try {
+    for (const mode of ["ready", "timeout", "disabled"] as const) {
+      let finish!: () => void;
+      vi.mocked(workbenchApi.summary).mockReturnValueOnce(new Promise(resolve => { finish = () => resolve(workbenchSummary()); }));
+      vi.mocked(proofChecksApi.list).mockClear();
+      prepareSummaryEntry();
+      const view = renderHook((enabled: boolean) => useProofReminders(enabled, "admin"), { initialProps: true });
+      try {
+        expect(proofChecksApi.list).not.toHaveBeenCalled();
+        if (mode === "disabled") view.rerender(false);
+        if (mode === "ready") await act(async () => finish());
+        else await act(async () => { await vi.advanceTimersByTimeAsync(150); });
+        expect(proofChecksApi.list).toHaveBeenCalledTimes(mode === "disabled" ? 0 : 1);
+        await act(async () => { finish(); await vi.advanceTimersByTimeAsync(150); });
+        expect(proofChecksApi.list).toHaveBeenCalledTimes(mode === "disabled" ? 0 : 1);
+      } finally {
+        view.unmount();
+        finish();
+        summaryEntry.clear();
+      }
+    }
+  } finally {
+    vi.useRealTimers();
+    window.history.replaceState(null, "", original);
+  }
 });

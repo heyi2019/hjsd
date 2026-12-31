@@ -101,6 +101,7 @@ def confirmed_allocation_ids(
 def matching_allocation_orders(
     session: Session, stmt: Select, status: AllocationStatus, *, basis: LedgerAllocations | None = None,
     sale_date_column: ColumnElement[date] | None = None, reminder_config: dict | None = None,
+    allocation_by_number: dict[str, int | None] | None = None,
 ) -> list[AllocationCandidate]:
     # uq_installments_active_order 保证每单至多一份未取消合约，关联不会重复计数。
     narrowed = stmt.where(Order.status.in_(("COMPLETED", "INSTALLMENT", "CANCELLED"))).outerjoin(
@@ -157,4 +158,8 @@ def matching_allocation_orders(
         eligible = [order for order in eligible if order.id not in zero]
         assigned = [order for order in assigned if order.id not in zero]
     basis.confirmed = locked | confirmed_allocation_ids(session, assigned, basis=basis)
+    if allocation_by_number is not None:
+        # 调用方可在本次请求内复用已判定订单，未进入候选的订单仍独立核验。
+        allocation_by_number.update((order.order_no, order.id if order.id in basis.confirmed else None)
+                                    for order in eligible)
     return [order for order in eligible if (order.id in basis.confirmed) == (status == "allocated")]

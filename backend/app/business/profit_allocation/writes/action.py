@@ -18,6 +18,7 @@ from app.domain.users import User
 from ..candidates import resolve_action_actor_ids
 from .action_rows import ACTION_TYPES, prepare_action_items
 from .persistence import replace_allocations
+from ..terms import MatchedRule
 from ..terms import validate_amount_directions
 
 
@@ -28,6 +29,7 @@ def set_action_allocations(
     items: list[dict[str, Any]],
     actor: str = "system",
     profit: Decimal,
+    rule: MatchedRule | None = None,
     company_rate: Decimal,
     remainder_recipient: Mapping[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
@@ -151,7 +153,7 @@ def set_action_allocations(
             allocation_amount=Decimal("0") if allocation_type == "COMPANY" else to_money(item.get("allocation_amount") or 0),
         )
         created.append(row)
-    return replace_allocations(session, order, created, actor=actor, profit=profit, company_rate=company_rate)
+    return replace_allocations(session, order, created, actor=actor, profit=profit, company_rate=company_rate, rule=rule)
 
 
 __all__ = ["set_action_allocations"]

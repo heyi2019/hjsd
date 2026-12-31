@@ -118,14 +118,13 @@ def visible_audit(db: Session, stmt, user: CurrentUser):
                  select(Installment.inst_no).where(Installment.order_id.in_(orders)), func.split_part(key, ":", 1)),
         or_(entity != "order_import_batch", AuditLog.actor.in_(own_actor_names(db, user))),
     )
-    if not user.can_view_order_allocation():
-        stmt = stmt.where(AuditLog.action.not_in((AuditAction.PROFIT_ALLOCATION_SET.value, AuditAction.ORDER_PROFIT_CHANGE.value)))
-    elif not (finance and user.has("finance.detail.read") and pools):
-        stmt = stmt.where(AuditLog.action != AuditAction.ORDER_PROFIT_CHANGE.value)
+    other_action = AuditLog.action.not_in((AuditAction.PROFIT_ALLOCATION_SET.value, AuditAction.ORDER_PROFIT_CHANGE.value))
+    if not (user.can_view_order_allocation() and finance and user.has("finance.detail.read") and pools):
+        stmt = stmt.where(other_action)
     else:
         hidden_orders = select(Order.order_no).join(Cashflow, Cashflow.order_id == Order.id).where(
             Cashflow.pool_id.not_in(pools))
-        stmt = stmt.where(or_(AuditLog.action != AuditAction.ORDER_PROFIT_CHANGE.value, key.not_in(hidden_orders)))
+        stmt = stmt.where(or_(other_action, key.not_in(hidden_orders)))
     for kind, source in (("deposit", "DEPOSIT"), ("installment", "INSTALLMENT")):
         blocked = select(Cashflow.source_id).where(Cashflow.source_type == source,
             Cashflow.source_id.is_not(None), Cashflow.pool_id.not_in(pools))

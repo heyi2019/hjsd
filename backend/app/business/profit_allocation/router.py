@@ -131,6 +131,7 @@ def set_allocations(
     save_allocations(
         db,
         order_id,
+        cancel=payload.cancel,
         expected_revision=payload.expected_revision,
         amounts_changed=payload.amounts_changed,
         rates_changed=payload.rates_changed,

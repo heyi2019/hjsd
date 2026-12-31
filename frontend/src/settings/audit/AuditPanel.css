@@ -140,3 +140,10 @@
   & strong { color: var(--color-primary-text); }
   & p { margin: var(--space-2) 0 0; }
 }
+
+.audit-rule-orders {
+  max-height: 50vh;
+  overflow: auto;
+  & > section + section { margin-top: var(--space-3); }
+  & .audit-change-detail { max-height: none; }
+}

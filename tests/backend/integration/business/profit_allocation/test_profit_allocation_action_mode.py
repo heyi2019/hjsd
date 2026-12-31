@@ -234,9 +234,14 @@ def test_action_amount_audit_keeps_each_final_split_in_order(seeded_db):
     ).order_by(AuditLog.id)).all()
     # 500 元利润，公司按 40% 保存。运营收取人员 300 元中的余数，两次保存的人员比例均为零。
     assert len(entries) == 2
+    assert entries[0].before_json["allocations"] == []
+    assert entries[1].before_json["allocations"] == entries[0].after_json["allocations"]
+    assert entries[1].reason == "修改分润"
     for entry, buy, remainder in zip(entries, ("100.01", "120.50"), ("99.99", "79.50")):
         assert entry.actor == "pytest"
-        assert entry.after_json["allocations"] == [
+        assert all(line["name"] and line["name"] in line["detail"] for line in entry.after_json["allocations"])
+        assert [{key: line[key] for key in ("user_id", "role", "allocation_type", "rate", "amount", "resolved_amount")}
+                for line in entry.after_json["allocations"]] == [
             {"user_id": 1, "role": "BUYER", "allocation_type": "BUY", "rate": "0.00", "amount": buy, "resolved_amount": buy},
             {"user_id": 1, "role": "SALES", "allocation_type": "SELL", "rate": "0.00", "amount": "100.00", "resolved_amount": "100.00"},
             {"user_id": 2, "role": "SERVICE", "allocation_type": "OPERATION", "rate": "0.00", "amount": remainder, "resolved_amount": remainder},
@@ -325,9 +330,53 @@ def test_saved_recipients_and_percentage_audit_survive_unchanged_form(seeded_cli
     })
     assert edited.status_code == 200, edited.text
     assert edited.json()["form_rows"][2]["employee_ids"] == [3]
+    edit = seeded_db.scalar(select(AuditLog).where(AuditLog.entity_id == order.order_no,
+        AuditLog.action == "PROFIT_ALLOCATION_SET").order_by(AuditLog.id.desc()))
+    old, new = (next(line for line in side["allocations"] if line["allocation_type"] == "OPERATION")
+                for side in (edit.before_json, edit.after_json))
+    assert edit.after_json["change_kind"] == "EDIT"
+    assert "分润人员" in edit.after_json["cause"]
+    assert (old["user_id"], new["user_id"]) == (2, 3)
+    assert old["resolved_amount"] == new["resolved_amount"] == "87.50"
+    assert old["name"] and new["name"]
     assert seeded_client.put(url, headers=headers, json={
         "items": changed, "amounts_changed": False, "expected_revision": view["revision"],
     }).status_code == 409
+
+
+def test_allocation_cancel_requires_current_revision_and_preserves_named_details(seeded_client, seeded_db, headers):
+    """取消分润按当前版本逐单保存姓名、人员和公司金额，复用同一份明细导出。"""
+    from app.domain.users import User
+    from app.core.security import CurrentUser
+    from app.business.shared.order_detail.view.execution_export import load_order_execution_details_for_export
+
+    oid = _order_with_profit(seeded_db)
+    order = seeded_db.get(Order, oid)
+    seeded_db.get(User, 1).display_name = "三三"
+    policy_allocations.set_allocations(seeded_db, oid, items=[{"user_id": 1, "role": "OWNER", "allocation_rate": "60"}])
+    seeded_db.commit()
+    url = f"/api/orders/{oid}/profit-allocations"
+    revision = seeded_client.get(url, headers=headers).json()["revision"]
+    for body in ({"items": []}, {"cancel": True}, {"cancel": True, "expected_revision": "stale"}):
+        assert seeded_client.put(url, headers=headers, json=body).status_code in (400, 403, 409, 422)
+    payload = {"cancel": True, "expected_revision": revision}
+    response = seeded_client.put(url, headers=headers, json=payload)
+    assert response.status_code == 200, response.text
+    assert response.json()["items"] == []
+    assert seeded_client.put(url, headers=headers, json=payload).status_code in (400, 403, 409, 422)
+    logs = seeded_db.scalars(select(AuditLog).where(AuditLog.action == "PROFIT_ALLOCATION_SET",
+        AuditLog.entity_id == order.order_no).order_by(AuditLog.id)).all()
+    assert len(logs) == 2 and logs[-1].reason == "取消分润"
+    assert logs[-1].before_json["allocations"] == logs[0].after_json["allocations"]
+    assert logs[-1].after_json["allocations"] == []
+    seeded_db.get(User, 1).display_name = "新姓名"
+    seeded_db.commit()
+    detail = seeded_client.get(f"/api/orders/{oid}/execution-detail", headers=headers).json()["detail_view"]
+    note = next(row["note"] for row in detail["execution_rows"] if row["action"] == "取消分润")
+    assert "三三" in note and "公司" in note and " → 未分润" in note
+    admin = CurrentUser.build(id=1, username="admin", roles=["ADMIN"], owner_scope="ALL")
+    exported = load_order_execution_details_for_export(seeded_db, [oid], admin)[0]
+    assert any(row.note == note for row in exported.detail_view.execution_rows)
 
 
 def test_profit_change_audit_preserves_distribution_and_rollback(seeded_db, seeded_client, headers):
@@ -363,6 +412,8 @@ def test_profit_change_audit_preserves_distribution_and_rollback(seeded_db, seed
     assert (entry.before_json["profit"], entry.after_json["profit"]) == ("875.00", "775.00")
     assert [r["resolved_amount"] for r in entry.before_json["allocations"]] == ["262.50", "175.00", "87.50", "350.00"]
     assert [r["resolved_amount"] for r in entry.after_json["allocations"]] == ["232.50", "155.00", "77.50", "310.00"]
+    assert {r["user_id"]: r["delta"] for r in entry.after_json["share_changes"]} == {
+        1: "-50.00", 2: "-10.00", None: "-40.00"}
     assert {r["user_id"]: r["amount"] for r in entry.after_json["shares"]} == {1: "387.50", 2: "77.50", None: "310.00"}
     response = seeded_client.get(f"/api/orders/{oid}/execution-detail", headers=headers)
     assert response.status_code == 200, response.text

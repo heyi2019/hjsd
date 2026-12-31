@@ -1,3 +1,4 @@
+import { ConfirmDialog } from "@/shared/ui/modals/ConfirmDialog";
 import { LocalActionButton } from "@/shared/ui/LocalActionButton";
 import { openOrderDetail, type OrderDetailRead } from "@/business/shared/order_detail/orderDetailRead";
 import { HelpHint } from "@/shared/ui/HelpHint";
@@ -114,28 +115,38 @@ export function AllocationModal({ controller, draft, onNavigate, onClose: finish
     configuredPeople.current = updateRecipients(configuredPeople.current, row, employeeIds);
   };
 
-  const submitAllocations = async (values: AllocationFormValues) => {
-    if (stale || readOnly || !actionOrder || !result || !showFields || viewingSaved || !config.ready || getAllocationSession() !== draft.session) return;
-    const rows = values.allocations ?? [];
+  const [cancelRevision, setCancelRevision] = useState<string>();
+  const submitAllocations = async (values: AllocationFormValues | null) => {
+    if (stale || readOnly || !actionOrder || !result || !showFields || getAllocationSession() !== draft.session) return;
+    if (values ? viewingSaved || !config.ready : !viewingSaved || !cancelRevision || cancelRevision !== result.revision) return;
     const session = getAllocationSession();
+    const success = values ? "分润已保存" : "分润已取消";
     await write.run(async () => {
       clearError();
       try {
-        if (rows.length === 0) throw new Error("请先在员工花名册里选择分润对象");
-        const { amountsChanged, ratesChanged, payloadRows, last } =
-          allocationSubmission(rows, editedInputs.current, configuredPeople.current);
-        await profitAllocationApi.set(actionOrder.id, payloadRows, formExtraOrUndefined(values.form_extra),
-          amountsChanged, allocationOrderProfit, ratesChanged, last, result.revision);
-        appMessage.success("分润已保存");
+        if (values) {
+          const rows = values.allocations ?? [];
+          if (rows.length === 0) throw new Error("请先在员工花名册里选择分润对象");
+          const { amountsChanged, ratesChanged, payloadRows, last } =
+            allocationSubmission(rows, editedInputs.current, configuredPeople.current);
+          await profitAllocationApi.set(actionOrder.id, payloadRows, formExtraOrUndefined(values.form_extra),
+            amountsChanged, allocationOrderProfit, ratesChanged, last, result.revision);
+        } else {
+          await profitAllocationApi.cancel(actionOrder.id, result.revision!);
+        }
+        appMessage.success(success);
         const savedOrder = actionOrder;
         if (getAllocationSession() === session) finishAllocation();
         // 保存成功后先关闭弹窗，台账和详情在后台刷新；刷新失败不应误报保存失败。
         void Promise.all([
           controller.reloadAfterAllocation?.(savedOrder.id) ?? load(),
           savedOrder.account_id != null ? loadLedgerDetail(savedOrder, true) : undefined,
-        ]).catch(() => appMessage.warning("分润已保存，台账刷新失败，请手动刷新"));
+        ]).catch(() => appMessage.warning(`${success}，台账刷新失败，请手动刷新`));
       } catch (error) {
-        if (getAllocationSession() === session) setWriteError(normalizeError(error));
+        if (getAllocationSession() === session) {
+          setCancelRevision(undefined);
+          setWriteError(normalizeError(error));
+        }
         else appMessage.error(`${actionOrder.order_no}：${normalizeError(error).message}`);
       }
     });
@@ -160,10 +171,13 @@ export function AllocationModal({ controller, draft, onNavigate, onClose: finish
     type="primary" disabled={submitDisabled} loading={write.pending} onClick={onConfirm}>
     {mobileActionText}
   </PermissionButton>;
+  const cancelButton = viewingSaved && !readOnly && showFields && result?.revision &&
+    <PermissionButton permission="order.allocation.manage" danger disabled={stale || write.pending}
+      htmlType="button" onClick={() => setCancelRevision(result.revision)}>取消分润</PermissionButton>;
   const actions = mobile && (readOnly || editingSaved
     ? <CompactActions divider={false} cancelText={readOnly ? "关闭" : "取消"} cancelDisabled={write.pending}
         onCancel={readOnly ? finishAllocation : cancelEditing}>{primary}</CompactActions>
-    : primary);
+    : cancelButton ? <CompactActions divider={false} cancelText="关闭" cancelDisabled={write.pending}>{cancelButton}{primary}</CompactActions> : primary);
   const title = actionOrder ? `分润 · ${actionOrder.order_no}` : "分润";
   const companyMissing = companyRateEditable && (mobile
     ? missingRate
@@ -213,6 +227,7 @@ export function AllocationModal({ controller, draft, onNavigate, onClose: finish
       okButtonProps={{ disabled: submitDisabled, "aria-label": actionText }}
       footer={mobile || !result ? null : (_, { OkBtn, CancelBtn }) => readOnly ? <CancelBtn /> : <>
         {allocationSaved && editingSaved ? <LocalActionButton disabled={write.pending} onDismiss={cancelEditing}>取消</LocalActionButton> : null}
+        {cancelButton}
         <OkBtn />
       </>}
       wrapClassName="allocation-modal"
@@ -269,6 +284,11 @@ export function AllocationModal({ controller, draft, onNavigate, onClose: finish
         <CustomFieldSections testIdSuffix="order-allocation" afterFields={actions} />
       </FieldConfigBoundary>
     </BusinessRegistrationModal>
+    {cancelButton && cancelRevision === result?.revision && actionOrder && <ConfirmDialog
+      open danger title={`取消 ${actionOrder.order_no} 的分润？`}
+      description="将清除本单人员和公司分润，订单恢复待配置。不会改变利润或资金流水。可重新配置，原分润保留在操作明细中。"
+      okText="确认取消分润" cancelText="保留分润" onCancel={() => setCancelRevision(undefined)}
+      onConfirm={() => submitAllocations(null)} />}
     {actionOrder && detailRead?.orderId === actionOrder.id && <OrderDetailDialog initialRead={detailRead} orderId={actionOrder.id} onClose={() => setDetailRead(null)} onPartyNavigate={onNavigate ? (path) => { closeAllocations(); onNavigate(path.replace(/^\//, "")); } : undefined} />}
     </>
   );

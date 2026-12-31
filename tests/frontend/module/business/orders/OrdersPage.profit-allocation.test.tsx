@@ -183,6 +183,29 @@ describe("OrdersPage：订单分润", () => {
     expect(profitAllocationApi.set).not.toHaveBeenCalled();
   });
 
+  it.each([false, true])("已配置分润须二次确认后按版本取消，手机模式 %s", async mobile => {
+    vi.mocked(profitAllocationApi.allocations).mockResolvedValue(profitAllocationResponse(actionAllocationRows, { revision: "v1" }));
+    vi.mocked(profitAllocationApi.cancel).mockResolvedValue(profitAllocationResponse([]));
+    const size = vi.spyOn(viewport, "useH5Viewport").mockReturnValue(mobile);
+    try {
+      renderAllocationLink();
+      const modal = await modalOf(/分润 · HS-2026-0001/);
+      const cancel = within(modal).getByRole("button", { name: "取消分润" });
+      await ui.click(cancel);
+      await ui.click(await screen.findByRole("button", { name: "保留分润" }));
+      expect(profitAllocationApi.cancel).not.toHaveBeenCalled();
+      await waitFor(() => expect(screen.queryByRole("button", { name: "确认取消分润" })).toBeNull());
+      await ui.click(cancel);
+      await ui.click(await screen.findByRole("button", { name: "确认取消分润" }));
+      await waitFor(() => expect(profitAllocationApi.cancel).toHaveBeenCalledWith(order1.id, "v1"));
+      expect(profitAllocationApi.cancel).toHaveBeenCalledTimes(1);
+      expect(profitAllocationApi.set).not.toHaveBeenCalled();
+      await waitFor(() => expect(modal).not.toBeVisible());
+    } finally {
+      size.mockRestore();
+    }
+  });
+
   it("首次配置直接填写，已有分润须点击编辑并可取消或保存", async () => {
     vi.mocked(profitAllocationApi.allocations).mockResolvedValueOnce(profitAllocationResponse([]));
     await openLedger();

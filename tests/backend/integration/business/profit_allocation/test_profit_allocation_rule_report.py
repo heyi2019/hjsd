@@ -34,19 +34,19 @@ D = date(2026, 10, 17)
 
 
 def _order_with_profit(seeded_db, *, buy: str = "1000", sell: str = "1500", sale_date: date = D,
-                       entry_date: date | None = None) -> int:
+                       entry_date: date | None = None, pickup: bool = False) -> int:
     """造一单有已过账 BUY/SELL 的订单，利润 = sell - buy。"""
     purchase_day = min(D, sale_date)
     account = create_account(
         seeded_db,
         game_account=f"alloc-{buy}-{sell}",
-        business_mode="SELF",
-        inventory_type="RECOVERY",
+        business_mode="DISTRIBUTION" if pickup else "SELF",
+        inventory_type="PICKUP" if pickup else "RECOVERY",
         actor="pytest",
     )
     order = create_order(
         seeded_db,
-        order_type="HS",
+        order_type="TH" if pickup else "HS",
         owner_id=1,
         trade_date=purchase_day,
         actor="pytest",
@@ -361,6 +361,13 @@ def test_rule_two_rescales_fixed_staff_shares(seeded_client, seeded_db, headers)
     assert amounts[loss] == {None: -600, 1: -160, 2: -240}
     audit = _latest_audit(seeded_db, "profit_allocation_rule", rule["id"])
     assert audit.after_json["rescaled_orders"] == 2
+    for oid, prior in ((gain, "200.00"), (loss, "-200.00")):
+        entry = _latest_audit(seeded_db, "order", seeded_db.get(Order, oid).order_no)
+        assert entry.reason == "规则自动重算" and entry.actor == audit.actor
+        assert entry.request_id == audit.request_id
+        assert entry.before_json["allocations"][0]["resolved_amount"] == prior
+        assert {r["user_id"]: Decimal(r["resolved_amount"]) for r in entry.after_json["allocations"]} == amounts[oid]
+        assert all(r["name"] for r in entry.after_json["allocations"])
     assert audit.before_json["profit_rate"] == "40.00"
     assert audit.after_json["profit_rate"] == "30.00"
 
@@ -956,3 +963,53 @@ def test_amount_allocation_reuses_locked_profit(seeded_db, mode):
     staff = [Decimal(row["allocation_amount"]) for row in rows if row["user_id"] is not None]
     assert staff == ([50, 250] if mode == "person" else [50, 0, 250])
     assert len(reads) == 1
+
+
+def test_th0128_allocation_audit_lifecycle(seeded_client, seeded_db, headers):
+    """提号 TH0128 利润 875 元，换人、取消、重设、规则联查与工资锁定。"""
+    from app.domain.users import User
+    from app.finance.payroll.order_locks import lock_orders
+
+    oid = _order_with_profit(seeded_db, buy="9100", sell="9975", pickup=True)
+    seeded_db.get(Order, oid).order_no = "TH0128"
+    seeded_db.get(User, 1).display_name = "三三"
+    seeded_db.get(User, 2).display_name = "周波涛"
+    seeded_db.commit()
+    url = f"/api/orders/{oid}/profit-allocations"
+
+    def save(person=None, first=50):
+        revision = seeded_client.get(url, headers=headers).json()["revision"]
+        body = {"items": [{"user_id": 1, "allocation_rate": str(first)},
+                          {"user_id": person, "allocation_rate": str(60 - first)}]} if person else {"cancel": True}
+        response = seeded_client.put(url, headers=headers, json={**body, "expected_revision": revision})
+        assert response.status_code == 200, response.text
+        return _latest_audit(seeded_db, "order", "TH0128").after_json
+
+    assert save(2)["share_changes"][0]["after"] == "437.50"
+    assert save(2, 40)["share_changes"][0]["delta"] == "-87.50"
+    swap = save(3, 40)
+    assert {r["user_id"]: r["delta"] for r in swap["share_changes"]} == {
+        1: "0.00", 2: "-175.00", 3: "+175.00", None: "0.00"}
+    assert save()["share_changes"][0]["delta"] == "-350.00"
+    assert save(2)["change_kind"] == "SET"
+    rules = "/api/profit-allocation/rules"
+    rule = next(r for r in seeded_client.get(rules, headers=headers).json() if r["rule_type"].endswith("02"))
+    payload = {k: rule[k] for k in ("rule_type", "starts_on", "ends_on", "loss_rate")}
+
+    def update(rate):
+        response = seeded_client.put(f"{rules}/{rule['id']}", headers=headers, json={**payload, "profit_rate": rate})
+        assert response.status_code == 200, response.text
+        return _latest_audit(seeded_db, "profit_allocation_rule", rule["id"]).after_json
+
+    batch = update("30")["rescale_batch"]
+    assert batch and update("35")["rescale_batch"] != batch
+    linked = seeded_client.get("/api/audit-logs", params={"rescale_batch": batch}, headers=headers).json()
+    assert linked["total"] == 1 and linked["items"][0]["entity_id"] == "TH0128"
+    after = linked["items"][0]["after"]
+    assert "40.00% 调整为 30.00%" in after["cause"]
+    assert {r["name"]: r["delta"] for r in after["share_changes"]} == {
+        "三三": "+72.92", "周波涛": "+14.58", "公司": "-87.50"}
+    lock_orders(seeded_db, [oid], month=date(2026, 10, 1), actor="pytest")
+    seeded_db.commit()
+    assert update("25")["rescaled_orders"] == 0
+    assert get_allocations_view(seeded_db, oid)["company_rate"] == Decimal(35)

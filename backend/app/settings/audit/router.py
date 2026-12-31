@@ -88,6 +88,7 @@ def list_audit_logs(
     entity_types: str | None = Query(default=None, description="配置项关联的对象类型，以逗号分隔"),
     option_set_codes: str | None = Query(default=None, description="配置项关联的选项词典编码，以逗号分隔"),
     option_field_scopes: str | None = Query(default=None, description="配置项关联的自定义选择字段作用域，以逗号分隔"),
+    rescale_batch: str | None = Query(default=None, pattern="^[0-9a-f]{32}$"),
     entity_id: str | None = Query(default=None),
     action: str | None = Query(default=None),
     actor: str | None = Query(default=None),
@@ -98,6 +99,9 @@ def list_audit_logs(
 ) -> schemas.AuditLogListOut:
     """按对象、动作、操作人、时间查询审计轨迹。"""
     stmt = visible_audit(db, select(AuditLog).order_by(AuditLog.id.desc()), user)
+    if rescale_batch:
+        stmt = stmt.where(AuditLog.entity_type == "order", AuditLog.action == "PROFIT_ALLOCATION_SET",
+                          AuditLog.after_json["rescale_batch"].as_string() == rescale_batch)
     if entity_type:
         stmt = stmt.where(AuditLog.entity_type == entity_type)
     if entity_types is not None or option_set_codes is not None or option_field_scopes is not None:

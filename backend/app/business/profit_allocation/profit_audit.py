@@ -8,6 +8,7 @@ from sqlalchemy import event, inspect, select
 from sqlalchemy.orm import Session
 
 from app.domain.enums import AuditAction
+from .rules.allocation_audit import share_changes
 from app.domain.trade_models.cashflow import Cashflow, OrderProfitAllocation
 from app.domain.trade_models.deposit_rebate import RebateRecord
 from app.domain.trade_models.installment import Installment
@@ -151,9 +152,11 @@ def _write(db):
         sources = list(dict.fromkeys(changes.sources[oid]))
         current["sources"] = [{"number": number, "action": action, "actor": actor}
                               for number, action, actor in sources]
+        before, current = _with_shares(before, names), _with_shares(current, names)
+        current["share_changes"] = share_changes(before, current)
         record_audit(db, action=AuditAction.ORDER_PROFIT_CHANGE, entity_type="order",
                      entity_id=current["order_no"], actor=sources[-1][2],
-                     before=_with_shares(before, names), after=_with_shares(current, names),
+                     before=before, after=current,
                      reason="、".join(f"{action} {number}" for number, action, _ in sources), flush=False)
 
 

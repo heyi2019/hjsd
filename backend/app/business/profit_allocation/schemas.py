@@ -25,6 +25,7 @@ class RemainderRecipient(RequestModel):
 
 
 class ProfitAllocationSet(RequestModel):
+    cancel: bool = Field(default=False, strict=True)
     expected_revision: str | None = None
     items: list[ProfitAllocationItem] = Field(default_factory=list)
     form_extra: dict[str, object] | None = None
@@ -35,6 +36,10 @@ class ProfitAllocationSet(RequestModel):
 
     @model_validator(mode="after")
     def require_grouped_form_state(self):
+        if self.cancel and (not self.expected_revision or self.items or self.form_extra is not None
+                            or self.amounts_changed is not None or self.rates_changed
+                            or self.expected_order_profit is not None or self.remainder_recipient is not None):
+            raise ValueError("取消分润仅提交取消标记及当前版本")
         grouped = [item for item in self.items if item.allocation_type]
         if grouped and self.amounts_changed is None:
             raise ValueError("按动作分润必须提供金额修改状态")

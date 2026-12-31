@@ -89,6 +89,7 @@ export const reportsApi = {
 };
 
 type AuditListParams = {
+  rescale_batch?: string;
   entity_type?: string;
   entity_types?: string;
   option_set_codes?: string;

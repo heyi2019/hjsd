@@ -15,6 +15,7 @@ from app.domain.trade_models.cashflow import OrderProfitAllocation
 from app.domain.users import User
 
 from .persistence import replace_allocations
+from ..terms import MatchedRule
 from ..terms import validate_amount_directions
 
 
@@ -25,6 +26,7 @@ def set_person_allocations(
     items: list[dict[str, Any]],
     actor: str,
     profit: Decimal,
+    rule: MatchedRule | None = None,
     company_rate_override: Decimal | None = None,
 ) -> list[dict[str, Any]]:
     """按人分润：姓名 + 比例或金额（二者都选填，同一行不可同时填）。"""
@@ -138,7 +140,7 @@ def set_person_allocations(
         created.append(company)
     company.allocation_rate = company_rate
     company.allocation_amount = Decimal("0")
-    return replace_allocations(session, order, created, actor=actor, profit=profit, company_rate=company_rate)
+    return replace_allocations(session, order, created, actor=actor, profit=profit, company_rate=company_rate, rule=rule)
 
 
 __all__ = ["set_person_allocations"]

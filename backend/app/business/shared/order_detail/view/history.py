@@ -141,8 +141,16 @@ def _profit_text(data, names):
         return text + "（分润待调整）"
     if data.get("allocations"):
         status = "工资已锁定，" if data.get("locked") else ""
+        saved_names = {r["user_id"]: r["name"] for r in data.get("shares", []) if r.get("name") and r.get("user_id")}
+        names = {**names, **saved_names}
         return f"{text}（{status}{_allocation_text(data['allocations'], names)}）"
     return text
+
+
+def _share_note(after):
+    lines = [f"{r['name']} {r['before']}元 → {r['after']}元（{r['delta']}元）"
+             for r in after.get("share_changes", [])]
+    return "；合计变动：" + "、".join(lines) if lines else ""
 
 
 def _changes(audits: list[AuditLog], user: CurrentUser, complete: bool, flows: dict, names: dict[int, str]):
@@ -152,11 +160,22 @@ def _changes(audits: list[AuditLog], user: CurrentUser, complete: bool, flows: d
             yield log, "CHANGE", "取消订单", log.reason or "-"
         elif log.action == "ORDER_PROFIT_CHANGE" and user.can_view_order_allocation() and complete:
             note = f"{_profit_text(before, names)} → {_profit_text(after, names)}"
+            note += _share_note(after)
             yield log, "ALLOCATION", "订单利润变化", f"{note}，{log.reason}" if log.reason else note
         elif log.action == "PROFIT_ALLOCATION_SET" and user.can_view_order_allocation() and complete:
             current = after.get("allocations") or []
             action = "取消分润" if not current else "修改分润" if previous else "设置分润"
-            yield log, "ALLOCATION", action, _allocation_text(current, names)
+            if after.get("change_kind") and "allocations" in before:
+                old = before["allocations"]
+                action = "规则自动重算" if after["change_kind"] == "RESCALE" else (
+                    "取消分润" if not current else "修改分润" if old else "设置分润")
+                def describe(items):
+                    return "、".join(item["detail"] for item in items) if items else "未分润"
+                cause = after.get("cause", "")
+                note = f"{cause} {describe(old)} → {describe(current)}".strip() + _share_note(after)
+            else:
+                note = _allocation_text(current, names)
+            yield log, "ALLOCATION", action, note
             previous = current
         elif log.entity_type == "installment" and log.action in _CONTRACT_ACTIONS:
             action = "确认追偿结清" if after.get("action") == "CONFIRM_RECOVERY" else _CONTRACT_ACTIONS[log.action]

@@ -95,6 +95,12 @@ export function recoveryTarget(row: AuditLogRow): { href: string; label: string 
 export function auditActionLabel(row: AuditLogRow): string {
   const action = row.action?.toUpperCase() ?? "";
   const after = row.after && typeof row.after === "object" ? row.after as Record<string, unknown> : {};
+  if (action === "PROFIT_ALLOCATION_SET") {
+    if (after.change_kind === "EDIT") return "修改分润";
+    if (after.change_kind === "CANCEL") return "取消分润";
+    if (after.change_kind === "RESCALE") return "规则自动重算";
+    if (after.change_kind === "SET") return "设置分润";
+  }
   if (action === "POOL_DISABLE") {
     if (after.status === "ACTIVE") return "启用资金账户";
     if (after.status === "DISABLED") return "停用资金账户";

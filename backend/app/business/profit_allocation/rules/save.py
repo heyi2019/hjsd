@@ -1,4 +1,5 @@
 """分润规则保存、有效期保护、订单补关联和变更审计。"""
+from uuid import uuid4
 from datetime import date
 from decimal import Decimal
 
@@ -91,7 +92,7 @@ def save_rule(
         ):
             raise Validation("分润规则有效期不可重叠")
     impact = affected_orders(session, row, rule_type, starts_on, ends_on, direction=direction)
-    rescaled = 0
+    old_rates = None
     before = None
     split_from_id = None
     if row is not None:
@@ -99,9 +100,7 @@ def save_rule(
         rate_changed = ((profit_rate is not None and row.profit_rate != profit_rate)
                         or (loss_rate is not None and row.loss_rate != loss_rate))
         if impact.used_ids and rate_changed:
-            rescaled = rescale_orders(
-                session, impact, row, profit_rate=profit_rate, loss_rate=loss_rate,
-            )
+            old_rates = (row.profit_rate, row.loss_rate)
         if row.direction != direction:
             split_from_id = row.id
             _split_shared_rule(row, direction, actor)
@@ -118,11 +117,15 @@ def save_rule(
     row.updated_by = actor
     session.flush()
 
+    # 共用规则拆分时，逐单审计关联本次保存后实际生效的规则编号。
+    batch = uuid4().hex
+    rescaled = rescale_orders(session, impact, row, actor=actor, old_rates=old_rates, batch=batch) if old_rates else 0
     matched = _bind_unmatched(session, row, impact.unmatched_ids)
     record_audit(
         session, action=AuditAction.POLICY_CHANGE, entity_type="profit_allocation_rule", entity_id=str(row.id),
         actor=actor, before=before,
-        after={**_snapshot(row), "matched_orders": matched, "rescaled_orders": rescaled, "split_from_id": split_from_id},
+        after={**_snapshot(row), "matched_orders": matched, "rescaled_orders": rescaled,
+               "rescale_batch": batch if rescaled else None, "split_from_id": split_from_id},
     )
     session.flush()
     return row

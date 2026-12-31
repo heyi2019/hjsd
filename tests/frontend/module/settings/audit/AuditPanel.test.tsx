@@ -367,6 +367,37 @@ describe("AuditPanel：审计记录", () => {
     await waitFor(() => expect(auditApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ entity_type: undefined })));
   });
 
+  it("从规则审计按批次联查订单，只在打开时读取姓名与增减额", async () => {
+    const batch = "a".repeat(32);
+    vi.mocked(auditApi.list).mockImplementation(async params => listResponse(params?.rescale_batch ? [
+      { ...rows[0], entity_type: "order", entity_id: "TH0128", after: { share_changes: [
+        { name: "三三", before: "437.50", after: "510.42", delta: "+72.92" },
+      ] } },
+    ] : [{ ...rows[0], action: "POLICY_CHANGE", entity_type: "profit_allocation_rule", after: { rescale_batch: batch } }]));
+    renderLight(<AuditPanel />, { user: "admin" });
+    const button = await screen.findByRole("button", { name: "查看重算订单" });
+    expect(screen.queryByText("TH0128")).toBeNull();
+    await ui.click(button);
+    expect(await screen.findByText("TH0128")).toBeVisible();
+    expect(screen.getByText("三三")).toBeVisible();
+    expect(screen.getByText("510.42元（+72.92元）")).toBeVisible();
+    expect(auditApi.list).toHaveBeenCalledWith({ rescale_batch: batch, limit: 10, offset: 0 });
+  });
+
+  it("修改分润保留金额相同的人员变更，仅展示姓名和分润明细", async () => {
+    const old = "入库 · 三三（比例 30.00%）：150.00元";
+    const next = "入库 · 小轩（比例 30.00%）：150.00元";
+    vi.mocked(auditApi.list).mockResolvedValue(listResponse([{ ...rows[0], entity_type: "order", action: "PROFIT_ALLOCATION_SET",
+      before: { allocations: [{ detail: old, username: "sansan" }] },
+      after: { change_kind: "EDIT", allocations: [{ detail: next, note: "禁止回显" }] },
+    }]));
+    renderLight(<AuditPanel />, { user: "admin" });
+    await ui.click(await screen.findByRole("button", { name: "查看变更详情" }));
+    expect(await screen.findByText(old)).toBeVisible();
+    expect(screen.getByText(next)).toBeVisible();
+    expect(document.body.textContent).not.toMatch(/sansan|禁止回显/);
+  });
+
   it("订单利润变化显示同名员工各自分润和待调整状态，不展示快照中的其他字段", async () => {
     vi.mocked(auditApi.list).mockResolvedValue(listResponse([{ ...rows[0], entity_type: "order", action: "ORDER_PROFIT_CHANGE",
       before: { profit: "875.00", shares: [{ user_id: 4, name: "同名员工", amount: "437.50" },

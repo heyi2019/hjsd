@@ -27,6 +27,7 @@ from .candidates import ALLOCATION_OPERATOR_FIELDS, allocation_override_flags
 from .writes.action import set_action_allocations
 from .listing import collect_allocations
 from .notifications import notify_profit_recipients
+from .writes.persistence import replace_allocations
 from .writes.person import set_person_allocations
 from .writes.remainder import complete_allocations
 from .view import build_allocations_view
@@ -103,6 +104,7 @@ def _new_sale_after_last_save(session: Session, order: Any, previous_allocations
     last_save = select(func.max(AuditLog.id)).where(
         AuditLog.entity_type == "order", AuditLog.entity_id == order.order_no,
         AuditLog.action == AuditAction.PROFIT_ALLOCATION_SET.value,
+        AuditLog.after_json["change_kind"].as_string().is_distinct_from("RESCALE"),
     ).scalar_subquery()
     sale_events = select(OrderEvent.event_no).where(
         OrderEvent.order_id == order.id, OrderEvent.event_type == "SELL", OrderEvent.is_posted.is_(True),
@@ -171,6 +173,7 @@ def set_allocations(
     order_id: int,
     *,
     items: list[dict[str, Any]],
+    cancel: bool = False,
     expected_revision: str | None = None,
     amounts_changed: bool | None = None,
     rates_changed: bool = False,
@@ -206,6 +209,13 @@ def set_allocations(
     rule_one = rule.rule_type == "profit_allocation_rule_01"
     configured_rate = company_rate_for_order(order_profit, rule=rule, allocations=[])
     previous_allocations = collect_allocations(session, order)
+    if cancel:
+        if not expected_revision or items or not previous_allocations:
+            raise Validation("取消分润须使用已保存配置的当前版本")
+        replace_allocations(session, order, [], actor=actor, profit=order_profit, company_rate=None, rule=rule)
+        _notify_allocation_change(session, order, actor=actor, previous_allocations=previous_allocations,
+                                  result=[], new_sale=False)
+        return []
     new_sale = _new_sale_after_last_save(session, order, previous_allocations)
 
     # 版本、利润和锁单校验通过后，原样重存不应将比例变成固定额或重新均分多人份额。
@@ -231,7 +241,7 @@ def set_allocations(
         )
         if typed:
             result = set_action_allocations(
-                session, order, items=normalized_items, actor=actor, profit=order_profit,
+                session, order, items=normalized_items, actor=actor, profit=order_profit, rule=rule,
                 company_rate=configured_rate, remainder_recipient=remainder_recipient,
             )
         else:
@@ -243,7 +253,7 @@ def set_allocations(
                 company_rate=configured_rate, typed=False,
             )
             result = set_person_allocations(
-                session, order, items=normalized_items, actor=actor, profit=order_profit,
+                session, order, items=normalized_items, actor=actor, profit=order_profit, rule=rule,
                 company_rate_override=company_override if rule_one else configured_rate,
             )
     except Exception:

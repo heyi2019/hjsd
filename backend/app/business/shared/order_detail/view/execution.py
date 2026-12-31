@@ -155,7 +155,7 @@ def assemble_order_execution_detail(
                 .order_by(AuditLog.occurred_at.desc(), AuditLog.id.desc())
             ).all()
         if not (complete and user.can_view_order_allocation()):
-            audit_rows = [row for row in audit_rows if row.action != "ORDER_PROFIT_CHANGE"]
+            audit_rows = [row for row in audit_rows if row.action not in {"ORDER_PROFIT_CHANGE", "PROFIT_ALLOCATION_SET"}]
         audit = [AccountAuditOut(id=row.id, action=row.action, entity_type=row.entity_type, entity_id=row.entity_id, actor=row.actor, reason=row.reason, occurred_at=row.occurred_at) for row in audit_rows if row.entity_type not in {"cashflow", "installment"}]
     names_by_id = preloaded.names if preloaded is not None else context.responsible_names_by_id
     outputs = build_order_outputs(

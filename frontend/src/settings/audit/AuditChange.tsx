@@ -1,5 +1,8 @@
 import { DeleteOutlined, EditOutlined, FileTextOutlined, PlusOutlined, UndoOutlined } from "@ant-design/icons";
-import { Popover } from "antd";
+import { Pagination, Popover } from "antd";
+import { useEffect, useState } from "react";
+import { DetailLoading } from "@/shared/ui/PageLoading";
+import { auditApi } from "@/shared/api/reports.api";
 import type { AuditLogRow } from "@/shared/api/types/ops";
 import { PERMISSION_LABEL } from "@/shared/lib/labels";
 import { auditReason } from "./auditLabels";
@@ -64,6 +67,7 @@ function profitChanges(previous: Record<string, unknown>, next: Record<string, u
   if (state(previous) !== state(next) || previous.locked || next.locked || next.suspended || next.needs_adjustment) {
     items.push({ label: "分润状态", from: state(previous), to: state(next) });
   }
+  if (Array.isArray(next.share_changes) && next.share_changes.length) return items;
   for (const id of new Set([...oldShares.keys(), ...newShares.keys()])) {
     const old = oldShares.get(id);
     const current = newShares.get(id);
@@ -76,6 +80,27 @@ function changes({ before, after, entity_type, action }: AuditLogRow) {
   if (!before || !after || typeof before !== "object" || typeof after !== "object") return [];
   const previous = before as Record<string, unknown>;
   const next = after as Record<string, unknown>;
+  if (entity_type === "order" && action === "PROFIT_ALLOCATION_SET" && next.change_kind) {
+    // 不同动作的人数可能变化，按动作对齐，避免把移除的人员与公司行配对。
+    const lines = (snapshot: Record<string, unknown>) => {
+      const result = new Map<string, string>();
+      const counts = new Map<string, number>();
+      if (Array.isArray(snapshot.allocations)) for (const row of snapshot.allocations) {
+        if (typeof row?.detail !== "string") continue;
+        const type = row.allocation_type ?? (row.user_id === null ? "COMPANY" : "PERSON");
+        const index = counts.get(type) ?? 0;
+        counts.set(type, index + 1);
+        result.set(`${type}-${index}`, row.detail);
+      }
+      return result;
+    };
+    const old = lines(previous);
+    const current = lines(next);
+    return [...new Set([...old.keys(), ...current.keys()])].map((key, index) => ({
+      label: `分润明细 ${index + 1}`, from: old.get(key) ?? (old.size ? "—" : "未分润"),
+      to: current.get(key) ?? (current.size ? "—" : "未分润"),
+    }));
+  }
   if (entity_type === "order" && action === "ORDER_PROFIT_CHANGE") return profitChanges(previous, next);
   const items = (Object.keys(fields) as (keyof typeof fields)[]).flatMap(key => {
     const from = describe(key, previous[key], entity_type ?? "");
@@ -99,18 +124,62 @@ function changes({ before, after, entity_type, action }: AuditLogRow) {
   return items;
 }
 
+function ShareChanges({ data }: { data: Record<string, unknown> }) {
+  if (!Array.isArray(data.share_changes) || !data.share_changes.length) return null;
+  return <>
+    {data.share_changes.map((line, index) => typeof line?.name === "string" &&
+      [line.before, line.after, line.delta].every(value => typeof value === "string" && /^[+-]?\d+\.\d{2}$/.test(value)) &&
+      <div key={index}><span>{line.name}</span><span>{line.before}元</span>
+        <strong>{line.after}元（{line.delta}元）</strong></div>)}
+  </>;
+}
+
+function RuleOrders({ batch }: { batch: string }) {
+  const [page, setPage] = useState(1);
+  const [result, setResult] = useState<Awaited<ReturnType<typeof auditApi.list>> | null>();
+  useEffect(() => {
+    let active = true;
+    auditApi.list({ rescale_batch: batch, limit: 10, offset: (page - 1) * 10 })
+      .then(data => { if (active) setResult(data); }, () => { if (active) setResult(null); });
+    return () => { active = false; };
+  }, [batch, page]);
+  if (result === null) return <p>订单加载失败，请关闭后重试</p>;
+  if (!result) return <DetailLoading compact message="正在加载订单…" />;
+  if (!result.items.length) return <p>暂无可查看的重算订单</p>;
+  return <>
+    {result.items.map(row => {
+      const data = row.after as Record<string, unknown>;
+      return <section key={row.id}><strong>{row.entity_id}</strong>
+        <div className="audit-change-detail">
+          <div><span>人员</span><span>调整前</span><span>调整后（增减）</span></div>
+          <ShareChanges data={data} />
+          {typeof data.cause === "string" && <p>{data.cause}</p>}
+        </div></section>;
+    })}
+    <Pagination simple hideOnSinglePage total={result.total} current={page} pageSize={10}
+      onChange={value => { setResult(undefined); setPage(value); }} />
+  </>;
+}
+
 export function AuditChange({ row }: { row: AuditLogRow }) {
   const items = changes(row);
   const reason = auditReason(row.reason ?? null);
-  if (!items.length) return reason;
+  const data = (row.after ?? {}) as Record<string, unknown>;
+  const batch = row.entity_type === "profit_allocation_rule" && row.action === "POLICY_CHANGE"
+    && typeof data.rescale_batch === "string" ? data.rescale_batch : undefined;
+  const allocation = row.entity_type === "order" && ["PROFIT_ALLOCATION_SET", "ORDER_PROFIT_CHANGE"].includes(row.action ?? "");
+  if (!items.length && !batch) return reason;
   return <div className="audit-change">
-    <Popover trigger="click" title="变更详情" content={<div className="audit-change-detail">
+    <Popover trigger="click" destroyOnHidden title={batch ? "规则重算订单" : "变更详情"} content={
+      batch ? <section className="audit-rule-orders"><RuleOrders key={batch} batch={batch} /></section>
+      : <div className="audit-change-detail">
       <div><span>字段</span><span>修改前</span><span>修改后</span></div>
       {items.map((item, index) => <div key={item.label + index}><span>{item.label}</span><span>{item.from}</span><strong>{item.to}</strong></div>)}
-      {row.reason && <p>{reason}</p>}
+      {allocation && <ShareChanges data={data} />}
+      {allocation && typeof data.cause === "string" ? <p>{data.cause}</p> : row.reason && <p>{reason}</p>}
     </div>}>
-      <button type="button" className="audit-object-link" aria-label="查看变更详情" onClick={event => event.stopPropagation()}>
-        {items[0].label}变更{items.length > 1 && `等 ${items.length} 项`}
+      <button type="button" className="audit-object-link" aria-label={batch ? "查看重算订单" : "查看变更详情"} onClick={event => event.stopPropagation()}>
+        {batch ? "查看重算订单" : <>{items[0].label}变更{items.length > 1 && `等 ${items.length} 项`}</>}
       </button>
     </Popover>
     {row.reason && <span>{reason}</span>}

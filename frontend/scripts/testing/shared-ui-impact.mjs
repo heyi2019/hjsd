@@ -266,6 +266,9 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     const externalTests = [];
     const styles = unresolved.size || [...setup].some(p => styleReaders.has(p) || dynamic.has(p)) ? [] : [...graph.keys()].filter(p =>
       businessFile.test(p) && p.endsWith(".css") && !setup.has(p) && !sensitive.test(p));
+    const preview = ["frontend/src/shared/forms/evidence/EvidencePreview.tsx", "frontend/src/shared/hooks/useImagePreview.ts"]
+      .filter(p => graph.has(p) && !setup.has(p));
+    const previewDeps = {};
     const styleDeps = {};
     const sharedReader = [...setup].some(file => external.has(file));
     for (const test of JSON.parse(readFileSync(0, "utf8"))) {
@@ -275,6 +278,9 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       if (!sharedReader && ![...files].some(p => styleReaders.has(p) || external.has(p) || dynamic.has(p))) {
         styleDeps[test] = styles.filter(p => files.has(p));
       }
+      if (!sharedReader && ![...files].some(p => external.has(p) || dynamic.has(p) || broad.has(p))) {
+        previewDeps[test] = preview.filter(p => files.has(p));
+      }
       const traced = local.filter(p => files.has(p));
       if (!sharedReader && ![...files].some(p => dynamic.has(p))) imports[test] = traced;
       if ([...files].some(p => broad.has(p))) {
@@ -283,7 +289,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
         deps[test] = traced;
       }
     }
-    process.stdout.write(JSON.stringify({ local, deps, imports, externalTests, styles, styleDeps }));
+    process.stdout.write(JSON.stringify({ local, deps, imports, externalTests, styles, styleDeps, preview, previewDeps }));
   } else if (args[0] === "--pages") {
     const { smokeTests } = await import("./test-layers.mjs");
     const suites = sharedUiImpact(process.argv[2], new Set(), new Set(args.slice(1)), true);

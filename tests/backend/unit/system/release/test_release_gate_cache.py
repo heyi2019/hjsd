@@ -2287,6 +2287,8 @@ def test_web_warm_dependencies_and_case_identity(tmp_path, capsys):
     assert business in actual['imports'][business]
     assert style in actual['styles'] and style in actual['styleDeps'][panel]
     assert tooling not in actual['styleDeps']
+    assert set(actual['preview']) == scope['PREVIEW']
+    assert tooling not in actual['previewDeps']
     assert all('/shared/styles/' not in path for path in actual['styles'])
     # 真实 Git 父树，仅未引用的文件可复用，直接读盘和无证据的文件继续补测。
     def git(*args):
@@ -2467,6 +2469,20 @@ def test_web_incremental_preserves_unaffected_files_and_cases(tmp_path, monkeypa
                  externalTests=[second])
     keys = web['frontend_keys']
     original = keys(tree, graph, 'env')[0]
+    assert keys({**tree, web['DAILY_BROWSER']: 'new'}, graph, 'env')[0][first] == original[first]
+    hook = 'frontend/src/shared/hooks/useImagePreview.ts'
+    traced = dict(graph, preview=[hook], previewDeps={first: []})
+    def preview_keys(value, mapping):
+        return keys({**tree, hook: value}, mapping, 'env')[0]
+    assert preview_keys('old', traced)[first] == preview_keys('new', traced)[first]
+    css = 'frontend/src/workbench/artwork/ArtworkPage.css'
+    style_graph = dict(graph, styles=[css], styleDeps={first: []})
+    old_css, new_css = [keys({**tree, css: v}, style_graph, 'env')[0] for v in ('old', 'new')]
+    assert old_css[first] == new_css[first] and old_css[second] != new_css[second]
+    assert keys({**tree, css: 'new'}, dict(style_graph, styleDeps={first: [css]}), 'env')[0][first] != old_css[first]
+    assert preview_keys('old', traced)[second] != preview_keys('new', traced)[second]
+    for mapping in (graph, dict(traced, previewDeps={first: [hook]})):
+        assert preview_keys('old', mapping)[first] != preview_keys('new', mapping)[first]
     changed = {**tree, 'tests/e2e/a.spec.ts': 'new', 'tests/backend/integration/a.py': 'new',
                'tests/config/case_priority.py': 'new', 'docs/README.md': 'new'}
     revised = keys(changed, graph, 'env')[0]
@@ -2530,8 +2546,16 @@ def test_web_incremental_preserves_unaffected_files_and_cases(tmp_path, monkeypa
     assert browser({**prior, spec: 'v1'}) == browser({**current, spec: 'v1'})
     for path in ('scripts/ops/test-e2e-parallel.py', 'frontend/playwright.config.ts', 'backend/app/core/security.py'):
         assert browser({**current, spec: 'v1', path: 'changed'}) != browser({**prior, spec: 'v1'})
-    for path in (runner, reporter, changed):
+    for path in (runner, reporter, changed, web['DAILY_BROWSER'], web['GRAPH_TOOL']):
         assert browser({spec: 'v1', path: 'new'}) == browser({spec: 'v1', path: 'old'})
+    login = 'tests/e2e/settings/auth/auth-login.spec.ts'
+    image = 'frontend/src/customers/wechat/media/WechatMedia.tsx'
+    def preview_browser(value):
+        rows = {('chromium', p): ((p.removeprefix('tests/e2e/'), 1, 1, p), {}) for p in (login, spec)}
+        return web['browser_keys'](_repo.REPO_ROOT, {login: 'login', spec: 'smoke', image: value},
+                                   'env', rows, parts={})
+    old_image, new_image = preview_browser('old'), preview_browser('new')
+    assert {key for key in old_image if old_image[key] != new_image[key]} == {web['digest'](('chromium', spec))}
     before = browser({spec: 'v1'})
     def case_inventory(names):
         chosen = {('chromium', name): (('system/smoke.spec.ts', line, 1, name), {})

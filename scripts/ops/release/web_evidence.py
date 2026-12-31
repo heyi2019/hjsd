@@ -116,7 +116,14 @@ def reader_digest(test, tree, auxiliary, local, fallback):
     return digest(inputs)
 
 
-def frontend_keys(tree, graph, identity):
+DAILY_BROWSER = 'scripts/ops/test_e2e_changed.py'
+GRAPH_TOOL = 'frontend/scripts/testing/shared-ui-impact.mjs'
+PREVIEW_STYLES = {'frontend/src/business/shared/operations/profile-modal.css',
+                  'frontend/src/workbench/artwork/ArtworkPage.css'}
+PREVIEW = {'frontend/src/shared/forms/evidence/EvidencePreview.tsx', 'frontend/src/shared/hooks/useImagePreview.ts'}
+
+
+def frontend_keys(tree, graph, identity, *, legacy=False):
     """依赖图确定静态引用，额外核验读盘和子进程调用。"""
     if not isinstance(graph['externalTests'], list):
         raise ValueError('缺少可校验的读盘清单')
@@ -129,7 +136,11 @@ def frontend_keys(tree, graph, identity):
                  or p.startswith('scripts/ops/release/') and p.endswith('.py')
                  or p in {SELECTOR, 'scripts/ops/local_release.py', 'scripts/ops/release_warmup.py',
                           'frontend/scripts/testing/shared-ui-impact.mjs'}}
-    excluded = local | auxiliary
+    preview = set() if legacy else PREVIEW.intersection(graph.get('preview', ()))
+    if not legacy and DAILY_BROWSER in tree:
+        auxiliary.add(DAILY_BROWSER)
+    styles = set() if legacy else PREVIEW_STYLES.intersection(graph.get('styles', ()))
+    excluded = local | auxiliary | preview | styles
     shared = digest([identity, None, {p: oid for p, oid in tree.items() if p not in excluded}])
     tools = digest({p: tree[p] for p in auxiliary})
     if external:
@@ -154,6 +165,9 @@ def frontend_keys(tree, graph, identity):
                 files.update(f for f in local if f.startswith('tests/frontend/'))
             if p in {SYSTEM_TESTS + 'ui-guards.test.ts', SYSTEM_TESTS + 'test-changed.test.ts'}:
                 files.update(f for f in local if f.startswith('frontend/'))
+        for paths, field in ((preview, 'previewDeps'), (styles, 'styleDeps')):
+            if paths:
+                files = set(files) | paths.intersection(graph.get(field, {}).get(p, paths))
         inputs[p] = [shared, tree[p], digest({d: tree[d] for d in files}), readers.get(p)]
     return {p: digest([p, values]) for p, values in inputs.items()}, inputs
 
@@ -346,9 +360,23 @@ def run_web(cache, module, title, cwd, args, env, runner, check):
              else {p: p for p in keys})
 
     def unaffected_keys():
+        # 升级时只接受按当前候选完整输入重新计算后仍匹配的旧记录。
         if browser:
+            yield browser_keys(root, tree, identity, expected, parts=parts, legacy=True)
+            # 旧版将 Vitest 引用图脚本计入 Playwright 公共键。仅回查该脚本上个对象。
+            try:
+                last = subprocess.check_output(['git', 'log', '--first-parent', '-1', '--format=%H',
+                                                ctx['commit'], '--', GRAPH_TOOL], cwd=root, text=True, timeout=10).strip()
+                if re.fullmatch('[a-f0-9]{40}', last):
+                    old = subprocess.check_output(['git', 'ls-tree', last + '^', '--', GRAPH_TOOL], cwd=root,
+                                                  text=True, stderr=subprocess.DEVNULL, timeout=10).partition('\t')[0]
+                    if old.startswith('100644 blob ') and tree.get(GRAPH_TOOL, '').startswith('100644 blob '):
+                        yield browser_keys(root, {**tree, GRAPH_TOOL: old}, identity, expected, parts=parts, legacy=True)
+            except (OSError, subprocess.SubprocessError):
+                pass
             yield shared_browser_keys(root, ctx['commit'], tree, identity, expected, parts)
         else:
+            yield frontend_keys(tree, data, identity, legacy=True)[0]
             yield style_keys(root, ctx['commit'], tree, identity, data)
         yield scheduling_keys(root, ctx['commit'], tree, identity, data, expected, parts)
 
@@ -431,18 +459,34 @@ def browser_parts(root, tree):
         input=json.dumps(sorted(specs)), text=True, timeout=30))
 
 
-def browser_keys(root, tree, identity, expected, *, fingerprints=None, parts=None):
+def browser_keys(root, tree, identity, expected, *, fingerprints=None, parts=None, legacy=False):
     specs = {p for p in tree if p.startswith('tests/e2e/') and p.endswith('.spec.ts')}
-    select = runpy.run_path(str(root / 'scripts/ops/e2e_test_scope.py'))['select']
+    scope = runpy.run_path(str(root / 'scripts/ops/e2e_test_scope.py'))
+    select = scope['select']
+    # 仅登记预览入口。凭证参与订单、资金和角色授权，作图与工作台还需覆盖工作台跳转。
+    workbench = (scope['SMOKE_SPEC'], scope['TRANSFER'])
+    evidence = (*scope['TRADE_SPECS'], scope['AUTH_SPECS'][1], scope['SMOKE_SPEC'])
+    previews = {
+        **dict.fromkeys(PREVIEW, evidence),
+        'frontend/src/settings/config_center/business_categories/games/CatalogImages.tsx': (scope['SMOKE_SPEC'], scope['ORDER_IMPORT']),
+        'frontend/src/workbench/weibo_publisher/review/WeiboPostPreview.tsx': workbench,
+        'frontend/src/workbench/artwork/ArtworkMedia.tsx': workbench,
+        'frontend/src/workbench/artwork/ArtworkPage.css': workbench,
+        'frontend/src/workbench/artwork/screenshots/ScreenshotEditor.tsx': workbench,
+        'frontend/src/customers/wechat/media/WechatMedia.tsx': (scope['SMOKE_SPEC'],),
+    }
     shared, scoped = {}, {p: {} for p in specs}
     for path, oid in tree.items():
         # 按当前选择器重算业务映射。执行器、配置、规格正文和回调仍独立核验。
+        if not legacy and path in {DAILY_BROWSER, GRAPH_TOOL}:
+            continue
         if (path in specs or path in VITEST_TOOLS or path in AUXILIARY_DOCS or non_runtime(path)
                 or path.startswith(('tests/frontend/', 'docs/testing/', 'tests/backend/unit/system/'))
                 or path in BROWSER_TOOLS):
             continue
         if path.startswith(('backend/app/', 'frontend/src/', 'frontend/H5/')):
-            mode, consumers = select([path], False)
+            mode, consumers = (('selected', previews[path]) if not legacy and path in previews
+                               else select([path], False))
             if mode == 'selected' and set(consumers) <= specs:
                 for spec_path in consumers:
                     scoped[spec_path][path] = oid

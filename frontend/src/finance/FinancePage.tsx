@@ -57,6 +57,7 @@ const ResolveReconciliationModal = preloadablePage(() => import("./reconciliatio
 const PayrollPanel = preloadablePage(() => import("./payroll/PayrollPanel").then(module => ({ default: module.PayrollPanel })));
 
 const desktopLoading = <PageLoading />;
+const capitalLoading = <PageLoading immediate message="正在加载资本收支…" />;
 const mobileLoading = <>
   <div className="ui-table-loading" role="status" aria-label="正在加载资金数据">
     <div className="ui-table-skeleton" aria-hidden="true"><span /><span /><span /></div>
@@ -328,7 +329,7 @@ function FinanceContent({ mobile, active, activeTab, requestedTab, allowed, reso
             children: <Suspense fallback={loadingTab}><CashflowTab active={active && activeTab === "cashflows"} periodDrilldown={detail?.kind === "inflow" || detail?.kind === "outflow"} detailTitle={detailTitle} onLeaveDetail={() => navigate("cashflows")} ctrl={cashflow} periodState={cashflow.cashflowPeriodState} /></Suspense>,
           },
           { key: "studio-operations", label: preloadLabel("工作室运营", StudioExpensePanel.preload), children: <Suspense fallback={loadingTab}><StudioExpensePanel pools={funds.pools} ctrl={studio} periodState={periodState} /></Suspense> },
-          { key: "capital", label: preloadLabel("资本收支", CapitalPanel.preload), children: <Suspense fallback={loadingTab}><CapitalPanel active={active && activeTab === "capital"} periodState={periodState} refreshFunds={funds.reloadFunds} /></Suspense> },
+          { key: "capital", label: preloadLabel("资本收支", CapitalPanel.preload), children: <Suspense fallback={mobile ? loadingTab : capitalLoading}><CapitalPanel active={active && activeTab === "capital"} periodState={periodState} refreshFunds={funds.reloadFunds} /></Suspense> },
           ...(can("payroll.read") ? [{ key: "payroll", label: preloadLabel("工资发放", PayrollPanel.preload), children: <Suspense fallback={mobile ? <H5PayrollLoading /> : loadingTab}>
             <PayrollPanel active={active && activeTab === "payroll"} pools={funds.pools} balances={funds.balances} fundsReady={funds.fundsReady} reloadFunds={funds.reloadFunds} />
           </Suspense> }] : []),

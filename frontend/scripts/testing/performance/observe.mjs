@@ -27,6 +27,7 @@ export function observe({ label, modal, center, phase, click }) {
   const markers = {
     // 哈希已切换时，上一中心仍可能可见。只计客户面板内的业务行或明确空态。
     客户: ".customers-desktop tr.ant-table-row,.customers-desktop .ui-datatable__empty,.h5-customers .h5-card-list[aria-busy=false] .h5-party-row,.h5-customers .h5-empty-state",
+    资本收支: ".ui-stat__value",
     订单台账: ".orders-ledger-actions,.orders-h5-row__customers",
     // 统计卡在重新鉴权时已有占位文字，等工资明细或明确空态出现。
     人员薪资: ".payroll-expense-records,.h5-card-row,.ui-datatable__empty,.h5-empty-state",
@@ -70,7 +71,8 @@ export function observe({ label, modal, center, phase, click }) {
     if (hasContent && !busy) {
       const marker = modal ? "input:not(:disabled):not([readonly]),textarea:not(:disabled):not([readonly])"
         : markers[label] ?? "tr.ant-table-row,.h5-card-row,.ui-stat__value,.ant-empty,.h5-finance-list,.notification__message,.notification-empty,.h5-settings-home__links a,.config-center__content,.settings-record-card,.ant-list-item,.ui-money,.ant-descriptions-item-content,.h5-user-avatar,.ui-datatable__empty,.h5-empty-state,.daily-report__details,.daily-trend,.h5-config-title,.business-dictionary summary,.h5-dictionary-head,.notifications__scroll > .ant-typography,.h5-settings-cards,.h5-menu-item";
-      const data = first(root, marker);
+      // 桌面统计与列表并列。先确认当前页签已挂载资本收支，避免上一页的统计值提前结束计时。
+      const data = label === "资本收支" && !root.querySelector(".finance-capital-ledger") ? null : first(root, marker);
       if (data && (modal || data.innerText.trim() || data.querySelector("button"))) result.data ??= ms;
       const control = modal ? data : first(root, enabled);
       if ((modal || result.data != null) && control && !control.closest('[inert],[aria-busy="true"],[aria-disabled="true"]') &&

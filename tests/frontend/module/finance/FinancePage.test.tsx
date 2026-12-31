@@ -95,6 +95,23 @@ describe("FinancePage：资金总览", () => {
     await waitFor(() => expect(cashflowsApi.list).toHaveBeenCalledTimes(2));
   });
 
+  it("电脑资本收支等待读取时立即显示加载反馈，返回后才显示汇总和空态", async () => {
+    let finish!: () => void;
+    const pending = new Promise<void>(resolve => { finish = resolve; });
+    vi.mocked(reportsApi.capitalLedger).mockImplementation(async () => {
+      await pending;
+      return { IN: { items: [], total: "0.00" }, OUT: { items: [], total: "0.00" } };
+    });
+    renderLight(<MemoryRouter initialEntries={["/funds?tab=capital"]}><FinancePage /></MemoryRouter>, { user: "admin" });
+    await waitFor(() => expect(reportsApi.capitalLedger).toHaveBeenCalledTimes(1));
+    expect(screen.getByText("正在加载资本收支…")).toBeVisible();
+    expect(document.querySelector(".finance-capital-ledger")).toBeNull();
+    await act(async () => finish());
+    expect(await screen.findByText("利润提取")).toBeVisible();
+    expect(screen.queryByText("正在加载资本收支…")).toBeNull();
+    expect(document.querySelector(".ant-tabs-tabpane-active:has(.finance-capital-ledger) .ui-stat__value")).toBeVisible();
+  });
+
   it("手机资本收支等待两类汇总后再显示明细", async () => {
     mobileOverview();
     let finish!: () => void;

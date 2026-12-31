@@ -49,10 +49,10 @@ it("客户中心进入忽略上一中心残留内容和加载中的卡片，只�
     Object.defineProperty(window.HTMLElement.prototype,"innerText",{get(){return this.textContent;}});
     window.HTMLElement.prototype.getClientRects = () => [{}];
     const slot = document.querySelector("main");
-    const sample = html => {
+    const sample = (html, label = "客户") => {
       location.hash = "/workbench";
       slot.innerHTML = '<div class="ui-stat__value">99</div>';
-      observe({label:"客户",center:"客户",phase:"进入",click:false});
+      observe({label,center:label === "客户" ? "客户" : "资金",phase:label === "客户" ? "进入" : "首访",click:false});
       location.hash = "/customers";
       frame();
       slot.innerHTML = html;
@@ -63,11 +63,13 @@ it("客户中心进入忽略上一中心残留内容和加载中的卡片，只�
       sample('<div class="h5-customers"><div class="h5-card-list" aria-busy="true"><div class="h5-party-row">旧值</div></div></div>'),
       sample('<div class="h5-customers"><div class="h5-card-list" aria-busy="false"><div class="h5-party-row">客户</div></div></div>'),
       sample('<div class="customers-desktop"><table><tr class="ant-table-row"><td>客户</td></tr></table></div>'),
-      sample('<div class="customers-desktop"><div class="ui-datatable__empty">暂无客户</div></div>')
+      sample('<div class="customers-desktop"><div class="ui-datatable__empty">暂无客户</div></div>'),
+      sample('<div class="ant-tabs-tabpane-active"><span class="ui-stat__value">旧页汇总</span></div>', "资本收支"),
+      sample('<div class="ant-tabs-tabpane-active"><span class="ui-stat__value">0</span><div class="finance-capital-ledger"></div></div>', "资本收支")
     ]));
   `], {
     cwd: fileURLToPath(new URL("../../../../frontend/scripts/testing/performance/", import.meta.url)),
     encoding: "utf8",
   });
-  expect(JSON.parse(result)).toEqual([false, true, true, true]);
+  expect(JSON.parse(result)).toEqual([false, true, true, true, false, true]);
 });

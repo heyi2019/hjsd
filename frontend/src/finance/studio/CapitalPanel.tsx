@@ -102,7 +102,7 @@ function CapitalLedger({ active, periodState, actions, revision, refresh }: Pick
   }, [enabled, load, query, revision]);
 
   const waitingForLedger = !ledger && !error && !periodState.error;
-  if (!mobile && waitingForLedger) return <PageLoading message="正在加载资本收支…" />;
+  if (!mobile && waitingForLedger) return <PageLoading immediate message="正在加载资本收支…" />;
   const columns: ColumnsType<CapitalFlow> = [
     { key: "flow_no", title: "流水号", dataIndex: "number", render: (number, row) => row.pool_id == null ? number :
       <button type="button" className="funds-detail-link" onClick={() => setRecord(row)}>{number}</button> },

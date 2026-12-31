@@ -1,3 +1,4 @@
+import userEvent from "@testing-library/user-event";
 import { TransferRepairModal } from "@/finance/transfers/TransferRepairModal";
 import * as pagePrefetch from "@/app/pagePrefetch";
 import { ordersApi } from "@/shared/api/orders-api/orders";
@@ -31,7 +32,7 @@ import { previousReportPeriod } from "@/shared/lib/reportPeriod";
 setupFinancePage("standard");
 
 vi.mock("@/shared/api/cashflows.api");
-vi.mock("@/shared/api/attachments.api", () => ({ attachmentsApi: { proofs: async () => [], thumbnail: async () => new Blob([], { type: "image/png" }) } }));
+vi.mock("@/shared/api/attachments.api", () => ({ attachmentsApi: { download: vi.fn(), proofs: async () => [], thumbnail: async () => new Blob([], { type: "image/png" }) } }));
 vi.mock("@/shared/api/customers.api");
 vi.mock("@/shared/api/counterparties.api");
 vi.mock("@/shared/api/deposits.api");
@@ -971,4 +972,29 @@ it("仅有订单登记权限时回看服务端筛出的本人凭证，忽略预�
   expect(await screen.findByTitle("本人.mp4")).toBeEnabled();
   expect(screen.queryByTitle("他人.mp4")).toBeNull();
   expect(proofs).toHaveBeenCalledWith("cashflow", "ZC00084");
+});
+
+it("单击放大的流水凭证返回缩略图，拖动不关闭", async () => {
+  const ui = userEvent.setup();
+  vi.mocked(attachmentsApi.download).mockResolvedValueOnce(new Blob());
+  const original = URL;
+  vi.stubGlobal("URL", class extends original {
+    static createObjectURL() { return "blob:proof"; }
+    static revokeObjectURL() {}
+  });
+  onTestFinished(() => { vi.unstubAllGlobals(); });
+  renderLight(<CashflowProof number="ZC00084" files={[{ id: 84, file_name: "凭证.png" }]} />, { user: "admin" });
+  const button = screen.getByTitle("凭证.png");
+  await ui.click(button);
+  const image = await waitFor(() => {
+    const node = document.querySelector(".ant-image-preview-img");
+    expect(node).toBeVisible();
+    return node!;
+  });
+  await ui.pointer([{ target: image, keys: "[MouseLeft>]", coords: { clientX: 10 } },
+    { target: image, coords: { clientX: 60 } }, { keys: "[/MouseLeft]" }]);
+  expect(image).toBeVisible();
+  await ui.click(image);
+  expect(image).not.toBeInTheDocument();
+  expect(button).toHaveFocus();
 });

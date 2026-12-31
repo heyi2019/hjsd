@@ -1,7 +1,7 @@
 import { LocalActionButton } from "@/shared/ui/LocalActionButton";
 import { EyeOutlined, PlayCircleOutlined, ReloadOutlined } from "@ant-design/icons";
 import { Image, Spin } from "antd";
-import { useEffect, useRef, useState } from "react";
+import { cloneElement, type ImgHTMLAttributes, useEffect, useRef, useState } from "react";
 import { FeatureModal } from "../../shared/ui/modals/FeatureModal";
 import { attachmentsApi } from "../../shared/api/attachments.api";
 import type { OrderAttachment } from "../../shared/api/types/order-events";
@@ -74,6 +74,7 @@ function ProofTiles({ files, label = "凭证" }: { files: ProofFile[]; label?: s
 function ProofTile({ file, label }: { file: ProofFile; label: string }) {
   const video = /\.(mp4|mov|webm)$/i.test(file.file_name);
   const tile = useRef<HTMLSpanElement>(null);
+  const tap = useRef<{ x: number; y: number } | null>(null);
   const [thumb, setThumb] = useState<string>();
   const [preview, setPreview] = useState<string>();
   const action = useAsyncAction();
@@ -106,6 +107,10 @@ function ProofTile({ file, label }: { file: ProofFile; label: string }) {
     if (!session.isCurrent(token)) return;
     setPreview(URL.createObjectURL(blob));
   });
+  const closeImage = () => {
+    setPreview(undefined);
+    tile.current?.querySelector("button")?.focus({ preventScroll: true });
+  };
   return <span ref={tile} className="proof-gallery__tile">
     <button type="button" className="proof-gallery__open"
       aria-label={(video ? "播放" : "放大查看") + label} title={file.file_name}
@@ -118,6 +123,22 @@ function ProofTile({ file, label }: { file: ProofFile; label: string }) {
     {preview && (video ? <FeatureModal presentation="notice" title={file.file_name} open footer={null}
       onCancel={() => setPreview(undefined)}><video controls playsInline src={preview} className="proof-gallery__player" /></FeatureModal>
       : <span hidden><Image src={preview} alt={label} preview={{ visible: true,
-        onVisibleChange: visible => { if (!visible) setPreview(undefined); } }} /></span>)}
+        imageRender: image => cloneElement<ImgHTMLAttributes<HTMLImageElement>>(image, {
+          // 拖动结束也可能产生 click，第二根手指落下时同样取消单击。
+          onPointerDown: event => {
+            tap.current = event.isPrimary && event.button === 0 ? { x: event.clientX, y: event.clientY } : null;
+          },
+          onPointerMove: event => {
+            const start = tap.current;
+            if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) > 8) tap.current = null;
+          },
+          onPointerCancel: () => { tap.current = null; },
+          onClick: event => {
+            event.stopPropagation();
+            if (tap.current || event.detail === 0) closeImage();
+            tap.current = null;
+          },
+        }),
+        onVisibleChange: visible => { if (!visible) closeImage(); } }} /></span>)}
   </span>;
 }

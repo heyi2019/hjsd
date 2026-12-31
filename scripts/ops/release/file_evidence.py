@@ -206,8 +206,8 @@ def run_selected(cache, module, title, cwd, args, env, runner, check, *, verifie
                                   calendar_cases=calendar_cases if case_migrations is not None else None)
         neutral_runtime = evidence['runtime_digest'](
             root, tree, [title, neutral, *identity[2:]]) if neutral else None
-        runtime_aliases = evidence['agent_runtimes'](
-            root, tree, context['commit'], identity, neutral, calendar.get('previous', ()))
+        runtime_aliases = evidence['runtime_aliases'](
+            root, tree, context['commit'], identity, neutral, calendar.get('previous', ()), parent=parent)
         current_runtime = evidence['runtime_digest'](root, tree, identity)
         previous_days = [item for key, aliases in runtime_aliases.items()
                          if key not in {neutral_runtime, current_runtime}

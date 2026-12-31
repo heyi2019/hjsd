@@ -123,6 +123,7 @@ def ci_contract(source):
 
 
 PRIORITY = 'tests/config/case_priority.py'
+SELECTORS = ('tests/config/catalog.py', 'tests/config/change_impact.py')
 
 
 def runtime_inputs(root, tree, identity):
@@ -139,8 +140,9 @@ def runtime_inputs(root, tree, identity):
             common[RUNNER] = ci_contract((root / RUNNER).read_bytes())
         if 'scripts/ops/release/warm_scheduler.py' in tree:
             common['scripts/ops/release/warm_scheduler.py'] = tree['scripts/ops/release/warm_scheduler.py']
-    # 用例分级用于生成清单，不改变 pytest 的执行。导入它的测试仍按实际依赖校验。
-    common.pop(PRIORITY, None)
+    # 清单生成不改变 pytest 的执行。未登记的配置仍是公共输入。
+    for name in (PRIORITY, *SELECTORS):
+        common.pop(name, None)
     common.pop('AGENTS.md', None)
     return common
 
@@ -149,9 +151,14 @@ def runtime_digest(root, tree, identity):
     return digest([identity, runtime_inputs(root, tree, identity)])
 
 
-def agent_runtimes(root, tree, commit, identity, neutral, previous=()):
-    """旧键包含协作规范。仅替换该文档，日历、依赖及命令仍按本轮重算。"""
+def runtime_aliases(root, tree, commit, identity, neutral, previous=(), *, parent=None):
+    """仅重建旧格式的公共输入，命令、环境和每个测试的实际依赖仍须匹配。"""
     common = runtime_inputs(root, tree, identity)
+    # 只使用同一棵树中实际存在的一组配置，不拼接不同版本的文件。
+    snapshots = [tree]
+    if parent and all((p in parent) == (p in tree) for p in SELECTORS):
+        snapshots.append(parent)
+    selectors = [{p: snapshot[p] for p in SELECTORS if p in snapshot} for snapshot in snapshots]
     versions = {tree.get('AGENTS.md')}
     if (root / '.git').exists():
         try:
@@ -168,8 +175,9 @@ def agent_runtimes(root, tree, commit, identity, neutral, previous=()):
         if env is None:
             continue
         current = [identity[0], env, *identity[2:]]
-        result[digest([current, common])] = {
-            digest([current, {**common, 'AGENTS.md': oid}]) for oid in versions if oid}
+        aliases = {digest([current, {**common, 'AGENTS.md': oid}]) for oid in versions if oid}
+        aliases.update(digest([current, {**common, **inputs}]) for inputs in selectors if inputs)
+        result[digest([current, common])] = aliases
     return result
 
 
@@ -767,7 +775,8 @@ def proofs(root, tree, files, identity, neutral=None, reasons=None, *, parent=No
                 dynamic = True
             if not isinstance(node, (ast.Import, ast.ImportFrom)):
                 continue
-            bases = ['', 'backend', 'tests/backend', str(Path(path).parent)]
+            # run_regression 和测试工具把 tests/config 放到 sys.path，支持裸模块导入。
+            bases = ['', 'backend', 'tests/backend', 'tests/config', str(Path(path).parent)]
             if isinstance(node, ast.ImportFrom):
                 if node.level:
                     bases = [str(Path(path).parents[node.level - 1])]
@@ -1299,15 +1308,22 @@ def full_contract_hits(root, tree, commit, keys, identity, neutral, module):
             sources = {p: git('show', f'{rev}:{p}') for p in changed if p.endswith('.py')}
             if gate_test in changed:
                 exclude_changed_scans(candidates, sources[gate_test], (root / gate_test).read_bytes())
-            original = proofs(root, old, candidates, ['后端全量', identity[1], saved['version'], command],
-                              neutral, sources=sources)
+            full_identity = ['后端全量', identity[1], saved['version'], command]
+            original = proofs(root, old, candidates, full_identity, neutral, sources=sources)
+            aliases = runtime_aliases(root, old, rev, full_identity, neutral)
             hits = set()
             for path, expected in original.items():
                 file = cache / 'backend-full-v1' / (digest(path) + '.json')
                 if not file.is_file():
                     continue
                 data = json.loads(file.read_text())
-                if data.get('inputs') == expected and data.get('digest') == digest([path, expected]):
+                recorded = data.get('inputs')
+                if not isinstance(recorded, dict) or data.get('digest') != digest([path, recorded]):
+                    continue
+                runtime = recorded.get('环境或运行配置')
+                if recorded == expected or (
+                        runtime in aliases.get(expected['环境或运行配置'], ())
+                        and recorded == {**expected, '环境或运行配置': runtime}):
                     hits.add(path)
             if hits:
                 print(f'后端专项复用全量来源 {rev[:9]}，逐文件核验通过 {len(hits)} 个', flush=True)

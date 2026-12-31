@@ -1713,11 +1713,11 @@ def test_backend_dependency_proofs_follow_imports_and_fixtures(tmp_path):
     assert previous[one] == current[one] and previous[two] != current[two]
     identity = ['后端全量', 'stable']
     snapshot = {**tree, guide: 'v1'}
-    aliases = evidence['agent_runtimes'](tmp_path, snapshot, 'HEAD', identity, None)
+    aliases = evidence['runtime_aliases'](tmp_path, snapshot, 'HEAD', identity, None)
     stable = evidence['runtime_digest'](tmp_path, snapshot, identity)
     old = evidence['digest']([identity, {**evidence['runtime_inputs'](tmp_path, snapshot, identity), guide: 'v1'}])
     assert aliases[stable] == {old}
-    assert stable not in evidence['agent_runtimes'](tmp_path, snapshot, 'HEAD', ['后端全量', 'changed'], None)
+    assert stable not in evidence['runtime_aliases'](tmp_path, snapshot, 'HEAD', ['后端全量', 'changed'], None)
     (tmp_path / two).write_text('')
 
     priority = 'tests/config/case_priority.py'
@@ -1742,6 +1742,31 @@ def test_backend_dependency_proofs_follow_imports_and_fixtures(tmp_path):
     assert set(evidence['lookup'](tmp_path, current, legacy)) == {one}
     other_env = evidence['legacy_runtimes'](tmp_path, tree, 'HEAD', ['后端全量', 'other'], None)
     assert not evidence['lookup'](tmp_path, current, other_env)
+
+    # 旧公共键迁移时，只有无关文件可复用。裸导入、间接导入和读盘仍须补测。
+    catalog, impact = evidence['SELECTORS']
+    (tmp_path / catalog).write_text('TABLE = {}')
+    (tmp_path / impact).write_text('from catalog import TABLE')
+    parent = {**tree, catalog: 'a', impact: 'b'}
+    candidate = {**parent, catalog: 'next', impact: 'changed'}
+    aliases = evidence['runtime_aliases'](tmp_path, candidate, 'HEAD', identity, 'neutral', parent=parent)
+    runtime = evidence['runtime_digest'](tmp_path, candidate, identity)
+    old = digest([identity, {**old_common, catalog: 'a', impact: 'b'}])
+    assert old in aliases[runtime]
+    assert old not in aliases[evidence['runtime_digest'](tmp_path, candidate, ['后端全量', 'neutral'])]
+    assert digest([identity, {**old_common, catalog: 'a', impact: 'changed'}]) not in aliases[runtime]
+    for content in ('import catalog', 'from change_impact import TABLE',
+                    "def test_load(root): (root / 'tests/config/catalog.py').read_text()"):
+        (tmp_path / two).write_text(content)
+        initial = proofs(tmp_path, parent, {one, two}, identity)
+        updated = proofs(tmp_path, {**parent, catalog: 'next'}, {one, two}, identity)
+        assert initial[one] == updated[one] and initial[two] != updated[two]
+        for name, row in initial.items():
+            inputs = {**row, '环境或运行配置': old}
+            (tmp_path / (digest(name) + '.json')).write_text(json.dumps({
+                'inputs': inputs, 'digest': digest([name, inputs])}))
+        assert set(evidence['lookup'](tmp_path, updated, runtime_aliases=aliases)) == {one}
+    (tmp_path / two).write_text('from tests.config import case_priority')
 
     # 临时仓库的模拟 VERSION 不应随 ERP 升版失效。环境、命令和真实部署输入仍须一致。
     import subprocess

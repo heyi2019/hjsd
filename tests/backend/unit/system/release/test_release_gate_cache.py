@@ -1644,6 +1644,38 @@ def test_failed_selection_retries_only_unproven_files(tmp_path, monkeypatch, ful
     keys[first]['引用依赖'] = 'changed'
     assert not cases['prepare'](tmp_path, case_dir, keys, tmp_path)['reuse']
 
+    # 同文件的两个参数实例独立落盘。任一轨迹损坏时，另一条及来源索引仍可用。
+    keys[first]['引用依赖'] = 'same'
+    plan = cases['prepare'](tmp_path, case_dir, keys, tmp_path)
+    plan['origin'] = 'a' * 40
+    plan['observed'] = {ids[0]: ['route::/api/one'], ids[1]: ['route::/api/two']}
+    cases['save'](cache_module(), plan, ids[:2])
+    assert cases['origins'](case_dir, [first]) == {plan['origin']}
+    assert cases['prepare'](tmp_path, case_dir, keys, tmp_path)['reuse'] == sorted(ids[:2])
+    record = plan['files'][first][0]
+    refs = json.loads(record.read_text())['passed']
+    child = cases['child_path'](record, ids[0], refs[ids[0]]['child'])
+    child.write_text('{}')
+    assert cases['prepare'](tmp_path, case_dir, keys, tmp_path)['reuse'] == [ids[1]]
+    cases['save'](cache_module(), plan, ids[:2])
+    child.unlink()
+    assert cases['prepare'](tmp_path, case_dir, keys, tmp_path)['reuse'] == [ids[1]]
+    cases['save'](cache_module(), plan, [ids[1]])
+    assert cases['prepare'](tmp_path, case_dir, keys, tmp_path)['reuse'] == [ids[1]]
+
+    # 旧版本拒绝访问时也记录路由。即使静态分析允许，真实请求仍否决复用。
+    target = 'tests/backend/integration/test_routes.py'
+    (tmp_path / target).parent.mkdir(parents=True, exist_ok=True)
+    (tmp_path / target).write_text(source)
+    nodes = [node.replace(first, target) for node in ids]
+    before = {target: {'环境或运行配置': 'runtime', '引用依赖': 'old'}}
+    after = {target: {'环境或运行配置': 'runtime', '引用依赖': 'new'}}
+    plan = cases['prepare'](tmp_path, case_dir, before, tmp_path)
+    plan['observed'] = {nodes[0]: ['route::/api/one'], nodes[1]: ['route::/api/two']}
+    cases['save'](cache_module(), plan, nodes)
+    changes = {target: [(before[target], {'test_a', 'test_ab'}, {'route::/api/one'})]}
+    assert cases['prepare'](tmp_path, case_dir, after, tmp_path, changes)['reuse'] == [nodes[1]]
+
 
 def _api_test_source(url=None):
     """为 AST 选测构造源码，不创建客户端或发请求。"""
@@ -1678,6 +1710,14 @@ def test_backend_dependency_proofs_follow_imports_and_fixtures(tmp_path):
         return evidence['calendar_calls'](ast.parse(source), 'backend/app/foo.py')['']
     assert '@true' not in symbols('import sqlalchemy as sa\nvalue = sa.true()')
     assert '@true' in symbols('import sqlalchemy as sa\nsa = other\nvalue = sa.true()')
+    route = (b'from fastapi import APIRouter\nfrom app.settings.auth.session import require_permissions\n'
+             b'router = APIRouter(prefix="/orders")\n@router.post("/{id}/read")\n'
+             b'def read(user=require_permissions("read", "write")): return True')
+    updated = route.replace(b', "write"', b'')
+    assert evidence['permission_delta'](route, updated) == ({'read', 'route::/api/orders/{id}/read'}, set())
+    for modified in (updated.replace(b'True', b'False'), updated.replace(b'/read', b'/save'),
+                     updated.replace(b'"read"', b'grant'), updated.replace(b'post', b'get')):
+        assert evidence['permission_delta'](route, modified) is None
     assert '@true' in symbols('import app.finance.payroll.reading as sa\nvalue = sa.true()')
     route = ('from fastapi import APIRouter, Depends\nrouter = APIRouter()\n'
              '@router.get("/items", response_model=Item)\n'

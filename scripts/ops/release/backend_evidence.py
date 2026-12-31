@@ -570,7 +570,51 @@ def method_changes(before, after):
     return (changes[0] | changed, changes[1]) if changes else None
 
 
-def business_history(root, commit):
+def permission_delta(before, after):
+    """仅用于有轨迹的逐条回查。路由、依赖工厂及函数体须完全相同。"""
+    def split(source):
+        module = ast.parse(source)
+        imports = {(node.module, alias.name) for node in module.body
+                   if isinstance(node, ast.ImportFrom) and not node.level
+                   for alias in node.names if not alias.asname}
+        if not {('fastapi', 'APIRouter'), ('app.settings.auth.session', 'require_permissions')} <= imports:
+            return ast.dump(module), {}
+        prefix = None
+        grants = {}
+        for node in module.body:
+            if isinstance(node, ast.Assign) and len(node.targets) == 1 and ast.unparse(node.targets[0]) == 'router':
+                call = node.value
+                if isinstance(call, ast.Call) and ast.unparse(call.func) == 'APIRouter':
+                    prefix = next((k.value.value for k in call.keywords if k.arg == 'prefix'
+                                   and isinstance(k.value, ast.Constant)), None)
+            if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) or len(node.decorator_list) != 1:
+                continue
+            dec = node.decorator_list[0]
+            if not (isinstance(dec, ast.Call) and ast.unparse(dec.func) == 'router.post'
+                    and len(dec.args) == 1 and isinstance(dec.args[0], ast.Constant)
+                    and isinstance(dec.args[0].value, str) and isinstance(prefix, str) and prefix.startswith('/')):
+                continue
+            for default in node.args.defaults:
+                if (isinstance(default, ast.Call) and ast.unparse(default.func) == 'require_permissions'
+                        and default.args and not default.keywords and all(isinstance(a, ast.Constant)
+                        and isinstance(a.value, str) and a.value for a in default.args)):
+                    key = (node.name, 'route::/api' + prefix + dec.args[0].value)
+                    if key in grants:
+                        raise ValueError('重复授权依赖')
+                    grants[key] = ast.dump(default)
+                    default.args = []
+        return ast.dump(module), grants
+
+    left, old = split(before)
+    right, new = split(after)
+    if left == right and old.keys() == new.keys():
+        changed = [key for key in new if old[key] != new[key]]
+        if len(changed) == 1:
+            return set(changed[0]), set()
+    return None
+
+
+def business_history(root, commit, origins=()):
     """队列可跨多次提交。只取历史业务与夹具对象，不回退其他运行输入。"""
     def git(*args):
         return subprocess.check_output(['git', *args], cwd=root, stderr=subprocess.DEVNULL,
@@ -578,14 +622,23 @@ def business_history(root, commit):
     paths = ['backend/app', ':(glob)tests/backend/**/conftest.py']
     snapshots = []
     try:
-        for rev in git('log', '--first-parent', '-4', '--format=%H', commit, '--', *paths).splitlines():
-            diff = git('diff', '--raw', '--no-abbrev', '--no-renames', '-z', rev + '^', commit, '--', *paths)
+        revisions = git('log', '--first-parent', f'-{EvidenceHistory.limit}', '--format=%H', commit, '--', *paths)
+        bases = []
+        for origin in sorted(set(origins)):
+            if re.fullmatch('[0-9a-f]{40}', origin) and subprocess.run(
+                    ['git', 'merge-base', '--is-ancestor', origin, commit], cwd=root,
+                    stderr=subprocess.DEVNULL, timeout=10).returncode == 0:
+                bases.append(origin)
+        bases.extend(rev + '^' for rev in revisions.splitlines())
+        for base in bases:
+            diff = git('diff', '--raw', '--no-abbrev', '--no-renames', '-z', base, commit, '--', *paths)
             fields = diff.rstrip('\0').split('\0') if diff else []
             prior = {}
             for meta, path in zip(fields[::2], fields[1::2], strict=True):
                 mode, current, old, _, status = meta.split()
                 if (mode, current, status) != (':100644', '100644', 'M'):
-                    return snapshots  # 文件增删或模式变化可能改变导入解析。
+                    prior.clear()  # 本次候选存在增删，无法确定导入解析。
+                    break
                 prior[path] = '100644 blob ' + old
             if prior and prior not in snapshots:
                 snapshots.append(prior)
@@ -886,7 +939,7 @@ def proofs(root, tree, files, identity, neutral=None, reasons=None, *, parent=No
             if fixture:
                 return fixture_delta(old, current)
             changes = changed_functions(old, current, routes=bool(prior))
-            return changes if changes is not None or not prior else method_changes(old, current)
+            return changes if changes is not None or not prior else (method_changes(old, current) or permission_delta(old, current))
         except (KeyError, OSError, SyntaxError, ValueError, subprocess.SubprocessError, RecursionError):
             return None
 
@@ -1217,6 +1270,15 @@ def proofs(root, tree, files, identity, neutral=None, reasons=None, *, parent=No
                 allowed.add(owner)
         return allowed
 
+    def legacy_inputs(path, inputs, prior):
+        group, field = legacy_groups.get(path), '夹具与专项依赖'
+        if '服务端及数据库夹具' in inputs:
+            group, field = server, '服务端及数据库夹具'
+        if performance and group is not None and '动态依赖范围' not in inputs:
+            snapshot = {p: prior.get(p, tree[p]) for p in group}
+            for oid in performance:
+                yield {**inputs, field: digest({**snapshot, PERFORMANCE_SERVER: oid})}
+
     def add_history(path, inputs, environment):
         # 用当前依赖集合和旧对象逐组重建指纹。先匹配通过记录，再展开命中版本的调用图。
         groups = {k: files for k, files in case_inputs.pop(path, {}).items() if k in inputs}
@@ -1231,13 +1293,14 @@ def proofs(root, tree, files, identity, neutral=None, reasons=None, *, parent=No
             for label, group in groups.items():
                 if not affected.isdisjoint(group):
                     previous[label] = digest({p: prior.get(p, tree[p]) for p in group})
-            changes = {('fixture' if p.endswith('/conftest.py') else p) + '::' + name
+            changes = {name if name.startswith('route::') else ('fixture' if p.endswith('/conftest.py') else p) + '::' + name
                        for p in affected for name in delta(p, prior[p])[0] if not name.startswith('!')}
 
             def allowed(*, across_days=False, affected=affected, prior=prior):
                 return unaffected_cases(path, affected, prior=prior, across_days=across_days)
 
-            case_migrations.setdefault(path, []).append((previous, allowed, changes))
+            for candidate in (previous, *legacy_inputs(path, previous, prior)):
+                case_migrations.setdefault(path, []).append((candidate, allowed, changes))
 
     def independent_nodes(path, observed, allowed):
         if callable(allowed):
@@ -1264,18 +1327,11 @@ def proofs(root, tree, files, identity, neutral=None, reasons=None, *, parent=No
         if path in agent_readers:
             inputs['协作规范'] = tree.get('AGENTS.md')
         if performance and migrations is not None:
-            group = legacy_groups.pop(path, None)
-            field = '夹具与专项依赖'
-            if '服务端及数据库夹具' in inputs:
-                group, field = server, '服务端及数据库夹具'
-            if group is not None and '动态依赖范围' not in inputs:
-                snapshot = {p: tree[p] for p in group}
-                for oid in performance:
-                    old = {**inputs, field: digest({**snapshot, PERFORMANCE_SERVER: oid})}
-                    migrations.setdefault(path, []).append(old)
-                    if case_migrations is not None:
-                        case_migrations.setdefault(path, []).append((
-                            {'环境或运行配置': runtime if dated else timeless, **old}, None, set()))
+            for old in legacy_inputs(path, inputs, {}):
+                migrations.setdefault(path, []).append(old)
+                if case_migrations is not None:
+                    case_migrations.setdefault(path, []).append((
+                        {'环境或运行配置': runtime if dated else timeless, **old}, None, set()))
         if case_migrations is not None and path in case_inputs:
             add_history(path, inputs, runtime if dated else timeless)
         if path in enum_aliases and '引用依赖' in inputs:

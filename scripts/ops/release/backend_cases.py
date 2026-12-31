@@ -45,6 +45,39 @@ def signatures(source):
     return digest(ast.dump(parsed)), bodies
 
 
+def origins(folder, files):
+    """来源只用于寻找候选树，不能替代逐项输入校验。"""
+    result = set()
+    for path in files:
+        try:
+            index = json.loads((folder / (digest(path) + '.json')).read_text())
+            origin = index['origin']
+            if isinstance(origin, str) and index['source'] == digest([path, index['digest'], origin]):
+                result.add(origin)
+        except (KeyError, ValueError, TypeError, OSError):
+            continue
+    return result
+
+
+def child_path(record, node, key):
+    return record.with_suffix('') / digest(node) / (key + '.json')
+
+
+def resolve(record, node, row):
+    if not isinstance(row, dict) or 'child' not in row:
+        return row
+    key = row['child']
+    if not isinstance(key, str) or len(key) != 64 or any(c not in '0123456789abcdef' for c in key):
+        return None
+    try:
+        value = json.loads(child_path(record, node, key).read_text())
+        if digest([node, value]) == key:
+            return value
+    except (ValueError, OSError):
+        pass
+    return None
+
+
 def prepare(root, folder, keys, run_dir, migrations=None, runtime_aliases=None, *, calendar_cases=None, previous_days=()):
     work = Path(tempfile.mkdtemp(prefix='backend-cases-', dir=run_dir))
     data, reuse, observed = {}, [], {}
@@ -99,7 +132,8 @@ def prepare(root, folder, keys, run_dir, migrations=None, runtime_aliases=None, 
                         continue
                     for previous, allowed, changed in options:
                         if matches(previous, previous_days):
-                            symbols = {symbol for row in passed.values() if isinstance(row, dict)
+                            symbols = {symbol for node, ref in passed.items()
+                                       if isinstance(row := resolve(record, node, ref), dict)
                                        for symbol in row.get('observed', ()) if isinstance(symbol, str)}
                             historical = callable(allowed)
                             eligible, clocks = analyze(symbols, allowed)
@@ -108,12 +142,20 @@ def prepare(root, folder, keys, run_dir, migrations=None, runtime_aliases=None, 
                             break
                     else:
                         continue
-            for node, signature in passed.items():
+            permission_changed = any(x.startswith('route::') for x in changed)
+            for node, ref in passed.items():
                 file, _, name = node.partition('::')
                 owner = name.split('[', 1)[0]
                 if eligible is not None and owner not in eligible:
                     continue
                 # 旧记录只有签名。新记录额外保存实际进入的业务函数、接口处理函数和夹具。
+                signature = resolve(record, node, ref)
+                if not signature:
+                    continue
+                if permission_changed and (
+                        not isinstance(signature, dict) or not signature.get('observed')
+                        or '/integration/' not in path):
+                    continue
                 if isinstance(signature, dict):
                     symbols = signature['observed']
                     if not isinstance(symbols, list) or changed.intersection(symbols):
@@ -156,7 +198,17 @@ def save(module, plan, passed):
             except (KeyError, TypeError, ValueError, OSError):
                 old = {}
             history = EvidenceHistory('pytest-cases', old)
-            current = {'passed': rows, 'digest': digest([base, rows])}
+            # 先落不可变子记录，最后原子切换索引。旧索引仍指向完整的旧版本。
+            refs = {}
+            for node, value in rows.items():
+                key = digest([node, value])
+                ref = {'child': key}
+                if resolve(record, node, ref) != value:
+                    module.atomic_json(child_path(record, node, key), value)
+                refs[node] = ref
+            current = {'passed': refs, 'digest': digest([base, refs])}
+            if origin := plan.get('origin'):
+                current.update(origin=origin, source=digest([path, current['digest'], origin]))
             version = digest([base, plan['files'][path][2]])
             if old.get('version') and old['version'] != version:
                 history.put(path, old['version'], {'passed': old['passed'], 'digest': old['digest']})

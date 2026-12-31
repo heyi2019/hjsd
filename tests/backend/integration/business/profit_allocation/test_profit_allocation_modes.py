@@ -17,7 +17,6 @@ import pytest
 from sqlalchemy import select
 
 from app.business.inventory.account_create import create_account
-from app.core.errors import Validation
 from app.domain.foundation import AuditLog
 from app.domain.trade_models.installment import Installment
 from app.domain.trade_models.order import Order, OrderEvent

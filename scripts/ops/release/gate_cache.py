@@ -123,7 +123,7 @@ def environment_digests(root: Path, environment: dict, *, diagnostics=None, back
     channels.update({key: environment[key] for key in TOOL_CHANNELS if key in environment})
     legacy = dict(inputs, env={**env, **channels}) if channels else None
     if backend_calendar is not None:
-        # 只给后端文件证据使用。用本机相同环境重算旧键，绝不从缓存读取并信任环境。
+        # 后端及 Web 逐项凭据共用。用本机相同环境重算旧键，绝不从缓存读取并信任环境。
         backend_calendar['neutral'] = digest({k: v for k, v in inputs.items() if k != 'day'})
         backend_calendar['previous'] = [
             digest(dict(snapshot, day=(today - timedelta(days=n)).isoformat()))

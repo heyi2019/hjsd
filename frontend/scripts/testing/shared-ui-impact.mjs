@@ -224,9 +224,71 @@ function readsExternalInputs(text) {
   return /["'](?:node:)?(?:fs|child_process|worker_threads)(?:\/|["'])|\breadFileSync|import\.meta\.glob|\?raw|["'\x60](?:\.\.\/)*(?:docs|scripts\/ops|tests\/backend|scripts\/testing)\//.test(remaining);
 }
 
+// 仅按静态可追踪的依赖允许跨日复用。时间戳用作唯一后缀时不依赖自然日。
+function readsCalendar(text) {
+  let source = text.replace(/\$\{Date\.now\(\)\}/g, "");
+  const suffix = /\bconst\s+suffix\s*=\s*Date\.now\(\);/;
+  if (!/\bsuffix\b/.test(source.replace(suffix, "").replace(/\$\{suffix\}/g, ""))) {
+    source = source.replace(suffix, "");
+  }
+  return /\b(?:Date\s*\.\s*now|today\w*|currentDate\w*|now_second|setSystemTime|setFixedTime|Temporal\.Now)\b/i.test(source)
+    || /\b(?:Date|dayjs|moment)\s*\(\s*\)/.test(source);
+}
+
+function browserCalendar(root, names) {
+  const results = {};
+  const sources = new Map();
+  function source(path) {
+    if (!sources.has(path)) {
+      const file = ts.createSourceFile(path, readFileSync(path, "utf8"), ts.ScriptTarget.Latest);
+      if (file.parseDiagnostics.length) throw Error(path);
+      sources.set(path, file);
+    }
+    return sources.get(path);
+  }
+  for (const name of names) {
+    const main = resolve(root, name);
+    const files = new Set([main]);
+    const lines = [];
+    let unsafe = false;
+    for (const path of files) {
+      const file = source(path);
+      let common = "", offset = 0;
+      function visit(node) {
+        if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
+          const target = node.moduleSpecifier?.text;
+          if (target?.startsWith(".")) {
+            const base = resolve(dirname(path), target);
+            const dep = [base + ".ts", base + ".tsx", resolve(base, "index.ts")].find(p => existsSync(p));
+            if (dep) files.add(dep);
+            else unsafe = true;
+          } else if (target && !target.startsWith("node:") && target !== "@playwright/test") unsafe = true;
+        }
+        if (path === main && ts.isCallExpression(node) && node.expression.getText(file) === "test") {
+          const body = node.arguments.at(-1);
+          if (body && (ts.isArrowFunction(body) || ts.isFunctionExpression(body))) {
+            common += file.text.slice(offset, body.getStart(file));
+            offset = body.end;
+            const line = file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1;
+            if (readsCalendar(body.getText(file))) lines.push(line);
+            return;
+          }
+        }
+        ts.forEachChild(node, visit);
+      }
+      visit(file);
+      if (readsCalendar(common + file.text.slice(offset)) || /\b(?:import|require)\s*\(/.test(file.text)) unsafe = true;
+    }
+    if (!unsafe) results[name] = lines;
+  }
+  return results;
+}
+
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(3);
-  if (args[0] === "--warm-dependencies") {
+  if (args[0] === "--warm-case-calendar") {
+    process.stdout.write(JSON.stringify(browserCalendar(process.argv[2], JSON.parse(readFileSync(0, "utf8")))));
+  } else if (args[0] === "--warm-dependencies") {
     const root = resolve(process.argv[2]);
     const graph = new Map();
     // 未解析的样式导入、运行时读取和动态 mock 不允许缩小样式影响范围。
@@ -235,11 +297,14 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     const broad = new Set();
     const dynamic = new Set();
     const external = new Set();
+    const clocks = new Set(), calendarFree = [], auditReaders = new Set(), auditTests = [];
     for (const [child, parents] of reverseImports(root, unresolved)) {
       const name = relative(root, child);
       if (!graph.has(name)) graph.set(name, []);
       if (/\.tsx?$/.test(child)) {
         const text = readFileSync(child, "utf8");
+        if (readsCalendar(text)) clocks.add(name);
+        if (/\bAUDIT_ACTION_LABEL\b/.test(text) && !name.endsWith("/shared/lib/labels.ts")) auditReaders.add(name);
         if (readsExternalInputs(text)) external.add(name);
         if (/readFileSync|import\.meta\.glob|\.css\?/.test(text)) styleReaders.add(name);
         if (/vi\.(?:doMock|mock|importActual)\s*\(\s*[^"'\s]/.test(text)) dynamic.add(name);
@@ -274,6 +339,8 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     for (const test of JSON.parse(readFileSync(0, "utf8"))) {
       if (!graph.has(test)) throw Error("测试未纳入依赖图 " + test);
       const files = closure([test]);
+      if (![...files, ...setup].some(p => clocks.has(p) || dynamic.has(p))) calendarFree.push(test);
+      if ([...files, ...setup].some(p => auditReaders.has(p))) auditTests.push(test);
       if (sharedReader || [...files].some(file => external.has(file))) externalTests.push(test);
       if (!sharedReader && ![...files].some(p => styleReaders.has(p) || external.has(p) || dynamic.has(p))) {
         styleDeps[test] = styles.filter(p => files.has(p));
@@ -289,7 +356,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
         deps[test] = traced;
       }
     }
-    process.stdout.write(JSON.stringify({ local, deps, imports, externalTests, styles, styleDeps, preview, previewDeps }));
+    process.stdout.write(JSON.stringify({ local, deps, imports, externalTests, calendarFree, auditTests, styles, styleDeps, preview, previewDeps }));
   } else if (args[0] === "--pages") {
     const { smokeTests } = await import("./test-layers.mjs");
     const suites = sharedUiImpact(process.argv[2], new Set(), new Set(args.slice(1)), true);

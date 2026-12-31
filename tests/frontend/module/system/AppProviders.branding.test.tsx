@@ -68,6 +68,9 @@ describe("系统名称与 Logo", () => {
     expect(container.querySelector(".login-brand-mark")).toHaveTextContent("宜");
     expect(container.querySelector("img")).toBeNull();
     fireEvent.focus(window);
+    expect(fetchConfig).toHaveBeenCalledTimes(1);
+    fireEvent.blur(window);
+    fireEvent.focus(window);
     await waitFor(() => expect(document.title).toBe("新工作台"));
     expect(container.querySelector(".app-brand__mark")).toHaveTextContent("新");
     expect(container.querySelector(".login-aside__brand")).toHaveTextContent(/^新工作台$/);

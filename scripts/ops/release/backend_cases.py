@@ -45,9 +45,10 @@ def signatures(source):
     return digest(ast.dump(parsed)), bodies
 
 
-def prepare(root, folder, keys, run_dir, migrations=None):
+def prepare(root, folder, keys, run_dir, migrations=None, runtime_aliases=None, *, calendar_cases=None, previous_days=()):
     work = Path(tempfile.mkdtemp(prefix='backend-cases-', dir=run_dir))
     data, reuse, observed = {}, [], {}
+    calendar_hits = history_hits = 0
     for path, key in keys.items():
         try:
             shared, bodies = signatures((root / path).read_bytes())
@@ -62,7 +63,8 @@ def prepare(root, folder, keys, run_dir, migrations=None):
             passed = old['passed']
             if not isinstance(passed, dict):
                 continue
-            eligible, changed = None, set()
+            eligible, changed, crossed = None, set(), False
+            historical = False
             history = EvidenceHistory('pytest-cases', old)
             if 'base' in old and old['digest'] != digest([old['base'], passed]):
                 continue
@@ -70,12 +72,42 @@ def prepare(root, folder, keys, run_dir, migrations=None):
             if isinstance(archived, dict) and archived.get('digest') == digest([base, archived.get('passed')]):
                 passed = archived['passed']
             elif old['digest'] != digest([base, passed]):
-                for previous, allowed, changed in (migrations or {}).get(path, ()):
-                    if old['digest'] == digest([digest([path, shared, previous]), passed]):
-                        eligible = allowed
+                # 旧凭据没有单独存 base。序列化一次，避免每个候选日期反复编码整份轨迹。
+                signed_base = old.get('base')
+                suffix = None if signed_base else (', ' + json.dumps(passed, sort_keys=True) + ']').encode()
+
+                def matches(previous, variants):
+                    for runtime in variants:
+                        candidate = digest([path, shared, {**previous, '环境或运行配置': runtime}])
+                        if signed_base:
+                            if signed_base == candidate:
+                                return True
+                        elif hashlib.sha256(json.dumps([candidate])[:-1].encode() + suffix).hexdigest() == old['digest']:
+                            return True
+                    return False
+
+                options = [(inputs, None, set()), *(migrations or {}).get(path, ())]
+                for previous, allowed, changed in options:
+                    runtime = previous.get('环境或运行配置')
+                    if matches(previous, [runtime, *(runtime_aliases or {}).get(runtime, ())]):
+                        historical = callable(allowed)
+                        eligible = allowed() if historical else allowed
                         break
                 else:
-                    continue
+                    analyze = (calendar_cases or {}).get(path)
+                    if not analyze:
+                        continue
+                    for previous, allowed, changed in options:
+                        if matches(previous, previous_days):
+                            symbols = {symbol for row in passed.values() if isinstance(row, dict)
+                                       for symbol in row.get('observed', ()) if isinstance(symbol, str)}
+                            historical = callable(allowed)
+                            eligible, clocks = analyze(symbols, allowed)
+                            changed = changed | clocks
+                            crossed = True
+                            break
+                    else:
+                        continue
             for node, signature in passed.items():
                 file, _, name = node.partition('::')
                 owner = name.split('[', 1)[0]
@@ -90,8 +122,14 @@ def prepare(root, folder, keys, run_dir, migrations=None):
                     signature = signature['signature']
                 if file == path and owner and signature == bodies.get(owner, bodies['']):
                     reuse.append(node)
+                    calendar_hits += int(crossed)
+                    history_hits += int(historical)
         except (ValueError, TypeError, KeyError, OSError):
             continue
+    if history_hits:
+        print(f'后端共享业务与夹具按调用核验复用 {history_hits} 条（可与跨日复用重叠）', flush=True)
+    if calendar_hits:
+        print(f'后端文件内跨日复用 {calendar_hits} 条', flush=True)
     reuse.sort()
     (work / 'reuse.json').write_text(json.dumps(reuse))
     return {'work': work, 'files': data, 'reuse': reuse, 'observed': observed}

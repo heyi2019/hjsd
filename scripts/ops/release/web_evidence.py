@@ -343,6 +343,111 @@ def shared_browser_keys(root, commit, tree, identity, expected, parts=None):
         return {}
 
 
+def added_audit_labels(before, after):
+    """只允许给审计字典增加字面量，已有项、其他导出和初始化顺序必须完全相同。"""
+    start = 'export const AUDIT_ACTION_LABEL: Record<string, string> = {'
+    prefix, found, rest = before.partition(start)
+    block, end, suffix = rest.partition('\n};')
+    if not found or not end or not after.startswith(prefix + start) or not after.endswith(end + suffix):
+        return False
+    changed = after[len(prefix + start):-len(end + suffix)]
+    original = block.splitlines()
+    seen = set()
+    for line in changed.splitlines():
+        if not line:
+            continue
+        match = re.fullmatch(r'  ([A-Z][A-Z_0-9]*): "[^"\\]+",', line)
+        if not match or match[1] in seen:
+            return False
+        seen.add(match[1])
+    return len(changed) > len(block) and [s for s in changed.splitlines() if s in original] == original
+
+
+def ancillary_trees(root, commit, tree):
+    """仅回查文档、独立性能入口和审计字典。测试执行脚本和业务依赖仍用当前树。"""
+    package, labels = 'frontend/package.json', 'frontend/src/shared/lib/labels.ts'
+    paths = ['AGENTS.md', '.agents/skills/erp-performance-audit/SKILL.md',
+             'scripts/ops/performance_gate.py', package, labels]
+
+    def git(*args):
+        return subprocess.check_output(['git', *args], cwd=root, text=True, timeout=10,
+                                       stderr=subprocess.DEVNULL)
+
+    for rev in git('log', '--first-parent', '-4', '--format=%H', commit, '--', *paths).splitlines():
+        rows = git('ls-tree', '-z', rev + '^', '--', *paths)
+        old = {p: meta for row in rows.split('\0') if row for meta, p in [row.split('\t', 1)]}
+        changed = {p for p in paths if tree.get(p) != old.get(p)}
+        if not changed or not all(t.get(p, '').startswith('100644 blob ') for t in (tree, old) for p in changed):
+            continue
+        if package in changed:
+            def manifest(ref):
+                value = json.loads(git('show', ref + ':' + package))
+                value['scripts'].pop('perf:install', None)
+                return value
+            if manifest(rev + '^') != manifest(commit):
+                continue
+        if labels in changed and not added_audit_labels(git('show', rev + '^:' + labels), git('show', commit + ':' + labels)):
+            continue
+        yield {**tree, **old}, labels in changed
+
+
+def previous_web_hits(cache, receipt, keys, tree, identity, graph, expected, parts):
+    """用当前环境逐日重算旧键。旧凭据只读，当前轮已有记录时不覆盖失败或撤回结果。"""
+    calendar = getattr(cache, 'backend_calendar', {})
+    if not calendar.get('previous') or receipt.exists():
+        return {}
+    root, browser = cache.root, expected is not None
+    hits = {}
+    try:
+        if browser:
+            specs = sorted({'tests/e2e/' + loc[0] for loc, _ in expected.values()})
+            dates = json.loads(subprocess.check_output(
+                ['node', str(Path(__file__).resolve().parents[3] / GRAPH_TOOL), str(root), '--warm-case-calendar'],
+                cwd=root, input=json.dumps(specs), text=True, timeout=30))
+            eligible = set()
+            for k, (loc, _) in expected.items():
+                spec = 'tests/e2e/' + loc[0]
+                if (spec in dates and loc[1] not in dates[spec]
+                        and str(loc[1]) in parts.get(spec, {}).get('lines', {})):
+                    eligible.add(digest(k))
+        else:
+            eligible = set(graph.get('calendarFree', ())) & graph.get('imports', {}).keys()
+            eligible -= set(graph['externalTests']) - READER_INPUTS.keys()
+        if not eligible:
+            return {}
+        for env in calendar['previous']:
+            prior = [*identity[:2], env, identity[3]]
+            path = receipt.with_name(digest(prior) + '.json')
+            if not path.exists():
+                continue
+            saved = read_results(path)
+            if not saved:
+                return {}
+
+            def match(candidate, allowed):
+                checks = (browser_keys(root, candidate, prior, expected, parts=parts) if browser
+                          else frontend_keys(candidate, graph, prior)[0])
+                for p in allowed & keys.keys() & saved['passed'].keys():
+                    if checks[p] == saved['passed'][p]:
+                        hits[p] = keys[p]
+
+            match(tree, eligible)
+            if (eligible & saved['passed'].keys()) - hits.keys():
+                for candidate, audit in ancillary_trees(root, cache.context['commit'], tree):
+                    allowed = eligible - hits.keys()
+                    if browser and audit:
+                        allowed -= {digest(k) for k, (loc, _) in expected.items()
+                                    if re.search(r'audit|审计|操作日志|ui-matrix', ' '.join(map(str, loc)), re.I)}
+                    if not browser and audit:
+                        allowed -= set(graph.get('auditTests', eligible))
+                    if allowed:
+                        match(candidate, allowed)
+            return hits
+    except (ValueError, OSError, KeyError, TypeError, subprocess.SubprocessError) as error:
+        print(f'跨日记录部分输入无法核验：{error}', flush=True)
+    return hits
+
+
 def run_web(cache, module, title, cwd, args, env, runner, check):
     root, ctx = cache.root, cache.context
     browser = title == '浏览器 E2E'
@@ -419,6 +524,14 @@ def run_web(cache, module, title, cwd, args, env, runner, check):
                         yield style_keys(root, ctx['commit'], tree, identity, data, legacy=legacy, change=change)
         yield scheduling_keys(root, ctx['commit'], tree, identity, data, expected, parts)
 
+    previous = previous_web_hits(cache, receipt, keys, tree, identity, data, expected, parts)
+    if previous:
+        check()
+        with locked(receipt):
+            if not receipt.exists():
+                module.atomic_json(receipt, {'passed': previous, 'digest': digest(previous),
+                                             'inputs': {p: fingerprints[p] for p in previous}})
+                print(f'{title}跨日核验复用 {len(previous)}', flush=True)
     hits = consume(receipt, keys, fingerprints, module=module, browser=browser, paths=paths,
                    unaffected=unaffected_keys)
     label = 'E2E 用例' if browser else title + '文件'

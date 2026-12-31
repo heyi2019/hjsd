@@ -132,11 +132,36 @@ def runtime_inputs(root, tree, identity):
             common['scripts/ops/release/warm_scheduler.py'] = tree['scripts/ops/release/warm_scheduler.py']
     # 用例分级用于生成清单，不改变 pytest 的执行。导入它的测试仍按实际依赖校验。
     common.pop(PRIORITY, None)
+    common.pop('AGENTS.md', None)
     return common
 
 
 def runtime_digest(root, tree, identity):
     return digest([identity, runtime_inputs(root, tree, identity)])
+
+
+def agent_runtimes(root, tree, commit, identity, neutral, previous=()):
+    """旧键包含协作规范。仅替换该文档，日历、依赖及命令仍按本轮重算。"""
+    common = runtime_inputs(root, tree, identity)
+    versions = {tree.get('AGENTS.md')}
+    if (root / '.git').exists():
+        try:
+            rows = subprocess.check_output(
+                ['git', 'log', '--first-parent', '--raw', '--no-abbrev', '--format=', '-4',
+                 commit, '--', 'AGENTS.md'], cwd=root, timeout=10, text=True, stderr=subprocess.DEVNULL)
+            for row in rows.splitlines():
+                if row.startswith(':100644 ') and row.endswith('\tAGENTS.md'):
+                    versions.add('100644 blob ' + row.split()[2])
+        except (OSError, subprocess.SubprocessError):
+            pass
+    result = {}
+    for env in dict.fromkeys([identity[1], neutral, *previous]):
+        if env is None:
+            continue
+        current = [identity[0], env, *identity[2:]]
+        result[digest([current, common])] = {
+            digest([current, {**common, 'AGENTS.md': oid}]) for oid in versions if oid}
+    return result
 
 
 def legacy_runtimes(root, tree, commit, identity, legacy, previous=()):
@@ -411,6 +436,77 @@ def changed_functions(before, after):
     return changed, bindings
 
 
+def method_changes(before, after):
+    """只拆解普通类和数据类。字段、注册、描述符和特殊方法变化仍扩大复测。"""
+    def methods(module):
+        found = {}
+        for cls in module.body:
+            if not isinstance(cls, ast.ClassDef) or cls.bases or cls.keywords:
+                continue
+            if cls.decorator_list and [ast.unparse(d) for d in cls.decorator_list] != ['dataclass']:
+                continue
+            for node in cls.body:
+                if (not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+                        or node.decorator_list or node.name.startswith('__')):
+                    continue
+                key = cls.name, node.name
+                if key in found:
+                    raise ValueError('同名方法无法确定实际绑定')
+                found[key] = node
+        return found
+
+    left, right = ast.parse(before), ast.parse(after)
+    old, new = methods(left), methods(right)
+    if old.keys() != new.keys():
+        return None
+    changed = set()
+    for key, original in old.items():
+        current = new[key]
+        if ast.dump(original) == ast.dump(current):
+            continue
+        # 类名和方法名共同失效。只允许增加简单的、默认 None 的关键字参数。
+        changed.update(key)
+        args = current.args
+        if len(args.kwonlyargs) == len(original.args.kwonlyargs) + 1:
+            default = args.kw_defaults.pop()
+            param = args.kwonlyargs.pop()
+            if not isinstance(default, ast.Constant) or default.value is not None:
+                return None
+            if param.annotation and any(not isinstance(n, (
+                    ast.Name, ast.Load, ast.Constant, ast.Tuple, ast.Subscript, ast.BinOp, ast.BitOr
+            )) for n in ast.walk(param.annotation)):
+                return None
+        original.body = current.body = [ast.Pass()]
+    if not changed:
+        return None
+    changes = changed_functions(ast.unparse(left), ast.unparse(right))
+    return (changes[0] | changed, changes[1]) if changes else None
+
+
+def business_history(root, commit):
+    """队列可跨多次提交。只取历史业务与夹具对象，不回退其他运行输入。"""
+    def git(*args):
+        return subprocess.check_output(['git', *args], cwd=root, stderr=subprocess.DEVNULL,
+                                       timeout=10, text=True)
+    paths = ['backend/app', ':(glob)tests/backend/**/conftest.py']
+    snapshots = []
+    try:
+        for rev in git('log', '--first-parent', '-4', '--format=%H', commit, '--', *paths).splitlines():
+            diff = git('diff', '--raw', '--no-abbrev', '--no-renames', '-z', rev + '^', commit, '--', *paths)
+            fields = diff.rstrip('\0').split('\0') if diff else []
+            prior = {}
+            for meta, path in zip(fields[::2], fields[1::2], strict=True):
+                mode, current, old, _, status = meta.split()
+                if (mode, current, status) != (':100644', '100644', 'M'):
+                    return snapshots  # 文件增删或模式变化可能改变导入解析。
+                prior[path] = '100644 blob ' + old
+            if prior and prior not in snapshots:
+                snapshots.append(prior)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        pass
+    return snapshots
+
+
 def fixture_delta(before, after):
     """只允许具名的普通 pytest 夹具正文变化。签名、注册、钩子及模块代码必须一致。"""
     def split(source):
@@ -436,7 +532,75 @@ def fixture_delta(before, after):
     return {name for name in left if left[name] != right[name]}, set()
 
 
-def proofs(root, tree, files, identity, neutral=None, reasons=None, *, parent=None, migrations=None, case_migrations=None, sources=None):
+ENUM_MODULE = 'backend/app/domain/enums.py'
+
+
+def added_enum_members(before, after):
+    """仅允许 StrEnum 追加同名字符串成员；改值、别名、删除和模块逻辑变动都不折抵。"""
+    previous, current = ast.parse(before), ast.parse(after)
+    if len(previous.body) != len(current.body):
+        return {}
+    names = {}
+    for old, new in zip(previous.body, current.body):
+        if ast.dump(old) == ast.dump(new):
+            continue
+        if not (isinstance(old, ast.ClassDef) and isinstance(new, ast.ClassDef)
+                and [ast.unparse(base) for base in old.bases] == ['StrEnum'] and not old.decorator_list):
+            return {}
+        existing = {n.id for n in ast.walk(old) if isinstance(n, ast.Name)}
+        stable = {stmt.targets[0].id for stmt in old.body if isinstance(stmt, ast.Assign)
+                  and len(stmt.targets) == 1 and isinstance(stmt.targets[0], ast.Name)
+                  and isinstance(stmt.value, ast.Constant) and stmt.value.value == stmt.targets[0].id}
+        # auto()、自定义构造或别名可能使新增成员改变旧值。
+        if any(not (isinstance(stmt, ast.Expr) and isinstance(stmt.value, ast.Constant)
+                    and isinstance(stmt.value.value, str)) and not (
+                isinstance(stmt, ast.Assign) and len(stmt.targets) == 1
+                and isinstance(stmt.targets[0], ast.Name) and stmt.targets[0].id in stable)
+               for stmt in old.body):
+            return {}
+        retained = []
+        for stmt in new.body:
+            if (isinstance(stmt, ast.Assign) and len(stmt.targets) == 1 and isinstance(stmt.targets[0], ast.Name)
+                    and stmt.targets[0].id.isupper() and stmt.targets[0].id not in existing
+                    and isinstance(stmt.value, ast.Constant) and stmt.value.value == stmt.targets[0].id):
+                names[new.name] = stable
+                existing.add(stmt.targets[0].id)
+            else:
+                retained.append(stmt)
+        new.body = retained
+        if ast.dump(old) != ast.dump(new):
+            return {}
+    return names
+
+
+def uses_extended_enum(source, extensions):
+    """只读取既有成员不受追加影响。枚举遍历、动态访问和整模块导入保留校验。"""
+    parsed = ast.parse(source)
+    bindings = dict(extensions)
+    for node in ast.walk(parsed):
+        if isinstance(node, ast.ImportFrom):
+            for alias in node.names:
+                if alias.name in ('*', 'enums'):
+                    return True
+                if alias.name in extensions:
+                    bindings[alias.asname or alias.name] = extensions[alias.name]
+        if isinstance(node, ast.Import) and any(a.name == 'app.domain.enums' for a in node.names):
+            return True
+    direct = {node.value for node in ast.walk(parsed)
+              if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name)
+              and node.attr in bindings.get(node.value.id, ())}
+    for node in ast.walk(parsed):
+        if isinstance(node, ast.Name) and node.id in bindings and node not in direct:
+            return True
+        if isinstance(node, ast.Attribute) and node.attr in extensions:
+            return True
+        if isinstance(node, ast.Constant) and isinstance(node.value, str) and any(
+                name in node.value for name in extensions):
+            return True
+    return False
+
+
+def proofs(root, tree, files, identity, neutral=None, reasons=None, *, parent=None, migrations=None, case_migrations=None, sources=None, calendar_cases=None, history=()):
     full = identity[0] == '后端全量'
     runtime = runtime_digest(root, tree, identity)
     timeless = runtime_digest(root, tree, [identity[0], neutral, *identity[2:]]) if neutral else runtime
@@ -444,6 +608,9 @@ def proofs(root, tree, files, identity, neutral=None, reasons=None, *, parent=No
     clients, routes, links = {}, {}, {}
     reexports = {}
     resolved_dynamic = set()
+    agent_sources, agent_readers = set(), set()
+    case_inputs = {}
+    clock_symbols = set()
 
     foundation = {p for p in tree if p.startswith(('backend/app/core/', 'backend/app/domain/'))}
     server = {p for p in tree if p.startswith(('backend/', 'tests/backend/integration/shared/'))}
@@ -474,9 +641,15 @@ def proofs(root, tree, files, identity, neutral=None, reasons=None, *, parent=No
 
     @lru_cache(None)
     def imports(path):
-        parsed = ast.parse(sources[path] if sources and path in sources else (root / path).read_bytes())
+        source = sources[path] if sources and path in sources else (root / path).read_bytes()
+        if (b'AGENTS.md' if isinstance(source, bytes) else 'AGENTS.md') in source:
+            agent_sources.add(path)
+        parsed = ast.parse(source)
         if neutral:
             calls[path] = calendar_calls(parsed, path)
+            if calendar_cases is not None and path.startswith('backend/app/'):
+                clock_symbols.update(path + '::' + owner for owner, refs in calls[path].items()
+                                     if '<clock>' in refs)
             if path.startswith('tests/') and Path(path).name != 'conftest.py':
                 if any(isinstance(n, ast.arg) and n.arg in ('client', 'seeded_client', 'app')
                        or isinstance(n, ast.Call) and getattr(n.func, 'attr', '') == 'getfixturevalue'
@@ -608,23 +781,26 @@ def proofs(root, tree, files, identity, neutral=None, reasons=None, *, parent=No
         return digest(tree)
 
     @lru_cache(None)
-    def delta(item):
+    def delta(item, prior=None):
         fixture = item.startswith('tests/backend/') and item.endswith('/conftest.py')
         if not fixture and (not item.startswith('backend/app/') or not item.endswith('.py') or item in foundation):
             return None
         try:
-            mode, kind, oid = parent[item].split()
+            mode, kind, oid = (prior or parent[item]).split()
             if mode != '100644' or kind != 'blob' or not tree[item].startswith('100644 blob '):
                 return None
             old = subprocess.check_output(['git', 'cat-file', 'blob', oid], cwd=root,
                                           stderr=subprocess.DEVNULL, timeout=5)
-            compare = fixture_delta if fixture else changed_functions
-            return compare(old, (root / item).read_bytes())
+            current = (root / item).read_bytes()
+            if fixture:
+                return fixture_delta(old, current)
+            changes = changed_functions(old, current)
+            return changes if changes is not None or not prior else method_changes(old, current)
         except (KeyError, OSError, SyntaxError, ValueError, subprocess.SubprocessError, RecursionError):
             return None
 
-    def untouched(item, used):
-        changes = delta(item)
+    def untouched(item, used, prior=None):
+        changes = delta(item, prior)
         if changes is None:
             return False
         functions, bindings = changes
@@ -638,6 +814,30 @@ def proofs(root, tree, files, identity, neutral=None, reasons=None, *, parent=No
         return {('fixture' if item.endswith('/conftest.py') else item) + '::' + name
                 for item in affected for name in delta(item)[0] if not name.startswith('!')}
 
+    @lru_cache(None)
+    def enum_extensions():
+        if not parent or not parent.get(ENUM_MODULE, '').startswith('100644 blob '):
+            return set()
+        if tree.get(ENUM_MODULE) == parent[ENUM_MODULE] or not tree.get(ENUM_MODULE, '').startswith('100644 blob '):
+            return set()
+        try:
+            original = subprocess.check_output(['git', 'cat-file', 'blob', parent[ENUM_MODULE].split()[2]],
+                                               cwd=root, stderr=subprocess.DEVNULL, timeout=5)
+            return added_enum_members(original, (root / ENUM_MODULE).read_bytes())
+        except (OSError, ValueError, SyntaxError, subprocess.SubprocessError):
+            return set()
+
+    @lru_cache(None)
+    def consumes_enum(item):
+        if item == ENUM_MODULE or not item.endswith('.py'):
+            return False
+        source = (root / item).read_text()
+        if not any(name in source for name in enum_extensions()) and 'enum' not in source and '*' not in source:
+            return False
+        return uses_extended_enum(source, enum_extensions())
+
+    enum_aliases = {}
+
     def dependencies(path, used, environment):
         test = Path(path)
         scope = CONTRACTS.get(test.name) if test.parent.as_posix() == 'tests/backend/unit/system/release' else None
@@ -650,9 +850,9 @@ def proofs(root, tree, files, identity, neutral=None, reasons=None, *, parent=No
         was_dynamic = False
         selected = {p for p in tree if p.startswith(scope)} if scope else set()
         pending = [path]
-        for parent in test.parents:
+        for directory in test.parents:
             for name in ('conftest.py', '__init__.py'):
-                fixture = str(parent / name)
+                fixture = str(directory / name)
                 if fixture in tree:
                     if fixture == 'tests/backend/conftest.py':
                         # 公共夹具注册整个 API。使用数据库或客户端时扩大校验，其余只核对夹具及基础环境。
@@ -680,8 +880,20 @@ def proofs(root, tree, files, identity, neutral=None, reasons=None, *, parent=No
                     return {'动态依赖范围': broad()}
                 was_dynamic = True
             pending.extend(refs - seen)
+        if seen & agent_sources:
+            agent_readers.add(path)
         static = (selected | seen) - {path}
         result = {'引用依赖': digest({p: tree[p] for p in static})}
+        if history and not (scope or system or was_dynamic):
+            case_inputs[path] = {'引用依赖': static, '服务端及数据库夹具': server}
+        # 仅回查公共枚举的旧对象。其余输入仍取当前树，数据库、整表遍历与未解析动态调用保留校验。
+        if (migrations is not None and not uses_server and (not was_dynamic or extra)
+                and ENUM_MODULE in static and enum_extensions()
+                and not any(consumes_enum(item) for item in seen | (static - foundation))
+                and not (extra and any(consumes_enum(p) for p in tree if p.startswith(extra)))):
+            prior = {p: tree[p] for p in static}
+            prior[ENUM_MODULE] = parent[ENUM_MODULE]
+            enum_aliases[path] = digest(prior)
         if scope or (not uses_server and not system and not was_dynamic and migrations is None):
             return result
         if uses_server:
@@ -771,6 +983,8 @@ def proofs(root, tree, files, identity, neutral=None, reasons=None, *, parent=No
                 migrations.setdefault(path, []).append(old)
         if uses_server:
             result.pop('服务端及数据库夹具')
+        if extra_inputs and path in case_inputs:
+            case_inputs[path]['夹具与专项依赖'] = extra_inputs
         if extra_inputs:
             result['夹具与专项依赖'] = digest({p: tree[p] for p in extra_inputs})
         return result
@@ -857,7 +1071,7 @@ def proofs(root, tree, files, identity, neutral=None, reasons=None, *, parent=No
             return True, None
         return dated, None if '<dynamic>' in reached else reached
 
-    def unaffected_cases(path, affected):
+    def unaffected_cases(path, affected, *, across_days=False, prior=None):
         # 只在父树的普通函数变更命中本文件时细分。保留模块、类、钩子和夹具入口。
         parsed = ast.parse((root / path).read_bytes())
         entries = {}
@@ -901,16 +1115,64 @@ def proofs(root, tree, files, identity, neutral=None, reasons=None, *, parent=No
                 shared.add(':shared:' + name)
         allowed = set()
         for owner in entries:
-            _, used = trace(path, shared | {':' + owner}, requests)
-            if used is not None and all(untouched(item, used) for item in affected):
+            dated, used = trace(path, shared | {':' + owner}, requests)
+            if across_days and dated:
+                continue
+            if used is not None and all(untouched(item, used, (prior or {}).get(item)) for item in affected):
                 allowed.add(owner)
         return allowed
+
+    def add_history(path, inputs, environment):
+        # 用当前依赖集合和旧对象逐组重建指纹。先匹配通过记录，再展开命中版本的调用图。
+        groups = {k: files for k, files in case_inputs.pop(path, {}).items() if k in inputs}
+        if not groups or '动态依赖范围' in inputs:
+            return
+        for prior in history:
+            affected = {p for p in prior if any(p in group for group in groups.values())}
+            if not affected or any(p not in tree or (p in fixture_files and not p.endswith('/conftest.py'))
+                                   or not delta(p, prior[p]) for p in affected):
+                continue
+            previous = {'环境或运行配置': environment, **inputs}
+            for label, group in groups.items():
+                if not affected.isdisjoint(group):
+                    previous[label] = digest({p: prior.get(p, tree[p]) for p in group})
+            changes = {('fixture' if p.endswith('/conftest.py') else p) + '::' + name
+                       for p in affected for name in delta(p, prior[p])[0] if not name.startswith('!')}
+
+            def allowed(*, across_days=False, affected=affected, prior=prior):
+                return unaffected_cases(path, affected, prior=prior, across_days=across_days)
+
+            case_migrations.setdefault(path, []).append((previous, allowed, changes))
+
+    def independent_nodes(path, observed, allowed):
+        if callable(allowed):
+            safe = allowed(across_days=True)
+        else:
+            safe = unaffected_cases(path, (), across_days=True)
+            if allowed is not None:
+                safe &= allowed
+        # 旧轨迹只能否决静态结论。补齐动态调用实际进入、但静态导入图未展开的模块。
+        for symbol in observed:
+            item = symbol.partition('::')[0]
+            if item.startswith('backend/app/') and item.endswith('.py') and item in tree:
+                imports(item)
+        return safe, clock_symbols
 
     result = {}
     for path in sorted(files):
         dated, reached = trace(path) if neutral else (True, None)
-        result[path] = {'环境或运行配置': runtime if dated else timeless,
-                        '测试文件': tree[path], **dependencies(path, reached, runtime if dated else timeless)}
+        inputs = dependencies(path, reached, runtime if dated else timeless)
+        # 延迟到旧记录精确匹配不同自然日时再做逐条追踪。同日命中不展开用例图。
+        if calendar_cases is not None and neutral and dated and not (
+                {'跨目录契约输入', '动态依赖范围'} & inputs.keys()):
+            calendar_cases[path] = lambda observed, allowed=None, item=path: independent_nodes(item, observed, allowed)
+        if path in agent_readers:
+            inputs['协作规范'] = tree.get('AGENTS.md')
+        if case_migrations is not None and path in case_inputs:
+            add_history(path, inputs, runtime if dated else timeless)
+        if path in enum_aliases and '引用依赖' in inputs:
+            migrations.setdefault(path, []).append({**inputs, '引用依赖': enum_aliases[path]})
+        result[path] = {'环境或运行配置': runtime if dated else timeless, '测试文件': tree[path], **inputs}
     return result
 
 
@@ -1010,7 +1272,7 @@ def release_aliases(root, tree, commit, keys, identity, neutral, receipt, *, rel
     return aliases
 
 
-def lookup(folder, keys, legacy_runtimes=(), *, neutral_runtime=None, past=(), day_reasons=None, migrations=None, misses=None, aliases=None):
+def lookup(folder, keys, legacy_runtimes=(), *, neutral_runtime=None, past=(), day_reasons=None, migrations=None, misses=None, aliases=None, runtime_aliases=None):
     hits, reasons = {}, Counter()
     restored = 0
     for name, key in keys.items():
@@ -1046,7 +1308,7 @@ def lookup(folder, keys, legacy_runtimes=(), *, neutral_runtime=None, past=(), d
                     if (isinstance(inputs, dict) and inputs.get('环境或运行配置') == target
                             and saved['digest'] == digest([name, inputs])):
                         previous, runtime = inputs, target
-            compatible = runtime in legacy_runtimes
+            compatible = runtime in legacy_runtimes or runtime in (runtime_aliases or {}).get(target, ())
             if runtime in past:
                 if key['环境或运行配置'] == neutral_runtime:
                     compatible = True

@@ -226,7 +226,7 @@ def run_selected(cache, module, title, cwd, args, env, runner, check, *, verifie
         try:
             calendar = getattr(cache, 'backend_calendar', {})
             neutral = calendar.get('neutral')
-            day_reasons, migrations = {}, {}
+            day_reasons, migrations, calendar_cases = {}, {}, {}
             case_migrations = {} if env.get('HEIJIN_COMMIT_WARMUP') == '1' else None
             parent = None
             if neutral and folder.is_dir() and (root / '.git').exists():
@@ -237,10 +237,19 @@ def run_selected(cache, module, title, cwd, args, env, runner, check, *, verifie
                               for meta, p in [row.split('\t', 1)]}
                 except (OSError, UnicodeError, subprocess.SubprocessError):
                     pass  # 首次提交和浅检出只核对当前树。
-            keys = evidence['proofs'](root, tree, files, identity, neutral, day_reasons,
-                                      parent=parent, migrations=migrations, case_migrations=case_migrations)
+            history = (evidence['business_history'](root, context['commit'])
+                       if parent and case_migrations is not None else ())
+            keys = evidence['proofs'](root, tree, files, identity, neutral, day_reasons, history=history,
+                                      parent=parent, migrations=migrations, case_migrations=case_migrations,
+                                      calendar_cases=calendar_cases if case_migrations is not None else None)
             neutral_runtime = evidence['runtime_digest'](
                 root, tree, [title, neutral, *identity[2:]]) if neutral else None
+            runtime_aliases = evidence['agent_runtimes'](
+                root, tree, context['commit'], identity, neutral, calendar.get('previous', ()))
+            current_runtime = evidence['runtime_digest'](root, tree, identity)
+            previous_days = [item for key, aliases in runtime_aliases.items()
+                             if key not in {neutral_runtime, current_runtime}
+                             for item in (key, *aliases)]
             legacy = getattr(cache, 'legacy_environment', None)
             legacy_runtimes = evidence['legacy_runtimes'](
                 root, tree, context['commit'], identity, legacy) if folder.is_dir() else set()
@@ -259,7 +268,7 @@ def run_selected(cache, module, title, cwd, args, env, runner, check, *, verifie
                                                module.warm_receipt, release_sha=env.get('E2E_RELEASE_SHA'))
 
         hits = evidence['lookup'](folder, keys, legacy_runtimes, neutral_runtime=neutral_runtime,
-                                  aliases=release_aliases,
+                                  aliases=release_aliases, runtime_aliases=runtime_aliases,
                                   past=past, day_reasons=day_reasons, migrations=migrations, misses=misses)
         report_sections('后端文件', {p: p for p in files}, hits, misses)
         if (legacy_runtimes or past) and hits:
@@ -314,7 +323,10 @@ def run_selected(cache, module, title, cwd, args, env, runner, check, *, verifie
         if env.get('HEIJIN_COMMIT_WARMUP') == '1':
             cases = runpy.run_path(str(Path(__file__).with_name('backend_cases.py')), run_name='warm_backend_cases')
             case_plan = cases['prepare'](root, folder.with_name(folder.name + '-cases-v1'),
-                                         {p: keys[p] for p in files - hits.keys()}, cache.run_dir, case_migrations)
+                                         {p: keys[p] for p in files - hits.keys()}, cache.run_dir, case_migrations, runtime_aliases,
+                                         calendar_cases=calendar_cases, previous_days=previous_days)
+            calendar_cases.clear()  # 释放只在交接核验时需要的调用图。
+            case_migrations.clear()
             env = dict(env, HEIJIN_CASE_PLAN=str(case_plan['work']),
                        PYTHONPATH=os.pathsep.join(filter(None, (
                            str(Path(__file__).resolve().parent), env.get('PYTHONPATH')))))

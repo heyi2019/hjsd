@@ -1691,6 +1691,21 @@ def test_backend_dependency_proofs_follow_imports_and_fixtures(tmp_path):
     assert updated[one] != original[one] and updated[two] == original[two]
     assert all(keys({fixture: 'changed'})[p] != original[p] for p in (one, two))
 
+    # 协作规范只影响真实读者，旧格式运行指纹迁移仍要求环境和入口相同。
+    guide = 'AGENTS.md'
+    (tmp_path / two).write_text('GUIDE = "AGENTS.md"')
+    previous = keys({guide: 'v1'})
+    current = keys({guide: 'v2'})
+    assert previous[one] == current[one] and previous[two] != current[two]
+    identity = ['后端全量', 'stable']
+    snapshot = {**tree, guide: 'v1'}
+    aliases = evidence['agent_runtimes'](tmp_path, snapshot, 'HEAD', identity, None)
+    stable = evidence['runtime_digest'](tmp_path, snapshot, identity)
+    old = evidence['digest']([identity, {**evidence['runtime_inputs'](tmp_path, snapshot, identity), guide: 'v1'}])
+    assert aliases[stable] == {old}
+    assert stable not in evidence['agent_runtimes'](tmp_path, snapshot, 'HEAD', ['后端全量', 'changed'], None)
+    (tmp_path / two).write_text('')
+
     priority = 'tests/config/case_priority.py'
     (tmp_path / priority).parent.mkdir(parents=True, exist_ok=True)
     (tmp_path / priority).write_text('CASE_OVERRIDES = {}')
@@ -1803,6 +1818,43 @@ def period(id): return date.today()
     for route, sensitive in [('fixed', False), ('period', True), ('unknown', True)]:
         (tmp_path / two).write_text(_api_test_source(f'/api/{route}/{{id}}'))
         assert (day_keys(today)[two] != day_keys(yesterday)[two]) == sensitive
+    # 混合文件按节点核验。当前日期、动态 URL、未通过节点和不同环境均不能抵扣。
+    day_cases = runpy.run_path(str(_repo.REPO_ROOT / 'scripts/ops/release/backend_cases.py'))
+    day_folder = tmp_path / 'day-cases'
+    (tmp_path / two).write_text("""
+def test_static(): pass
+def test_clock(): return date.today()
+def test_fixed(client): client.get('/api/fixed/1')
+def test_period(client): client.get('/api/period/1')
+def test_unknown(client, path): client.get(path)
+def test_failed(): pass
+""")
+    day_paths = [two + '::test_' + name for name in ('static', 'clock', 'fixed', 'period', 'unknown', 'failed')]
+    def by_day(day, callbacks):
+        return proofs(tmp_path, tree, {two}, ['后端全量', day], calendar['neutral'], calendar_cases=callbacks)
+    earlier = by_day(yesterday, {})
+    saved_plan = day_cases['prepare'](tmp_path, day_folder, earlier, tmp_path)
+    day_cases['save'](cache_module(), saved_plan, day_paths[:-1])
+    callbacks = {}
+    new_day = by_day(today, callbacks)
+    def across(previous):
+        return day_cases['prepare'](tmp_path, day_folder, new_day, tmp_path, calendar_cases=callbacks,
+                                    previous_days=previous)['reuse']
+    assert across([earlier[two]['环境或运行配置']]) == sorted([day_paths[0], day_paths[2]])
+    assert not across(['changed'])
+    assert not across([])
+    record = saved_plan['files'][two][0]
+    ledger = json.loads(record.read_text())
+    record.write_text(json.dumps({k: ledger[k] for k in ('digest', 'passed')}))
+    assert across([earlier[two]['环境或运行配置']]) == sorted([day_paths[0], day_paths[2]])
+    saved_plan['observed'][day_paths[0]] = [source + '::period']
+    day_cases['save'](cache_module(), saved_plan, day_paths[:-1])
+    assert across([earlier[two]['环境或运行配置']]) == [day_paths[2]]
+    (tmp_path / fixture).write_text('@pytest.fixture(autouse=True)\ndef global_day(): return date.today()')
+    guarded = {}
+    by_day(today, guarded)
+    assert guarded[two](set())[0] == set()
+    (tmp_path / fixture).write_text('')
     (tmp_path / two).write_text(tree[two])
     (tmp_path / source).write_text('')
     # DB 夹具保留种子和模型；只有请求该路由的文件需要随处理函数失效。
@@ -1836,12 +1888,33 @@ def period(id): return date.today()
     assert migrate({source: 'route2'}) == {one}
 
     # 从真实 Git 对象核对公共函数改动。覆盖别名、间接调用、装饰器和模块初始化。
-    import subprocess
     subprocess.run(['git', 'init', '-q'], cwd=tmp_path, check=True)
     def blob(text):
         sha = subprocess.check_output(['git', 'hash-object', '-w', '--stdin'], cwd=tmp_path,
                                       input=text, text=True).strip()
         return '100644 blob ' + sha
+
+    enum_path = evidence['ENUM_MODULE']
+    enum_file = tmp_path / enum_path
+    enum_file.parent.mkdir(parents=True, exist_ok=True)
+    original_enum = 'from enum import StrEnum\nclass Action(StrEnum):\n    READ = "READ"\n'
+    added_enum = original_enum + '    WRITE = "WRITE"\n'
+    enum_file.write_text(added_enum)
+    prior = {enum_path: blob(original_enum), fixture: 'fixture', one: 'plain', two: 'consumer'}
+    (tmp_path / one).write_text('def test_plain(): assert True')
+    (tmp_path / two).write_text('from app.domain.enums import Action as A\ndef test_enum(): assert list(A)')
+    current_enum = {**prior, enum_path: blob(added_enum), 'backend/app/other.py': 'new'}
+    candidates = {}
+    proofs(tmp_path, current_enum, {one, two}, identity, parent=prior, migrations=candidates)
+    assert candidates.get(one) and not candidates.get(two)
+    extensions = evidence['added_enum_members'](original_enum, added_enum)
+    consumes = evidence['uses_extended_enum']
+    assert not consumes('from app.domain.enums import Action as A\nvalue = A.READ', extensions)
+    for expression in ('list(A)', 'A.WRITE', 'getattr(A, key)', 'A.__members__'):
+        assert consumes('from app.domain.enums import Action as A\nvalue = ' + expression, extensions)
+    for unsafe in (original_enum.replace('"READ"', '"OTHER"'), added_enum + '    ALIAS = "READ"\n',
+                   added_enum + 'print(Action)\n'):
+        assert not evidence['added_enum_members'](original_enum, unsafe)
 
     # 仅接受原有 functools.cache 的函数正文变化，拒绝同名装饰器、重绑定和签名变更。
     cached = b'from functools import cache\n@cache\ndef lookup(x): return x\n'
@@ -1978,6 +2051,39 @@ def affected(): return read()
            migrations={}, case_migrations=partial)
     assert partial[one][0][1] == {'test_free'}
     assert evidence['fixture_delta'](before_fixture, updated_fixture.replace(b'fixture()', b'fixture(autouse=True)')) is None
+    # 交接跨过调度提交，历史夹具变化只能抵扣未使用它的节点。实际运行轨迹仍可否决。
+    history_folder = tmp_path / 'history-cases'
+    old_plan = cases['prepare'](tmp_path, history_folder, {one: old_keys[one]}, tmp_path)
+    nodes = [one + '::test_uses', one + '::test_free']
+    cases['save'](cache_module(), old_plan, nodes)
+    def historical_reuse(previous, candidate):
+        changes = {}
+        current = proofs(tmp_path, candidate, {one}, identity, calendar['neutral'],
+                         parent=candidate, migrations={}, case_migrations=changes, history=[previous])
+        return cases['prepare'](tmp_path, history_folder, current, tmp_path, changes)['reuse']
+    assert historical_reuse({fixture: old_tree[fixture]}, new_tree) == nodes[1:]
+    old_plan['observed'][nodes[1]] = ['fixture::shared']
+    cases['save'](cache_module(), old_plan, nodes)
+    assert not historical_reuse({fixture: old_tree[fixture]}, new_tree)
+    # 模块中的方法和无关函数独立判定，类注册和字段变化不得缩小影响。
+    original_module = 'class Prices:\n    def quote(self): return 1\ndef fixed(): return 2\n'
+    modified = original_module.replace('quote(self): return 1', 'quote(self, *, lock=None): return 3')
+    assert evidence['method_changes'](original_module, modified)[0] == {'Prices', 'quote'}
+    assert evidence['method_changes'](original_module, modified.replace('class Prices:', '@register\nclass Prices:')) is None
+    assert evidence['method_changes'](original_module, modified.replace('class Prices:', 'class Prices:\n    flags = {}')) is None
+    (tmp_path / one).write_text('from app.source import Prices, fixed\ndef test_uses(): Prices().quote()\ndef test_free(): fixed()')
+    (tmp_path / source).write_text(original_module)
+    previous_tree = {**new_tree, source: blob(original_module)}
+    before = proofs(tmp_path, previous_tree, {one}, identity, calendar['neutral'])
+    old_plan = cases['prepare'](tmp_path, history_folder, before, tmp_path)
+    cases['save'](cache_module(), old_plan, nodes)
+    (tmp_path / source).write_text(modified)
+    candidate = {**new_tree, source: blob(modified)}
+    assert historical_reuse({source: previous_tree[source]}, candidate) == nodes[1:]
+    old_plan['observed'][nodes[1]] = [source + '::quote']
+    cases['save'](cache_module(), old_plan, nodes)
+    assert not historical_reuse({source: previous_tree[source]}, candidate)
+    (tmp_path / source).write_text('router = APIRouter()\n@router.get("/fixed")\ndef fixed(): return 1')
     (tmp_path / one).write_text("def test_load(): import_module('app.source')")
     assert scoped({unrelated: 'other2'})[one] == scoped({})[one]
     assert scoped({source: 'route2'})[one] != scoped({})[one]
@@ -2595,6 +2701,44 @@ def test_web_incremental_preserves_unaffected_files_and_cases(tmp_path, monkeypa
     keys = web['frontend_keys']
     original = keys(tree, graph, 'env')[0]
     assert keys({**tree, web['DAILY_BROWSER']: 'new'}, graph, 'env')[0][first] == original[first]
+    from types import SimpleNamespace
+    calendar_graph = dict(graph, imports=graph['deps'], externalTests=[], calendarFree=[first])
+    identity = ['web-v2', 'vitest', 'today', 'v1']
+    prior = ['web-v2', 'vitest', 'yesterday', 'v1']
+    receipt = tmp_path / (web['digest'](identity) + '.json')
+    prior_file = tmp_path / (web['digest'](prior) + '.json')
+    now = keys(tree, calendar_graph, identity)[0]
+    web['save'](cache_module(), prior_file, keys(tree, calendar_graph, prior)[0])
+    candidate = SimpleNamespace(root=tmp_path, context={'commit': 'HEAD'}, backend_calendar={'previous': ['yesterday']})
+    def restored():
+        return web['previous_web_hits'](candidate, receipt, now, tree, identity, calendar_graph, None, None)
+    assert restored() == {first: now[first]}
+    candidate.backend_calendar['previous'] = ['other-env']
+    assert not restored()
+    candidate.backend_calendar['previous'] = ['yesterday']
+    prior_file.write_text('{}')
+    assert not restored()
+    label = 'export const AUDIT_ACTION_LABEL: Record<string, string> = {\n  A: "甲",\n};'
+    assert web['added_audit_labels'](label, label.replace('\n};', '\n  B: "乙",\n};'))
+    assert not web['added_audit_labels'](label, label.replace('甲', '甲变更'))
+    assert not web['added_audit_labels'](label, label + 'export const other = 1;')
+
+    # 同一规格按回调区分业务日和唯一标记，公共时钟、动态导入均不能抵扣。
+    spec = 'tests/e2e/calendar.spec.ts'
+    source = tmp_path / spec
+    source.parent.mkdir(parents=True, exist_ok=True)
+    source.write_text('test("stable", () => "ok");\ntest("daily", () => new Date());\n')
+    def clock_lines():
+        return json.loads(subprocess.check_output(
+            ['node', str(_repo.REPO_ROOT / web['GRAPH_TOOL']), str(tmp_path), '--warm-case-calendar'],
+            input=json.dumps([spec]), text=True, timeout=30))
+    assert clock_lines() == {spec: [2]}
+    source.write_text('import "./dates";\ntest("stable", () => "ok");')
+    (source.parent / 'dates.ts').write_text('export const current = new Date();')
+    assert clock_lines() == {}
+    source.write_text('test("dynamic", () => import("./dates"));')
+    assert clock_lines() == {}
+
     hook = 'frontend/src/shared/hooks/useImagePreview.ts'
     traced = dict(graph, preview=[hook], previewDeps={first: []})
     def preview_keys(value, mapping):
@@ -2733,7 +2877,6 @@ def test_web_incremental_preserves_unaffected_files_and_cases(tmp_path, monkeypa
         assert web['consume'](ledger, stable, module=module, browser=browser) == stable
 
     # 执行入口只传未命中路径。成功结果可直接供下一次全命中使用。
-    from types import SimpleNamespace
     cache = SimpleNamespace(root=tmp_path, run_dir=tmp_path)
     def run_selected(cwd, args, env):
         assert json.loads(env['HEIJIN_WEB_EXPECTED']) == [first]

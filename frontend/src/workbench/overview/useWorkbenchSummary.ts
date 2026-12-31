@@ -77,14 +77,18 @@ export function useWorkbenchSummary(active: boolean, selectedPeriod: ReportPerio
       if (periodReady && (!result || result.period === undefined || !samePeriod(result.period, selectedPeriod))) {
         throw new Error("业务总览周期不一致，请重新加载");
       }
-      if (previewScope && validScope?.()) {
-        saveSessionCounts(previewScope, [
-          result.personal_orders, result.personal_customers, result.orders?.total_count ?? null,
-          result.inventory?.account_count ?? null, result.installments?.total_count ?? null,
-        ]);
-      }
       setSummary(result);
       setError(null);
+      if (previewScope && validScope) {
+        // 缓存只服务再次进入。让浏览器先提交本次真实汇总。
+        window.setTimeout(() => {
+          if (!requestRef.isCurrent(request) || !validScope()) return;
+          saveSessionCounts(previewScope, [
+            result.personal_orders, result.personal_customers, result.orders?.total_count ?? null,
+            result.inventory?.account_count ?? null, result.installments?.total_count ?? null,
+          ]);
+        }, 0);
+      }
     } catch (err) {
       if (!mountedRef.current || !requestRef.isCurrent(request)) return;
       if (!periodReady) initialRequestRef.current = null;

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 
-from sqlalchemy import Integer, any_, cast, select
+from sqlalchemy import Integer, Row, any_, cast, select
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Session
 
@@ -14,16 +14,17 @@ def list_installment_details(
     session: Session,
     installment_ids: list[int],
 ) -> tuple[
-    dict[int, list[InstallmentSchedule]],
+    dict[int, list[Row]],
     dict[int, list[InstallmentDisposition]],
 ]:
     """批量读取导出所需的期次和处置明细，避免按合约逐条查询。"""
     if not installment_ids:
         return {}, {}
 
-    schedules_by_installment: dict[int, list[InstallmentSchedule]] = defaultdict(list)
-    schedules = session.scalars(
-        select(InstallmentSchedule)
+    schedules_by_installment: dict[int, list[Row]] = defaultdict(list)
+    # 响应只读期次字段，避免百条分页创建数百个 ORM 实例。
+    schedules = session.execute(
+        select(*InstallmentSchedule.__table__.c)
         .where(InstallmentSchedule.installment_id == any_(cast(installment_ids, ARRAY(Integer))))
         .order_by(InstallmentSchedule.installment_id, InstallmentSchedule.period_no)
     ).all()

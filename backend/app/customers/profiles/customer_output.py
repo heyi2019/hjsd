@@ -42,5 +42,7 @@ def customer_list_rows(db: Session, customers, user: CurrentUser) -> list[dict]:
     pairs: list[tuple[int, int]] = []
     activity = get_customer_activity_summary(db, [item.id for item in customers], user=user, profit_pairs=pairs)
     profits = profits_for_visible_pairs(db, pairs, user)
-    return [{**row, "cumulative_profit": profits.get(row["id"], 0)}
-            for row in customer_rows(db, customers, user, activity=activity)]
+    rows = customer_rows(db, customers, user, activity=activity)
+    for row in rows:
+        row["cumulative_profit"] = profits.get(row["id"], 0)
+    return rows

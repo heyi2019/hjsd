@@ -4,7 +4,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from datetime import date
 
-from sqlalchemy import Integer, any_, cast, select
+from sqlalchemy import Integer, Row, any_, cast, select
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Session
 
@@ -28,7 +28,7 @@ from ..queries.operation_details import load_operation_audits, populate_operatio
 from ..queries.operation_history import AUDIT_ONLY
 
 
-def schedule_output(row: InstallmentSchedule, contract_status: str, *, as_of: date | None = None, for_export: bool = False) -> ScheduleOut:
+def schedule_output(row: InstallmentSchedule | Row, contract_status: str, *, as_of: date | None = None, for_export: bool = False) -> ScheduleOut:
     display_status = row.status
     if contract_status in FOLLOWUP_STATUSES:
         if period_is_overdue(row, as_of or date.today()):
@@ -40,7 +40,7 @@ def schedule_output(row: InstallmentSchedule, contract_status: str, *, as_of: da
                 display_status = "PARTIAL" if row.received_amount else "PENDING"
     return ScheduleOut.model_validate({
         "display_status": display_status,
-        **row.__dict__,
+        **(row._mapping if isinstance(row, Row) else row.__dict__),
         "available_actions": [] if for_export else actions.available_schedule_actions(row, contract_status),
     })
 

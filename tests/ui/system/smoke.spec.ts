@@ -1860,3 +1860,150 @@ test("详情字段和表格按同一字段及列头识别标签，滚动可达�
   expect(rules.filter((r:string) => r === "field-label")).toHaveLength(3);
   expect(rules).toContain("text-clipped");
 });
+
+test("新版本提示在桌面和手机继承弹窗标题字号并保留键盘焦点", {tag:"@mock-ui"}, async ({page}) => {
+  const version = "77.99.1";
+  await page.route("**/api/health*", route => route.fulfill({json:{app_version:version}}));
+  await page.route("**/release-info/" + version + ".json", route => route.fulfill({
+    json:{version,published_at:"2026-12-26T00:00:00Z"},
+  }));
+  await page.route("**/version-update.json*", route => route.fulfill({
+    json:{version:"V" + version,highlights:["【双端共用】调整列表中较长名称和金额的展示。"]},
+  }));
+  for (const width of [1440,390]) {
+    await page.setViewportSize({width,height:900});
+    await page.goto("/#/workbench");
+    const title = page.locator(".release-prompt__heading");
+    await expect(title).toHaveText("发现新版本");
+    await expect.poll(() => title.evaluate(el => Math.round(parseFloat(getComputedStyle(el).fontSize))))
+      .toBe(width === 390 ? 15 : 18);
+    await expect.poll(() => title.evaluate(el => el.closest('[role="dialog"]')?.contains(document.activeElement))).toBe(true);
+    await page.goto("about:blank");
+  }
+});
+
+test("重置密码与编辑团队的标签、控件外框和字号符合双端规范", {tag:"@mock-ui"}, async ({page}) => {
+  await page.route("**/api/teams", route => route.fulfill({json:[
+    {id:1,name:"示例团队",team_type:"SELF",is_active:true,member_count:1},
+  ]}));
+  for (const width of [1440,390]) {
+    await page.setViewportSize({width,height:900});
+    for (const [section,tab,action] of [["users","人员","重置密码"],["teams","团队","编辑"]]) {
+      if (width === 390) {
+        await page.goto("/#/settings/organization/" + section);
+        await page.locator(".h5-record__toggle:visible").first().click();
+      } else {
+        await page.goto("/#/settings");
+        await page.getByRole("tab",{name:"人员与团队"}).press("Enter");
+        await page.getByRole("tab",{name:tab,exact:true}).press("Enter");
+      }
+      await page.getByRole("button",{name:action,exact:true}).first().click();
+      const dialog = page.getByRole("dialog");
+      await expect(dialog.locator("input").first()).toBeVisible();
+      const result = await measureBoundaries(page);
+      expect(result.coverage.formPair).toBeGreaterThan(0);
+      expect(result.violations).toEqual([]);
+      await page.keyboard.press("Escape");
+      await expect(dialog).toBeHidden();
+    }
+  }
+});
+
+test("固定弹窗标签不受背景滚动裁切，定位容器内的真实裁切仍阻断", {tag:"@mock-ui"}, async ({page}) => {
+  await page.setContent(`<style>
+    body { margin:0; height:100vh; overflow:hidden }
+    main { height:200vh }
+    form { position:fixed; top:180px; display:flex; gap:8px }
+    label,input { font:14px/36px sans-serif; box-sizing:border-box; height:36px; border-radius:11px }
+  </style><main><section style="overflow:hidden;height:60px">
+    <form class="business-registration-form"><label for="field">核销说明</label><input id="field"></form>
+  </section></main>`);
+  await page.evaluate(() => window.scrollTo(0,innerHeight - 80));
+  expect(await page.evaluate(() => document.body.getBoundingClientRect().bottom)).toBeLessThan(180);
+  expect((await measureBoundaries(page)).coverage.formPair).toBe(1);
+  await page.evaluate(() => {
+    window.scrollTo(0,0);
+    document.querySelector("section")!.style.transform = "translateZ(0)";
+  });
+  expect((await measureBoundaries(page)).violations).toContainEqual(expect.objectContaining({rule:"field-label"}));
+});
+
+test("关闭库存取消弹窗后清除隐藏表单的字段标识", {tag:"@mock-ui"}, async ({page}) => {
+  for (const width of [1440,390]) {
+    await page.setViewportSize({width,height:844});
+    await page.goto("/#/business/inventory");
+    if (width === 390) {
+      await page.locator(".h5-card-trigger").nth(1).click();
+      await page.locator(".h5-actions-trigger").first().click();
+      await page.getByRole("menuitem",{name:"取消",exact:true}).click();
+    } else {
+      await page.getByRole("button",{name:"取消",exact:true}).first().click();
+    }
+    const reason = page.locator(".inventory-void-modal textarea#reason");
+    await expect(reason).toBeVisible();
+    await page.getByRole("dialog").getByRole("button",{name:"返回",exact:true}).click();
+    await expect(reason).toHaveCount(0);
+    await page.goto("about:blank");
+  }
+});
+
+test("表单字段从编辑切到新增时标签只关联当前输入框", {tag:"@mock-ui"}, async ({page}) => {
+  for (const width of [1440,390]) {
+    await page.setViewportSize({width,height:900});
+    if (width === 390) {
+      await page.goto("/#/settings/config-center/field/form-fields");
+    } else {
+      await page.goto("/#/settings");
+      await page.getByRole("tab",{name:"配置中心",exact:true}).press("Enter");
+      await page.getByRole("button",{name:"表单字段",exact:true}).click();
+    }
+    const panel = page.locator(".order-form-fields-panel");
+    await panel.getByRole("button",{name:/^编辑/}).first().click();
+    await panel.getByRole("button",{name:"取消编辑",exact:true}).first().click();
+    await panel.getByRole("button",{name:"新增自定义字段",exact:true}).click();
+    await expect(page.locator("#order-form-field-editor")).toHaveCount(1);
+    const input = page.locator("#field_key");
+    await expect(input).toHaveCount(1);
+    await page.locator('label[for="field_key"]').click();
+    await expect(input).toBeFocused();
+  }
+});
+
+test("更正校准余额按弹窗实际宽度排列表单并对齐标签", {tag:"@mock-ui"}, async ({page}) => {
+  await page.route("**/api/attachments/proofs*",route => route.fulfill({json:{items:[]}}));
+  await page.route("**/api/reconciliations/page*",route => route.fulfill({json:{
+    items:[{id:71,pool_id:1,account_label:"示例账户",reconciled_on:"2026-12-02",status:"RESOLVED",
+      adjust_balance:true,system_balance:"1000.00",statement_balance:"980.00",difference:"-20.00",
+      reason:"首次实盘",corrections:[],operation_operators:[],created_at:"2026-12-02T12:10:00"}],
+    total:1,limit:10,offset:0,open_difference:"0.00",totals:{open:0,matched:0,resolved:0,calibrated:1},aging:[],
+  }}));
+  for (const width of [1440,390]) {
+    await page.setViewportSize({width,height:900});
+    await page.goto("/#/funds?tab=reconciliations");
+    if (width === 390) await page.locator(".reconciliation-panel .h5-record__toggle:visible").first().click();
+    await page.getByRole("button",{name:"更正余额",exact:true}).click();
+    await expect(page.getByRole("dialog").locator("textarea")).toBeVisible();
+    const result = await measureBoundaries(page);
+    expect(result.coverage.formPair).toBeGreaterThanOrEqual(2);
+    expect(result.violations).toEqual([]);
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toBeHidden();
+  }
+});
+
+test("吸底操作栏按自然间距验收并保留实际命中位置", {tag:"@mock-ui"}, async ({page}) => {
+  await page.setContent(`<main style="height:200px;overflow:auto">
+    <div class="ui-stack" style="display:flex;flex-direction:column;gap:16px">
+      <section style="height:400px">预检内容</section>
+      <footer style="position:sticky;bottom:0"><button>确认</button></footer>
+    </div></main>`);
+  const button = page.getByRole("button",{name:"确认"});
+  const rect = await button.boundingBox();
+  const spacing = async () => (await measureBoundaries(page)).violations
+    .filter((v:{rule:string}) => v.rule.startsWith("stack-"));
+  expect(await spacing()).toEqual([]);
+  expect(await button.boundingBox()).toEqual(rect);
+  await button.click({trial:true});
+  await page.locator("footer").evaluate(el => el.style.marginTop = "12px");
+  expect(await spacing()).toContainEqual(expect.objectContaining({rule:"stack-spacing"}));
+});

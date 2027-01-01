@@ -170,9 +170,9 @@ export function OrderFormFieldsPanel({
           expandable={{
             expandedRowKeys: editingId === null ? [] : [String(editingId)],
             showExpandColumn: false,
-            expandedRowRender: (row) => (
+            expandedRowRender: (row) => row.id !== editingId ? null : (
               <div
-                ref={row.id === editingId ? editorRef : undefined}
+                ref={editorRef}
                 tabIndex={-1}
                 role="group"
                 aria-label={`编辑区${row.label}`}

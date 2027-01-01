@@ -238,14 +238,24 @@ export function inspectBoundaries(standard) {
     const range = document.createRange();
     range.selectNodeContents(label);
     let {left,right,top,bottom} = range.getBoundingClientRect();
+    // 固定定位脱离普通滚动祖先。浏览器仍会报告由 transform 等建立的定位容器。
+    let fixed = false, containingBlock = null;
     for (let node = label; node; node = node.parentElement) {
       const style = getComputedStyle(node);
+      if (node === containingBlock) fixed = false;
+      const applyOverflow = !fixed;
+      if (style.position === "fixed") {
+        containingBlock = node.offsetParent;
+        fixed = true;
+      }
       if (/^(circle|ellipse)\(0(?:px|%|\s|\))/.test(style.clipPath)) return false;
       const inset = style.clipPath.match(/^inset\(([^)]+)\)/);
-      const x = /^(hidden|clip)$/.test(style.overflowX), y = /^(hidden|clip)$/.test(style.overflowY);
+      if (!applyOverflow && !inset) continue;
+      const x = applyOverflow && /^(hidden|clip)$/.test(style.overflowX);
+      const y = applyOverflow && /^(hidden|clip)$/.test(style.overflowY);
       // 可滚动区域中的文字可以随滚动露出。外层裁切须检查滚动窗口本身。
-      const scrollX = /^(auto|scroll)$/.test(style.overflowX) && node.scrollWidth > node.clientWidth;
-      const scrollY = /^(auto|scroll)$/.test(style.overflowY) && node.scrollHeight > node.clientHeight;
+      const scrollX = applyOverflow && /^(auto|scroll)$/.test(style.overflowX) && node.scrollWidth > node.clientWidth;
+      const scrollY = applyOverflow && /^(auto|scroll)$/.test(style.overflowY) && node.scrollHeight > node.clientHeight;
       if (!inset && !x && !y && !scrollX && !scrollY) continue;
       const box = node.getBoundingClientRect();
       if (scrollX) { left = box.left; right = box.right; }
@@ -655,14 +665,26 @@ export function inspectBoundaries(standard) {
         record("container-overflow", child, [round(rect.left), round(rect.right)], [round(left), round(right)], el);
       }
       if (!stack) continue;
+      // 吸底操作栏的视觉位置随滚动改变。仅测流内间距时取消吸附，命中检查仍用实际位置。
+      let layout = rect;
+      if (style.position === "sticky") {
+        const before = child.getAttribute("style");
+        try {
+          child.style.setProperty("inset-block", "auto", "important");
+          layout = child.getBoundingClientRect();
+        } finally {
+          if (before === null) child.removeAttribute("style");
+          else child.setAttribute("style", before);
+        }
+      }
       if (previous) {
         counts.pairs++;
-        const actual = rect.top - previous.bottom - previous.autoEnd - autoMargin(child, "margin-top");
+        const actual = layout.top - previous.bottom - previous.autoEnd - autoMargin(child, "margin-top");
         const gap = parseFloat(css.rowGap) || 0;
         if (actual < -tolerance) record("stack-overlap", child, round(actual), 0, el);
         else if (Math.abs(actual - gap) > tolerance) record("stack-spacing", child, round(actual), gap, el);
       }
-      previous = { bottom: rect.bottom, autoEnd: autoMargin(child, "margin-bottom") };
+      previous = { bottom: layout.bottom, autoEnd: autoMargin(child, "margin-bottom") };
     }
   }
 

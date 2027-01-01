@@ -77,7 +77,9 @@
 }
 
 :root[data-h5-period] :is(.h5-settings, .settings-config-edit) .business-registration-form {
-  & input.ant-input:not(.ant-input-affix-wrapper > *) { border-radius: var(--radius-xs); }
+  & :is(input.ant-input:not(.ant-input-affix-wrapper > *), .ant-input-affix-wrapper, .ant-input-number:not(.ant-input-number-affix-wrapper > *), .ant-picker, .ant-select .ant-select-selector) {
+    border-radius: var(--radius-xs);
+  }
   & :is(input.ant-input, textarea.ant-input, input.ant-input-number-input, .ant-picker-input input) {
     font-size: var(--fs-subheadline) !important;
     &::placeholder { font-size: var(--fs-subheadline); }
@@ -85,14 +87,14 @@
   }
 }
 
-:root[data-h5-period] :is(.user-edit-modal, .h5-settings .organization-create-editor, .h5-settings .game-type-settings__editor) {
+:root[data-h5-period] :is(.user-edit-modal, .h5-settings .business-registration-form) {
   & :is(.ant-select .ant-select-selector, input.ant-input:not(.ant-input-affix-wrapper > *), .ant-btn-primary[type="submit"]) {
     border-radius: var(--radius-xs);
   }
-  & :is(.ant-select-selection-item, .ant-select-selection-placeholder, input.ant-input, .ant-btn-primary[type="submit"]) {
+  & :is(.ant-select-selection-item, .ant-select-selection-placeholder, input.ant-select-selection-search-input, input.ant-input, .ant-btn-primary[type="submit"]) {
     font-size: var(--fs-subheadline) !important;
   }
   @supports (-webkit-touch-callout: none) {
-    & input.ant-input { font-size: var(--fs-input-touch) !important; }
+    & :is(input.ant-input, input.ant-select-selection-search-input) { font-size: var(--fs-input-touch) !important; }
   }
 }

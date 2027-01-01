@@ -4,6 +4,7 @@ import { act, Profiler } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { renderLightWithPeriod as renderLight } from "@fixtures/shared/render";
 import { prepareInboxEntry, readInboxPage } from "@/workbench/notifications/inboxEntry";
+import { useInboxManagement } from "@/workbench/notifications/useInboxManagement";
 import { Notifications } from "@/workbench/notifications/Notifications";
 import { notificationsApi } from "@/shared/api/notifications.api";
 import { clearOptionSetsCache, loadOptionSets } from "@/shared/lib/options/optionSets";
@@ -217,4 +218,32 @@ it("停留工作台时定时刷新，滚动查看期间不打断", async () => {
     expect(notificationsApi.list).toHaveBeenCalledTimes(count + 1);
     interval.mockRestore();
   });
+});
+
+it("消息和待办共用版本检查，收起待办后主列表仍可刷新", async () => {
+  const inbox = vi.fn(), todo = vi.fn();
+  function Lists({ open }: { open: boolean }) {
+    useInboxManagement("inbox", true, false, inbox);
+    useInboxManagement("todo", open, false, todo);
+    return null;
+  }
+  vi.useFakeTimers();
+  const revision = vi.mocked(notificationsApi.revision);
+  revision.mockResolvedValueOnce("1").mockResolvedValueOnce("2").mockResolvedValueOnce("3");
+  const view = renderLight(<Lists open />);
+  try {
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    expect(revision).toHaveBeenCalledTimes(2);
+    expect(inbox).toHaveBeenCalledTimes(1);
+    expect(todo).toHaveBeenCalledTimes(1);
+    view.rerender(<Lists open={false} />);
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    expect(inbox).toHaveBeenCalledTimes(2);
+    expect(todo).toHaveBeenCalledTimes(1);
+    view.unmount();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(revision).toHaveBeenCalledTimes(3);
+  } finally {
+    vi.useRealTimers();
+  }
 });

@@ -251,7 +251,10 @@
     padding: 0;
     & > label::after { margin: 0; }
   }
-  & :is(input.ant-input:not(.ant-input-affix-wrapper > *), .ant-input-affix-wrapper, .ant-select .ant-select-selector, .ant-btn-primary[type="submit"]) {
+}
+
+.settings-desktop .business-registration-form {
+  & :is(input.ant-input:not(.ant-input-affix-wrapper > *), .ant-input-affix-wrapper, .ant-input-number:not(.ant-input-number-affix-wrapper > *), .ant-picker, .ant-select .ant-select-selector, .ant-btn-primary[type="submit"]) {
     border-radius: var(--radius-control);
   }
 }

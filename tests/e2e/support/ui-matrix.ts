@@ -71,9 +71,18 @@ export async function auditSections(page: Page, info: TestInfo, width: 390 | 144
         .evaluateAll(nodes=>nodes.map(n=>n.getAttribute("data-nav-key") || n.getAttribute("href")?.split("#/")[1]));
       for(const link of links) if(link) todo.add(link);
       await visit(route);
+      if (route === "workbench") {
+        // 待办从消息页签移至待处理事项，双端都需展开验收，再收起以免影响页签遍历。
+        const messages = main.getByRole("button", {name:"消息待办"});
+        await messages.click();
+        await expect(messages).toHaveAttribute("aria-expanded","true");
+        await visit("workbench/待办");
+        await messages.click();
+        await expect(messages).toHaveAttribute("aria-expanded","false");
+      }
       await tabs(route,0);
     }
-    const expected=width===390?sections.mobile:sections.desktop;
+    const expected=[...new Set([...(width===390?sections.mobile:sections.desktop),"workbench/待办"])];
     const measured=new Set(rows.map(row=>row.path));
     expect(measured.size,"重复路径").toBe(rows.length);
     expect(expected.filter(path=>!measured.has(path)),"缺少界面验收").toEqual([]);

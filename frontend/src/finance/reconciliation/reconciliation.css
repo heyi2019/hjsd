@@ -198,22 +198,12 @@
 .reconciliation-summary__values .ui-money { white-space: normal; }
 .reconciliation-convert .calibration-preview { gap: var(--layout-section-gap); }
 .reconciliation-convert .calibration-preview p { margin: 0; }
-:root .desktop-business-modal.registration-design.calibration-correction-modal .business-registration-form .business-registration-group__fields {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--layout-field-gap);
-}
 :root .desktop-business-modal.registration-design.calibration-correction-modal .business-registration-form .business-registration-group__fields > :is(.correction-change, .ant-form-item:has(textarea)) {
   grid-column: 1 / -1;
 }
 .desktop-business-modal.calibration-correction-modal .correction-change {
   background: var(--desk-fill);
   border-radius: var(--radius-control);
-}
-
-:root .desktop-form-dialog.registration-design.calibration-correction-modal .business-registration-form .ant-form-item:not(.correction-change):not(:has(textarea)) {
-  & .ant-form-item-row { grid-template-columns: minmax(0, 1fr); gap: 0; }
-  & .ant-form-item-label { flex: none; max-width: none; text-align: start; }
-  & .ant-form-item-control { flex: auto; max-width: none; }
 }
 
 :root .desktop-form-dialog.registration-design.reconciliation-modal .business-registration-form .business-registration-group__fields {

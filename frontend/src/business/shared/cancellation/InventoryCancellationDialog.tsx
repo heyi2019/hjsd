@@ -125,6 +125,7 @@ export function InventoryCancellationDialog<T extends InventoryCancellationValue
       }}
       title={props.title}
       open={props.open}
+      destroyOnHidden
       okText={props.okText}
       cancelText="返回"
       afterOpenChange={(open) => { if (open) focusCancel(); }}

@@ -97,6 +97,7 @@
   & small { color: var(--color-text-secondary); font: var(--font-caption); }
 }
 .import-drop:hover { border-color: var(--color-primary); }
+.order-import-panel .import-preview > .ant-typography { margin-block: 0; }
 .import-summary {
   display: grid; gap: var(--space-1);
   padding: var(--space-3);

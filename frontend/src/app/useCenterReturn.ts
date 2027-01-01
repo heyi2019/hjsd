@@ -23,7 +23,9 @@ export function useCenterReturn(owner: string, active: string, location: { pathn
     const root = document.scrollingElement;
     if (!saved || !root || saved.path !== location.pathname + location.search) return;
     // 窄屏由 body 滚动，桌面由根节点滚动。换端时按照当前实际滚动容器恢复。
-    root.scrollTop = saved.top;
+    // 路由恢复应在绘制前完成，避免全局平滑滚动被异步列表高度变化打断。
+    if (root.scrollTo) root.scrollTo({ top: saved.top, behavior: "instant" });
+    else root.scrollTop = saved.top;
     if (document.body !== root) document.body.scrollTop = Math.max(0,saved.top-root.scrollTop);
   }, [active, location.pathname, location.search]);
 

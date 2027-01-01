@@ -25,10 +25,15 @@ export function SettingsLeaveGuard({ dirty, discard, description }: { descriptio
       event.preventDefault();
       event.returnValue = true;
     };
-    const click = (event: MouseEvent) => {
-      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return;
+    // Tabs 的 Enter 和空格会直接切换页签，不经过原生 click。
+    const activate = (event: MouseEvent | KeyboardEvent) => {
+      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
       const target = event.target instanceof Element && event.target.closest<HTMLElement>(exits);
       if (!target) return;
+      if (event instanceof KeyboardEvent) {
+        if (!target.matches('[role="tab"]:not([aria-disabled="true"])') ||
+          (event.code !== "Enter" && event.code !== "Space")) return;
+      } else if (event.button !== 0) return;
       event.preventDefault();
       event.stopPropagation();
       setLeave(() => () => target.click());
@@ -46,11 +51,13 @@ export function SettingsLeaveGuard({ dirty, discard, description }: { descriptio
     };
     window.addEventListener("beforeunload", unload);
     window.addEventListener("popstate", pop, true);
-    document.addEventListener("click", click, true);
+    document.addEventListener("click", activate, true);
+    document.addEventListener("keydown", activate, true);
     return () => {
       window.removeEventListener("beforeunload", unload);
       window.removeEventListener("popstate", pop, true);
-      document.removeEventListener("click", click, true);
+      document.removeEventListener("click", activate, true);
+      document.removeEventListener("keydown", activate, true);
     };
   }, [dirty]);
 

@@ -81,7 +81,7 @@ export function TeamsPanel() {
       close={() => setGrantTeam(null)} reload={reload} />}
     <BusinessRegistrationModal ownDiscardCheck title="编辑团队"
       desktopPresentation={{ icon: <TeamOutlined aria-hidden /> }} open={Boolean(editing) && admin} fieldCount={6}
-      wrapClassName={mobile ? undefined : "settings-overlay"} destroyOnHidden
+      wrapClassName={mobile ? "settings-config-edit" : "settings-overlay"} destroyOnHidden
       afterOpenChange={visible => { if (visible && !mobile) editForm.focusField("name"); }}
       onCancel={editDraft.cancel} okButtonProps={{ disabled: blocked || edit.pending }}
       onOk={() => editForm.submit()} confirmLoading={edit.pending}

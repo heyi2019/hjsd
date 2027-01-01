@@ -8,7 +8,7 @@ export function PasswordResetModal({ actions }: { actions: UserActions }) {
   const { can } = useSession();
   const { resetting, setResetting, resetForm, resetAction, mobile, resetPassword } = actions;
   return (
-    <BusinessRegistrationModal centered={!mobile} width={mobile ? undefined : 460} wrapClassName={mobile ? undefined : "settings-overlay password-reset-modal"} size="compact" title={`重置密码：${resetting?.display_name ?? ""}`} open={Boolean(resetting) && can("user.reset-password")} onCancel={() => { if (!resetAction.isPending()) setResetting(null); }} onOk={() => resetForm.submit()} confirmLoading={resetAction.pending} okButtonProps={{ disabled: resetAction.pending }} destroyOnHidden
+    <BusinessRegistrationModal centered={!mobile} width={mobile ? undefined : 460} wrapClassName={mobile ? "settings-config-edit" : "settings-overlay password-reset-modal"} size="compact" title={`重置密码：${resetting?.display_name ?? ""}`} open={Boolean(resetting) && can("user.reset-password")} onCancel={() => { if (!resetAction.isPending()) setResetting(null); }} onOk={() => resetForm.submit()} confirmLoading={resetAction.pending} okButtonProps={{ disabled: resetAction.pending }} destroyOnHidden
       fieldCount={1}
       desktopPresentation={{ icon: <LockOutlined aria-hidden /> }}
       afterOpenChange={visible => { if (visible && !mobile) resetForm.focusField("password"); }}

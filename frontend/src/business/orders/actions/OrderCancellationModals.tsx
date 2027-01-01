@@ -114,6 +114,7 @@ export function CancelTransactionModal({ controller }: { controller: CancelTrans
         title={cancelInstallmentTarget ? `取消 · ${cancelInstallmentTarget.inst_no}` : cancelOrderTarget ? `取消 · ${cancelOrderTarget.order_no}` : "取消"}
         fieldCount={2 + (cancelInstallmentTarget ? 2 : 0) + customFieldCount}
         open={open}
+        destroyOnHidden
         confirmLoading={cancelSubmitting}
         onCancel={closeCancelTransaction}
         okText={submitLabel}

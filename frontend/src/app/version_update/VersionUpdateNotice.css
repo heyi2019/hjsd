@@ -36,8 +36,6 @@
   align-items: center;
   overflow-wrap: anywhere;
   gap: 10px;
-  font-size: var(--fs-18);
-  font-weight: 600;
 }
 .release-prompt__heading .anticon { color: var(--color-primary); font-size: var(--fs-title-2); }
 .release-prompt__content {

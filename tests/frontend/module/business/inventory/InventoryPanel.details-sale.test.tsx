@@ -664,8 +664,14 @@ describe("库存售出三表单分支", () => {
       fireEvent.change(screen.getByLabelText("分期期数"), { target: { value: "3" } });
       await ui.click(toggle("资金明细"));
       expect(screen.queryByLabelText("第 1 期到期日")).toBeNull();
-      expect(screen.getByLabelText("第 2 期到期日")).toBeVisible();
-      expect(screen.getByLabelText("第 3 期到期日")).toBeVisible();
+      for (const period of [2, 3]) {
+        const date = screen.getByLabelText(`第 ${period} 期到期日`);
+        expect(date).toBeVisible();
+        const [row, column] = date.getAttribute("aria-labelledby")!.split(" ");
+        expect(document.getElementById(row)).toHaveTextContent(`第 ${period} 期`);
+        expect(document.getElementById(column)).toHaveTextContent("到期日");
+        expect(date).toHaveAccessibleName(`第 ${period} 期 到期日`);
+      }
       expect(screen.queryByLabelText("第 4 期到期日")).toBeNull();
       await ui.click(toggle("分期计划"));
       expect(screen.getByLabelText("第 2 期到期日")).not.toBeVisible();

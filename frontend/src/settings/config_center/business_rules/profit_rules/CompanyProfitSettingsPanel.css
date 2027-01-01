@@ -68,6 +68,7 @@
   padding-top: var(--space-1);
 }
 .settings-desktop .company-profit-settings__form {
+  container-type: inline-size;
   max-width: none;
   padding: var(--space-4);
   border: 1px solid var(--desk-line);
@@ -75,8 +76,23 @@
   background: var(--desk-fill);
 }
 .settings-desktop .company-profit-settings__fields {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 186px), 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
+  @container (width > 520px) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  @container (min-width: 760px) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  @container (min-width: 1040px) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  & .ant-form-item-row {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: var(--space-2);
+    &::before, &::after { display: none; }
+  }
+  & .ant-form-item-label {
+    width: auto;
+    padding: 0;
+    & > label { min-height: var(--ui-control-height); }
+    & > label::after { margin: 0; }
+  }
 }
 .settings-desktop .company-profit-settings__fields .ant-form-item { margin: 0; }
 .settings-desktop .company-profit-settings__fields :is(.ant-select, .ant-picker) {

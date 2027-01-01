@@ -38,7 +38,7 @@ export function UserHandoverModal({ user, groups, employees, teams, mobile, clos
   });
   return <BusinessRegistrationModal<Draft> open title={`停用用户：${user.display_name}`}
     desktopPresentation={{ icon: <UserDeleteOutlined aria-hidden /> }}
-    wrapClassName={mobile ? undefined : "settings-overlay"} fieldCount={2}
+    wrapClassName={mobile ? "settings-config-edit" : "settings-overlay"} fieldCount={2}
     okText="确认停用" okButtonProps={{ danger: true, disabled: action.pending }}
     confirmLoading={action.pending} onOk={() => form.submit()}
     onCancel={() => { if (!action.isPending()) close(); }}

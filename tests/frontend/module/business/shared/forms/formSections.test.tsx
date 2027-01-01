@@ -34,7 +34,12 @@ it("分期计划未填写到期日时在对应日期旁显示错误", async () =
   const onFinish = vi.fn();
   renderLight(<Form onFinish={onFinish}><InstallmentScheduleFields name="schedule" /><Button htmlType="submit">提交</Button></Form>, { user: "admin" });
   await userEvent.click(screen.getByRole("button", { name: "提交" }));
-  const field = screen.getByLabelText("第 1 期到期日").closest(".form-field")!;
+  const date = screen.getByLabelText("第 1 期到期日");
+  const field = date.closest(".form-field")!;
+  const label = within(field as HTMLElement).getByText("第 1 期到期日：");
+  expect(label).toBeVisible();
+  expect(date).toHaveAttribute("aria-labelledby", label.id);
+  expect(date).toHaveAccessibleName("第 1 期到期日：");
   expect(await within(field as HTMLElement).findByText("请选择到期日")).toBeVisible();
   expect(onFinish).not.toHaveBeenCalled();
 });

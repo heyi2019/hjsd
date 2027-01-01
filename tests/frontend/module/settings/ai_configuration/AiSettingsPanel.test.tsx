@@ -59,7 +59,13 @@ describe("AI 配置与话术训练", () => {
     await ui.click(screen.getByRole("tab", { name: /AI 接入$/ }));
     await ui.click(await screen.findByText("继续编辑"));
     expect(field).toHaveValue("https://user@example.com/");
-    await ui.click(screen.getByRole("tab", { name: /AI 接入$/ }));
+    const tab = screen.getByRole("tab", { name: /AI 接入$/ });
+    tab.focus();
+    await ui.keyboard("{Enter}");
+    await ui.click(await screen.findByText("继续编辑"));
+    expect(field).toHaveValue("https://user@example.com/");
+    tab.focus();
+    await ui.keyboard("[Space]");
     await ui.click(await screen.findByText("放弃并离开"));
     await waitFor(() => expect(screen.getByRole("tab", { name: /AI 接入$/ })).toHaveAttribute("aria-selected", "true"));
   });

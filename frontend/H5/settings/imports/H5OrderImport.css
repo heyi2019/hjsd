@@ -206,9 +206,6 @@
     }
     & .order-import-file:active .order-import-file__button { opacity: .8; }
   }
-  & :is(.import-setup, .import-preview, .ant-card-body > .ui-stack) > .ant-alert {
-    margin-block-end: var(--space-2);
-  }
 }
 
 .h5-settings .import-history-filters {

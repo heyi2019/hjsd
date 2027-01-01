@@ -32,7 +32,7 @@
 }
 
 /* 正文与说明各占一行，时间和阅读状态共享末行，避免长合约号挤压时间。 */
-.h5-latest-messages .notification__message {
+:is(.h5-latest-messages, .h5-workbench .task-list) .notification__message {
   padding-block: var(--space-2);
   gap: var(--space-1) var(--space-2);
   font: var(--font-body-s);

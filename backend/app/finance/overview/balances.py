@@ -50,11 +50,15 @@ def account_totals_query(pool_ids, *, as_of: date, period_start: date | None = N
     ]
     if period_start is not None:
         dimensions.append((Cashflow.occurred_on >= period_start).label("in_period"))
+    # 内联余额汇总中的账户范围，避免物化 CTE 阻止流水并行聚合。
+    aggregation_scope = accounts.subquery() if include_details and pool_ids is None and period_start is not None else scope
     grouped_query = (
         select(
             *dimensions, func.sum(Cashflow.amount).label("amount"),
-            *(covered_amount(scope, prefix).label(prefix + "covered") for prefix, _ in cutoffs),
-        ).select_from(scope).join(Cashflow, and_(Cashflow.pool_id == scope.c.pool_id, *eligible))
+            *(covered_amount(aggregation_scope, prefix).label(prefix + "covered") for prefix, _ in cutoffs),
+        ).select_from(aggregation_scope).join(
+            Cashflow, and_(Cashflow.pool_id == aggregation_scope.c.pool_id, *eligible)
+        )
         .group_by(*dimensions)
     )
     if include_details and pool_ids is None and period_start is not None:

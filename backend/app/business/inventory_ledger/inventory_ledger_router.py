@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.shared.report_snapshot import report_snapshot
 from app.core.security import (
     PERM_INVENTORY_READ,
     PERM_INVENTORY_EXPORT,
@@ -82,7 +83,7 @@ def export_accounts_csv(
     return file_response(csv_text, f"库存中心-{date.today().isoformat()}.csv", CSV_MEDIA_TYPE)
 
 
-@router.get("/stocks/inventory/ledger", response_model=InventoryLedgerOut)
+@router.get("/stocks/inventory/ledger", response_model=InventoryLedgerOut, dependencies=[Depends(report_snapshot)])
 def inventory_ledger(
     filters: dict = Depends(inventory_ledger_filters),
     limit: int = Query(default=10, ge=1, le=500),

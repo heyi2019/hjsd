@@ -22,7 +22,10 @@ export function PendingTasks({ todo, mobile, inventory, contracts, onInventory, 
   if (mobile) {
     const reminders = new Map([
       ["workbench-overdue-installments", contracts ? overdueContractMetric(contracts, onContracts) : null],
-      ["workbench-inventory-overdue", inventory ? overdueInventoryMetric(inventory, onInventory) : null],
+      ["workbench-inventory-overdue", inventory ? {
+        ...overdueInventoryMetric(inventory, onInventory),
+        icon: <img className="desktop-metric-icon" data-tint="red" src={overdueInventory} alt="" />,
+      } : null],
     ]);
     // 先按上方的两列配对，再过滤待办。只有一条提醒时也保留它原来的列位。
     const rows = metricOrder.flatMap((id, index) => {

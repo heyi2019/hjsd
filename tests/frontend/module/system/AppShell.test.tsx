@@ -1255,6 +1255,7 @@ describe("AppShell：角色展示与退出", () => {
   it("工作台与经营中心共用已配置的周期和临时日期选择", async () => {
     vi.mocked(optionSetsApi.get).mockResolvedValue({ code: "BUSINESS_PERIOD", options: [{ value: "start_day", label: "10" }] } as never);
     await renderShell({ user: "admin" });
+    await screen.findByTestId("workbench-personal-orders");
     const workbench = document.querySelector(".workbench-page") as HTMLElement;
     await waitFor(() => expect(workbenchApi.summary).toHaveBeenCalledWith(currentReportPeriod(dayjs(), 10)));
     await ui.click(within(workbench).getByRole("button", { name: "上期" }));
@@ -1262,7 +1263,7 @@ describe("AppShell：角色展示与退出", () => {
     await waitFor(() => expect(workbenchApi.summary).toHaveBeenLastCalledWith(previous));
     const nav = screen.getByRole("navigation", { name: "主导航" });
     await ui.click(within(nav).getByRole("button", { name: "经营中心" }));
-    await ui.click(screen.getByRole("tab", { name: "经营损益" }));
+    await ui.click(await screen.findByRole("tab", { name: "经营损益" }));
     await waitFor(() => expect(reportsApi.monthlyPnl).toHaveBeenCalledWith(previous));
     await ui.click(screen.getByRole("button", { name: "本期" }));
     await ui.click(within(nav).getByRole("button", { name: "工作台" }));

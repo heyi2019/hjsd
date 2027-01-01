@@ -271,7 +271,7 @@ validate_state() {
 field_snapshot() {
   docker compose exec -T db psql \
     -U "${POSTGRES_USER:-erp_app}" -d "${POSTGRES_DB:-heijin_erp}" -v ON_ERROR_STOP=1 -qAtc \
-    "BEGIN TRANSACTION READ ONLY; select coalesce(json_agg(json_build_array(id, order_type_code, field_key) order by id), '[]'::json) from order_form_fields /* FIELD_SNAPSHOT_JSON */; COMMIT;" </dev/null
+    "BEGIN TRANSACTION READ ONLY; select coalesce(json_agg(json_build_array(id, order_type_code, field_key, is_custom) order by id), '[]'::json) from order_form_fields /* FIELD_SNAPSHOT_JSON */; COMMIT;" </dev/null
 }
 
 echo "==> 采集发布前库状态基线（只读）"
@@ -313,7 +313,7 @@ printf '{"before_revision":"%s","after_revision":"%s","before":%s,"after":%s}' \
 option_set_delta="$(printf '{"before_revision":"%s","after_revision":"%s","before":%s,"after":%s}' \
   "$pre_alembic" "$migrated_alembic" "$pre_option_sets" "$post_option_sets" |
   docker compose run --rm -T backend python scripts/release_form_field_impact.py --option-sets)"
-if [[ "$option_set_delta" != "0" && "$option_set_delta" != "1" ]]; then
+if ! [[ "$option_set_delta" =~ ^-?[0-9]+$ ]] || { [[ "$pre_alembic" != "0023" || "$migrated_alembic" != "0024" ]] && [[ "$option_set_delta" != "0" && "$option_set_delta" != "1" ]]; }; then
   echo "✗ 字典迁移校验返回异常" >&2
   exit 1
 fi

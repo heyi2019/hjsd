@@ -87,6 +87,13 @@ labels_body="SELECT 'pool:'||id||':'||name AS s FROM pools UNION ALL SELECT 'tea
 labels_sql="SELECT md5(coalesce(json_agg(s ORDER BY s)::text,'[]')) FROM ($labels_body) q"
 # 明细查询仅在摘要不一致时用于白名单判定（0005 迁移有意新增押金部分损失状态）。
 labels_detail_sql="SELECT s FROM ($labels_body) q ORDER BY s"
+# 0023 → 0024 的字典逐行校验由 Python 完成，第二份摘要仍校验账户、团队、游戏、渠道。
+if [[ "$(query_database 'SELECT version_num FROM alembic_version')" == 0023 ]] &&
+   [[ -f "$stage/backend/alembic/squashed_versions/0024_order_operators.py" ]]; then
+  labels_body="${labels_body%% UNION ALL SELECT 'option:'*}"
+  labels_sql="SELECT md5(coalesce(json_agg(s ORDER BY s)::text,'[]')) FROM ($labels_body) q"
+  labels_detail_sql="SELECT s FROM ($labels_body) q ORDER BY s"
+fi
 before_rows="$(query_database "$rows_sql")"
 before_labels="$(query_database "$labels_sql")"
 # comm 要求两侧同规则排序；用 LC_ALL=C sort 消除数据库 collation 与 shell 的差异。
@@ -122,7 +129,7 @@ def migration_field_snapshot(engine):
         if len(revisions) != 1:
             raise RuntimeError('演练库迁移版本不唯一')
         fields = connection.execute(text(
-            'SELECT id, order_type_code, field_key FROM order_form_fields ORDER BY id'
+            'SELECT id, order_type_code, field_key, is_custom FROM order_form_fields ORDER BY id'
         )).all()
         return revisions[0], [tuple(row) for row in fields]
 
@@ -195,14 +202,16 @@ verify_0012_income_options(before_income[0] if before_income else None, after_in
 if (before_lead is None) != (after_lead is None):
     raise RuntimeError('需求状态字典被新增或删除')
 crossed_0011 = any(revision.revision == '0011' for revision in scripts.iterate_revisions(after_revision, before_revision))
-verify_0011_options(before_0011, after_0011, migration_applied=crossed_0011)
+if (before_revision, after_revision) != ('0023', '0024'):
+    verify_0011_options(before_0011, after_0011, migration_applied=crossed_0011)
 crossed_0010 = any(revision.revision == '0010' for revision in scripts.iterate_revisions(after_revision, before_revision))
 verify_lead_status_options(before_lead[0] if before_lead else None, after_lead[0] if after_lead else None, migration_applied=crossed_0010)
 crossed_0008 = any(revision.revision == '0008' for revision in scripts.iterate_revisions(after_revision, before_revision))
 labels = run_path('/candidate/backend/alembic/steps_0008/0010_audit_action_labels.py')['LABELS']
 crossed_0017 = any(revision.revision == '0017' for revision in scripts.iterate_revisions(after_revision, before_revision))
-verify_audit_action_options(before_audit[0] if before_audit else None, after_audit[0] if after_audit else None,
-                            labels, migration_applied=crossed_0008, crossed_0017=crossed_0017)
+if (before_revision, after_revision) != ('0023', '0024'):
+    verify_audit_action_options(before_audit[0] if before_audit else None, after_audit[0] if after_audit else None,
+                                labels, migration_applied=crossed_0008, crossed_0017=crossed_0017)
 subprocess.run(['python3', '-m', 'scripts.ensure_idempotency_records', '--apply'], env=env, check=True)
 subprocess.run(['python3', '/candidate/deploy/scripts/schema_diff.py', name], env=env, check=True)
 subprocess.run(['python3', '-m', 'app.workbench.ai_finder.release_training', '--drill'], env=env, check=True)

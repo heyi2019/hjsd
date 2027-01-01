@@ -173,6 +173,18 @@ def test_release_form_field_impact_tracks_only_crossed_migrations(tmp_path):
         module.verify_migration_fields("a", "c", before, [(1, "LIVE", "keep"), (1, "LIVE", "keep")], config)
     (versions / "d.py").write_text("revision='d'\ndown_revision='c'\nRELEASE_FORM_FIELD_ADDITIONS=(('RETIRED', 'old'),)\n", encoding="utf-8")
     module.verify_migration_fields("a", "d", before, [(1, "LIVE", "keep"), (4, "RETIRED", "old")], config)
+    (versions / "f.py").write_text(
+        "revision='f'\ndown_revision='d'\n"
+        "RELEASE_BUILTIN_FORM_FIELD_REMOVALS=(('LIVE', 'obsolete'),)\n"
+        "RELEASE_BUILTIN_FORM_FIELD_RENAMES=(('LIVE','base_amount','amount'),)\n", encoding="utf-8")
+    current = [(1, "LIVE", "obsolete", False), (2, "LIVE", "obsolete", True),
+               (3, "LIVE", "base_amount", False), (4, "LIVE", "keep", False)]
+    migrated = [(2, "LIVE", "obsolete", True), (3, "LIVE", "amount", False), (4, "LIVE", "keep", False)]
+    module.verify_migration_fields("d", "f", current, migrated, config)
+    with pytest.raises(ValueError, match="未声明"):
+        module.verify_migration_fields("d", "f", current, migrated[1:], config)
+    with pytest.raises(ValueError, match="标识"):
+        module.verify_migration_fields("d", "f", current, [(3, "LIVE", "other", False), *migrated[::2]], config)
     (versions / "e.py").write_text("revision='e'\ndown_revision='d'\nRELEASE_FORM_FIELD_REMOVALS=[('*', None)]\n", encoding="utf-8")
     with pytest.raises(ValueError, match="声明"):
         module.verify_migration_fields("c", "e", before, before, config)

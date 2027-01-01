@@ -11,7 +11,35 @@ down_revision = "0023"
 branch_labels = None
 depends_on = None
 
-RELEASE_FORM_FIELD_REMOVALS = (("SYSGAME", "sort_order"), ("SYSORDER", "sort_order"))
+# 仅退役明确登记的系统配置，完整原始行由发布前备份保留。
+RETIRED_FIELDS = {
+    'DG': ('dg_customer_nickname',),
+    'FUNDCANCEL': ('reason',),
+    'FUNDLOCK': ('note', 'period'),
+    'FUNDREJECT': ('reason',),
+    'HS': ('intermediary_fee', 'payment_note'),
+    'INSTDELIVER': ('delivery_mode',),
+    'INSTRESALE': ('note', 'occurred_on', 'resale_order_id'),
+    'INVDELETE': ('reason',),
+    'INVREBATE': ('rate',),
+    'ORDDELETE': ('reason',),
+    'ORDERLINK': ('note', 'related_order_id', 'relation_type', 'split_amount', 'split_ratio'),
+    'REBATE': ('base_amount', 'collected_on', 'rate', 'rebate_type', 'source_order_id'),
+    'REFUND': ('refund_responsibility',),
+    'SALEDG': ('customer_source_other', 'intermediary_fee', 'intermediary_pool_id'),
+    'SALEREC': ('amount2', 'customer_source_other', 'intermediary_fee', 'intermediary_pool_id', 'pool_id2'),
+    'SALETH': ('amount2', 'customer_source_other', 'intermediary_fee', 'intermediary_pool_id', 'pool_id2'),
+    'STUDIOREJ': ('reason',),
+    'STUDIOREV': ('reason', 'reversed_on'),
+    'SYSGAME': ('sort_order',),
+    'SYSORDER': ('sort_order',),
+    'SYSPOOL': ('pool_type',),
+    'TH': ('intermediary_fee', 'payment_note', 'supplier_source_other', 'th_receive_amount'),
+}
+RELEASE_BUILTIN_FORM_FIELD_REMOVALS = tuple(
+    (scope, key) for scope, keys in RETIRED_FIELDS.items() for key in keys
+)
+RELEASE_BUILTIN_FORM_FIELD_RENAMES = (("INVREBATE", "base_amount", "amount"),)
 
 
 def _drop_retired_schema() -> None:
@@ -89,19 +117,10 @@ _ATTRIBUTES = [
 
 def _retire_form_fields() -> None:
     # 保留订单快照及同名自定义字段，按表单限定内置键。
-    op.execute("""DELETE FROM order_form_fields WHERE NOT is_custom AND (
-        order_type_code IN ('FUNDLOCK','INSTRESALE','REBATE')
-        OR (order_type_code IN ('SYSGAME','SYSORDER') AND field_key='sort_order')
-        OR (order_type_code IN ('HS','TH') AND field_key IN ('payment_note','intermediary_fee'))
-        OR (order_type_code='TH' AND field_key IN ('supplier_source_other','th_receive_amount'))
-        OR (order_type_code='DG' AND field_key='dg_customer_nickname')
-        OR (order_type_code IN ('SALEREC','SALETH') AND field_key IN ('amount2','pool_id2'))
-        OR (order_type_code IN ('SALEREC','SALETH','SALEDG')
-            AND field_key IN ('intermediary_fee','intermediary_pool_id','customer_source_other'))
-        OR (order_type_code='REFUND' AND field_key='refund_responsibility')
-        OR (order_type_code='INSTDELIVER' AND field_key='delivery_mode')
-        OR (order_type_code='INVREBATE' AND field_key='rate')
-    )""")
+    op.get_bind().execute(text("""
+        DELETE FROM order_form_fields
+        WHERE NOT is_custom AND order_type_code=:scope AND field_key=:key
+    """), [{"scope": scope, "key": key} for scope, key in RELEASE_BUILTIN_FORM_FIELD_REMOVALS])
     # 换绑上传和文字说明分开，保留管理员更改过的校验和文案。
     op.execute("""UPDATE order_form_fields SET label='换绑说明', required=false
         WHERE order_type_code='INSTDELIVER' AND field_key='note' AND NOT is_custom
@@ -127,6 +146,25 @@ _OLD_ACTIONS = (
     "QUALITY_ISSUE_UPDATE", "WECHAT_BIND", "WECHAT_UNBIND",
 )
 _OLD_SEQUENCES = ("ATTACHMENT", "IMPORT", "INSTALLMENT", "QUALITY_ISSUE")
+
+
+def release_option_snapshot(rows):
+    expected = {}
+    for code, row in rows.items():
+        options = row[5]
+        if code in _RETIRED:
+            if any(item.get("value") not in _RETIRED[code] for item in options or []):
+                raise ValueError("退役字典仍有自定义选项")
+            continue
+        if code in ("SEQUENCE_KEY", "AUDIT_ACTION"):
+            removed = _OLD_SEQUENCES if code == "SEQUENCE_KEY" else _OLD_ACTIONS
+            kept = [entry for entry in options or [] if entry.get("value") not in removed]
+            if len(kept) != len(options or []):
+                row = [*row[:5], kept, row[6]]
+        elif code == "FUND_FLOW_ACCOUNTING_ATTRIBUTE":
+            row = [*row[:4], False, _ATTRIBUTES, row[6]]
+        expected[code] = row
+    return expected
 
 
 def _retire_catalog_entries() -> None:
@@ -177,14 +215,6 @@ def _retire_options() -> None:
     _retire_dictionaries(_RETIRED)
     _retire_catalog_entries()
     _retire_form_fields()
-    # 仅删除明确退役的内置字段，旧自定义配置和业务记录继续保留。
-    op.execute("""DELETE FROM order_form_fields WHERE NOT is_custom AND (
-        (order_type_code IN ('ORDDELETE','INVDELETE','FUNDREJECT','STUDIOREJ') AND field_key='reason')
-        OR (order_type_code='ORDERLINK' AND field_key IN ('related_order_id','relation_type','split_ratio','split_amount','note'))
-        OR (order_type_code='STUDIOREV' AND field_key IN ('reason','reversed_on'))
-        OR order_type_code='FUNDCANCEL'
-    )""")
-    op.execute("DELETE FROM order_form_fields WHERE order_type_code='SYSPOOL' AND field_key='pool_type'")
     op.execute("""DELETE FROM document_sequences WHERE sequence_key IN
         ('OPTION_a899fef6218cb3cee987b391ea5a78cd','OPTION_554a68b5ad55c3bf8d07a7b7375008c0')""")
     bind.execute(text("""UPDATE option_sets SET options=CAST(:items AS json), editable=false

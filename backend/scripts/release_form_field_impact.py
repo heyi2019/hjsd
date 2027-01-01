@@ -110,8 +110,14 @@ def verify_option_sets(before_revision, after_revision, before_rows, after_rows,
             expected["AUDIT_ACTION"] = [*audit[:5], updated, audit[6]]
         if new:
             expected[code] = after[code]
+        if "0024" in crossed:
+            expected = scripts.get_revision("0024").module.release_option_snapshot(expected)
         if after != expected:
             raise ValueError("已有字典发生未声明的变更")
+        if "0024" in crossed:
+            excluded = {"GAME_REFERENCE_ARCHIVE", "OPTION_ITEM_ARCHIVE", "STUDIO_EXPENSE_POOL",
+                        "REFUND_RESPONSIBILITY", "QUALITY_SEVERITY", "STUDIO_INCOME_ITEM"}
+            return len(after.keys() - excluded) - len(before.keys() - excluded)
     return int(new)
 
 
@@ -189,14 +195,17 @@ def _snapshot(rows):
         raise ValueError("字段快照格式异常")
     result = {}
     for row in rows:
-        if not isinstance(row, (tuple, list)) or len(row) != 3:
+        if not isinstance(row, (tuple, list)) or len(row) not in (3, 4):
             raise ValueError("字段快照格式异常")
-        ident, scope, key = row
+        ident, scope, key = row[:3]
+        custom = row[3] if len(row) == 4 else False
+        if type(custom) is not bool:
+            raise ValueError("字段快照格式异常")
         if (type(ident) is not int or ident <= 0 or ident in result
                 or not isinstance(scope, str) or not scope
                 or not isinstance(key, str) or not key):
             raise ValueError("字段快照格式异常")
-        result[ident] = (scope, key)
+        result[ident] = (scope, key, custom)
     return result
 
 
@@ -207,7 +216,6 @@ def verify_migration_fields(before_revision, after_revision, before_rows, after_
     current = scripts.get_revision(after_revision)
     if not start or not current or start.revision != before_revision or current.revision != after_revision:
         raise ValueError("迁移版本无效")
-    removals = set()
     impacts = []
     visited = set()
     while current.revision != start.revision:
@@ -215,7 +223,8 @@ def verify_migration_fields(before_revision, after_revision, before_rows, after_
             raise ValueError("迁移链包含循环")
         visited.add(current.revision)
         revision_impacts = []
-        for attr in ("RELEASE_FORM_FIELD_REMOVALS", "RELEASE_FORM_FIELD_ADDITIONS"):
+        for attr in ("RELEASE_FORM_FIELD_REMOVALS", "RELEASE_FORM_FIELD_ADDITIONS",
+                     "RELEASE_BUILTIN_FORM_FIELD_REMOVALS"):
             declarations = getattr(current.module, attr, ())
             if not isinstance(declarations, tuple):
                 raise ValueError("迁移声明格式异常")
@@ -225,35 +234,54 @@ def verify_migration_fields(before_revision, after_revision, before_rows, after_
                     raise ValueError("迁移声明格式异常")
                 scope, key = entry
                 if (not isinstance(scope, str) or not re.fullmatch(r"[A-Z][A-Z0-9_]{0,15}", scope)
-                        or (key is None and attr == "RELEASE_FORM_FIELD_ADDITIONS")
+                        or (key is None and attr != "RELEASE_FORM_FIELD_REMOVALS")
                         or (key is not None and (not isinstance(key, str)
                             or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,63}", key)))
                         or entry in entries):
                     raise ValueError("迁移声明格式异常")
                 entries.add(entry)
             revision_impacts.append(entries)
-        removals.update(revision_impacts[0])
-        impacts.append(revision_impacts)
+        renames = getattr(current.module, "RELEASE_BUILTIN_FORM_FIELD_RENAMES", ())
+        if not isinstance(renames, tuple) or any(
+            not isinstance(row, tuple) or len(row) != 3
+            or not all(isinstance(value, str) and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,63}", value)
+                       for value in row) or row[1] == row[2] for row in renames
+        ):
+            raise ValueError("迁移声明格式异常")
+        mapping = {(scope, key): target for scope, key, target in renames}
+        if len(mapping) != len(renames):
+            raise ValueError("迁移声明格式异常")
+        impacts.append((*revision_impacts, mapping))
         parent = current.down_revision
         if not isinstance(parent, str):
             raise ValueError("起始版本不是目标迁移链的祖先")
         current = scripts.get_revision(parent)
         if current is None:
             raise ValueError("迁移链不完整")
-    for ident, (scope, key) in before.items():
-        if ident in after:
-            if after[ident] != (scope, key):
+    def retired(scope, key, custom, removed, builtin):
+        return (scope, key) in removed or (scope, None) in removed or (not custom and (scope, key) in builtin)
+
+    for ident, (scope, key, custom) in before.items():
+        for removed, _, builtin, renamed in reversed(impacts):
+            if retired(scope, key, custom, removed, builtin):
+                if ident in after:
+                    raise ValueError("声明移除的字段仍然存在")
+                break
+            if not custom:
+                key = renamed.get((scope, key), key)
+        else:
+            if ident not in after:
+                raise ValueError("未声明的字段被删除")
+            if after[ident] != (scope, key, custom):
                 raise ValueError("已有字段标识发生变化")
-            if (scope, key) in removals or (scope, None) in removals:
-                raise ValueError("声明移除的字段仍然存在")
-        elif (scope, key) not in removals and (scope, None) not in removals:
-            raise ValueError("未声明的字段被删除")
-    for scope, key in after.values():
+    for scope, key, custom in after.values():
         forbidden = False
-        for removed, added in reversed(impacts):
-            if (scope, key) in removed or (scope, None) in removed:
+        for removed, added, builtin, renamed in reversed(impacts):
+            if retired(scope, key, custom, removed, builtin) or (not custom and (scope, key) in renamed):
                 forbidden = True
-            if (scope, key) in added:
+            if (scope, key) in added or (not custom and any(
+                source_scope == scope and target == key for (source_scope, _), target in renamed.items()
+            )):
                 forbidden = False
         if forbidden:
             raise ValueError("声明移除的字段仍然存在")

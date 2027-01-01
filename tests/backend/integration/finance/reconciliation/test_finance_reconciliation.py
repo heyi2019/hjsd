@@ -448,6 +448,18 @@ def test_account_check_prior_adjustment_and_broken_transfer(seeded_db, seeded_cl
     paired = seeded_client.get("/api/cashflows", headers=headers, params={"flow_no": number}).json()["items"][0]
     assert paired["transfer_pair_state"] == "paired"
     assert paired["transfer_peer"]["flow_no"] == flow.flow_no and paired["transfer_peer"]["amount"] == "5.00"
+    # 历史已删除的第三条记录仍影响配对，不计入收支或笔数，不向受限用户泄露编号。
+    extra = Cashflow(flow_no=uuid4().hex, pool_id=target.id, occurred_on=date.today() - timedelta(days=70),
+                     direction="IN", amount=Decimal("5"), source_type="TRANSFER", source_id=flow.source_id,
+                     deleted_at=datetime.now())
+    seeded_db.add(extra)
+    seeded_db.commit()
+    ambiguous = checks()
+    assert ambiguous[target.id] == {**rows[target.id], "matched": False, "invalid_transfer_flows": [flow.flow_no]}
+    restricted = seeded_client.get("/api/reconciliations/internal-check",
+                                   headers={"Authorization": f"Bearer {build_access_token(limited)}"})
+    assert restricted.json()["items"] == [{**rows[source.id], "matched": False, "invalid_transfer_flows": [number]}]
+    extra.source_id = "removed-unrelated"
     flow.amount = Decimal("4")
     seeded_db.commit()
     broken = checks()

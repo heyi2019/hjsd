@@ -24,12 +24,16 @@ def internal_check(session: Session, user: CurrentUser) -> InternalCheck:
     transfer = Cashflow.source_type == CashflowSourceType.TRANSFER.value
     valid = (Cashflow.deleted_at.is_(None), business_cashflow_filter())
     # 核对另一侧时允许跨权限范围，仅输出可见侧的异常流水号。
-    sources = select(Cashflow.source_id).where(
+    # 只有当期可见划转需要配对，避免历史流水逐笔联接配对结果。
+    transfers = select(Cashflow.pool_id, Cashflow.flow_no, Cashflow.source_id).where(
         *valid, transfer, Cashflow.occurred_on.between(start, today),
-        Cashflow.source_id.op("!~")(r"^$|^[[:space:]]|[[:space:]]$"),
     )
     if visible is not None:
-        sources = sources.where(Cashflow.pool_id.in_(visible))
+        transfers = transfers.where(Cashflow.pool_id.in_(visible))
+    candidates = transfers.cte("check_transfers")
+    sources = select(candidates.c.source_id).where(
+        candidates.c.source_id.op("!~")(r"^$|^[[:space:]]|[[:space:]]$"),
+    )
     # 与查账详情一致，按原编号核对全部候选。已删除的额外记录影响配对，不计入余额。
     pairs = select(Cashflow.source_id).where(
         transfer, Cashflow.source_id.in_(sources),
@@ -40,6 +44,12 @@ def internal_check(session: Session, user: CurrentUser) -> InternalCheck:
         func.min(Cashflow.amount) == func.max(Cashflow.amount),
         func.min(Cashflow.occurred_on) == func.max(Cashflow.occurred_on),
     ).subquery()
+    invalid = select(
+        candidates.c.pool_id, func.array_agg(candidates.c.flow_no).label("invalid"),
+    ).select_from(candidates).outerjoin(
+        pairs, pairs.c.source_id == candidates.c.source_id,
+    ).where(pairs.c.source_id.is_(None)).group_by(candidates.c.pool_id).subquery()
+
     incoming = Cashflow.direction == Direction.IN.value
     current = Cashflow.occurred_on >= start
     signed = case((incoming, Cashflow.amount), else_=-Cashflow.amount)
@@ -51,19 +61,18 @@ def internal_check(session: Session, user: CurrentUser) -> InternalCheck:
         func.sum(Cashflow.amount).filter(current, ~transfer, ~incoming).label("outflow"),
         func.sum(Cashflow.amount).filter(current, transfer, incoming).label("received"),
         func.sum(Cashflow.amount).filter(current, transfer, ~incoming).label("sent"),
-        func.array_agg(Cashflow.flow_no).filter(current, transfer, pairs.c.source_id.is_(None)).label("invalid"),
-    ).outerjoin(pairs, pairs.c.source_id == Cashflow.source_id).where(
+    ).where(
         *valid, Cashflow.occurred_on <= today,
     )
     if visible is not None:
         ledger = ledger.where(Cashflow.pool_id.in_(visible))
     ledger = ledger.group_by(Cashflow.pool_id).subquery()
     query = select(
-        Pool.id, Pool.name, ledger, totals.c.opening_adjustment, totals.c.period_adjustment,
+        Pool.id, Pool.name, ledger, invalid.c.invalid, totals.c.opening_adjustment, totals.c.period_adjustment,
         (totals.c.income - totals.c.expense + totals.c.adjustment).label("balance"),
     ).select_from(Pool).join(totals, totals.c.pool_id == Pool.id).outerjoin(
         ledger, ledger.c.pool_id == Pool.id
-    ).order_by(Pool.id)
+    ).outerjoin(invalid, invalid.c.pool_id == Pool.id).order_by(Pool.id)
     items = []
     for row in session.execute(query):
         opening = to_money((row.prior or 0) + (row.opening_adjustment or 0))

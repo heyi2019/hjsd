@@ -50,7 +50,7 @@ def account_totals_query(pool_ids, *, as_of: date, period_start: date | None = N
     ]
     daily = include_details and period_start is not None
     # 全账户先并行汇总每日流水，再用少量日额计算实盘覆盖，避免逐笔关联校准。
-    by_day = pool_ids is None and (daily or trend_opening)
+    by_day = pool_ids is None and (period_start is not None or trend_opening)
     if by_day:
         dimensions.append(Cashflow.occurred_on.label("day"))
         grouped = select(*dimensions, func.sum(Cashflow.amount).label("amount")).where(
@@ -74,7 +74,7 @@ def account_totals_query(pool_ids, *, as_of: date, period_start: date | None = N
         if transfer:
             conditions.append(grouped.c.is_transfer)
         if period:
-            conditions.append(grouped.c.day >= period_start if daily else grouped.c.in_period)
+            conditions.append(grouped.c.day >= period_start if daily or by_day else grouped.c.in_period)
         return func.sum(grouped.c.amount).filter(*conditions)
 
     columns = []

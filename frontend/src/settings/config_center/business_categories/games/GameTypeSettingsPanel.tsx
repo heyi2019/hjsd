@@ -290,7 +290,7 @@ const GameTypeList = memo(function GameTypeList({ openCatalog, catalogVersion }:
                 {(fields, { add, remove }) => <Space direction="vertical">
                   {fields.map(({ key, name, ...restField }, index) => <Space key={key} wrap>
                     <Form.Item {...restField} name={[name, "value"]} hidden><Input /></Form.Item>
-                    <Form.Item {...restField} name={[name, "label"]} noStyle rules={[{ required: true, whitespace: true, message: "请输入渠道名称" }]}>
+                    <Form.Item {...restField} name={[name, "label"]} label={`渠道名称 ${index + 1}`} rules={[{ required: true, whitespace: true, message: "请输入渠道名称" }]}>
                       <Input aria-label={`渠道名称 ${index + 1}`} placeholder="例如：安卓QQ" className="ui-control-width-200" />
                     </Form.Item>
                     <PermissionButton permission="order-type.manage" size="small" onClick={() => remove(name)}>删除渠道</PermissionButton>

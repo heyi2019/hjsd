@@ -40,6 +40,7 @@
   max-width: 16em;
   white-space: normal;
   overflow-wrap: anywhere;
+  font-size: var(--fs-14);
   font-weight: 600;
 }
 .customers-desktop :is(.profile-identity, .party-name) > span[aria-hidden] {
@@ -53,7 +54,8 @@
   overflow-wrap: anywhere;
 }
 .customers-desktop .ui-center-tabs .ant-table-cell :is(.profile-identity, .party-name) a.ant-typography {
-  font: var(--font-body-s);
+  font-size: var(--fs-footnote);
+  font-weight: 500;
 }
 
 .desktop-form-dialog.customer-form-modal .counterparty-form-note,

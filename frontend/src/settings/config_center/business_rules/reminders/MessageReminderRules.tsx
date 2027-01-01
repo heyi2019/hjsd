@@ -14,14 +14,14 @@ const inherited: Partial<Record<NoticeKey, ReminderGroup>> = {
 };
 
 function Thresholds({ kind }: { kind: NoticeKey }) {
-  if (kind === "due") return <span className="reminder-control">提前
+  if (kind === "due") return <span className="reminder-control"><label htmlFor="installmentDueDays">提前</label>
     <Form.Item name="installmentDueDays" noStyle><InputNumber controls={false} aria-label="分期提前天数" min={0} max={365}
       precision={0} placeholder="关闭" suffix="天" /></Form.Item></span>;
   if (kind === "deposit") return <div className="reminder-deposit">
-    <span className="reminder-control">预计退回日后满<Form.Item name="depositOverdueDays" noStyle>
+    <span className="reminder-control"><label htmlFor="depositOverdueDays">预计退回日后满</label><Form.Item name="depositOverdueDays" noStyle>
       <InputNumber controls={false} aria-label="押金逾期天数" min={1} max={365} precision={0} placeholder="关闭" suffix="天" />
     </Form.Item></span>
-    <span className="reminder-control">无日期时在押满<Form.Item name="depositHoldingDays" noStyle>
+    <span className="reminder-control"><label htmlFor="depositHoldingDays">无日期时在押满</label><Form.Item name="depositHoldingDays" noStyle>
       <InputNumber controls={false} aria-label="押金占用天数" min={1} max={365} precision={0} placeholder="关闭" suffix="天" />
     </Form.Item></span>
   </div>;

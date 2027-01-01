@@ -219,7 +219,7 @@
   & th[scope="rowgroup"] { color: var(--color-primary); padding-block-start: var(--space-4); }
   & :is(th, td) { padding-inline: var(--space-1); }
   & .reminder-control .ant-input-number-affix-wrapper { width: 6em; }
-  & th[scope="row"] { min-width: 5.5em; }
+  & th[scope="row"] { font-size: var(--fs-14); min-width: 5.5em; }
   & .reminder-deposit { display: grid; gap: var(--space-2); }
   & .reminder-control { flex-wrap: wrap; }
   & .ant-btn-link { padding-inline: 0; }

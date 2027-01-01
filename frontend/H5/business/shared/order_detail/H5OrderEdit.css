@@ -1,6 +1,7 @@
 /* 资料、交付和参与方共用同一条控件起始线，横屏同时显示两组字段。 */
 .h5-order-detail .order-detail--editing {
   scroll-margin-block-start: calc(var(--sz-48) + env(safe-area-inset-top) + var(--space-2));
+  --order-edit-radius: var(--radius-xs);
   --edit-label-width: min(38%, 6.25rem);
   --detail-field-columns: var(--edit-label-width) minmax(0, 1fr);
   & .order-detail__editable {
@@ -38,7 +39,7 @@
     text-align: start;
   }
   & .ant-descriptions-item-content {
-    padding-inline-end: 0 !important;
+    padding-inline: var(--space-2) 0 !important;
     & :is(.ant-select, .ant-input, .ant-input-number, .ant-picker, .ant-input-affix-wrapper) {
       width: 100%;
       min-width: 0;

@@ -84,3 +84,15 @@
     @supports (-webkit-touch-callout: none) { font-size: var(--fs-input-touch) !important; }
   }
 }
+
+:root[data-h5-period] :is(.user-edit-modal, .h5-settings .organization-create-editor, .h5-settings .game-type-settings__editor) {
+  & :is(.ant-select .ant-select-selector, input.ant-input:not(.ant-input-affix-wrapper > *), .ant-btn-primary[type="submit"]) {
+    border-radius: var(--radius-xs);
+  }
+  & :is(.ant-select-selection-item, .ant-select-selection-placeholder, input.ant-input, .ant-btn-primary[type="submit"]) {
+    font-size: var(--fs-subheadline) !important;
+  }
+  @supports (-webkit-touch-callout: none) {
+    & input.ant-input { font-size: var(--fs-input-touch) !important; }
+  }
+}

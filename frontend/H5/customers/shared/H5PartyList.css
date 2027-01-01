@@ -1,4 +1,5 @@
 .h5-party-row :is(.h5-card-button__heading, .h5-party-row__description) { font-size: var(--fs-footnote); }
+.h5-party-row .h5-card-button__heading strong { font-weight: inherit; }
 .customer-lead-shell .h5-party-row { --h5-card-status-width: 6.25em; }
 .h5-customers:has(.h5-customer-detail) .ui-center-tabs > .ant-tabs-nav { display: none; }
 .h5-party-row__description { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

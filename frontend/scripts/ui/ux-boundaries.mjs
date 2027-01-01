@@ -277,20 +277,41 @@ export function inspectBoundaries(standard) {
       if (measuredLabels.has(label)) return;
       measuredLabels.add(label);
       coverage.formLabel++;
-      fontSize(label, fieldSize(label,true));
+      fontSize(label, label.matches("thead th") ? standard.tableHeader : fieldSize(label,true));
     }
     // 先按实际控件外框、可读标签和独立配对单元清点，再执行尺寸检查。
     const controls = nodes("textarea,select,input:not([type=hidden],[type=radio],[type=checkbox],[type=submit],[type=reset],[type=button],[type=image],[type=file],[type=range],[type=color]),.ant-input-affix-wrapper,.ant-input-number-affix-wrapper,.ant-input-number,.ant-picker,.ant-select-selector").filter(el =>
       !el.parentElement.closest(".ant-input-affix-wrapper,.ant-input-number-affix-wrapper,.ant-input-number,.ant-picker,.ant-select-selector"));
     const labelsInForm = new Set(nodes(labelSelector).filter(readableLabel));
+    // 详情字段可以使用定义列表、行标题或单层表头。只接受同一字段或同一列的可见标签。
+    function structuralLabel(el) {
+      const cell = el.closest("dd,td");
+      if (!cell || !container.contains(cell)) return;
+      const previous = cell.previousElementSibling;
+      if (cell.matches("dd")) return previous?.matches("dt") ? previous : undefined;
+      if (previous?.matches("th:not([scope=col])")) return previous;
+      const table = cell.closest("table");
+      const head = table?.tHead;
+      if (head?.rows.length !== 1 || head.querySelector("[colspan]:not([colspan='1'])") ||
+          cell.parentElement.querySelector("[colspan]:not([colspan='1'])")) return;
+      const header = head.rows[0].cells[cell.cellIndex];
+      if (header?.matches("th:not([scope=row])")) return header;
+    }
     const pairUnits = new Set();
     const groupSelector = ".ant-picker-range,.ant-input-compact,.ant-space-compact,[role=group]";
+    const groupFor = el => {
+      const group = el.closest(groupSelector);
+      const field = el.closest("td,dd,.ant-form-item-row,.business-registration-field,.form-field");
+      return group && (!field || field.contains(group)) ? group : null;
+    };
     for (const el of controls) {
       const entry = el.matches("textarea,input,select") ? el : el.querySelector("textarea,input:not([type=hidden])");
       const refs = (entry?.getAttribute("aria-labelledby") ?? "").split(/\s+/).filter(Boolean);
       for (const label of [...(entry?.labels ?? []),...refs.map(id=>document.getElementById(id))])
         if (label && readableLabel(label)) labelsInForm.add(label);
-      pairUnits.add(el.closest(groupSelector) ?? el);
+      const structural = structuralLabel(el);
+      if (structural && readableLabel(structural)) labelsInForm.add(structural);
+      pairUnits.add(groupFor(el) ?? el);
     }
     remember("formControl",controls);
     remember("formLabel",labelsInForm);
@@ -316,11 +337,13 @@ export function inspectBoundaries(standard) {
       const row = el.closest(".ant-form-item-row,.business-registration-field,.form-field");
       const references = (entries[0]?.getAttribute("aria-labelledby") ?? "").split(/\s+/)
         .map(id => id && document.getElementById(id)).filter(Boolean);
-      const group = el.closest(groupSelector);
+      const group = groupFor(el);
       const local = [...row?.querySelectorAll(labelSelector) ?? []].filter(label =>
         label.closest(".ant-form-item-row,.business-registration-field,.form-field") === row &&
         (!label.htmlFor || el.contains(label.control) || group?.contains(label.control)));
       const labels = [...(entries[0]?.labels ?? []), ...references, ...local];
+      const structural = structuralLabel(el);
+      if (!row && structural) labels.push(structural);
       const label = labels.find(readableLabel);
       if (!label) {
         record("field-label",el,0,"可见字段标签");
@@ -328,14 +351,21 @@ export function inspectBoundaries(standard) {
       }
       // 复合字段共用一枚标签，仅首个外框和标签配对。行高不包含下方校验提示。
       measureLabel(label);
-      if (paired.has(label)) {
-        if (!group || paired.get(label) !== group) record("field-label",el,0,"独立字段须有独立可见标签");
+      const column = label === structural && label.closest("thead");
+      const pairKey = column ? el.closest("td") : label;
+      if (paired.has(pairKey)) {
+        if (!group || paired.get(pairKey) !== group) record("field-label",el,0,"独立字段须有独立可见标签");
         continue;
       }
-      paired.set(label,group);
+      paired.set(pairKey,group);
       coverage.formPair++;
       counts.gaps++;
       const a = label.getBoundingClientRect(), b = el.getBoundingClientRect();
+      if (column) {
+        if (a.bottom > b.top + tolerance || b.right <= a.left || b.left >= a.right)
+          record("field-distance",el,0,"输入框与所属列标题上下对齐",label);
+        continue;
+      }
       const horizontal = b.left - a.right;
       const offset = (a.top + a.bottom - b.top - (multiline ? b.top + form.height : b.bottom)) / 2;
       if (Math.abs(horizontal - form.labelGap) > tolerance ||
@@ -504,6 +534,8 @@ export function inspectBoundaries(standard) {
       record("missing-control", el, 0, "可见搜索输入");
     }
   }
+  // 根元素的溢出为 visible 时，body 的溢出行为由视口接管。
+  const viewportBody = getComputedStyle(root).overflow === "visible";
   coverage.titleText = 0;
   const titles = ":is(.ui-card-heading,.ant-card-head-title,.ant-modal-title,.ant-drawer-title,[role=heading],h1,h2,h3,h4,h5,h6)";
   for (const el of allVisible(titles + "," + titles + " *")) {
@@ -512,7 +544,7 @@ export function inspectBoundaries(standard) {
     const css = getComputedStyle(el);
     const box = el.getBoundingClientRect();
     if ((el.scrollWidth > el.clientWidth + tolerance && el.clientWidth && ["hidden","clip"].includes(css.overflowX))
-      || (el.scrollHeight > el.clientHeight + tolerance && el.clientHeight && ["hidden","clip"].includes(css.overflowY)) || clippedByAncestor(el,box)) {
+      || (el.scrollHeight > el.clientHeight + tolerance && el.clientHeight && ["hidden","clip"].includes(css.overflowY)) || (clippedByAncestor(el,box) && !reachableAfterScroll(el))) {
       const compact = text => text?.replace(/\s+/g,"") || "";
       const title = compact(el.innerText);
       const owner = el.closest(titles);
@@ -687,8 +719,6 @@ export function inspectBoundaries(standard) {
     return group?.contains(hit) && hit.matches("span") && !!hit.textContent.trim()
       && group.querySelectorAll("input,button,[role=combobox]").length === 1;
   }
-  // 根元素的溢出为 visible 时，body 的溢出行为由视口接管。
-  const viewportBody = getComputedStyle(root).overflow === "visible";
   function clipping(el, rect) {
     let scroll, cut;
     for (let p = el.parentElement; p && p !== root; p = p.parentElement) {

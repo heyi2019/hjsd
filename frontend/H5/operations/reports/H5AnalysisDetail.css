@@ -40,6 +40,7 @@
     &:has(.h5-analysis-period) { gap: var(--space-px9); }
     & .h5-analysis-period { margin-left: auto; color: var(--detail-muted); }
     & .h5-analysis-group {
+      font-size: var(--fs-subheadline);
       color: var(--color-primary-text);
       background: color-mix(in srgb, var(--color-primary) 8%, transparent);
       border-radius: var(--radius-2xs);

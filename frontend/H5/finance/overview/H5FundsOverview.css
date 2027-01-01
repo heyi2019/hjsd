@@ -91,7 +91,7 @@
     padding-block: var(--space-1);
     min-height: var(--sz-40);
     border: 0;
-    & h2 { font-weight: 700; color: var(--funds-ink); }
+    & h2 { color: var(--funds-ink); }
     & > span { margin-inline-start: auto; font: var(--font-caption-2); white-space: nowrap; }
     & .ant-btn { width: var(--sz-20); padding: 0; color: var(--funds-muted); }
   }

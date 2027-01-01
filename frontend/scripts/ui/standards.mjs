@@ -53,6 +53,7 @@ export const standard = {
   compactHeading: px("--space-2"),
   radius: px("--radius-control"),
   toolbarRadius: px("--radius-toolbar"),
+  tableHeader: text("footnote"),
   touchInput: px("--fs-input-touch"),
   form: { height, radius: [px("--radius-control"), px("--space-2")], label: [text("14"), text("footnote")],
     tiers: [text("subheadline"), text("footnote"), text("caption-1")], labelGap: px("--space-2"),

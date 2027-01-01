@@ -920,6 +920,12 @@ test("窄屏台账卡片的图标与编号金额分离，摘要链接和详情�
     await expect(rows.locator("a[href]").first()).toBeVisible();
     await expect(rows.locator("button").first()).toBeVisible();
     if (width > 350) await expect(rows.locator(".game-icon:visible").first()).toBeVisible();
+    const linked = rows.filter({has: page.locator(".h5-card-button--linked")})
+      .filter({has: page.locator(".orders-h5-row__customers a")}).first();
+    await expect(linked).toBeVisible();
+    const detail = await linked.locator(".h5-card-trigger").boundingBox();
+    const customer = await linked.locator(".orders-h5-row__customers a").first().boundingBox();
+    expect(detail!.y + detail!.height).toBeLessThanOrEqual(customer!.y + 1);
     await expect.poll(async () => {
       const result = await measureBoundaries(page);
       if (width > 350 && !result.counts.images) return ["未测到图标"];
@@ -1771,4 +1777,78 @@ test("手机配置编辑弹窗的单行与多行字段按实际外框逐项验�
   expect(result.violations).toEqual([]);
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
+});
+
+test("客户名称、编号、详情操作与资金标题和趋势日期使用双端文字层级", {tag:"@mock-ui"}, async ({page}) => {
+  const typography = async (selector: string, size: number, weight: number) => {
+    const element = page.locator(selector).first();
+    await expect(element).toBeVisible();
+    await expect.poll(() => element.evaluate(node => {
+      const style = getComputedStyle(node);
+      return [Math.round(parseFloat(style.fontSize)), Number(style.fontWeight)];
+    }), {message:selector}).toEqual([size,weight]);
+  };
+  await page.route("**/api/finance/overview*", async route => {
+    const data = uiResponse("finance/overview", new URLSearchParams()) as {period:object};
+    await route.fulfill({json:{...data,period:{...data.period,inflow:"1.00",
+      daily:[{day:"2026-12-23",inflow:"1.00",outflow:"0.00"}]}}});
+  });
+  for (const width of [1440,390]) {
+    await page.setViewportSize({width,height:900});
+    await page.goto("/#/customers");
+    if (width === 1440) {
+      await typography(".profile-identity strong",14,600);
+      await typography(".profile-number",13,500);
+      await typography(".profile-detail",14,500);
+    } else {
+      await typography(".h5-party-row .h5-card-button__heading strong",13,600);
+    }
+    await page.goto("/#/funds");
+    await typography(".daily-funds-bars small",12,400);
+    if (width === 390) {
+      await typography(".h5-funds-pie__title .ui-help-label",15,600);
+      await page.getByRole("tab",{name:"押金",exact:true}).press("Enter");
+      await typography(".h5-deposit-list .h5-finance-heading h2",15,600);
+    }
+  }
+});
+
+test("手机工作台三种建单入口的提交按钮遵循登记表尺寸", {tag:"@mock-ui"}, async ({page}) => {
+  await page.setViewportSize({width:390,height:844});
+  await page.goto("/#/workbench");
+  for (const name of ["自营·回收","提号","代挂"]) {
+    await page.locator(".ui-entry-card__title").filter({hasText:name}).click();
+    const submit = page.locator('.order-create-modal .ant-modal-footer button[type="submit"]:visible');
+    await expect(submit).toBeVisible();
+    await expect.poll(async () => {
+      const sample = await measureBoundaries(page);
+      return sample.coverage.formSubmit ? sample.violations : ["未测到创建订单按钮"];
+    }).toEqual([]);
+    await page.keyboard.press("Escape");
+    await expect(submit).toBeHidden();
+  }
+});
+
+test("详情字段和表格按同一字段及列头识别标签，滚动可达标题仍须完整", {tag:"@mock-ui"}, async ({page}) => {
+  await page.setViewportSize({width:1440,height:844});
+  await page.setContent(`<style>
+    input { height:36px; font-size:14px; border-radius:11px; box-sizing:border-box }
+    dt { font-size:14px } dd { margin:0 } th { font-size:13px }
+    dl { display:flex;align-items:center;gap:8px }
+  </style><form class="business-registration-form">
+    <dl><dt>编号</dt><dd><input></dd></dl>
+    <table><thead><tr><th scope="col">金额</th></tr></thead>
+    <tbody><tr><td><input></td></tr><tr><td><input></td></tr></tbody></table>
+    <div style="overflow:hidden;height:100px"><div id="scroll" style="overflow:auto;height:100px">
+      <div style="height:180px"></div><h3>可滚动标题</h3></div></div>
+  </form>`);
+  const result = await measureBoundaries(page);
+  expect(result.coverage.formPair).toBe(3);
+  expect(result.violations).toEqual([]);
+  expect(await page.locator("#scroll").evaluate(node => node.scrollTop)).toBe(0);
+  await page.locator("dt,th").evaluateAll(nodes => nodes.forEach(node => node.style.visibility="hidden"));
+  await page.locator("#scroll").evaluate(node => node.style.overflow="hidden");
+  const rules = (await measureBoundaries(page)).violations.map((v:{rule:string}) => v.rule);
+  expect(rules.filter((r:string) => r === "field-label")).toHaveLength(3);
+  expect(rules).toContain("text-clipped");
 });

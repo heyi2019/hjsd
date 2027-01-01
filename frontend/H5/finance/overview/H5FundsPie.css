@@ -45,7 +45,7 @@
     align-items: center;
     gap: var(--space-1);
     color: var(--funds-ink);
-    font: 700 var(--fs-headline)/1.3 var(--font-sans);
+    font: var(--h5-title-font);
     & .h5-funds-wallet { width: var(--space-px36); height: var(--space-px36); margin-inline-end: var(--space-1); }
     & .ant-btn { width: var(--sz-20); padding: 0; color: var(--funds-muted); }
   }

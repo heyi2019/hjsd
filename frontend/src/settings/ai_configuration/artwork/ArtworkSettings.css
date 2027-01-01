@@ -6,7 +6,7 @@
   border-radius: var(--radius-md);
   overflow-wrap: anywhere;
 }
-.settings-desktop :is(.ai-model-editor, .ai-model-form) { gap: var(--space-3); }
+.settings-desktop :is(.ai-model-editor, .ai-model-form) { gap: var(--space-4); }
 .settings-desktop .ai-model-fields {
   align-items: center;
   gap: var(--layout-field-gap);

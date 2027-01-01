@@ -12,6 +12,11 @@
     & .ant-btn:not(.ant-btn-link) { min-height: var(--ui-control-height); }
   }
 
+  & .business-registration-modal:not(.compact-form-modal) .ant-modal-footer .ant-btn[type="submit"] {
+    font-size: var(--fs-subheadline);
+    border-radius: var(--radius-xs);
+  }
+
   & .adaptive-business-modal:not(.compact-form-modal) .ant-modal-footer {
     flex: none;
     padding: var(--space-2) 0 0;

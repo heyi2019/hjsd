@@ -75,7 +75,7 @@
    仅在获得焦点时滑入；用 transform 而非 top，不开布局回流。
    HashRouter 下 href 仅作语义与无 JS 回退，实际跳转由 onClick preventDefault + focus 完成。 */
 .skip-link {
-  position: absolute;
+  position: fixed;
   inset-block-start: var(--space-2);
   inset-inline-start: var(--space-2);
   z-index: 30; /* 高于 topbar(15)/sidebar(20)，低于 antd 弹层 */

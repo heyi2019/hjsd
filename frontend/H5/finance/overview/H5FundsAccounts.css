@@ -7,7 +7,7 @@
     padding-block: var(--space-compact);
     border-bottom: 0;
     color: var(--funds-muted);
-    & h2 { color: var(--funds-ink); font-weight: 700; }
+    & h2 { color: var(--funds-ink); }
     & h2 + span { margin-inline-start: var(--space-1); font-size: var(--fs-footnote); }
     & .ant-btn-icon-only { color: var(--color-text-tertiary); }
     & .ant-btn-primary { margin-inline-start: auto; }

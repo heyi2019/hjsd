@@ -9,6 +9,7 @@
 .daily-funds-bars { display: flex; }
 .daily-funds-bars button { flex: 1 0 36px; padding: 0; border: 0; background: transparent; color: inherit; cursor: pointer; }
 .daily-funds-bars button[aria-pressed=true] { background: color-mix(in srgb, var(--color-primary) 12%, transparent); }
+.daily-funds-bars small { font: var(--font-caption-2); font-variant-numeric: tabular-nums; }
 .daily-funds-bars svg { display: block; }
 .daily-funds-bars rect { fill: var(--color-primary); }
 .daily-funds-bars rect:nth-of-type(2) { fill: #30a896; }
@@ -19,7 +20,6 @@
 .finance-desktop .daily-funds-bars {
   & button { border-radius: var(--radius-control); }
   & button[aria-pressed=true] { background: var(--desk-fill); }
-  & small { font: var(--font-caption); font-variant-numeric: tabular-nums; }
   & line { stroke: var(--color-text-secondary); }
   & rect:nth-of-type(2) { fill: var(--chart-3); }
 }

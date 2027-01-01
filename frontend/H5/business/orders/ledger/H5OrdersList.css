@@ -32,6 +32,8 @@
 /* 参与方链接在详情按钮外。右栏复用同一行轨道，日期始终对齐参与方首行。 */
 @supports (grid-template-rows: subgrid) {
   .orders-h5-row:has(.orders-h5-row__customers) {
+    /* 第三行留给参与方链接，详情热区只覆盖账号与金额。 */
+    & .h5-card-button--linked > .h5-card-trigger { grid-row: 1 / 3; }
     & .orders-h5-row__customers { align-self: baseline; }
     & .h5-card-button__secondary:has(.orders-h5-row__sale-date) {
       align-self: stretch;

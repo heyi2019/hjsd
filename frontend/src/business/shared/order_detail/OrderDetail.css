@@ -118,7 +118,13 @@
   border-color: var(--desktop-detail-divider, var(--color-border));
 }
 .order-detail__footer { display: flex; justify-content: flex-end; gap: var(--space-2); padding: var(--space-3) 0 var(--space-1); border-top: 1px solid var(--color-border); margin-top: var(--space-4); }
-.order-detail--editing { margin-top: var(--space-4); }
+.order-detail--editing {
+  margin-top: var(--space-4);
+  & .business-registration-form :is(.ant-input-outlined, .ant-select .ant-select-selector,
+      .ant-picker, .ant-input-number, .ant-input-affix-wrapper, .ant-input-number-affix-wrapper) {
+    border-radius: var(--order-edit-radius, var(--radius-control));
+  }
+}
 .order-detail--editing .ant-descriptions-item-label {
   padding-inline-end: var(--space-2) !important;
   text-align: end;

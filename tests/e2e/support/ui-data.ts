@@ -20,6 +20,7 @@ const responses: Record<string, unknown> = {
   health: { status: "ok", app_version: "1.7.9" },
   "option-sets": { items: options },
   "order-form-fields/device-layouts": {}, "order-form-fields/section-labels": {}, "order-form-fields/section-layouts": {},
+  "notifications/revision": { revision: "ui-fixture-1" },
   "list-columns": [], "notifications/inbox": { items: [], next_cursor: null }, "notifications/profit-details": [],
   "reconciliations/proof-checks": { items: [], total: 0 },
   "reconciliations/proof-checks/count": { total: 0 },

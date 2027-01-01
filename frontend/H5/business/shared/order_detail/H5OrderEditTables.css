@@ -8,7 +8,7 @@
       grid-template-columns: minmax(0, 5em) minmax(0, 1fr);
       align-items: center;
       gap: var(--space-2);
-      & dt { display: block; font: var(--font-caption); }
+      & dt { display: block; font: var(--h5-detail-table-font, var(--font-caption)); }
       & dd { text-align: start; font: var(--font-caption); color: var(--color-text-primary); }
     }
     & > :is(.h5-record__actions, [data-field-key="action"], [data-field-key="direction"])[data-field-key] {
@@ -25,7 +25,13 @@
   }
   & .ant-select-selection-overflow { flex-wrap: wrap; }
   & .ant-select-selection-item { max-width: 100%; }
-  & .order-operation-edit-fields { display: grid; gap: var(--space-1); }
+  & .order-operation-edit-fields { display: grid; gap: var(--layout-field-gap); }
+  & .h5-record__fields > div[data-field-key]:has(.order-operation-edit-fields) dt {
+    align-self: start;
+    display: flex;
+    align-items: center;
+    min-height: var(--ui-control-height);
+  }
   & [data-field-key="operator"] dd > .ant-space {
     display: grid;
     grid-template-columns: minmax(0, 1fr);

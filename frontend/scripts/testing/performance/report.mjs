@@ -50,7 +50,7 @@ export function analyze(rows) {
     page.row = r;
     pages.push(page);
     for (const q of r.requests) {
-      const path = q.path.split("?")[0] + (q.variant ? " 组" + q.variant : "");
+      const path = q.path.split("?")[0] + (q.variant ? " 组" + q.variant : "") + (q.poll ? "（轮询）" : "");
       const api = sample(r, "api", q.serverMs, q.failed || q.status !== 200 ? ["接口异常"] : [],
         next(r.round, id + " · " + path));
       api.warnings.push(...sqlWarnings(q));

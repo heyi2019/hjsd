@@ -14,24 +14,35 @@ function subscribeRevision(key: string, notify: Listener) {
   if (!watcher) {
     const listeners = new Set<Listener>();
     let checking = false;
+    let stopped = false;
+    let timer: number;
+    const schedule = (delay: number) => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(check, delay);
+    };
     const check = async () => {
-      if (checking || document.hidden || !listeners.size) return;
+      if (stopped || checking || document.hidden || !listeners.size) return;
       const now = performance.now();
-      if (lastCheck?.key === key && now >= lastCheck.at && now - lastCheck.at < 1000) return;
+      if (lastCheck?.key === key && now >= lastCheck.at && now - lastCheck.at < 1000) {
+        schedule(5000);
+        return;
+      }
       lastCheck = { key, at: now };
       checking = true;
       try {
         const next = await notificationsApi.revision();
         listeners.forEach(listener => listener(next));
       } catch { /* 保留现有列表，下一轮继续同步。 */ }
-      finally { checking = false; }
+      finally {
+        checking = false;
+        if (!stopped) schedule(5000);
+      }
     };
-    const first = window.setTimeout(check, 500);
-    const timer = window.setInterval(check, 5000);
+    schedule(500);
     document.addEventListener("visibilitychange", check);
     watcher = { listeners, stop: () => {
-      window.clearTimeout(first);
-      window.clearInterval(timer);
+      stopped = true;
+      window.clearTimeout(timer);
       document.removeEventListener("visibilitychange", check);
     } };
     watchers.set(key, watcher);
@@ -68,7 +79,7 @@ export function useInboxManagement(scope: string, active: boolean, disabled: boo
       if (revision !== undefined && next !== revision) latest.current();
       revision = next;
     });
-  }, [access, active, scope]);
+  }, [access, active]);
   const run = async (action: InboxAction, ids: number[]) => {
     if (!active || busy.current || disabled || !ids.length) return false;
     const token = session.start();

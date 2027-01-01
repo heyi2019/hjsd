@@ -2,6 +2,34 @@ import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 
+it("版本轮询单列，重叠和过快请求仍计为重复", () => {
+  const result = execFileSync(process.execPath, ["--input-type=module", "-e", `
+    import { trackGetRequests } from "./scenarios.mjs";
+    const row = { keys: new Set(), requests: [], duplicates: 0 };
+    const next = trackGetRequests();
+    const revision = "/api/notifications/revision";
+    function get(path, time, status = 200) {
+      const record = { path, status };
+      return next(row, path, record, time);
+    }
+    get(revision, 500)(500);
+    const finish = get(revision, 5000);
+    finish(9600);
+    const slow = get(revision, 10000); // 开始间隔足够，但上一请求刚结束。
+    get(revision, 15000)(15000); // 前一次仍在途。
+    slow(15100);
+    get(revision, 20000, 503)(20000);
+    get(revision, 25000)(25000); // 上次失败，重试不算正常轮询。
+    get("/api/list-columns?scope=INVENTORY", 0)(0);
+    get("/api/list-columns?scope=INVENTORY", 10000)(10000);
+    console.log(JSON.stringify([row.duplicates, row.requests.map(r => r.poll ? "poll" : r.repeated ? "duplicate" : "first")]));
+  `], {
+    cwd: fileURLToPath(new URL("../../../../frontend/scripts/testing/performance/", import.meta.url)),
+    encoding: "utf8",
+  });
+  expect(JSON.parse(result)).toEqual([4, ["first", "poll", "duplicate", "duplicate", "poll", "duplicate", "first", "duplicate"]]);
+});
+
 it("冷启动条件请求分端记录标准窗口、延长观察与未覆盖，保留首屏计时", () => {
   const result = execFileSync(process.execPath, ["--input-type=module", "-e", `
     import { observeStartupRequests } from "./scenarios.mjs";

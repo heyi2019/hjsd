@@ -23,6 +23,7 @@ import { orderedMetrics } from "./preferences/workbenchLayout";
 import { QuickAccess } from "./quick-access/QuickAccess";
 import { BusinessOverview } from "./overview/BusinessOverview";
 import { Notifications } from "./notifications/Notifications";
+import { TodoNotifications } from "./notifications/TodoNotifications";
 import "@h5/workbench/H5Workbench.css";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useWorkbenchSummary } from "./overview/useWorkbenchSummary";
@@ -118,19 +119,19 @@ export function WorkbenchPage({ onNavigate, onWorkbenchNavigate, onWorkbenchRead
     <QuickAccess warmupEnabled={warmShortcuts} hidden={layout.hidden} mobile={mobile}
       onNavigate={onNavigate} onWorkbenchNavigate={onWorkbenchNavigate} onCreated={() => void loadSummary()} />
   ), [warmShortcuts, layout.hidden, mobile, onNavigate, onWorkbenchNavigate, loadSummary]);
-  const renderMessages = (todoOnly = false, visible = true) => can("notification.read") && (
+  const notificationProps = {
+    mobile, warmAllocation: canWarm, onPartyNavigate: onWorkbenchNavigate,
+    onPendingProfitNotificationsClick: openPendingProfitAllocation,
+    cancelPendingProfitNavigation: pendingSession.invalidate,
+  };
+  const renderMessages = () => can("notification.read") && (
     <Notifications
-      mobile={mobile}
-      todoOnly={todoOnly}
-      onInboxReady={todoOnly || inboxReady ? undefined : () => startTransition(() => setInboxReady(true))}
-      warmAllocation={canWarm}
-      onPartyNavigate={onWorkbenchNavigate}
-      onPendingProfitNotificationsClick={openPendingProfitAllocation}
-      cancelPendingProfitNavigation={pendingSession.invalidate}
-      active={active && visible}
+      {...notificationProps}
+      onInboxReady={inboxReady ? undefined : () => startTransition(() => setInboxReady(true))}
+      active={active}
     />
   );
-  const todo = can("notification.read") ? (open: boolean) => renderMessages(true, open) : undefined;
+  const todo = can("notification.read") ? (open: boolean) => <TodoNotifications {...notificationProps} active={active && open} /> : undefined;
   return (
     <section data-night={night} className={mobile ? "ui-stack workbench-page h5-workbench" : "ui-stack workbench-page"}>
       <PageHeader description={mobile ? `${calendarDate.format(now)} ${weekday.format(now)}`

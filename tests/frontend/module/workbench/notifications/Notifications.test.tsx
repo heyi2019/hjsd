@@ -222,17 +222,24 @@ it("停留工作台时定时刷新，滚动查看期间不打断", async () => {
 
 it("消息和待办共用版本检查，收起待办后主列表仍可刷新", async () => {
   const inbox = vi.fn(), todo = vi.fn();
-  function Lists({ open, active = true }: { open: boolean; active?: boolean }) {
-    useInboxManagement("inbox", active, false, inbox);
+  function Lists({ open, active = true, tab = "inbox" }: { open: boolean; active?: boolean; tab?: string }) {
+    useInboxManagement(tab, active, false, inbox);
     useInboxManagement("todo", open, false, todo);
     return null;
   }
   vi.useFakeTimers();
   const revision = vi.mocked(notificationsApi.revision);
-  revision.mockResolvedValueOnce("1").mockResolvedValueOnce("2").mockResolvedValueOnce("3");
+  let finish!: (value: string) => void;
+  revision.mockReturnValueOnce(new Promise(resolve => { finish = resolve; })).mockResolvedValueOnce("2").mockResolvedValueOnce("3");
   const view = renderLight(<Lists open />);
   try {
-    await act(() => vi.advanceTimersByTimeAsync(5000));
+    await act(() => vi.advanceTimersByTimeAsync(6500));
+    expect(revision).toHaveBeenCalledTimes(1);
+    await act(async () => { finish("1"); });
+    view.rerender(<Lists open tab="funds" />);
+    await act(() => vi.advanceTimersByTimeAsync(4999));
+    expect(revision).toHaveBeenCalledTimes(1);
+    await act(() => vi.advanceTimersByTimeAsync(1));
     expect(revision).toHaveBeenCalledTimes(2);
     expect(inbox).toHaveBeenCalledTimes(1);
     expect(todo).toHaveBeenCalledTimes(1);

@@ -19,6 +19,7 @@ import { appMessage } from "../shared/ui/appFeedback";
 import type { BusinessCenterEntryTab } from "../business/businessCenter";
 import { WorkbenchLayoutEditor } from "./preferences/WorkbenchLayoutEditor";
 import { useWorkbenchLayout } from "./preferences/useWorkbenchLayout";
+import { orderedMetrics } from "./preferences/workbenchLayout";
 import { QuickAccess } from "./quick-access/QuickAccess";
 import { BusinessOverview } from "./overview/BusinessOverview";
 import { Notifications } from "./notifications/Notifications";
@@ -183,6 +184,7 @@ export function WorkbenchPage({ onNavigate, onWorkbenchNavigate, onWorkbenchRead
         </Card>
         </RetainedPanel>
         {mobile && <PendingTasks todo={todo} mobile inventory={inventoryDue} contracts={contractsDue}
+          metricOrder={orderedMetrics(layout, true, can("report.read")).filter(({ id }) => !layout.hidden.includes(id)).map(({ id }) => id)}
           onInventory={openInventoryDue} onContracts={openContractsDue} />}
         {!mobile && <div className="workbench-inbox" id="workbench-inbox" tabIndex={-1}>
           {renderMessages()}

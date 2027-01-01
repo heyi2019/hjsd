@@ -253,7 +253,42 @@ test("PC 和 H5 消息待办凭证信息紧凑排列", { tag: "@mock-ui" }, asyn
   await page.route("**/api/reconciliations/proof-checks?*", r => r.fulfill({ json: { items: [row], total: 1 } }));
   for (const width of [1366, 390]) {
     await page.setViewportSize({ width, height: 844 });
-    await openAs(page, "workbench", ["notification.read", "finance.center", "finance.read", "reconciliation.read", "cashflow.read"], "SELF", "OPERATOR");
+    await openAs(page, "workbench", ["notification.read", "finance.center", "finance.read", "reconciliation.read", "cashflow.read", "installment.read", "inventory.read"], "SELF", "OPERATOR");
+    if (width === 390) {
+      await expect(page.locator(".h5-latest-messages")).toHaveCount(2);
+      const shells = await page.locator(".h5-latest-messages").evaluateAll(elements => elements.map(el => {
+        const style = getComputedStyle(el);
+        const heading = el.querySelector("header h3")!;
+        const action = el.querySelector("header button")!.getBoundingClientRect();
+        const panel = el.getBoundingClientRect();
+        const header = el.querySelector("header")!.getBoundingClientRect();
+        return { background: style.backgroundColor, border: style.borderRadius, padding: style.padding, shadow: style.boxShadow,
+          headingFont: getComputedStyle(heading).font, headingLeft: heading.getBoundingClientRect().left - panel.left,
+          panelLeft: panel.left, panelRight: panel.right, headerHeight: Math.round(header.height),
+          actionTop: action.top - header.top, actionRight: panel.right - action.right, actionHeight: Math.round(action.height) };
+      }));
+      expect(shells).toHaveLength(2);
+      expect(shells[0]).toEqual(shells[1]);
+      const header = page.locator(".h5-pending-tasks > header");
+      await expect(header.getByRole("heading", { name: "待处理事项" })).toBeVisible();
+      await expect(header.getByRole("button", { name: "消息待办" })).toHaveAttribute("aria-expanded", "false");
+      await page.getByText("查看业务总览", { exact: true }).click();
+      const overviewContract = page.getByTestId("workbench-overdue-installments");
+      const reminderContract = page.locator(".h5-pending-tasks .ui-stat").filter({ hasText: "逾期合约" });
+      await expect(overviewContract).toBeVisible();
+      await expect(reminderContract).toBeVisible();
+      const contractStyle = (el: Element) => {
+        const style = getComputedStyle(el);
+        const { left, right, height } = el.getBoundingClientRect();
+        return { background: style.background, radius: style.borderRadius, padding: style.padding,
+          left: Math.round(left), right: Math.round(right), height: Math.round(height), value: el.querySelector(".ui-stat__value")?.textContent };
+      };
+      expect(await reminderContract.evaluate(contractStyle)).toEqual(await overviewContract.evaluate(contractStyle));
+      const overviewInventory = page.getByTestId("workbench-inventory-overdue");
+      const reminderInventory = page.locator(".h5-pending-tasks .ui-stat").filter({ hasText: "在库超期账号" });
+      await expect(reminderInventory).toBeVisible();
+      expect(await reminderInventory.evaluate(contractStyle)).toEqual(await overviewInventory.evaluate(contractStyle));
+    }
     await page.getByRole("button", { name: /消息待办/ }).click();
     const row = page.getByRole("region", { name: "消息待办" }).locator(".notification__proof");
     await expect(row).toContainText("差额 +300.00");
@@ -269,5 +304,17 @@ test("PC 和 H5 消息待办凭证信息紧凑排列", { tag: "@mock-ui" }, asyn
     expect(layout.gap).toBeGreaterThanOrEqual(0);
     expect(layout.gap).toBeLessThan(24);
     expect(layout.height).toBeLessThan(200);
+    const todo = page.getByRole("region", { name: "消息待办" });
+    if (width === 390) await page.getByRole("button", { name: "查看全部消息" }).click();
+    const inbox = page.getByRole("region", { name: "我的消息" });
+    expect(await todo.getByRole("tab").allTextContents()).toEqual(await inbox.getByRole("tab").allTextContents());
+    await todo.getByRole("tab", { name: /^合约/ }).click();
+    await expect(row).toHaveCount(0);
+    await todo.getByRole("tab", { name: /^资金/ }).click();
+    await expect(row).toContainText("差额 +300.00");
+    if (width === 390) {
+      await page.getByRole("button", { name: "消息待办" }).click();
+      await expect(row).toBeHidden();
+    }
   }
 });

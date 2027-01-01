@@ -34,13 +34,12 @@
     }
     & > span {
       order: 1;
-      font: 500 var(--fs-caption-1)/var(--space-px20) var(--font-sans);
+      font: 500 var(--fs-subheadline)/var(--space-px20) var(--font-sans);
       font-variant-numeric: tabular-nums;
     }
     &:has(.h5-analysis-period) { gap: var(--space-px9); }
     & .h5-analysis-period { margin-left: auto; color: var(--detail-muted); }
     & .h5-analysis-group {
-      font-size: var(--fs-subheadline);
       color: var(--color-primary-text);
       background: color-mix(in srgb, var(--color-primary) 8%, transparent);
       border-radius: var(--radius-2xs);
@@ -270,7 +269,6 @@
   }
 
   &.h5-analysis-detail--daily {
-    & .h5-analysis-period { font-size: var(--fs-footnote); }
     & .h5-record { padding-block: var(--space-2-half) var(--space-2); }
     & .h5-record > .h5-record__summary:first-child {
       grid-template-columns: minmax(0, 0.94fr) minmax(0, 1.06fr);

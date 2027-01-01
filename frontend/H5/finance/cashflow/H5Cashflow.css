@@ -75,6 +75,7 @@
       & > svg[data-kind] { width: var(--sz-40); height: var(--sz-40); }
       & .ui-stat__label { color: var(--funds-ink, var(--color-text-primary)); font-weight: 600; }
       & .ui-stat__value {
+        font-size: clamp(var(--fs-subheadline), var(--finance-total-size, 14.5cqi), var(--fs-title-3));
         font-weight: 700;
         letter-spacing: var(--ls-tight);
       }

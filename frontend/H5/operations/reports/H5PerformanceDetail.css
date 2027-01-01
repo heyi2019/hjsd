@@ -10,7 +10,6 @@
     gap: var(--space-2);
     & > [hidden] { display: none; }
   }
-  & .h5-analysis-period { font-size: var(--performance-value); }
   & .ui-datatable--records { margin: 0; }
   & .daily-trend, & .h5-commission-summary {
     margin: 0 0 var(--space-2);
@@ -59,7 +58,7 @@
       border-top: var(--border-w) solid var(--detail-line);
       color: var(--detail-muted);
       font-size: var(--performance-value);
-      & .ui-toolbar-select { min-inline-size: 100px; font-size: var(--performance-value); }
+      & .ui-toolbar-select { min-inline-size: 100px; font-size: var(--fs-14); }
       & > span {
         min-width: 0;
         text-align: center;

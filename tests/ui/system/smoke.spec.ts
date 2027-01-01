@@ -1809,6 +1809,14 @@ test("客户名称、编号、详情操作与资金标题和趋势日期使用�
       await typography(".h5-funds-pie__title .ui-help-label",15,600);
       await page.getByRole("tab",{name:"押金",exact:true}).press("Enter");
       await typography(".h5-deposit-list .h5-finance-heading h2",15,600);
+      await page.getByRole("tab",{name:"资金明细",exact:true}).press("Enter");
+      const values = page.locator(".finance-cashflow .ui-stat__value:visible");
+      await expect(values).toHaveCount(2);
+      for (const value of await values.all()) {
+        const size = await value.evaluate(el => Math.round(parseFloat(getComputedStyle(el).fontSize)));
+        expect(size).toBeGreaterThanOrEqual(15);
+        expect(size).toBeLessThanOrEqual(20);
+      }
     }
   }
 });

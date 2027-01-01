@@ -32,16 +32,19 @@ def test_period_calibrations_share_one_cashflow_scan(seeded_db):
     """期初、期末校准共用一次流水扫描，同日追加收入不被实盘覆盖。"""
     prior = TODAY - timedelta(days=1)
     _flow(seeded_db, 1, direction="IN", amount="10.00", note="实盘后追加")
+    counted = _flow(seeded_db, 1, direction="OUT", amount="2.35", note="实盘已覆盖")
     for day, balance in [(prior, 50), (TODAY, 70)]:
         seeded_db.add(Reconciliation(
             pool_id=1, reconciled_on=day, account_label="测试", adjust_balance=True,
             statement_balance=balance, system_balance=0, difference=balance,
-            calibration_flow_ids=[], status="RESOLVED", created_by="pytest", updated_by="pytest",
+            calibration_flow_ids=[counted.id] if day == TODAY else None, status="RESOLVED", created_by="pytest", updated_by="pytest",
         ))
     seeded_db.flush()
     query = account_totals_query([1], as_of=TODAY, period_start=TODAY)
     row = seeded_db.execute(query).one()
-    assert (row.opening_adjustment, row.period_adjustment, row.income + row.adjustment) == (50, 20, 80)
+    assert (row.opening_adjustment, row.period_adjustment, row.income - row.expense + row.adjustment) == (
+        50, Decimal("22.35"), 80,
+    )
     connection = seeded_db.connection()
     sql = query.compile(connection, compile_kwargs={"literal_binds": True})
     plan = connection.exec_driver_sql(f"EXPLAIN (FORMAT JSON) {sql}").scalar_one()
@@ -53,11 +56,14 @@ def test_period_calibrations_share_one_cashflow_scan(seeded_db):
         nodes.extend(node.get("Plans", []))
     assert scans == 1
 
-    # 无账户限制的总览有校准时沿用整批覆盖查询，保持同日追加和两期实盘口径。
+    # 全账户按日汇总后仅回查部分覆盖的实盘日，保持同日追加和两期实盘口径。
     overview = account_totals_query(None, as_of=TODAY, period_start=TODAY, include_details=True)
+    opening = account_totals_query(None, as_of=TODAY, trend_opening=True)
+    opening_row = next(item for item in seeded_db.execute(opening) if item.pool_id == 1)
+    assert opening_row.income - opening_row.expense + opening_row.adjustment == 80
     overview_row = next(item for item in seeded_db.execute(overview) if item.pool_id == 1)
     assert (overview_row.opening_adjustment, overview_row.period_adjustment,
-            overview_row.income + overview_row.adjustment) == (50, 20, 80)
+            overview_row.income - overview_row.expense + overview_row.adjustment) == (50, Decimal("22.35"), 80)
 
 
 def test_balance_trend_batches_calibrations_and_matches_daily_balances(seeded_db, monkeypatch):
@@ -557,6 +563,8 @@ def test_overview_configured_period_and_open_differences(seeded_client, seeded_d
     ]:
         create_cashflow(seeded_db, pool_id=source.id, occurred_on=day, direction=direction,
                         category="OPERATING", amount=Decimal(amount), actor="pytest")
+    create_cashflow(seeded_db, pool_id=target.id, occurred_on=date(2026, 11, 21), direction="IN",
+                    category="OPERATING", amount=Decimal("0.25"), actor="pytest")
     create_transfer(seeded_db, source_pool_id=source.id, target_pool_id=target.id,
                     amount="45", occurred_on=date(2026, 12, 1), actor="pytest")
     for day, difference, status in [(1, 10, "OPEN"), (2, -6, "OPEN"), (3, 2, "RESOLVED"), (16, 3, "OPEN")]:
@@ -569,12 +577,13 @@ def test_overview_configured_period_and_open_differences(seeded_client, seeded_d
     period = data["period"]
     assert {key: value for key, value in period.items() if key != "daily"} == {
         "start": "2026-11-21", "end": "2026-12-20", "as_of": "2026-12-15",
-        "opening": "500.00", "inflow": "120.10", "outflow": "30.00", "net": "90.10",
+        "opening": "500.00", "inflow": "120.35", "outflow": "30.00", "net": "90.35",
         "transfer_in": "45.00", "transfer_out": "45.00", "adjustment": "0.00",
     }
+    assert period["daily"][0]["inflow"] == "120.35"
     assert sum((Decimal(row["inflow"]) for row in period["daily"]), Decimal("0")) == Decimal(period["inflow"])
     assert sum((Decimal(row["outflow"]) for row in period["daily"]), Decimal("0")) == Decimal(period["outflow"])
-    assert (data["available"], data["open_count"], data["open_difference"]) == ("590.10", 2, "16.00")
+    assert (data["available"], data["open_count"], data["open_difference"]) == ("590.35", 2, "16.00")
 
 
 def test_installment_occupied_tracks_cash_invested_per_order(seeded_client, seeded_db, headers, viewer_headers, monkeypatch):

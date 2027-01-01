@@ -406,7 +406,7 @@ export function prefetchAllPages(visible: string[], can: Can, mobile = false): (
     }
     if (index === 0 && canWarmModules(false) && onWorkbench()) {
       void Promise.resolve(pendingInboxRead()).then(() =>
-        warmNavigationLists(visible, can, onWorkbench)).catch(() => undefined);
+        warmNavigationLists(keys, can, onWorkbench)).catch(() => undefined);
     }
     const key = keys[index++];
     void prefetchPage(key, mobile ? can : undefined).then(() => {

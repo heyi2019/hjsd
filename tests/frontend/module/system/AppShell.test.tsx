@@ -288,6 +288,33 @@ it("H5 库存首屏之后只补准备订单，不再预读当前库存列表", a
   expect(ordersApi.listPage).toHaveBeenCalledExactlyOnceWith({ mine: false, sort_desc: true, limit: 10, offset: 0 });
 });
 
+it("H5 工作台空闲队列不再重复预热优先入口的列配置", async () => {
+  const { prefetchAllPages } = await import("@/app/pagePrefetch");
+  const { pageLoaders } = await import("@/app/pageLoaders");
+  const previous = window.location.href;
+  const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+  const funds = vi.spyOn(pageLoaders, "funds").mockResolvedValue({ default: () => <div /> });
+  const settings = vi.spyOn(pageLoaders, "settings").mockResolvedValue({ default: () => <div /> });
+  vi.useFakeTimers();
+  vi.stubGlobal("requestIdleCallback", undefined);
+  window.history.replaceState(null, "", "#/workbench");
+  const cancel = prefetchAllPages(["funds", "settings"], () => true, true);
+  try {
+    await vi.advanceTimersByTimeAsync(1200);
+    await vi.dynamicImportSettled();
+    expect(settings).toHaveBeenCalled();
+    expect(listColumnsApi.all).toHaveBeenCalledExactlyOnceWith("FUND_POOLS");
+  } finally {
+    cancel?.();
+    window.history.replaceState(null, "", previous);
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    hidden.mockRestore();
+    funds.mockRestore();
+    settings.mockRestore();
+  }
+});
+
 it("桌面设置入口空闲时预载默认字典模块，手机和隐藏入口不预载", async () => {
   const { prefetchAllPages } = await import("@/app/pagePrefetch");
   const registry = await import("@/settings/panels/panelRegistry");

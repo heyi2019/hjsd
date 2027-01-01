@@ -3,15 +3,14 @@ from datetime import date, timedelta
 from decimal import Decimal
 from functools import lru_cache
 
-from sqlalchemy import String, func, select, true
+from sqlalchemy import func, select, true
 from sqlalchemy.orm import Session
 
 from app.business.inventory.stock_scope import all_in_stock_order_ids_query, in_stock_order_ids_query
 from app.core.money import to_money
 from app.core.security import CurrentUser
-from app.domain.enums import CashflowSourceType, ReconciliationStatus
-from app.domain.trade_models.cashflow import Cashflow, Reconciliation
-from app.shared.orders.order_amounts import business_cashflow_filter
+from app.domain.enums import ReconciliationStatus
+from app.domain.trade_models.cashflow import Reconciliation
 from app.shared.scope import order_scope_filter, visible_pool_ids
 from app.shared.business_period import business_period, period_start_day
 
@@ -25,16 +24,6 @@ def _overview_statement(permitted_pools, cutoff: date, start: date, stock_ids, o
         permitted_pools, as_of=cutoff, period_start=start, include_details=True,
     ).cte("pool_flows")
     pool_ids = select(flows.c.pool_id)
-    daily = (
-        select(Cashflow.occurred_on.label("day"), Cashflow.direction, func.sum(Cashflow.amount).label("amount"))
-        .where(Cashflow.pool_id.in_(pool_ids), Cashflow.occurred_on.between(start, cutoff),
-               Cashflow.deleted_at.is_(None), business_cashflow_filter(),
-               Cashflow.source_type != CashflowSourceType.TRANSFER.value)
-        .group_by(Cashflow.occurred_on, Cashflow.direction).subquery()
-    )
-    daily_amounts = select(func.json_agg(func.json_build_array(
-        daily.c.day, daily.c.direction, daily.c.amount.cast(String)
-    ))).scalar_subquery()
     deposits = deposit_totals_query(permitted_pools, as_of=cutoff).cte("pool_deposits")
     inventory, installments = occupied_totals(permitted_pools, cutoff, stock_ids, order_scope)
 
@@ -50,7 +39,7 @@ def _overview_statement(permitted_pools, cutoff: date, start: date, stock_ids, o
     return (
         select(
             flows.c.pool_id.label("id"), flows.c.code, flows.c.name,
-            anchor.c.open_count, anchor.c.open_difference, daily_amounts.label("daily"),
+            anchor.c.open_count, anchor.c.open_difference, flows.c.daily,
             flows.c.adjustment, flows.c.period_adjustment, flows.c.period_income, flows.c.period_expense,
             flows.c.transfer_period_income, flows.c.transfer_period_expense,
             flows.c.status, flows.c.is_default, flows.c.note,
@@ -88,6 +77,7 @@ def finance_overview_summary(session: Session, *, user: CurrentUser) -> dict:
     items = []
     zero = Decimal("0.00")
     available = held = adjustment = transfer_in = transfer_out = income = expense = zero
+    by_day: dict[tuple[str, str], Decimal] = {}
     for row in rows:
         if row.id is None:
             continue
@@ -104,7 +94,9 @@ def finance_overview_summary(session: Session, *, user: CurrentUser) -> dict:
         transfer_out += row.transfer_period_expense
         income += row.period_income - row.transfer_period_income
         expense += row.period_expense - row.transfer_period_expense
-    by_day = {(day, direction): Decimal(amount) for day, direction, amount in rows[0].daily or []}
+        for day, direction, amount in row.daily or []:
+            key = (day, direction)
+            by_day[key] = by_day.get(key, zero) + Decimal(amount)
     days = [start + timedelta(days=n) for n in range((cutoff - start).days + 1)]
     cost = to_money(rows[0].in_transit_cost)
     installment_occupied = to_money(rows[0].installment_occupied)

@@ -164,10 +164,15 @@ it("消息行只显示阅读状态，双操作在详情选择，已核对记录�
 it("手机预览合并凭证与普通消息最多三条，已读状态及识别时间可见", async () => {
   vi.mocked(proofChecksApi.list).mockResolvedValue({ ...proofPage, items: proofPage.items.map(row =>
     ({ ...row, scanned_at: "2026-12-31T16:41:00" })) });
-  vi.mocked(notificationsApi.list).mockResolvedValue({ next_cursor: null, items: [1, 2, 3].map(id => ({
+  let finish!: (page: Awaited<ReturnType<typeof notificationsApi.list>>) => void;
+  vi.mocked(notificationsApi.list).mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+  renderLight(<Notifications mobile onPartyNavigate={vi.fn()} />, { user: "admin" });
+  expect(await screen.findAllByText(/识别时间 2026-12-31 16:41/)).toHaveLength(2);
+  expect(screen.queryByRole("status", { name: "正在加载消息" })).toBeNull();
+  expect(screen.getByLabelText("正在更新消息")).toBeVisible();
+  finish({ next_cursor: null, items: [1, 2, 3].map(id => ({
     id, title: "提醒", message: "普通通知" + id, entity_type: "other", entity_id: String(id), read_at: "2026-12-31T16:30:00",
   })) });
-  renderLight(<Notifications mobile onPartyNavigate={vi.fn()} />, { user: "admin" });
   expect(await screen.findByText("普通通知1")).toBeVisible();
   expect(await screen.findAllByText(/识别时间 2026-12-31 16:41/)).toHaveLength(2);
   expect(screen.queryByText("普通通知2")).toBeNull();

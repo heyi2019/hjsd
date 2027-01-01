@@ -43,7 +43,7 @@ def balance_trend(session: Session, *, user: CurrentUser) -> dict:
     start, _ = business_period(cutoff, period_start_day(session))
     visible = visible_pool_ids(user)
     opening = [] if visible == [] else session.execute(
-        account_totals_query(visible, as_of=start - timedelta(days=1))
+        account_totals_query(visible, as_of=start - timedelta(days=1), trend_opening=True)
     ).all()
     running = {row.pool_id: row.income - row.expense for row in opening}
     adjustments = {row.pool_id: row.adjustment for row in opening}

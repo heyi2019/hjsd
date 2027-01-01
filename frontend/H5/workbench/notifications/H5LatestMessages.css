@@ -7,6 +7,13 @@
   box-shadow: var(--h5-panel-shadow);
 }
 
+.h5-pending-tasks > header { min-height: 44px; }
+
+.page-content:not(.page-content--desktop) .h5-workbench .workbench-summary .h5-pending-tasks {
+  & .ui-stat-row.h5-pending-metrics--left > .ui-stat:only-child { grid-column: 1; }
+  & .ui-stat-row.h5-pending-metrics--right > .ui-stat:only-child { grid-column: 2; }
+}
+
 /* 展开列表仍使用消息区本身的边界。 */
 .notifications--expanded .h5-latest-messages > .ant-card {
   height: auto;

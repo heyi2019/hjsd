@@ -136,3 +136,47 @@ def test_import_training_is_atomic_scoped_and_preserves_status(client, headers, 
         assert send([sample, sample]).json() == {"created": 1, "skipped": 1}
         assert send([dict(sample, status="approved")]).json()["created"] == 0
         assert client.get(base, headers=headers).json()["items"][0]["status"] == "withdrawn"
+
+
+def test_training_import_batches_games_and_options(db):
+    """同批游戏只读一次，训练库只更新一次，逐条审计并保留倒序和失败回滚。"""
+    import pytest
+    from sqlalchemy import event, select
+    from app.core.errors import Validation
+    from app.domain.foundation import AuditLog, GameTypeOption
+    from app.domain.options import OptionSet
+    from app.settings.ai_training.samples import SampleImport, import_samples
+    from app.shared.options.fixed_option_codes import AI_TRAINING_CODES
+
+    game = GameTypeOption(name="导入游戏")
+    db.add_all([game, GameTypeOption(name="停用游戏", is_active=False)])
+    db.flush()
+    items = [dict(feature="finder", game=game.name, feedback="sample", input=str(i), output="答")
+             for i in range(10)]
+    statements = []
+
+    def capture(conn, cursor, statement, parameters, context, executemany):
+        statements.append(statement.lower())
+
+    conn = db.connection()
+    event.listen(conn, "before_cursor_execute", capture)
+    try:
+        payload = SampleImport(items=[*items, items[0]])
+        assert import_samples(db, "finder", payload, "tester") == {"created": 10, "skipped": 1}
+    finally:
+        event.remove(conn, "before_cursor_execute", capture)
+    assert sum("from game_type_options" in sql for sql in statements) == 1
+    assert sum(sql.startswith("update option_sets") for sql in statements) == 1
+    options = select(OptionSet.options).where(OptionSet.code == AI_TRAINING_CODES["finder"])
+    saved = db.scalar(options)
+    assert [s["input"] for s in saved[:10]] == [i["input"] for i in reversed(items)]
+    game.is_active = False
+    db.flush()
+    assert import_samples(db, "finder", payload, "tester") == {"created": 0, "skipped": 11}
+    invalid = [dict(items[0], game=None), dict(items[1], game="停用游戏")]
+    with pytest.raises(Validation, match="已启用"):
+        import_samples(db, "finder", SampleImport(items=invalid), "tester")
+    assert db.scalar(options) == saved
+    audits = db.scalars(select(AuditLog.entity_id).where(
+        AuditLog.entity_type == "ai_training_sample", AuditLog.actor == "tester")).all()
+    assert sorted(audits) == sorted(s["id"] for s in saved[:10])

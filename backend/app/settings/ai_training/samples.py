@@ -31,7 +31,7 @@ def _snapshot(item: dict) -> dict:
     return {key: item[key] for key in ("version", "status", "feedback", "game_id", "accurate")}
 
 
-def _save(db: Session, row: OptionSet, content: dict, actor: str, previous: dict | None = None) -> SampleOut:
+def _prepare_sample(db: Session, row: OptionSet, content: dict, actor: str, previous: dict | None = None) -> SampleOut:
     result = SampleOut.model_validate({
         **content,
         "version": previous["version"] + 1 if previous else 1,
@@ -39,11 +39,17 @@ def _save(db: Session, row: OptionSet, content: dict, actor: str, previous: dict
         "updated_at": now_second().isoformat(),
     })
     saved = result.model_dump()
-    row.options = [saved, *(item for item in row.options or [] if item["id"] != result.id)]
-    row.updated_by = actor
     record_audit(db, action="OPTION_SET_UPDATE", entity_type="ai_training_sample",
                  entity_id=result.id, actor=actor, before=_snapshot(previous) if previous else None,
-                 after={"code": row.code, **_snapshot(saved)})
+                 after={"code": row.code, **_snapshot(saved)}, flush=False)
+    return result
+
+
+def _save(db: Session, row: OptionSet, content: dict, actor: str, previous: dict | None = None) -> SampleOut:
+    result = _prepare_sample(db, row, content, actor, previous)
+    row.options = [result.model_dump(), *(item for item in row.options or [] if item["id"] != result.id)]
+    row.updated_by = actor
+    db.flush()
     return result
 
 
@@ -103,24 +109,32 @@ def statistics(items: list[dict]) -> dict:
 def import_samples(db: Session, feature: Feature, payload: SampleImport, actor: str) -> dict:
     """同一游戏和输入输出只录一次，重复导入不会恢复已撤回的样本。"""
     with db.begin_nested():
-        games = {game.name: game.id for game in db.scalars(select(GameTypeOption))}
         row = ensure_locked(db, AI_TRAINING_CODES[feature], f"AI {_LABELS[feature]}专项训练", actor)
         fields = ("game_id", "input", "output", "correction")
         seen = {tuple(item[k] for k in fields) for item in row.options or []}
-        created = 0
+        names = {item.game for item in payload.items if item.game is not None}
+        games = {name: (game_id, active) for name, game_id, active in db.execute(
+            select(GameTypeOption.name, GameTypeOption.id, GameTypeOption.is_active)
+            .where(GameTypeOption.name.in_(names))
+        )} if names else {}
+        additions = []
         for number, item in enumerate(payload.items, 1):
             if item.feature != feature:
                 raise Validation(f"第 {number} 条样本不属于当前专项")
             if item.game is not None and item.game not in games:
                 raise Validation(f"第 {number} 条样本的游戏不存在")
             content = item.model_dump(exclude={"feature", "game"})
-            content["game_id"] = games.get(item.game)
+            content["game_id"], active = games[item.game] if item.game is not None else (None, True)
             key = tuple(content[k] for k in fields)
             if key in seen:
                 continue
-            if content["game_id"] is not None:
-                _check_game(db, content["game_id"])
-            _save(db, row, {**content, "id": uuid4().hex}, actor)
+            if not active:
+                raise Validation("请选择已启用的游戏")
+            result = _prepare_sample(db, row, {**content, "id": uuid4().hex}, actor)
+            additions.append(result.model_dump())
             seen.add(key)
-            created += 1
-        return {"created": created, "skipped": len(payload.items) - created}
+        if additions:
+            # 与逐条插入头部的展示顺序一致，保存点结束时统一写入样本和审计。
+            row.options = [*reversed(additions), *(row.options or [])]
+            row.updated_by = actor
+        return {"created": len(additions), "skipped": len(payload.items) - len(additions)}

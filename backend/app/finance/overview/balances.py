@@ -5,7 +5,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import and_, case, func, select
+from sqlalchemy import and_, case, func, literal, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.errors import NotFound
@@ -39,28 +39,37 @@ def account_totals_query(pool_ids, *, as_of: date, period_start: date | None = N
         )
     scope = accounts.cte("balance_accounts")
     # 每笔流水只累加一次收支，再用少量分组行计算本期与划转其中项。
+    eligible = (
+        Cashflow.deleted_at.is_(None), Cashflow.occurred_on <= as_of, business_cashflow_filter(),
+        Cashflow.id != exclude_flow_id if exclude_flow_id is not None else True,
+    )
     dimensions = [
-        scope.c.pool_id,
+        Cashflow.pool_id,
         Cashflow.direction,
         (Cashflow.source_type == CashflowSourceType.TRANSFER.value).label("is_transfer"),
     ]
     if period_start is not None:
         dimensions.append((Cashflow.occurred_on >= period_start).label("in_period"))
-    grouped = (
+    grouped_query = (
         select(
-            *dimensions,
-            func.sum(Cashflow.amount).label("amount"),
+            *dimensions, func.sum(Cashflow.amount).label("amount"),
             *(covered_amount(scope, prefix).label(prefix + "covered") for prefix, _ in cutoffs),
-        )
-        .select_from(scope)
-        .join(Cashflow, and_(
-            Cashflow.pool_id == scope.c.pool_id, Cashflow.deleted_at.is_(None),
-            Cashflow.occurred_on <= as_of, business_cashflow_filter(),
-            Cashflow.id != exclude_flow_id if exclude_flow_id is not None else True,
-        ))
+        ).select_from(scope).join(Cashflow, and_(Cashflow.pool_id == scope.c.pool_id, *eligible))
         .group_by(*dimensions)
-        .subquery()
     )
+    if include_details and pool_ids is None and period_start is not None:
+        # 两条分支互斥。没有有效校准时，流水可先按账户并行聚合。
+        calibrated = select(literal(1)).select_from(scope).where(or_(*(
+            scope.c[prefix + "reconciled_on"].is_not(None) for prefix, _ in cutoffs
+        ))).exists()
+        plain = (
+            select(
+                *dimensions, func.sum(Cashflow.amount).label("amount"),
+                *(literal(None, type_=Cashflow.amount.type).label(prefix + "covered") for prefix, _ in cutoffs),
+            ).where(*eligible, ~calibrated).group_by(*dimensions)
+        )
+        grouped_query = grouped_query.where(calibrated).union_all(plain)
+    grouped = grouped_query.subquery()
 
     def amount(direction: str, *, transfer: bool = False, period: bool = False):
         conditions = [grouped.c.direction == direction]

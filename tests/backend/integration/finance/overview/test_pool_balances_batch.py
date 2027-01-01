@@ -53,6 +53,12 @@ def test_period_calibrations_share_one_cashflow_scan(seeded_db):
         nodes.extend(node.get("Plans", []))
     assert scans == 1
 
+    # 无账户限制的总览有校准时沿用整批覆盖查询，保持同日追加和两期实盘口径。
+    overview = account_totals_query(None, as_of=TODAY, period_start=TODAY, include_details=True)
+    overview_row = next(item for item in seeded_db.execute(overview) if item.pool_id == 1)
+    assert (overview_row.opening_adjustment, overview_row.period_adjustment,
+            overview_row.income + overview_row.adjustment) == (50, 20, 80)
+
 
 def test_balance_trend_batches_calibrations_and_matches_daily_balances(seeded_db, monkeypatch):
     """多日实盘共用本期流水，最新更正、同日补录和零实盘逐日与账户余额一致。"""

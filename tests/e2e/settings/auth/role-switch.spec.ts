@@ -251,9 +251,11 @@ test("PC 和 H5 消息待办凭证信息紧凑排列", { tag: "@mock-ui" }, asyn
     version: "v1", notified: false, occurred_on: "2026-12-01", reviewed_at: null,
   };
   await page.route("**/api/reconciliations/proof-checks?*", r => r.fulfill({ json: { items: [row], total: 1 } }));
+  let desktopArtwork: string | null = null;
   for (const width of [1366, 390]) {
     await page.setViewportSize({ width, height: 844 });
     await openAs(page, "workbench", ["notification.read", "finance.center", "finance.read", "reconciliation.read", "cashflow.read", "installment.read", "inventory.read"], "SELF", "OPERATOR");
+    if (width === 1366) desktopArtwork = await page.locator(".workbench-tasks .task-art").getAttribute("src");
     if (width === 390) {
       await expect(page.locator(".h5-latest-messages")).toHaveCount(2);
       const shells = await page.locator(".h5-latest-messages").evaluateAll(elements => elements.map(el => {
@@ -287,6 +289,10 @@ test("PC 和 H5 消息待办凭证信息紧凑排列", { tag: "@mock-ui" }, asyn
       const overviewInventory = page.getByTestId("workbench-inventory-overdue");
       const reminderInventory = page.locator(".h5-pending-tasks .ui-stat").filter({ hasText: "在库超期账号" });
       await expect(reminderInventory).toBeVisible();
+      const artwork = reminderInventory.locator("img");
+      await expect(artwork).toBeVisible();
+      expect(await artwork.getAttribute("src")).toBe(desktopArtwork);
+      await artwork.evaluate((image: HTMLImageElement) => image.decode());
       expect(await reminderInventory.evaluate(contractStyle)).toEqual(await overviewInventory.evaluate(contractStyle));
     }
     await page.getByRole("button", { name: /消息待办/ }).click();

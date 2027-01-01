@@ -38,7 +38,7 @@ class TestA01HsStock:
         account = _new_account(seeded_db, game_account="pending-only")
         order = create_order(
             seeded_db,
-            order_type="HS",
+            form_extra={"business_responsible_ids": [1]}, order_type="HS",
             trade_date=TODAY,
             actor="pytest",
             account_id=account.id,
@@ -60,7 +60,7 @@ class TestA02ThStock:
         account = _new_account(seeded_db, game_account="th-stock-acc")
         order = create_order(
             seeded_db,
-            order_type="TH",
+            form_extra={"business_responsible_ids": [1]}, order_type="TH",
             trade_date=TODAY,
             actor="pytest",
             account_id=account.id,
@@ -85,7 +85,7 @@ class TestA03DgZeroCapital:
         seeded_db.commit()
         order = create_order(
             seeded_db,
-            order_type="DG",
+            form_extra={"business_responsible_ids": [1]}, order_type="DG",
             trade_date=TODAY,
             actor="pytest",
             customer_roles=[(consignor.id, "CONSIGNOR")],

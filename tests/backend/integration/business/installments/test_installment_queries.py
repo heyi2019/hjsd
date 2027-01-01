@@ -73,8 +73,7 @@ def test_installment_export_reuses_detail_queries_and_preserves_schedule_content
     from sqlalchemy import event
 
     account = _account(seeded_db, "export-installment-account")
-    account.business_mode = "DISTRIBUTION"
-    account.inventory_type = "PICKUP"
+    account.pending_order_type = "TH"
     order = _order(seeded_db, account_id=account.id)
     contract = _contract(seeded_db, order.id, down_payment="0", periods=1, per_period="200")
     statements = []
@@ -108,18 +107,17 @@ def test_installment_order_context_reads_only_display_fields(seeded_db):
     from app.customers.profiles.customer_ops.writes import create_customer
 
     account = _account(seeded_db, "installment-context-account")
-    account.business_mode = "DISTRIBUTION"
-    account.inventory_type = "PICKUP"
+    account.pending_order_type = "TH"
     account.bound_phone = "13800000000"
     customer = create_customer(seeded_db, display_name="分期客户", phone="13900000000", actor="pytest")
     counterparty = create_counterparty(seeded_db, display_name="分期同行", type="PEER", phone="13700000000", actor="pytest")
-    order = create_order(seeded_db, order_type="TH", trade_date=TODAY, actor="pytest", account_id=account.id,
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="TH", trade_date=TODAY, actor="pytest", account_id=account.id,
                          customer_roles=[(customer.id, "BUYER")], counterparty_roles=[(counterparty.id, "PEER")])
     order.form_extra = {"sell_bound_phone": "13900000001", "sell_bound_phone_owner": "卖号绑定人"}
-    peer_order = create_order(seeded_db, order_type="TH", trade_date=TODAY, actor="pytest",
+    peer_order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="TH", trade_date=TODAY, actor="pytest",
                               counterparty_roles=[(counterparty.id, "PEER")])
     peer_order.account_snapshot = {"game_account": "历史快照账号", "game_type": "游戏类型", "bound_phone": "13600000000", "bound_phone_owner": "客户"}
-    cleared_order = create_order(seeded_db, order_type="TH", trade_date=TODAY, actor="pytest")
+    cleared_order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="TH", trade_date=TODAY, actor="pytest")
     cleared_order.account_snapshot = {"bound_phone": "13500000000", "bound_phone_owner": "原绑定人"}
     cleared_order.form_extra = {"sell_bound_phone": "", "sell_bound_phone_owner": None}
     seeded_db.flush()
@@ -180,7 +178,7 @@ def test_repayment_customer_comes_from_borrower_or_buyer(seeded_db):
     from app.business.orders.creation.create_roles.roles import add_customer_role
     seller, buyer, borrower = [create_customer(seeded_db, display_name=name, actor="pytest")
                                for name in ("原卖家", "售出买家", "分期客户")]
-    order = create_order(seeded_db, order_type="HS", trade_date=TODAY, actor="pytest",
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=TODAY, actor="pytest",
                          customer_roles=[(seller.id, "SELLER"), (buyer.id, "BUYER")])
     assert installment_order_context(seeded_db, [order])[order.id]["party_name"] == "售出买家"
     assert installment_order_context(seeded_db, [order])[order.id]["party_customers"] == [{"id": buyer.id, "name": "售出买家"}]
@@ -397,7 +395,7 @@ def test_export_detail_labels_visibility_and_work_per_download(seeded_client, se
 
     account = _account(seeded_db, "export-related", business_mode="DISTRIBUTION", inventory_type="PICKUP")
     order = _order(seeded_db, account_id=account.id, owner_id=1)
-    related = _order(seeded_db)
+    related = _order(seeded_db, owner_id=2)
     contract = _contract(seeded_db, order.id, down_payment="0", periods=1, per_period="200",
                          first_due_on=date.today() + timedelta(days=30))
     seeded_db.add(InstallmentDisposition(installment_id=contract.id, account_id=account.id, action="RECOVER",

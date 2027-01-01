@@ -29,7 +29,7 @@ TODAY = date(2026, 10, 17)
 def _make_order(seeded_db, order_type):
     from app.business.orders.creation.create import create_order
 
-    kwargs: dict = {"order_type": order_type, "trade_date": TODAY, "actor": "pytest"}
+    kwargs: dict = {"form_extra": {"business_responsible_ids": [1]}, "order_type": order_type, "trade_date": TODAY, "actor": "pytest"}
     if order_type == "DG":
         kwargs["account_snapshot"] = {
             "game_account": "cost-guard-dg-001", "game_type": "王者荣耀",
@@ -158,7 +158,7 @@ def test_get_cashflow_checks_order_visible(seeded_db):
     from app.business.orders.creation.create import create_order
 
     order = create_order(
-        seeded_db, order_type="HS", trade_date=TODAY, actor="pytest"
+        seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=TODAY, actor="pytest"
     )
     flow = make_flow(
         seeded_db, TODAY, direction="OUT", order_id=order.id

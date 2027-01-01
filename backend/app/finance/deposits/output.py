@@ -9,7 +9,7 @@ from app.domain.foundation import BusinessOperationOperator
 from app.domain.parties import Counterparty, Customer
 from app.core.security import PERM_ORDER_READ, CurrentUser
 from app.domain.trade_models.order import Order
-from app.shared.scope import owner_scope_filter
+from app.shared.scope import order_scope_filter, owner_scope_filter
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.deposit_rebate import Deposit
 from app.finance.deposits.deposit_schemas import DepositActionOut, DepositOut
@@ -22,7 +22,7 @@ def deposit_order_numbers(db: Session, items: list[Deposit], user: CurrentUser) 
     if not ids or not user.has(PERM_ORDER_READ):
         return {}
     stmt = select(Order.id, Order.order_no).where(Order.id.in_(ids))
-    scope = owner_scope_filter(Order.owner_id, user, db)
+    scope = order_scope_filter(user, db)
     if scope is not None:
         stmt = stmt.where(scope)
     return dict(db.execute(stmt).all())

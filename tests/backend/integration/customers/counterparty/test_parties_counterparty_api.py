@@ -94,7 +94,7 @@ class TestCounterpartyGuards:
             assert_counterparty_usable(seeded_db, party_id)
     def test_order_counterparty_role_is_constrained_in_database(self, seeded_db):
         order = create_order(
-            seeded_db, order_type="TH", trade_date=date(2026, 10, 4), actor="pytest"
+            seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="TH", trade_date=date(2026, 10, 4), actor="pytest"
         )
         counterparty = create_counterparty(
             seeded_db, display_name="同行A", type="PEER", actor="pytest"
@@ -302,7 +302,7 @@ class TestPartiesApi:
         customer = _customer(seeded_db, "详情接口客户", owner_id=9)
         order = create_order(
             seeded_db,
-            order_type="TH",
+            form_extra={"business_responsible_ids": [1]}, order_type="TH",
             trade_date=date(2026, 10, 12),
             customer_roles=[(customer.id, "BUYER")],
             actor="pytest",
@@ -386,7 +386,7 @@ class TestPartiesApi:
         peer = create_counterparty(
             seeded_db, display_name="同行A", type="PEER", actor="pytest"
         )
-        order = create_order(seeded_db, order_type="TH", trade_date=date(2026, 10, 4), actor="pytest")
+        order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="TH", trade_date=date(2026, 10, 4), actor="pytest")
         relation = OrderCounterpartyRole(order_id=order.id, counterparty_id=peer.id, role="PEER")
         seeded_db.add(relation)
         seeded_db.flush()
@@ -430,7 +430,7 @@ class TestCounterpartyMerge:
 
         source, target = [create_counterparty(seeded_db, display_name=name, type="PEER", actor="pytest")
                           for name in ("同行旧档", "同行主档")]
-        orders = [create_order(seeded_db, order_type="TH", trade_date=date(2026, 10, day), actor="pytest")
+        orders = [create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="TH", trade_date=date(2026, 10, day), actor="pytest")
                   for day in (1, 2)]
         for order, party in [(orders[0], source), (orders[0], target), (orders[1], source)]:
             seeded_db.add(OrderCounterpartyRole(order_id=order.id, counterparty_id=party.id, role="PEER"))

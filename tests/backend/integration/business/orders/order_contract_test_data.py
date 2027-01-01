@@ -28,8 +28,8 @@ def _order(
         ).id
     return create_order(
         seeded_db, order_type=order_type, trade_date=trade_date, actor="pytest",
-        account_id=account_id, owner_id=owner_id,
-        form_extra=form_extra,
+        account_id=account_id,
+        form_extra={"business_responsible_ids": [owner_id or 1], **(form_extra or {})},
     )
 
 def _scoped_user() -> CurrentUser:

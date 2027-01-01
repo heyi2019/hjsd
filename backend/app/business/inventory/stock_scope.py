@@ -11,7 +11,7 @@ from app.core.security import CurrentUser
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.order import Order
 
-from ._common import INVENTORY_STATUSES
+from app.domain.enums import AccountStatus
 from .visibility import account_visibility_filter
 
 
@@ -19,7 +19,7 @@ from .visibility import account_visibility_filter
 def all_in_stock_orders():
     """无负责人过滤的基础语句。添加可见范围时 SQLAlchemy 返回新语句。"""
     return select(Account, Order).join(Order, Order.account_id == Account.id).where(
-        Account.inventory_status.in_(INVENTORY_STATUSES),
+        Account.status == AccountStatus.WAITING.value,
     )
 
 

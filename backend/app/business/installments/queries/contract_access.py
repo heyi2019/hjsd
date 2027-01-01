@@ -1,7 +1,7 @@
 """按订单权限读取合约，写入时依次锁定订单和合约。"""
 from __future__ import annotations
 from app.core.security import CurrentUser
-from app.shared.scope import owner_scope_filter
+from app.shared.scope import order_scope_filter
 from app.shared.orders.order_access import assert_orders_visible
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -23,7 +23,7 @@ def get_installment(
             f"分期合约 {installment_id} 不存在", details={"installment_id": installment_id}
         )
     if user is not None:
-        scope = owner_scope_filter(Order.owner_id, user, session)
+        scope = order_scope_filter(user, session)
         visible = session.scalar(
             select(Order.id).where(Order.id == item.order_id, scope)
         ) if scope is not None else True

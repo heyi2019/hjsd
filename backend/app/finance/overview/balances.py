@@ -120,7 +120,6 @@ def pool_balance_from_row(row: Any) -> dict[str, Any]:
         "transfer_in": to_money(row.transfer_in or 0),
         "transfer_out": to_money(row.transfer_out or 0),
         "adjustment": adjustment,
-        "cash_balance": balance,
         "deposit_held": to_money(row.held or 0),
         "available": balance,
     }
@@ -182,8 +181,6 @@ def pool_balance_summary(
     items = [pool_balance_from_row(row) for row in _balance_rows(session, visible_pool_ids(user))]
     zero = Decimal("0.00")
     totals = {
-        "pool_count": len(items),
-        "cash_balance": sum((item["cash_balance"] for item in items), zero),
         "available": sum((item["available"] for item in items), zero),
         "deposit_held": sum((item["deposit_held"] for item in items), zero),
     }

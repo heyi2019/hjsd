@@ -65,7 +65,7 @@ export function OrderFormFieldsPanel({
     visibleRows,
   } = controller;
 
-  const supportsLayout = !["SYSREMIND", "SYSGAME", "SYSDICT", "SYSFIELD", "SYSPERIOD", "FUNDCANCEL", "STUDIOREV"].includes(activeType);
+  const supportsLayout = !["SYSREMIND", "SYSGAME", "SYSDICT", "SYSFIELD", "SYSPERIOD"].includes(activeType);
   const common = !supportsLayout || tab === "common";
   const [opened, setOpened] = useState(false);
   useEffect(() => {

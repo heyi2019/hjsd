@@ -22,8 +22,8 @@ def test_pending_profit_target_uses_exact_order_and_owner_scope(seeded_client, s
     account.owner_scope = "SELF"
     account.pool_ids = [1]
     seeded_db.flush()  # 建单会加锁重读负责人，先保存测试账号的范围。
-    visible = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 4), actor="pytest", owner_id=2, account_snapshot={"game_account": "visible-aging"})
-    hidden = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 4), actor="pytest", owner_id=1)
+    visible = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 4), actor="pytest", form_extra={"business_responsible_ids": [2]}, account_snapshot={"game_account": "visible-aging"})
+    hidden = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 4), actor="pytest", form_extra={"business_responsible_ids": [1]})
     pending = _make_unread(seeded_db, recipient_user_id=2, notification_type="PROFIT_PENDING", entity_type="order", entity_id=visible.order_no)
     _make_unread(seeded_db, recipient_user_id=2, notification_type="PROFIT_PENDING", entity_type="other")
     user = CurrentUser.build(id=2, username="seeduser2", roles=["OPERATOR"], owner_scope="SELF")
@@ -65,7 +65,7 @@ def test_pending_profit_target_uses_exact_order_and_owner_scope(seeded_client, s
     assert seeded_client.post("/api/notifications/sync-reminders", headers=auth).status_code == 200
     read_rows = seeded_client.get("/api/notifications/inbox", params={"category": "inventory"}, headers=auth).json()["items"]
     assert len([row for row in read_rows if row["entity_id"] == str(account.id) and row["read_at"] is not None]) == 1
-    visible.owner_id = 1
+    visible.form_extra = {"business_responsible_ids": [1]}
     seeded_db.flush()
     for path, params in [("/api/notifications/inbox", {"category": "inventory"})]:
         response = seeded_client.get(path, params=params, headers=auth)
@@ -170,7 +170,7 @@ def test_profit_notifications_follow_current_order_scope(seeded_client, seeded_d
     user.role = "OPERATOR"
     user.owner_scope = "SELF"
     seeded_db.flush()  # 建单会加锁重读负责人，先保存测试账号的范围。
-    order = create_order(seeded_db, order_type="HS", trade_date=TODAY, actor="pytest", owner_id=2)
+    order = create_order(seeded_db, order_type="HS", trade_date=TODAY, actor="pytest", form_extra={"business_responsible_ids": [2]})
     pending = _make_unread(seeded_db, recipient_user_id=2, notification_type="PROFIT_PENDING", entity_type="order", entity_id=order.order_no)
     allocated = _make_unread(seeded_db, recipient_user_id=2, notification_type="PROFIT_ALLOCATED", entity_type="order", entity_id=order.order_no)
     auth = {"Authorization": f"Bearer {build_access_token(CurrentUser.build(id=2, username='seeduser2', roles=['OPERATOR'], owner_scope='SELF'))}"}
@@ -179,7 +179,7 @@ def test_profit_notifications_follow_current_order_scope(seeded_client, seeded_d
     # 即使订单未绑定库存，仍能查看可见订单的分润摘要。
     detail = seeded_client.get("/api/notifications/profit-details", params={"ids": pending.id}, headers=auth)
     assert [item["notification_id"] for item in detail.json()] == [pending.id]
-    order.owner_id = 1
+    order.form_extra = {**(order.form_extra or {}), "business_responsible_ids": [1]}
     seeded_db.flush()
     after = seeded_client.get("/api/notifications/inbox", params={"category": "sale"}, headers=auth).json()["items"]
     assert not {pending.id, allocated.id}.intersection({item["id"] for item in after})

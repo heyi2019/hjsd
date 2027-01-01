@@ -39,7 +39,6 @@ export const order1: Order = {
   party_name: "卖家甲",
   party_source: "同行推荐",
   sale_amount: "1234.00",
-  last_event_type: "BUY",
   sale_at: "2026-10-02T16:45:00",
   account_id: 5,
   profit_allocation_allowed: true,
@@ -60,9 +59,7 @@ export const order3: Order = {
   trade_date: "2026-10-03",
   status: "ACTIVE",
   sale_amount: "12000.00",
-  installment_principal: "12000.00",
   installment_paid: "3000.00",
-  installment_periods: 6,
 };
 export const orders = [order1, order2];
 export const types = [{ id: 1, code: "HS", name: "回收", is_active: true }];

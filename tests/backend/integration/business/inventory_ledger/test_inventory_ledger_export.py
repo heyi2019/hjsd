@@ -28,7 +28,7 @@ def test_visible_order_and_inventory_exports_show_customer_roles(seeded_client, 
     from app.domain.parties import OrderCustomerRole
 
     account = create_account(seeded_db, game_account="customer-export-test", game_type="原神", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
-    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
     seller = create_customer(seeded_db, display_name="卖家甲", actor="pytest")
     buyer = create_customer(seeded_db, display_name="买家乙", actor="pytest")
     seeded_db.add_all([OrderCustomerRole(order_id=order.id, customer_id=seller.id, role="SELLER"), OrderCustomerRole(order_id=order.id, customer_id=buyer.id, role="BUYER")])
@@ -60,7 +60,7 @@ def test_visible_order_and_inventory_exports_show_customer_roles(seeded_client, 
 
 
 def test_inventory_export_uses_latest_sale_after_resale_and_cancellation(seeded_client, headers, seeded_db):
-    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest",
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest",
                          account_snapshot={"game_account": "resale-export"})
     post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount="100", occurred_on=date(2026, 10, 1), actor="pytest")
     for day, amount in [(2, "150"), (4, "180")]:
@@ -95,7 +95,7 @@ def test_inventory_search_and_export_use_game_and_channel_labels(seeded_client, 
     account = create_account(seeded_db, game_account="code-search", game_type=game.value,
                              channel_region=game.channel_regions[0]["value"], business_mode="SELF",
                              inventory_type="RECOVERY", actor="pytest")
-    create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
+    create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
     seeded_db.commit()
     response = seeded_client.get("/api/stocks/inventory/ledger", headers=headers, params={"keyword": "原神"})
     assert response.status_code == 200, response.text
@@ -126,7 +126,7 @@ def test_inventory_search_and_export_use_game_and_channel_labels(seeded_client, 
 def test_visible_inventory_export_uses_configured_columns_and_no_detail_reads(seeded_client, headers, seeded_db, monkeypatch):
     from app.business.shared.form_config.form_field_admin_ops.writes import create_order_form_field
     account = create_account(seeded_db, game_account="=visible", game_type="原神", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
-    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
     create_order_form_field(seeded_db, order_type_code="HS", field_key="trade_role", label="交易角色", field_type="SELECT",
                             options=[{"value": "BUYER", "label": "买家"}], actor="pytest")
     order.form_extra = {"trade_role": "BUYER"}
@@ -161,7 +161,7 @@ def test_inventory_export_masks_incomplete_finance_for_restricted_pool(seeded_cl
     from app.settings.auth.session import get_current_user
 
     account = create_account(seeded_db, game_account="limited-funds", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
-    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
     post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount="123.45", occurred_on=date(2026, 10, 1), actor="pytest")
     reader = CurrentUser.build(id=2, username="limited", roles=["OPERATOR"], owner_scope="ALL", pool_ids=frozenset({2}))
     monkeypatch.setitem(seeded_client.app.dependency_overrides, get_current_user, lambda: reader)
@@ -186,7 +186,7 @@ def test_inventory_export_masks_incomplete_finance_for_restricted_pool(seeded_cl
 
 def test_export_recovers_when_batch_loading_fails(seeded_client, headers, seeded_db, monkeypatch):
     account = create_account(seeded_db, game_account="export-no-batch-loader", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
-    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
     post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount="100", occurred_on=date(2026, 10, 1), actor="pytest")
     def fail_batch(*_args, **_kwargs):
         raise RuntimeError("批量加载失败")
@@ -217,7 +217,7 @@ def test_inventory_export_excludes_deposit_loss_reclassification(seeded_client, 
 
     day = date(2026, 10, 1)
     account = create_account(seeded_db, game_account="deposit-export-basis", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
-    order = create_order(seeded_db, order_type="HS", trade_date=day, actor="pytest", account_id=account.id)
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=day, actor="pytest", account_id=account.id)
     pool = seeded_db.scalar(select(Pool).where(Pool.is_default.is_(True)))
     deposit = create_deposit(seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=pool.id,
                              source_order_id=order.id, amount="1000", paid_on=day, actor="pytest")
@@ -250,7 +250,7 @@ def test_inventory_export_classifies_rebate_as_finance(seeded_client, headers, s
     day = date(2026, 10, 1)
     account = create_account(seeded_db, game_account="rebate-finance-export", business_mode="SELF",
                              inventory_type="RECOVERY", actor="pytest")
-    order = create_order(seeded_db, order_type="HS", trade_date=day, actor="pytest", account_id=account.id)
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=day, actor="pytest", account_id=account.id)
     post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount="2550", occurred_on=day, actor="pytest")
     create_rebate(seeded_db, pool_id=1, source_order_id=order.id, rebate_type="BUY", amount="30", collected_on=day, actor="pytest")
     seeded_db.commit()
@@ -365,7 +365,7 @@ def test_inventory_export_batches_order_detail_queries(seeded_client, headers, s
     order_numbers = []
     for i in range(5):
         account = create_account(seeded_db, game_account=f"inventory-export-batch-{i}", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
-        order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
+        order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
         order_numbers.append(order.order_no)
         post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount="100", occurred_on=date(2026, 10, 1), actor="pytest")
     statements, audits, recoveries = [], [], []
@@ -394,7 +394,7 @@ def test_inventory_export_batches_order_detail_queries(seeded_client, headers, s
 @pytest.mark.parametrize("extension", ["csv", "xlsx"])
 def test_inventory_full_export_reuses_account_outputs(seeded_client, headers, seeded_db, monkeypatch, extension):
     account = create_account(seeded_db, game_account="export-shared-account-output", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
-    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
     post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount="100", occurred_on=date(2026, 10, 1), actor="pytest")
     original = execution_export._account_outputs
     calls = []
@@ -418,7 +418,7 @@ def test_batch_detail_rejects_mismatched_preloaded_account(seeded_db):
     accounts, orders = [], []
     for i in range(2):
         account = create_account(seeded_db, game_account=f"preloaded-account-{i}", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
-        orders.append(create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id))
+        orders.append(create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id))
         accounts.append(account)
     user = CurrentUser.build(id=1, username="admin", roles=["ADMIN"])
     wrong = execution_export._account_outputs(seeded_db, [accounts[1]], user, loaded_orders=[orders[1]])[0]
@@ -432,7 +432,7 @@ def test_batch_detail_rejects_mismatched_preloaded_account(seeded_db):
 
 def test_batch_detail_preserves_duplicate_order_ids_without_single_fallback(seeded_db, monkeypatch):
     account = create_account(seeded_db, game_account="batch-duplicate-order", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
-    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
     post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount="100", occurred_on=date(2026, 10, 1), actor="pytest")
     user = CurrentUser.build(id=1, username="admin", roles=["ADMIN"])
     expected = execution.load_order_execution_detail(seeded_db, order.id, user).model_dump(mode="json")
@@ -445,7 +445,7 @@ def test_batch_detail_preserves_duplicate_order_ids_without_single_fallback(seed
 
 def test_single_detail_reuses_source_order_and_operator_names_like_batch(seeded_db):
     account = create_account(seeded_db, game_account="detail-reuse", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
-    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
     post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount="100",
                occurred_on=date(2026, 10, 1), actor="pytest", operator_user_ids=[1])
     order.form_extra = {"business_responsible_ids": [2, 1]}
@@ -477,7 +477,7 @@ def test_batch_detail_loads_business_operator_names_once(seeded_db):
     orders = []
     for i in range(3):
         account = create_account(seeded_db, game_account=f"batch-responsible-{i}", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
-        order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
+        order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
         order.form_extra = {"business_responsible_ids": [1]}
         orders.append(order)
     seeded_db.flush()
@@ -502,7 +502,7 @@ def test_restricted_inventory_batch_does_not_query_account_scope_per_row(seeded_
     orders = []
     for i in range(5):
         account = create_account(seeded_db, game_account=f"inventory-scope-batch-{i}", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
-        order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id, owner_id=1)
+        order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id, form_extra={"business_responsible_ids": [1]})
         post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount="100", occurred_on=date(2026, 10, 1), actor="pytest")
         orders.append(order)
     statements = []
@@ -524,7 +524,7 @@ def test_batch_detail_matches_single_order_and_keeps_bad_debt_and_permissions(se
     orders, accounts = [], []
     for i in range(2):
         account = create_account(seeded_db, game_account=f"inventory-parity-{i}", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
-        order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id, owner_id=i + 1)
+        order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id, form_extra={"business_responsible_ids": [i + 1]})
         order.form_extra = {"business_responsible_ids": [i + 1]}
         event, _ = post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount=str(100 + i * 50), occurred_on=date(2026, 10, 1), actor="pytest")
         record_audit(seeded_db, action="ORDER_UPDATE", entity_type="inventory_event_edit", entity_id=event.id, actor="pytest")
@@ -565,7 +565,7 @@ def test_batch_detail_keeps_rebate_scope_with_cross_order_historical_reference(s
     orders = []
     for i in range(2):
         account = create_account(seeded_db, game_account=f"inventory-rebate-scope-{i}", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
-        orders.append(create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id))
+        orders.append(create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id))
     rebate = RebateRecord(rebate_no="LEGACY-RB-SCOPE", source_order_id=orders[0].id, rebate_type="BUY", channel="卖号返点", amount=Decimal("50"), collected_on=date(2026, 10, 1), created_by="pytest", updated_by="pytest")
     seeded_db.add(rebate)
     seeded_db.flush()
@@ -584,7 +584,7 @@ def test_batch_detail_reuses_preloaded_data_for_multiple_event_cashflows(seeded_
     orders = []
     for i in range(2):
         account = create_account(seeded_db, game_account=f"inventory-duplicate-flow-{i}", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
-        order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
+        order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
         event, flow = post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount="100", occurred_on=date(2026, 10, 1), actor="pytest")
         orders.append(order)
         if i == 0:
@@ -634,7 +634,7 @@ def test_inventory_batch_loader_splits_501_orders_without_changing_order(seeded_
 
 def test_inventory_export_falls_back_per_row_when_batch_prefetch_fails(seeded_client, headers, seeded_db, monkeypatch):
     account = create_account(seeded_db, game_account="inventory-export-fallback", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
-    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
     post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount="100", occurred_on=date(2026, 10, 1), actor="pytest")
     original = execution.load_event_context
     calls = 0
@@ -658,7 +658,7 @@ def test_inventory_export_isolates_failed_order_and_recovers_batch_errors(seeded
     orders = []
     for i in range(2):
         account = create_account(seeded_db, game_account=f"inventory-export-row-failure-{i}", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
-        order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
+        order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
         post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount="100", occurred_on=date(2026, 10, 1), actor="pytest")
         orders.append(order)
     original = execution.assemble_order_execution_detail
@@ -687,7 +687,7 @@ def test_batch_permission_sql_failure_does_not_lose_other_rows(seeded_db, monkey
     orders = []
     for i in range(2):
         account = create_account(seeded_db, game_account=f"inventory-validation-failure-{i}", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
-        orders.append(create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id))
+        orders.append(create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id))
     admin = CurrentUser.build(id=1, username="admin", roles=["ADMIN"])
     original = execution.get_order
 

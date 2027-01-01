@@ -27,6 +27,7 @@ def _create(session, game_account: str, order_type: str = "HS", **kwargs):
     return create_order(
         session,
         order_type=order_type,
+        form_extra={"business_responsible_ids": [1]},
         trade_date=D,
         actor="pytest",
         account_snapshot=_snapshot(game_account),
@@ -53,7 +54,7 @@ def test_missing_game_type_cannot_bypass_duplicate_guard(seeded_db):
     with pytest.raises(Validation) as excinfo:
         create_order(
             seeded_db,
-            order_type="HS",
+            form_extra={"business_responsible_ids": [1]}, order_type="HS",
             trade_date=D,
             actor="pytest",
             account_snapshot={"game_account": "dup-missing-game-type"},
@@ -68,7 +69,7 @@ def test_different_game_type_is_not_a_duplicate(seeded_db):
 
     other = create_order(
         seeded_db,
-        order_type="HS",
+        form_extra={"business_responsible_ids": [1]}, order_type="HS",
         trade_date=D,
         actor="pytest",
         account_snapshot=_snapshot("dup-cross-game", game_type="和平精英"),
@@ -100,6 +101,8 @@ def test_ten_concurrent_orders_for_same_account_create_one_inventory(v1_engine):
         factory = sessionmaker(bind=engine, autoflush=False)
         with factory() as session:
             seed_foundation(session, actor="pytest", include_example_data=True)
+            from app.domain.users import User
+            session.add(User(id=1, username="pytest", display_name="测试", password_hash="test", role="ADMIN"))
             session.commit()
         barrier = Barrier(10, timeout=30)
 
@@ -130,7 +133,7 @@ def test_ten_concurrent_orders_for_same_account_create_one_inventory(v1_engine):
 
 
 def test_unsold_account_without_game_blocks_later_typed_order(seeded_db):
-    create_order(seeded_db, order_type="HS", trade_date=D, actor="pytest", account_snapshot={"game_account": "legacy-stock"})
+    create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=D, actor="pytest", account_snapshot={"game_account": "legacy-stock"})
     with pytest.raises(Validation) as blocked:
         _create(seeded_db, "legacy-stock", confirm_repurchase=True)
     assert blocked.value.code == ErrorCode.INVENTORY_ACCOUNT_IN_STOCK
@@ -155,7 +158,7 @@ def test_inventory_edit_and_return_recheck_active_identity(seeded_db):
 def test_import_typed_stock_detects_untyped_existing_inventory(seeded_db):
     from app.business.orders.importing.preview.inventory import validate_inventory_duplicates
 
-    create_order(seeded_db, order_type="HS", trade_date=D, actor="pytest",
+    create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=D, actor="pytest",
                  account_snapshot={"game_account": "import-blank-game"})
     row = {"action": "inventory", "order_no": "HS0001", "errors": []}
     validate_inventory_duplicates(seeded_db, [row], [
@@ -172,7 +175,7 @@ def test_repurchase_requires_boolean_confirmation(seeded_client, seeded_db, head
     game_account = "confirmed-repurchase"
     _sell(seeded_db, _create(seeded_db, game_account))
     seeded_db.commit()
-    payload = {"order_type": "HS", "trade_date": D.isoformat(), "account_snapshot": _snapshot(game_account)}
+    payload = {"form_extra": {"business_responsible_ids": [1]}, "order_type": "HS", "trade_date": D.isoformat(), "account_snapshot": _snapshot(game_account)}
     auth = {**headers, "Idempotency-Key": uuid4().hex}
     for value in ("yes", "true", 1):
         response = seeded_client.post("/api/orders", json={**payload, "confirm_repurchase": value}, headers=auth)

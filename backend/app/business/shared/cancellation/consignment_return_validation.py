@@ -18,8 +18,6 @@ from app.domain.enums import (
     Direction,
     EventType,
     InstallmentStatus,
-    InventoryStatus,
-    InventoryType,
     OperationType,
     OrderStatus,
 )
@@ -309,9 +307,7 @@ def can_offsale_after_returned_sales(
     if order.order_type != CONSIGNMENT_ORDER_TYPE or order.status not in allowed_statuses or order.account_id is None:
         return False
     account = session.scalar(select(Account).where(Account.id == order.account_id).with_for_update())
-    if (account is None or account.status != AccountStatus.WAITING.value
-            or account.inventory_status != InventoryStatus.IN_STOCK.value
-            or account.inventory_type != InventoryType.CONSIGNMENT.value):
+    if account is None or account.status != AccountStatus.WAITING.value:
         return False
     if session.scalar(select(Installment.id).where(
         Installment.order_id == order.id, Installment.status != InstallmentStatus.CANCELLED.value,

@@ -191,8 +191,7 @@ class TestAccountEffect:
     ], ids=["full", "partial"])
     def test_recovery_purchase_and_refund_update_inventory(self, seeded_db, refund, cost, status):
         account = Account(
-            business_mode="SELF",
-            inventory_type="RECOVERY",
+            pending_order_type="HS",
             status=AccountStatus.WAITING.value,
             cost_amount=to_money("0"),
             created_by="pytest",
@@ -222,8 +221,7 @@ class TestAccountEffect:
     )
     def test_cancel_sell_restores_stock_without_reducing_cost(self, seeded_db, order_type, mode, inventory_type, cost, sale_pool):
         account = Account(
-            business_mode=mode,
-            inventory_type=inventory_type,
+            pending_order_type=order_type,
             status=AccountStatus.WAITING.value,
             cost_amount=to_money("0"),
             created_by="pytest",

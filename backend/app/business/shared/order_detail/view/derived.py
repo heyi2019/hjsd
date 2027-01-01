@@ -140,13 +140,11 @@ def build_detail_view(
     account_images: list[str] | None = None,
     deposit_loss_flow_nos: set[str] | None = None,
 ) -> OrderDetailViewOut:
-    notes = next((order.note.strip() for order in orders if order.order_type != "DG" and order.note and order.note.strip()), "-")
     return OrderDetailViewOut(
         execution_rows=_execution_rows(orders),
         finance_rows=build_finance_rows(orders, deposit_loss_flow_nos=deposit_loss_flow_nos),
         operation_rows=build_operation_rows(orders, account_description=account_description, account_images=account_images),
         lifecycle=build_lifecycle(orders),
-        order_notes=notes,
         parties=_parties(orders),
         extras=build_detail_extras(orders, field_defs_by_type),
     )

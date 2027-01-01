@@ -29,6 +29,29 @@ sys.path.insert(0, str(BACKEND))
 
 import run_regression as rr  # noqa: E402
 
+
+def test_backend_test_feature_keys_are_unambiguous(tmp_path):
+    from catalog import validate_backend_test_names
+
+    first = tmp_path / 'tests/backend/unit/business/test_example.py'
+    second = tmp_path / 'tests/backend/integration/business/test_example.py'
+    first.parent.mkdir(parents=True)
+    first.touch()
+    with pytest.raises(ValueError, match='缺少功能归属'):
+        validate_backend_test_names(tmp_path)
+    second.parent.mkdir(parents=True)
+    second.touch()
+    with pytest.raises(ValueError, match='文件名重复'):
+        validate_backend_test_names(tmp_path)
+    validate_backend_test_names(REPO)
+
+
+def test_structural_selection_reports_first_blocking_path():
+    path = 'backend/app/shared/notification_rules.py'
+    reason = rr.structural_change_reason([path])
+    assert reason and path in reason and '结构性路径' in reason
+    assert rr.structural_change_reason(['backend/app/workbench/notifications/query.py']) is None
+
 EXPECTED_PREFIX = "tests/backend/"
 
 
@@ -427,12 +450,13 @@ _CORE_SPECS = f"{_TRADE_SPECS},{_AUTH_SPECS},{_IMPORT_SPEC},{_SMOKE_SPEC}"
         "frontend/src/settings/audit/useAuditColumns.tsx",
         "frontend/src/settings/config_center/ConfigCenterPanel.css",
         "frontend/src/settings/config_center/business_categories/fund_accounts/PoolsPanel.tsx",
-        "frontend/src/settings/config_center/business_rules/reminders/BusinessReminderSettingsPanel.tsx",
         "frontend/src/settings/config_center/field_configuration/form_fields/useOrderFormFieldData.ts",
         "frontend/src/settings/config_center/numbering/SequencesPanel.tsx",
         "frontend/src/settings/config_center/useConfigGroups.ts",
         "frontend/src/settings/shared/OptionDictionarySection.tsx",
     )),
+    ("frontend/src/settings/config_center/business_rules/reminders/BusinessReminderSettingsPanel.tsx",
+     "false", "selected", f"{_SMOKE_SPEC},{_AUTH_SPECS}"),
     *((path, "false", "selected", f"{_IMPORT_SPEC},{_SMOKE_SPEC}") for path in (
         "frontend/src/settings/SettingsPage.tsx",
         "frontend/src/settings/configCatalog.ts",
@@ -544,6 +568,10 @@ def test_ci_selects_changed_e2e_specs(paths, full, mode, expected):
 def test_customer_api_scope_keeps_cross_domain_consumers_and_unknown_fallback():
     import runpy
     select = runpy.run_path(str(REPO / "scripts/ops/e2e_test_scope.py"))["select"]
+    notification_rules = set(select(["backend/app/shared/notification_rules.py"], False)[1])
+    assert set(_FINANCE_SPECS.split(",")) <= notification_rules
+    assert set(_ORDER_SPECS.split(",")) <= notification_rules
+    assert select(["backend/app/shared/unmapped.py"], False) == ("all", [])
     files = {p.relative_to(REPO).as_posix() for p in (REPO / "tests/e2e").rglob("*.spec.ts")}
     assert files == set(_CORE_SPECS.split(","))
     for path in files:

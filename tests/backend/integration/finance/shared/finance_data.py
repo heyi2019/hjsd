@@ -41,7 +41,7 @@ def create_active_order(seeded_db, on: date) -> int:
     )
     order = create_order(
         seeded_db,
-        order_type="HS",
+        form_extra={"business_responsible_ids": [1]}, order_type="HS",
         trade_date=on,
         actor="pytest",
         account_id=account.id,

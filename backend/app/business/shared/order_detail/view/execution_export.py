@@ -10,7 +10,7 @@ from app.domain.trade_models.account import Account
 from app.domain.trade_models.order import Order
 from app.domain.users import User
 from app.shared.orders.order_noncash import noncash_totals_by_order
-from app.shared.scope import owner_scope_filter
+from app.shared.scope import order_scope_filter
 from app.business.inventory.router_output import _account_outputs
 from app.business.inventory.schemas import AccountOut
 from .audit_refs import order_detail_audit_refs
@@ -24,7 +24,7 @@ from .execution_schemas import AccountExecutionDetailOut
 def _visible_order_accounts(db: Session, order_ids: list[int], user: CurrentUser) -> dict[int, tuple[Order, Account]]:
     # 可见订单本身就是账号可见范围的依据，批量查询避免每条额外检查账号。
     stmt = select(Order, Account).join(Account, Account.id == Order.account_id).where(Order.id.in_(order_ids))
-    scope = owner_scope_filter(Order.owner_id, user, db)
+    scope = order_scope_filter(user, db)
     if scope is not None:
         stmt = stmt.where(scope)
     return {order.id: (order, account) for order, account in db.execute(stmt).all()}

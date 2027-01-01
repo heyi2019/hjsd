@@ -16,7 +16,7 @@ from app.shared.orders.installment_amounts import period_unpaid
 from app.shared.orders.installment_customers import installment_payers
 from app.shared.orders.installment_overdue import COLLECTIBLE_STATUSES, FOLLOWUP_STATUSES, overdue_contract_condition
 from app.shared.orders.party_search import order_party_keyword_conditions
-from app.shared.scope import owner_scope_filter
+from app.shared.scope import order_scope_filter
 
 
 def due_window_end(today: date) -> date:
@@ -90,7 +90,7 @@ def apply_installment_filters(
     if trade_date_to is not None:
         stmt = stmt.where(Order.trade_date <= trade_date_to)
     if user is not None:
-        scope = owner_scope_filter(Order.owner_id, user, session)
+        scope = order_scope_filter(user, session)
         if scope is not None:
             stmt = stmt.where(scope)
     return stmt

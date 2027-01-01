@@ -11,7 +11,7 @@ from app.core.errors import Validation
 from app.domain.enums import AccountStatus, AuditAction
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.order import Order, OrderEvent
-from app.settings.field_definitions.classification import classification_for_order_type
+from app.domain.order_classification import classification_for_order_type
 from app.shared.audit import record_audit
 from app.shared.numbering import STOCK_NUMBER_PATTERN, match_sequence_number
 
@@ -82,6 +82,7 @@ def create_order_inventory(
         extra_values=snapshot.get("extra_values"), historical_import=True,
         imported_stock_no=stock_number(record) or None,
     )
+    account.bind_order_type(order.order_type)
     account.inventory_entry_at = inventory_entry_time(record) or order.created_at.replace(microsecond=0)
     if existing_order:
         account.cost_amount = finance.buy_amount if finance and finance.buy_amount is not None else Decimal("0.00")

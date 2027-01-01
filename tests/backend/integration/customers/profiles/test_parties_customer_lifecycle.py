@@ -87,7 +87,7 @@ def test_consignment_offsale_profit_is_shared_by_customer_and_counterparty(seede
 
     customer = _customer(seeded_db, "代挂客户")
     counterparty = create_counterparty(seeded_db, display_name="代挂平台", type="PLATFORM", actor="pytest")
-    order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 11, 1), actor="pytest",
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="DG", trade_date=date(2026, 11, 1), actor="pytest",
                          customer_roles=[(customer.id, "CONSIGNOR")], counterparty_roles=[(counterparty.id, "PLATFORM")],
                          account_snapshot={"game_account": "customer-offsale-profit"})
     create_cashflow(seeded_db, order_id=order.id, pool_id=1, occurred_on=date(2026, 11, 1),
@@ -299,7 +299,7 @@ class TestListAndGetCustomers:
         customer = _customer(seeded_db, "列表汇总客户", owner_id=9)
         order = create_order(
             seeded_db,
-            order_type="HS",
+            form_extra={"business_responsible_ids": [1]}, order_type="HS",
             trade_date=date(2026, 10, 12),
             customer_roles=[
                 (customer.id, "SELLER"),
@@ -342,11 +342,11 @@ class TestListAndGetCustomers:
         """同一订单的两个角色只计一笔，并排除本人范围外的订单及互动。"""
         customer = _customer(seeded_db, "档案汇总客户", owner_id=9)
         visible = create_order(
-            seeded_db, order_type="HS", trade_date=date(2026, 10, 12), owner_id=9,
+            seeded_db, order_type="HS", trade_date=date(2026, 10, 12), form_extra={"business_responsible_ids": [9]},
             customer_roles=[(customer.id, "SELLER"), (customer.id, "BUYER")], actor="pytest",
         )
         create_order(
-            seeded_db, order_type="DG", trade_date=date(2026, 10, 13), owner_id=1,
+            seeded_db, order_type="DG", trade_date=date(2026, 10, 13), form_extra={"business_responsible_ids": [1]},
             customer_roles=[(customer.id, "CONSIGNOR")], actor="pytest",
         )
         mine = {"Authorization": f"Bearer {build_access_token(_scoped_user())}"}
@@ -407,14 +407,14 @@ class TestListAndGetCustomers:
         )
         dg_order = create_order(
             seeded_db,
-            order_type="DG",
+            form_extra={"business_responsible_ids": [1]}, order_type="DG",
             trade_date=date(2026, 10, 10),
             customer_roles=[(customer.id, "CONSIGNOR")],
             actor="pytest",
         )
         th = create_order(
             seeded_db,
-            order_type="TH",
+            form_extra={"business_responsible_ids": [1]}, order_type="TH",
             trade_date=date(2026, 10, 11),
             customer_roles=[(customer.id, "BUYER")],
             actor="pytest",
@@ -464,6 +464,7 @@ class TestListAndGetCustomers:
             event.remove(connection, "after_cursor_execute", record_rows)
 
         assert detail["overview"]["order_count"] == 2
+        assert "cancelled_order_count" not in detail["overview"]
         assert detail["overview"]["active_order_count"] == 2
         assert detail["overview"]["last_trade_date"] == date(2026, 10, 11)
         assert detail["overview"]["installment_paid_total"] == 0
@@ -506,7 +507,7 @@ class TestListAndGetCustomers:
         )
         profitable = create_order(
             seeded_db,
-            order_type="HS",
+            form_extra={"business_responsible_ids": [1]}, order_type="HS",
             trade_date=date(2026, 10, 10),
             customer_roles=[(customer.id, "BUYER")],
             actor="pytest",
@@ -514,7 +515,7 @@ class TestListAndGetCustomers:
         )
         loss = create_order(
             seeded_db,
-            order_type="HS",
+            form_extra={"business_responsible_ids": [1]}, order_type="HS",
             trade_date=date(2026, 10, 11),
             customer_roles=[(customer.id, "BUYER")],
             actor="pytest",
@@ -556,7 +557,7 @@ class TestListAndGetCustomers:
             seeded_db,
             order_type="TH",
             trade_date=date(2026, 10, 18),
-            owner_id=6,
+            form_extra={"business_responsible_ids": [6]},
             counterparty_roles=[(counterparty["id"], "PEER")],
             actor="pytest",
         )
@@ -564,7 +565,7 @@ class TestListAndGetCustomers:
             seeded_db,
             order_type="TH",
             trade_date=date(2026, 10, 17),
-            owner_id=1,
+            form_extra={"business_responsible_ids": [1]},
             counterparty_roles=[(counterparty["id"], "PEER")],
             actor="pytest",
         )
@@ -606,6 +607,7 @@ class TestListAndGetCustomers:
         body = response.json()
         assert body["overview"]["order_count"] == 2
         assert body["overview"]["active_order_count"] == 1
+        assert "extra_fields" not in body
         assert body["overview"]["completed_order_count"] == 1
         assert body["overview"]["cumulative_profit"] == "350.00"
         page = seeded_client.get(f"{COUNTERPARTIES}/page", headers={"X-Dev-User": "admin"}).json()
@@ -644,7 +646,7 @@ class TestListAndGetCustomers:
             seeded_db,
             order_type="HS",
             trade_date=date(2026, 10, 10),
-            owner_id=9,
+            form_extra={"business_responsible_ids": [9]},
             customer_roles=[(customer.id, "BUYER")],
             actor="pytest",
         )
@@ -652,7 +654,7 @@ class TestListAndGetCustomers:
             seeded_db,
             order_type="TH",
             trade_date=date(2026, 10, 11),
-            owner_id=1,
+            form_extra={"business_responsible_ids": [1]},
             customer_roles=[(customer.id, "BUYER")],
             actor="pytest",
         )
@@ -668,8 +670,8 @@ class TestListAndGetCustomers:
 
     def test_customer_list_activity_uses_same_order_scope_as_detail(self, seeded_client, seeded_db):
         customer = _customer(seeded_db, "范围汇总客户", owner_id=9)
-        mine = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 10), owner_id=9, customer_roles=[(customer.id, "BUYER")], actor="pytest")
-        create_order(seeded_db, order_type="TH", trade_date=date(2026, 10, 11), owner_id=1, customer_roles=[(customer.id, "BUYER")], actor="pytest")
+        mine = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 10), form_extra={"business_responsible_ids": [9]}, customer_roles=[(customer.id, "BUYER")], actor="pytest")
+        create_order(seeded_db, order_type="TH", trade_date=date(2026, 10, 11), form_extra={"business_responsible_ids": [1]}, customer_roles=[(customer.id, "BUYER")], actor="pytest")
         headers = {"Authorization": f"Bearer {build_access_token(_scoped_user())}"}
         listing = seeded_client.get(CUSTOMERS, headers=headers)
         detail = seeded_client.get(f"{CUSTOMERS}/{customer.id}/detail", headers=headers)
@@ -904,6 +906,10 @@ class TestMergeGuards:
         assert not _audit_actions(seeded_db, AuditAction.CUSTOMER_MERGE)
         assert seeded_client.post(url, headers=headers, json=body).status_code == 200
 
+        assert seeded_db.scalars(select(AuditLog.reason).where(
+            AuditLog.action == AuditAction.CUSTOMER_MERGE.value, AuditLog.entity_id == source.customer_no,
+        )).one() == "重复客户"
+
     def test_merge_requires_non_blank_reason(self, seeded_db):
         source = _customer(seeded_db, "源")
         target = _customer(seeded_db, "目标")
@@ -964,7 +970,7 @@ class TestMergeGuards:
 
     def test_duplicate_role_is_dropped_on_merge(self, seeded_db):
         order = create_order(
-            seeded_db, order_type="HS", trade_date=date(2026, 10, 4), actor="pytest"
+            seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=date(2026, 10, 4), actor="pytest"
         )
         source = _customer(seeded_db, "源")
         target = _customer(seeded_db, "目标")
@@ -1004,7 +1010,7 @@ class TestMergeGuards:
         with factory() as db:
             source, target = [_customer(db, name).id for name in ("来源客户", "合并目标")]
             order_id = create_order(
-                db, order_type="HS", trade_date=date(2026, 10, 4), actor="pytest",
+                db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=date(2026, 10, 4), actor="pytest",
                 customer_roles=[(source, "SELLER"), (target, "SELLER")],
                 account_snapshot={"game_account": "role-merge"},
             ).id
@@ -1090,7 +1096,7 @@ class TestCustomerDetailRemaining:
     def _installment(seeded_db, customer, *, paid, waived=0, bad_debt=0):
         order = create_order(
             seeded_db,
-            order_type="TH",
+            form_extra={"business_responsible_ids": [1]}, order_type="TH",
             trade_date=date(2026, 11, 10),
             customer_roles=[(customer.id, "BUYER")],
             actor="pytest",
@@ -1121,7 +1127,7 @@ class TestCustomerDetailRemaining:
             roles.append((payer.id, "INSTALLMENT_CUSTOMER"))
         day = date.today() - timedelta(days=10)
         account = create_account(seeded_db, game_account="档案归属", business_mode="SELF", inventory_type="RECOVERY", actor="admin")
-        order = create_order(seeded_db, order_type="HS", trade_date=day, customer_roles=roles,
+        order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=day, customer_roles=roles,
                              account_id=account.id, actor="admin")
         post_event(seeded_db, order.id, event_type="BUY", amount=100, occurred_on=day, actor="admin", pool_id=1)
         seeded_db.commit()

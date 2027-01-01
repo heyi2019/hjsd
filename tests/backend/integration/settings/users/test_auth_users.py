@@ -670,7 +670,7 @@ def test_user_deactivation_with_active_orders_requires_handover_or_retention_not
 
     order = create_order(
         seeded_db, order_type="HS", trade_date=date.today(),
-        owner_id=1, actor="pytest",
+        form_extra={"business_responsible_ids": [1]}, actor="pytest",
     )
 
     with pytest.raises(Validation, match="转交或明确保留") as exc:
@@ -681,13 +681,13 @@ def test_user_deactivation_with_active_orders_requires_handover_or_retention_not
     assert exc.value.details["active_order_count"] == 1
     seeded_db.refresh(seeded_db.get(User, 1))
     assert seeded_db.get(User, 1).is_active is True
-    assert seeded_db.get(Order, order.id).owner_id == 1
+    assert seeded_db.get(Order, order.id).business_operator_ids[0] == 1
 
 def test_user_deactivation_handover_moves_active_orders_and_records_audit(seeded_db):
     from app.business.orders.creation.create import create_order
 
     order = create_order(
-        seeded_db, order_type="HS", trade_date=date.today(), owner_id=1, actor="pytest",
+        seeded_db, order_type="HS", trade_date=date.today(), form_extra={"business_responsible_ids": [1]}, actor="pytest",
     )
     before = set(seeded_db.scalars(select(AuditLog.id)))
     with pytest.raises(Validation, match="交接人和保留说明只能填写一项"):
@@ -695,7 +695,7 @@ def test_user_deactivation_handover_moves_active_orders_and_records_audit(seeded
             seeded_db, 1, actor="admin",
             changes={"is_active": False, "handover_user_id": 2, "handover_note": "保留原负责人"},
         )
-    assert seeded_db.get(User, 1).is_active and order.owner_id == 1
+    assert seeded_db.get(User, 1).is_active and order.business_operator_ids[0] == 1
     assert set(seeded_db.scalars(select(AuditLog.id))) == before
 
     updated = service.update_user(
@@ -715,7 +715,7 @@ def test_user_deactivation_handover_moves_active_orders_and_records_audit(seeded
     assert updated.handover_note is None
     assert updated.handover_user_id == 2
     assert updated.deactivated_on == date.today()
-    assert seeded_db.get(Order, order.id).owner_id == 2
+    assert seeded_db.get(Order, order.id).business_operator_ids[0] == 2
     actions = {
         row.action for row in seeded_db.scalars(select(AuditLog)).all()
     }
@@ -785,7 +785,7 @@ def test_user_deactivation_rejects_inactive_handover_target(seeded_db):
     target.is_active = False
     seeded_db.flush()
     create_order(
-        seeded_db, order_type="HS", trade_date=date.today(), owner_id=1, actor="pytest",
+        seeded_db, order_type="HS", trade_date=date.today(), form_extra={"business_responsible_ids": [1]}, actor="pytest",
     )
 
     with pytest.raises(Validation, match="交接目标必须是启用用户"):
@@ -1175,15 +1175,15 @@ def test_deactivation_requires_integer_employee_id(seeded_client, seeded_db, hea
     """单工作室交接不能把布尔值当作编号 1 的接手人，拒绝时保留账号与订单。"""
     from app.business.orders.creation.create import create_order
 
-    order = create_order(seeded_db, order_type="HS", trade_date=date.today(), owner_id=2, actor="pytest")
+    order = create_order(seeded_db, order_type="HS", trade_date=date.today(), form_extra={"business_responsible_ids": [2]}, actor="pytest")
     seeded_db.commit()
     for invalid in (True, 1.0, "1", 2147483648):
         response = seeded_client.patch("/api/users/2", headers=headers,
                                        json={"is_active": False, "handover_user_id": invalid})
         assert response.status_code == 422, response.text
         seeded_db.refresh(order)
-        assert order.owner_id == 2 and seeded_db.get(User, 2).is_active
+        assert order.business_operator_ids[0] == 2 and seeded_db.get(User, 2).is_active
     saved = seeded_client.patch("/api/users/2", headers=headers, json={"is_active": False, "handover_user_id": 1})
     assert saved.status_code == 200, saved.text
     seeded_db.refresh(order)
-    assert order.owner_id == 1 and not seeded_db.get(User, 2).is_active
+    assert order.business_operator_ids[0] == 1 and not seeded_db.get(User, 2).is_active

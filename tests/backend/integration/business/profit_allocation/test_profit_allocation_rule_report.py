@@ -47,7 +47,7 @@ def _order_with_profit(seeded_db, *, buy: str = "1000", sell: str = "1500", sale
     order = create_order(
         seeded_db,
         order_type="TH" if pickup else "HS",
-        owner_id=1,
+        form_extra={"business_responsible_ids": [1]},
         trade_date=purchase_day,
         actor="pytest",
         account_id=account.id,

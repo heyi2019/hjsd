@@ -50,7 +50,7 @@ class WechatBatchAnalysisItem(Base, TeamOwnershipMixin):
     __tablename__ = 'wechat_batch_analysis_items'
     __table_args__ = (UniqueConstraint('batch_id', 'conversation_id', name='uq_wechat_batch_conversation'),)
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    batch_id: Mapped[int] = mapped_column(ForeignKey('wechat_batch_analyses.id', ondelete='CASCADE'), index=True, nullable=False)
+    batch_id: Mapped[int] = mapped_column(ForeignKey('wechat_batch_analyses.id', ondelete='CASCADE'), nullable=False)
     conversation_id: Mapped[int] = mapped_column(ForeignKey('wechat_conversations.id', ondelete='RESTRICT'), nullable=False)
     max_message_id: Mapped[int] = mapped_column(Integer, nullable=False)
     cursor: Mapped[int] = mapped_column(Integer, nullable=False, default=0)

@@ -41,7 +41,7 @@ beforeEach(() => {
   vi.spyOn(weiboWorkbenchApi, "load").mockResolvedValue(state);
   vi.spyOn(weiboWorkbenchApi, "reviews").mockResolvedValue({revision:state.revision, items:[]});
   vi.spyOn(weiboWorkbenchApi, "saveReviews").mockResolvedValue({version:"11111111-1111-1111-1111-111111111111"});
-  vi.spyOn(weiboWorkbenchApi, "save").mockResolvedValue(state);
+  vi.spyOn(weiboWorkbenchApi, "saveSettings").mockResolvedValue(state);
   vi.spyOn(weiboWorkbenchApi, "submit").mockResolvedValue({ id: 7, action: "collect", status: "QUEUED",
     payload: {}, progress: null, result: null, error: "", attempt: 0 });
   vi.spyOn(weiboWorkbenchApi, "commands").mockResolvedValue([]);
@@ -144,8 +144,8 @@ it("发布队列按状态过滤任务，发布频率走 state API 保存", async
   fireEvent.click(screen.getByRole("tab", { name: "发布设置" }));
   fireEvent.change(await screen.findByLabelText("发布间隔（秒）"), { target: { value: "90" } });
   fireEvent.click(screen.getByRole("button", { name: "保存发布频率" }));
-  await waitFor(() => expect(weiboWorkbenchApi.save).toHaveBeenCalledWith(
-    expect.objectContaining({ settings: expect.objectContaining({ interval: "90" }) })));
+  await waitFor(() => expect(weiboWorkbenchApi.saveSettings).toHaveBeenCalledWith(
+    { revision: state.revision, settings: expect.objectContaining({ interval: "90" }) }));
 });
 
 
@@ -324,9 +324,13 @@ it("单件预览按折后提货价计价并跳过已用编号，不入队不写�
   vi.mocked(weiboWorkbenchApi.load).mockResolvedValue({...state,
     captures: [{goods, syncedAt: 1, payload: {cost:"10.05", warehouse:true, discounted:true,
       title: goods + " 贵族10 123英雄【荣耀典藏】：测试", facts:"营地 99112233", camp:"99112233"}}],
-    assets:[{storageKey:"shots:" + goods, images:["data:image/jpeg;base64,QUJD"]}]});
+    assets:[{storageKey:"shots:" + goods, images:[], deferred:true}]});
+  vi.spyOn(weiboWorkbenchApi, "assets").mockResolvedValue([{storageKey:"shots:" + goods, images:["data:image/jpeg;base64,QUJD"]}]);
   visit();
-  fireEvent.click(await screen.findByText("生成预览"));
+  const preview = await screen.findByText("生成预览");
+  expect(weiboWorkbenchApi.assets).not.toHaveBeenCalled();
+  fireEvent.click(preview);
+  expect(weiboWorkbenchApi.assets).toHaveBeenCalledWith(state.revision, [goods]);
   const copy = await screen.findByPlaceholderText("生成后可编辑") as HTMLTextAreaElement;
   expect(copy.value).toContain("¥11.06 ｜ YYW003");
   expect(copy.value).toContain("123英雄");
@@ -335,7 +339,7 @@ it("单件预览按折后提货价计价并跳过已用编号，不入队不写�
   fireEvent.change(screen.getByPlaceholderText("YYW001"), {target:{value:"YYW005"}});
   expect(copy.value).toBe("");
   expect(weiboWorkbenchApi.submit).not.toHaveBeenCalled();
-  expect(weiboWorkbenchApi.save).not.toHaveBeenCalled();
+  expect(weiboWorkbenchApi.saveSettings).not.toHaveBeenCalled();
 });
 
 it("单件预览拒绝内部资料并校验 AI 描述，只提交公开属性", async () => {
@@ -401,7 +405,7 @@ it("微博图文预览同步编辑和选图，折叠长文并拦截商户编号"
   expect(card.getByText(/请移除商户编号/)).toBeTruthy();
   expect((screen.getByText("加入队列").closest("button") as HTMLButtonElement).disabled).toBe(true);
   expect(weiboWorkbenchApi.submit).not.toHaveBeenCalled();
-  expect(weiboWorkbenchApi.save).not.toHaveBeenCalled();
+  expect(weiboWorkbenchApi.saveSettings).not.toHaveBeenCalled();
 });
 
 it("批量预览逐件审核，保留编辑并在修改后撤销通过状态，全程不入队", async () => {
@@ -432,7 +436,7 @@ it("批量预览逐件审核，保留编辑并在修改后撤销通过状态，�
   expect(disabled()).toBe(true);
   expect(panel.queryByText("加入队列")).toBeNull();
   expect(weiboWorkbenchApi.submit).not.toHaveBeenCalled();
-  expect(weiboWorkbenchApi.save).not.toHaveBeenCalled();
+  expect(weiboWorkbenchApi.saveSettings).not.toHaveBeenCalled();
 });
 
 it("批量审核恢复账号草稿与位置，保存只传图片下标，版本冲突保留编辑", async () => {
@@ -465,7 +469,7 @@ it("批量审核恢复账号草稿与位置，保存只传图片下标，版本�
   expect(input.value).toContain("新内容");
   expect(vi.mocked(weiboWorkbenchApi.saveReviews).mock.calls[1][1][1].version).toBe("11111111-1111-1111-1111-111111111111");
   expect(weiboWorkbenchApi.submit).not.toHaveBeenCalled();
-  expect(weiboWorkbenchApi.save).not.toHaveBeenCalled();
+  expect(weiboWorkbenchApi.saveSettings).not.toHaveBeenCalled();
 });
 
 it("自动通过默认关闭，仅在账号开启且货源、文案和截图有效时通过，保留人工决定", async () => {
@@ -525,7 +529,7 @@ it("最近任务按当次异常筛选采集结果，提示已移除商品并可�
   expect(await screen.findByText("870001")).toBeVisible();
   expect(screen.getByText("870002")).toBeVisible();
   expect(weiboWorkbenchApi.submit).not.toHaveBeenCalled();
-  expect(weiboWorkbenchApi.save).not.toHaveBeenCalled();
+  expect(weiboWorkbenchApi.saveSettings).not.toHaveBeenCalled();
 });
 
 it("复检只提交对应任务与原因，沿用已保存的自动通过开关并显示最新结果", async () => {
@@ -552,7 +556,7 @@ it("复检只提交对应任务与原因，沿用已保存的自动通过开关�
   expect(weiboWorkbenchApi.submit).toHaveBeenCalledWith("recheck", {
     task: 92, label: "价格缺失或变动", revision: state.revision, autoApprove: true,
   });
-  expect(weiboWorkbenchApi.save).not.toHaveBeenCalled();
+  expect(weiboWorkbenchApi.saveSettings).not.toHaveBeenCalled();
   expect(weiboWorkbenchApi.saveReviews).not.toHaveBeenCalled();
 });
 
@@ -616,7 +620,7 @@ it("旧号库商品按实际存图识别缺图，核对单件后才显示重采�
   expect(await screen.findByText("重新采集并复检")).toBeVisible();
   expect(weiboWorkbenchApi.submit).toHaveBeenCalledWith("recheck", { revision: state.revision, missingGoods: goods });
   expect(weiboWorkbenchApi.submit).toHaveBeenCalledTimes(1);
-  expect(weiboWorkbenchApi.save).not.toHaveBeenCalled();
+  expect(weiboWorkbenchApi.saveSettings).not.toHaveBeenCalled();
 });
 
 it("线上提示打开微博助手并保留每日采集入口", async () => {

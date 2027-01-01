@@ -302,19 +302,21 @@ def _seed_e2e_fixtures(db) -> None:
 
     # 一次取全库账号：算全局最大编号 + 各类型在库数/总数。
     # 见函数 docstring：补足必须从**全库**最大号之后递增，否则分段号会互相撞。
+    from app.domain.order_classification import BUSINESS_CLASSIFICATION
     rows = db.query(
-        Account.business_mode,
-        Account.inventory_type,
-        Account.inventory_status,
+        Account.linked_order_type,
+        Account.pending_order_type,
+        Account.status,
         Account.stock_no,
     ).all()
     global_max = 0
     in_stock_by_type: dict[tuple[str, str], int] = {}
     total_by_type: dict[tuple[str, str], int] = {}
-    for biz_mode, inv_type, inv_status, stock_no in rows:
-        key = (biz_mode, inv_type)
+    for linked, pending, status, stock_no in rows:
+        classification = BUSINESS_CLASSIFICATION.get(linked or pending, {})
+        key = (classification.get("business_mode"), classification.get("business_type"))
         total_by_type[key] = total_by_type.get(key, 0) + 1
-        if inv_status == "IN_STOCK":
+        if status == "WAITING":
             in_stock_by_type[key] = in_stock_by_type.get(key, 0) + 1
         tail = str(stock_no or "").split("_")[-1]
         if tail.isdigit():
@@ -340,10 +342,8 @@ def _seed_e2e_fixtures(db) -> None:
                 bound_phone="13800000000",
                 has_secondary=False,
                 wallet_realname="E2E",
-                business_mode=biz_mode,
-                inventory_type=inv_type,
+                pending_order_type=next(k for k, v in BUSINESS_CLASSIFICATION.items() if v["business_type"] == inv_type),
                 status="WAITING",
-                inventory_status="IN_STOCK",
                 game_type=_GAMES[j % len(_GAMES)],
                 cost_amount=0,
             ))

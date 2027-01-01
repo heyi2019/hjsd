@@ -13,8 +13,9 @@ from dataclasses import dataclass
 
 # 这些字段由业务接口契约强制要求，设置只能改展示名称和排序。
 REQUIRED_CORE_FIELDS: dict[str, frozenset[str]] = {
-    "HS": frozenset({"payment_pool_id"}),
-    "TH": frozenset({"payment_pool_id"}),
+    "HS": frozenset({"payment_pool_id", "business_responsible_ids"}),
+    "TH": frozenset({"payment_pool_id", "business_responsible_ids"}),
+    "DG": frozenset({"business_responsible_ids"}),
     "INSTCANCEL": frozenset({"refund_amount"}),
     "INVCANCEL": frozenset({"refund_amount"}),
     "INSTFOLLOW": frozenset({"result", "note"}),
@@ -99,15 +100,14 @@ FORM_SCOPES: list[FormScope] = [
     FormScope("FUNDCLEAR", "核销", GROUP_FUND),
     FormScope("FUNDRELEASE", "释放", GROUP_FUND),
     FormScope("FUNDLOSS", "损失", GROUP_FUND),
-    FormScope("FUNDCANCEL", "取消押金", GROUP_FUND),
     # -- 工作室 --
     FormScope("STUDIOEXP", "工作室收支登记", GROUP_STUDIO),
-    FormScope("STUDIOREV", "工作室冲销", GROUP_STUDIO),
 ]
 
 RETIRED_FORM_SCOPES = frozenset({
     "ORDDELETE", "INVDELETE", "ORDERLINK", "FUNDREJECT", "STUDIOREJ",
-    "ORDEREDIT", "FUNDFLOW", "FUNDREVERSE", "FUNDREPAIR",
+    "FUNDLOCK", "INSTRESALE", "REBATE",
+    "FUNDCANCEL", "STUDIOREV", "ORDEREDIT", "FUNDFLOW", "FUNDREVERSE", "FUNDREPAIR",
 })
 SCOPE_CODES: frozenset[str] = frozenset(scope.code for scope in FORM_SCOPES)
 

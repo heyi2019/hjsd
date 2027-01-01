@@ -47,7 +47,7 @@ def test_batch_read_marks_only_owned_notifications_and_is_idempotent(seeded_clie
     assert set(repeat.json()["read_ids"]) == {first.id, second.id}
     seeded_db.refresh(first)
     assert first.read_at == initial_read_at
-    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 4), actor="pytest", owner_id=1)
+    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 4), actor="pytest", form_extra={"business_responsible_ids": [1]})
     older = _make_unread(seeded_db, recipient_user_id=1, notification_type="PROFIT_PENDING", entity_type="order", entity_id=order.order_no)
     newer = _make_unread(seeded_db, recipient_user_id=1, notification_type="PROFIT_PENDING", entity_type="order", entity_id=order.order_no)
     notification_service.mark_read_batch(seeded_db, [older.id], recipient_user_id=1, actor="pytest")
@@ -75,7 +75,7 @@ def test_concurrent_read_returns_position_after_previous_commit(v1_engine):
             seed_foundation(setup, actor="pytest", include_example_data=True)
             setup.add(User(id=1, username="admin", display_name="admin", password_hash="test", role="ADMIN", owner_scope="ALL"))
             setup.flush()
-            order = create_order(setup, order_type="HS", trade_date=date(2026, 10, 4), actor="pytest", owner_id=1)
+            order = create_order(setup, order_type="HS", trade_date=date(2026, 10, 4), actor="pytest", form_extra={"business_responsible_ids": [1]})
             older = _make_unread(setup, recipient_user_id=1, notification_type="PROFIT_PENDING", entity_type="order", entity_id=order.order_no)
             newer = _make_unread(setup, recipient_user_id=1, notification_type="PROFIT_PENDING", entity_type="order", entity_id=order.order_no)
             older_id, newer_id = older.id, newer.id

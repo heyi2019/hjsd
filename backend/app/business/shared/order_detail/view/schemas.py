@@ -72,6 +72,5 @@ class OrderDetailViewOut(BaseModel):
     finance_rows: list[DetailFinanceRowOut] = Field(default_factory=list)
     operation_rows: list[DetailOperationRowOut] = Field(default_factory=list)
     lifecycle: DetailLifecycleOut
-    order_notes: str = "-"
     parties: list[DetailPartyOut] = Field(default_factory=list)
     extras: list[DetailExtraOut] = Field(default_factory=list)

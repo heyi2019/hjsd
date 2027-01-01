@@ -17,7 +17,7 @@ def test_reverted_import_event_number_is_not_reused(seeded_client, seeded_db, he
     from app.business.orders.creation.create import create_order
     from app.business.orders.event_processing.events import post_event
 
-    order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest")
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest")
     seeded_db.commit()
     book = Workbook()
     book.active.title = "主订单信息"
@@ -101,7 +101,7 @@ def test_import_history_is_paged_after_user_filtering(seeded_client, seeded_db, 
     from app.shared.audit import record_audit
 
     def upload(number, actor):
-        content = f"订单号,业务类型,入库时间\nDG{number},代挂,2026-07-30\n".encode()
+        content = f"订单号,业务类型,入库操作人,入库时间\nDG{number},代挂,{'seeduser2' if actor.get('X-Dev-User') == 'operator' else 'admin'},2026-07-30\n".encode()
         result = seeded_client.post("/api/order-imports/execute", headers=actor, data={"existing": "skip"},
                                     files={"file": (f"{number}.csv", content, "text/csv")})
         assert result.status_code == 200, result.text
@@ -211,8 +211,8 @@ def test_import_revert_rejects_later_business_changes_without_partial_deletion(s
     from sqlalchemy import select
     from app.domain.trade_models.order import Order
 
-    content = ("订单号,业务类型,入库时间,订单备注\n"
-               "DG0957,代挂,2026-07-30,导入备注\nDG0958,代挂,2026-07-30,导入备注\n").encode()
+    content = ("订单号,业务类型,入库操作人,入库时间,订单备注\n"
+               "DG0957,代挂,admin,2026-07-30,导入备注\nDG0958,代挂,admin,2026-07-30,导入备注\n").encode()
     response = seeded_client.post("/api/order-imports/execute", headers=headers, data={"existing": "skip"},
                                    files={"file": ("订单.csv", content, "text/csv")})
     assert response.status_code == 200, response.text
@@ -258,12 +258,12 @@ def test_import_revert_resolves_team_scope_once_for_batch(seeded_client, seeded_
     from app.core.security import CurrentUser
     from app.domain.trade_models.order import Order
 
-    content = ("订单号,业务类型,入库时间,订单备注\n"
-               "DG0957,代挂,2026-07-30,甲\nDG0958,代挂,2026-07-30,乙\n").encode()
+    content = ("订单号,业务类型,入库操作人,入库时间,订单备注\n"
+               "DG0957,代挂,admin,2026-07-30,甲\nDG0958,代挂,admin,2026-07-30,乙\n").encode()
     response = seeded_client.post("/api/order-imports/execute", headers=headers, data={"existing": "skip"},
                                   files={"file": ("订单.csv", content, "text/csv")})
     assert response.status_code == 200, response.text
-    owner_id = seeded_db.scalar(select(Order.owner_id).where(Order.order_no == "DG0957"))
+    owner_id = seeded_db.scalar(select(Order).where(Order.order_no == "DG0957")).business_operator_ids[0]
     from app.settings.users.teams.writes import create_team
     team = create_team(seeded_db, name="导入组", description=None, actor="admin")
     user = CurrentUser.build(id=owner_id, username="admin", roles=["OPERATOR"], owner_scope="TEAM", team_ids=[team.id])
@@ -292,15 +292,15 @@ def test_import_revert_rejects_batch_with_invisible_order(seeded_client, seeded_
     from app.domain.trade_models.order import Order
     from app.domain.users import User
 
-    content = ("订单号,业务类型,入库时间,订单备注\n"
-               "DG0957,代挂,2026-07-30,甲\nDG0958,代挂,2026-07-30,乙\n").encode()
+    content = ("订单号,业务类型,入库操作人,入库时间,订单备注\n"
+               "DG0957,代挂,admin,2026-07-30,甲\nDG0958,代挂,admin,2026-07-30,乙\n").encode()
     response = seeded_client.post("/api/order-imports/execute", headers=headers, data={"existing": "skip"},
                                   files={"file": ("订单.csv", content, "text/csv")})
     assert response.status_code == 200, response.text
     orders = list(seeded_db.scalars(select(Order).where(Order.order_no.in_(["DG0957", "DG0958"])).order_by(Order.id)))
-    owner_id = orders[0].owner_id
+    owner_id = orders[0].business_operator_ids[0]
     other = seeded_db.scalar(select(User).where(User.id != owner_id))
-    orders[1].owner_id = other.id
+    orders[1].form_extra = {**(orders[1].form_extra or {}), "business_responsible_ids": [other.id]}
     seeded_db.flush()
     user = CurrentUser.build(id=owner_id, username="admin", roles=["OPERATOR"], owner_scope="SELF")
     with pytest.raises(NotFound, match=f"订单 {orders[1].id} 不存在"):
@@ -451,8 +451,8 @@ def test_import_history_never_deletes_recorded_rebates(seeded_client, seeded_db,
     workbook = Workbook()
     main = workbook.active
     main.title = "主订单信息"
-    main.append(["订单号", "业务类型", "入库时间"])
-    main.append(["DG0957", "代挂", "2026-07-30"])
+    main.append(["订单号", "业务类型", "入库时间", "入库操作人"])
+    main.append(["DG0957", "代挂", "2026-07-30", "admin"])
     rebates = workbook.create_sheet("返点明细")
     rebates.append(["订单号", "返点单号", "返点类型", "返点金额", "收到日期", "资金账户编码"])
     rebates.append(["DG0957", "DG0957-RB01", "卖号返点", "10", "2026-08-03", pool.code])
@@ -611,7 +611,7 @@ def test_import_rejects_number_taken_after_snapshot(seeded_client, headers, monk
     reserve = execute.reserve_order_numbers
 
     def occupy_number(session, numbers):
-        create_order(session, order_type="HS", imported_order_no="HS0982", bind_inventory=False,
+        create_order(session, form_extra={"business_responsible_ids": [1]}, order_type="HS", imported_order_no="HS0982", bind_inventory=False,
                      trade_date=date(2026, 7, 30), actor="pytest", note="并发录入")
         reserve(session, numbers)
 

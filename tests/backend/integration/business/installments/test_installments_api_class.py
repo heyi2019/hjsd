@@ -506,7 +506,7 @@ def test_stock_installment_retry_rechecks_pool_access(seeded_client, seeded_db, 
     order = _order(seeded_db, order_type="HS", account_id=account.id)
     admin = DEV_USERS["admin"]
     _buy(seeded_db, order.id, "100")
-    order.owner_id = admin.id
+    order.form_extra = {**(order.form_extra or {}), "business_responsible_ids": [admin.id]}
     pool = seeded_db.scalar(select(Pool).where(Pool.status == "ACTIVE"))
     seeded_db.commit()
     payload = {"order_id": order.id, "principal": "200", "down_payment": "50", "periods": 1,
@@ -542,7 +542,7 @@ def test_cancel_retry_returns_original_result_without_duplicate_refund(seeded_cl
     account = _account(seeded_db, f"cancel-retry-{action}")
     order = _order(seeded_db, order_type="HS", account_id=account.id)
     admin = DEV_USERS["admin"]
-    order.owner_id = admin.id
+    order.form_extra = {**(order.form_extra or {}), "business_responsible_ids": [admin.id]}
     _buy(seeded_db, order.id, "100")
     pool = seeded_db.scalar(select(Pool).where(Pool.status == "ACTIVE"))
     seeded_db.commit()
@@ -566,7 +566,7 @@ def test_cancel_retry_returns_original_result_without_duplicate_refund(seeded_cl
     conflict = seeded_client.post(url, headers=request_headers, json={**payload, "reason": "不同原因"})
     assert conflict.status_code == 409
     seeded_db.refresh(order)
-    order.owner_id = admin.id
+    order.form_extra = {**(order.form_extra or {}), "business_responsible_ids": [admin.id]}
     seeded_db.flush()
     revoked = CurrentUser(id=admin.id, username=admin.username, roles=(), permissions=admin.permissions, owner_scope="SELF")
     with pytest.raises(NotFound, match="退款账户"):
@@ -613,7 +613,7 @@ def test_early_settlement_retry_keeps_original_result_and_receipts(seeded_client
     assert conflict.status_code == 409
     admin = DEV_USERS["admin"]
     seeded_db.refresh(order)
-    order.owner_id = admin.id
+    order.form_extra = {**(order.form_extra or {}), "business_responsible_ids": [admin.id]}
     seeded_db.flush()
     revoked = CurrentUser(id=admin.id, username=admin.username, roles=(), permissions=admin.permissions, owner_scope="SELF")
     with pytest.raises(NotFound, match="收款账户"):
@@ -648,7 +648,7 @@ def test_delivery_retry_returns_original_without_duplicate_event(seeded_client, 
     from app.core.security import DEV_USERS
     admin = DEV_USERS["admin"]
     seeded_db.refresh(order)
-    order.owner_id = None
+    order.form_extra = {**(order.form_extra or {}), "business_responsible_ids": []}
     seeded_db.flush()
     revoked = CurrentUser(id=admin.id, username=admin.username, roles=(), permissions=admin.permissions, owner_scope="SELF")
     with pytest.raises(NotFound):

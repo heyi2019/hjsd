@@ -57,8 +57,8 @@ def notify_seller_to_allocate(
     rule = rule_for(config, "profit_pending")
     modes = audience_modes(rule)
     selected = set(candidates) if "default" in modes else set()
-    if "owner" in modes and order.owner_id:
-        selected.add(order.owner_id)
+    if "owner" in modes:
+        selected.update(order.business_operator_ids)
     if "users" in modes or "roles" in modes:
         selected.update(filter_recipients(session, {**rule, "audience": [m for m in modes if m in ("roles", "users")]}, candidates))
     recipients = sorted(_valid_user_ids(session, selected))

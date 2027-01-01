@@ -255,7 +255,7 @@ def test_reconciliation_system_balance_excludes_deposit_loss(seeded_db):
         amount=Decimal("300"), actor="pytest",
     )
     seeded_db.flush()
-    overview_balance = pool_balance(seeded_db, pool.id)["cash_balance"]
+    overview_balance = pool_balance(seeded_db, pool.id)["available"]
 
     item = create_reconciliation(
         seeded_db, pool_id=pool.id, reconciled_on=date(2026, 10, 17),

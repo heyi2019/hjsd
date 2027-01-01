@@ -49,7 +49,7 @@ class TestOrdersApi:
         assert _order_details_output(seeded_db, [order], user)[0].rebates[0].collected_at == datetime(2026, 10, 4, 14, 30)
 
     def test_employee_cannot_post_sale_or_consignment_events(self, seeded_client, seeded_db):
-        order = create_order(seeded_db, order_type="DG", trade_date=D, actor="pytest", account_snapshot={"game_account": "permission-sale", "game_type": "王者荣耀"})
+        order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="DG", trade_date=D, actor="pytest", account_snapshot={"game_account": "permission-sale", "game_type": "王者荣耀"})
         seeded_db.commit()
         before_events = seeded_db.scalars(select(OrderEvent.id).where(OrderEvent.order_id == order.id)).all()
         before_flows = seeded_db.scalars(select(Cashflow.id).where(Cashflow.order_id == order.id)).all()
@@ -103,7 +103,7 @@ class TestOrdersApi:
     ):
         response = seeded_client.post(
             "/api/orders",
-            json={
+            json={"form_extra": {"business_responsible_ids": [1]},
                 "order_type": "HS",
                 "trade_date": D.isoformat(),
                 "customer_roles": [{"role": "SELLER"}],
@@ -135,7 +135,7 @@ class TestOrdersApi:
         )
 
     def test_generic_event_endpoint_rejects_rebate_without_financial_chain(self, seeded_client, seeded_db, headers):
-        order = create_order(seeded_db, order_type="TH", trade_date=D, actor="pytest")
+        order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="TH", trade_date=D, actor="pytest")
         seeded_db.commit()
         response = seeded_client.post(
             f"/api/orders/{order.id}/events", headers={**headers, "Idempotency-Key": uuid4().hex},
@@ -181,11 +181,11 @@ class TestOrdersApi:
         seeded_db.commit()
         created = seeded_client.post(
             "/api/orders",
-            json={"order_type": "HS", "trade_date": D.isoformat()},
+            json={"form_extra": {"business_responsible_ids": [1]}, "order_type": "HS", "trade_date": D.isoformat()},
             headers={**headers, "Idempotency-Key": uuid4().hex},
         )
         assert created.status_code == 201, created.text
-        assert created.json()["owner_id"] == DEV_USERS["admin"].id
+        assert "owner_id" not in created.json()
         order_id = created.json()["id"]
 
         updated = seeded_client.patch(
@@ -246,8 +246,8 @@ class TestOrdersApi:
             },
             headers={**scoped_headers, "Idempotency-Key": uuid4().hex},
         )
-        assert response.status_code == 201, response.text
-        assert response.json()["owner_id"] == user.id
+        assert response.status_code == 422, response.text
+        assert "owner_id" in response.text
 
     def test_list_and_get_endpoints(self, seeded_client, seeded_db, headers):
         order = _order(seeded_db)
@@ -267,7 +267,7 @@ class TestOrdersApi:
         assert fetched.json()["id"] == order.id
         assert len(fetched.json()["events"]) == 1
         assert fetched.json()["events"][0]["event_type"] == "BUY"
-        assert fetched.json()["events"][0]["operator"] == "-"
+        assert fetched.json()["events"][0]["operator"] == "种子用户1"
 
         missing = seeded_client.get("/api/orders/999999", headers=headers)
         assert missing.status_code == 404
@@ -416,9 +416,9 @@ def test_stock_sale_retry_rechecks_pool_access(seeded_db, seeded_client, headers
     from app.business.orders.routers.order_events_router import stock_sale
     from app.core.errors import NotFound
 
-    order = create_order(seeded_db, order_type="DG", trade_date=D, actor="pytest", account_snapshot={"game_account": f"sale-replay-access-{explicit_pool}"})
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="DG", trade_date=D, actor="pytest", account_snapshot={"game_account": f"sale-replay-access-{explicit_pool}"})
     admin = DEV_USERS["admin"]
-    order.owner_id = admin.id
+    order.form_extra = {**(order.form_extra or {}), "business_responsible_ids": [admin.id]}
     seeded_db.commit()
     payload = {"amount": "100", "occurred_on": D.isoformat()}
     if explicit_pool:
@@ -445,7 +445,7 @@ def test_stock_sale_retry_rechecks_pool_access(seeded_db, seeded_client, headers
 
 def test_order_confirmation_is_read_only_and_matches_original_snapshot(seeded_client, seeded_db, headers):
     keyed = {**headers, "Idempotency-Key": uuid4().hex}
-    payload = {"order_type": "TH", "trade_date": D.isoformat(), "account_snapshot": {"game_account": "confirm-order"}}
+    payload = {"form_extra": {"business_responsible_ids": [1]}, "order_type": "TH", "trade_date": D.isoformat(), "account_snapshot": {"game_account": "confirm-order"}}
     check = "/api/orders/confirmation"
     before = seeded_client.post(check, headers=keyed, json=payload)
     assert before.status_code == 200 and before.json() is None

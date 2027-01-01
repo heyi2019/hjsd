@@ -15,7 +15,7 @@ from app.business.profit_allocation.terms import allocatable_profit_for, company
 from app.business.profit_allocation.rules.matching import rules_for_orders
 from app.business.profit_allocation.rules.distribution import distribution_for_rule
 from app.shared.orders.profit_allocation import allocation_block_reasons, allocation_date_expression
-from app.shared.scope import owner_scope_filter
+from app.shared.scope import order_scope_filter
 from .schemas import ProfitNotificationDetailOut
 
 
@@ -28,7 +28,7 @@ def profit_details_for_notifications(db: Session, notifications: list[Notificati
     ).where(
         Order.order_no.in_([item.entity_id for item in notifications])
     )
-    scope = owner_scope_filter(Order.owner_id, user, db)
+    scope = order_scope_filter(user, db)
     if scope is not None:
         stmt = stmt.where(scope)
     rows = db.execute(stmt).all()

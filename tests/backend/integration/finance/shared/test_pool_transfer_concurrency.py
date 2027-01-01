@@ -366,7 +366,9 @@ def test_pool_disable_serializes_with_new_cashflows(v1_engine, concurrency_schem
             seed_foundation(session, actor="pytest", include_example_data=True)
             account = create_account(session, game_account="disable-race", business_mode="SELF",
                                      inventory_type="RECOVERY", actor="pytest")
-            order = create_order(session, order_type="HS", trade_date=day, actor="pytest", account_id=account.id)
+            session.add(User(username="pytest", display_name="测试", password_hash="unused", role="ADMIN"))
+            session.flush()
+            order = create_order(session, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=day, actor="pytest", account_id=account.id)
             pool = session.scalar(select(Pool).where(Pool.code == "pool_01"))
             pool_id, order_id = pool.id, order.id
             session.commit()

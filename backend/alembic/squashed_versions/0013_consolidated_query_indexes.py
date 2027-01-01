@@ -34,17 +34,6 @@ def upgrade() -> None:
 
     # B：json → jsonb（幂等：已是 jsonb 则跳过；兼容全新库 create_all 已建 jsonb）
     bind = op.get_bind()
-    from app.domain.trade_models.installment import PendingInstallmentCancellation, PendingInstallmentPayment
-    PendingInstallmentPayment.__table__.create(bind, checkfirst=True)
-    PendingInstallmentCancellation.__table__.create(bind, checkfirst=True)
-    pending_columns = {column["name"] for column in inspect(bind).get_columns("pending_installment_payments")}
-    if "cancelled" not in pending_columns:
-        op.add_column("pending_installment_payments", sa.Column("cancelled", sa.Boolean(), nullable=False, server_default=sa.false()))
-    if "scope" not in pending_columns:
-        op.add_column("pending_installment_payments", sa.Column("scope", sa.String(16), nullable=False, server_default="INSTPAY"))
-    pending_columns_info = {column["name"]: column for column in inspect(bind).get_columns("pending_installment_payments")}
-    if not pending_columns_info["schedule_id"]["nullable"]:
-        op.alter_column("pending_installment_payments", "schedule_id", existing_type=sa.Integer(), nullable=True)
     lead_columns = {column["name"] for column in inspect(bind).get_columns("customer_leads")}
     if "pending_conversion" not in lead_columns:
         op.add_column("customer_leads", sa.Column("pending_conversion", sa.Boolean(), nullable=False, server_default=sa.false()))
@@ -104,7 +93,6 @@ def upgrade() -> None:
             )
 
     # A：btree 索引（幂等）
-    op.create_index("ix_accounts_inventory_status", "stocks", ["inventory_status"], if_not_exists=True)
     op.create_index("ix_accounts_inventory_entry_at", "stocks", ["inventory_entry_at"], if_not_exists=True)
     op.create_index("ix_orders_status", "orders", ["status"], if_not_exists=True)
 

@@ -31,8 +31,7 @@ TODAY2 = date(2026, 10, 18)
 def _new_account(seeded_db, *, game_account: str = "guard-acc") -> Account:
     account = Account(
         game_account=game_account,
-        business_mode="SELF",
-        inventory_type="RECOVERY",
+        pending_order_type="HS",
         status="WAITING",
         created_by="pytest",
         updated_by="pytest",
@@ -49,7 +48,7 @@ def _customer(seeded_db, name: str = "甲"):
 def _settled_hs_installment(seeded_db):
     account = _new_account(seeded_db, game_account="guard-delivery-account")
     order = create_order(
-        seeded_db, order_type="HS", trade_date=TODAY, actor="pytest", account_id=account.id
+        seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=TODAY, actor="pytest", account_id=account.id
     )
     post_event(
         seeded_db, order.id, pool_id=1, event_type="BUY", amount=Decimal("500"),
@@ -98,7 +97,7 @@ def _delivered_hs_order(seeded_db):
 )
 def test_unbound_recovery_import_rejects_purchase_and_sale(seeded_db, event_type, message):
     order = create_order(
-        seeded_db, order_type="HS", trade_date=TODAY, actor="pytest",
+        seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=TODAY, actor="pytest",
         imported_order_no="HS9999", bind_inventory=False,
     )
     seeded_db.commit()
@@ -115,7 +114,7 @@ def test_hs_sell_requires_account_in_stock(seeded_db):
     account.status = "SOLD"
     seeded_db.commit()
     order = create_order(
-        seeded_db, order_type="HS", trade_date=TODAY, actor="pytest", account_id=account.id
+        seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=TODAY, actor="pytest", account_id=account.id
     )
     seeded_db.commit()
     with pytest.raises(Validation, match="账号必须先完成回收并进入库存"):
@@ -132,7 +131,7 @@ def test_th_sell_blocked_when_installment_exists(seeded_db):
     buyer = _customer(seeded_db)
     seeded_db.commit()
     order = create_order(
-        seeded_db, order_type="TH", trade_date=TODAY, actor="pytest",
+        seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="TH", trade_date=TODAY, actor="pytest",
         customer_roles=[(buyer.id, "BUYER")], counterparty_roles=[(peer.id, "PEER")],
     )
     seeded_db.commit()
@@ -156,7 +155,7 @@ def test_th_sell_blocked_when_installment_exists(seeded_db):
 
 
 def test_deliver_requires_prior_business_event(seeded_db):
-    order = create_order(seeded_db, order_type="HS", trade_date=TODAY, actor="pytest")
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=TODAY, actor="pytest")
     seeded_db.commit()
     with pytest.raises(Validation, match="登记卖号交付前必须先登记售出"):
         post_event(
@@ -179,7 +178,7 @@ def test_deliver_requires_prior_business_event(seeded_db):
 def test_active_installment_blocks_direct_sale_and_delivery(seeded_db, fields, message):
     account = _new_account(seeded_db)
     order = create_order(
-        seeded_db, order_type="HS", trade_date=TODAY, actor="pytest", account_id=account.id
+        seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=TODAY, actor="pytest", account_id=account.id
     )
     seeded_db.commit()
     post_event(
@@ -216,7 +215,7 @@ def test_assert_sellable_rejects_missing_account(seeded_db):
     ],
 )
 def test_refund_requires_posted_financial_event(seeded_db, kind, posted, amount, message):
-    order = create_order(seeded_db, order_type="HS", trade_date=TODAY, actor="pytest")
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=TODAY, actor="pytest")
     seeded_db.commit()
     original = OrderEvent(
         order_id=order.id, event_type=kind, event_no="EV-GUARD-03", is_posted=posted,
@@ -231,7 +230,7 @@ def test_refund_requires_posted_financial_event(seeded_db, kind, posted, amount,
 
 def test_dg_sell_requires_default_pool_when_unselected(seeded_db):
     order = create_order(
-        seeded_db, order_type="DG", trade_date=TODAY, actor="pytest",
+        seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="DG", trade_date=TODAY, actor="pytest",
         account_snapshot={"game_account": "no-default-pool", "game_type": "王者荣耀"},
     )
     assert seeded_db.scalar(select(Pool.id).where(Pool.is_default.is_(True)))
@@ -242,7 +241,7 @@ def test_dg_sell_requires_default_pool_when_unselected(seeded_db):
 # --------------------------------------------------------------------- service.py
 
 def test_update_order_records_date_change(seeded_db):
-    order = create_order(seeded_db, order_type="HS", trade_date=TODAY, actor="pytest")
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=TODAY, actor="pytest")
     seeded_db.commit()
     updated = update_order(
         seeded_db, order.id, actor="pytest", trade_date=TODAY2, note="x", user=None
@@ -272,11 +271,11 @@ def test_update_order_checks_required_fields_against_merged_values(seeded_db):
     ])
     seeded_db.flush()
     order = create_order(seeded_db, order_type="TH", trade_date=TODAY, actor="pytest",
-                         form_extra={"required_extra": "保留", "optional_extra": "原内容"})
+                         form_extra={"business_responsible_ids": [1], "required_extra": "保留", "optional_extra": "原内容"})
     order.form_extra = {**order.form_extra, "legacy_number": "历史格式"}
     seeded_db.flush()
     update_order(seeded_db, order.id, actor="pytest", form_extra={"optional_extra": "新内容"})
-    assert order.form_extra == {"required_extra": "保留", "optional_extra": "新内容", "legacy_number": "历史格式"}
+    assert order.form_extra == {"business_responsible_ids": [1], "required_extra": "保留", "optional_extra": "新内容", "legacy_number": "历史格式"}
     with pytest.raises(Validation, match="必填内容.*必填"):
         update_order(seeded_db, order.id, actor="pytest", note="不应保存", form_extra={"required_extra": ""})
     assert order.form_extra["required_extra"] == "保留"
@@ -298,7 +297,7 @@ def test_pickup_order_rejects_invalid_counterparty_roles(seeded_db, counterparty
     with pytest.raises(Validation):
         create_order(
             seeded_db,
-            order_type='TH',
+            form_extra={"business_responsible_ids": [1]}, order_type='TH',
             trade_date=TODAY,
             actor='pytest',
             counterparty_roles=[(peer.id, role) for role in counterparty_roles],
@@ -308,7 +307,7 @@ def test_pickup_order_rejects_invalid_counterparty_roles(seeded_db, counterparty
 @pytest.mark.parametrize(
     "fields",
     [
-        pytest.param({'order_type': 'HS', 'owner_id': -1, 'user': None}, id="invalid-owner-id"),
+        pytest.param({'order_type': 'HS', 'form_extra': {'business_responsible_ids': [-1]}, 'user': None}, id="invalid-owner-id"),
         pytest.param({'order_type': 'TH', 'counterparty_roles': [(-1, 'PEER')]}, id="non-positive-counterparty-id"),
     ],
 )
@@ -333,11 +332,11 @@ def test_order_owner_and_funding_pool_filters_intersect(seeded_db):
     acc_miss = _new_account(seeded_db, game_account="guard-pool-miss")
     hit = create_order(
         seeded_db, order_type="HS", trade_date=TODAY, actor="pytest",
-        account_id=acc_hit.id, owner_id=1,
+        account_id=acc_hit.id, form_extra={"business_responsible_ids": [1]},
     )
     miss = create_order(
         seeded_db, order_type="HS", trade_date=TODAY, actor="pytest",
-        account_id=acc_miss.id, owner_id=2,
+        account_id=acc_miss.id, form_extra={"business_responsible_ids": [2]},
     )
     post_event(
         seeded_db, hit.id, event_type="BUY", amount=Decimal("100"),
@@ -352,5 +351,5 @@ def test_order_owner_and_funding_pool_filters_intersect(seeded_db):
         return {row.id for row in list_orders(seeded_db, **filters).orders}
 
     assert selected(pool_id=first_pool.id) == {hit.id}
-    assert selected(owner_id=2) == {miss.id}
-    assert selected(owner_id=1, pool_id=second_pool.id) == set()
+    assert selected(inventory_operator_ids=[2]) == {miss.id}
+    assert selected(inventory_operator_ids=[1], pool_id=second_pool.id) == set()

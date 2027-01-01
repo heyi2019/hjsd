@@ -49,7 +49,7 @@ def _make_bad_debt(seeded_db, *, occurred_on: date, with_event: bool = False) ->
     )
     order = create_order(
         seeded_db,
-        order_type="TH",
+        form_extra={"business_responsible_ids": [1]}, order_type="TH",
         trade_date=occurred_on,
         actor="pytest",
         account_id=account.id,

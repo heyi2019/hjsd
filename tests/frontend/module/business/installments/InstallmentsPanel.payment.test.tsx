@@ -250,6 +250,8 @@ describe("InstallmentsPanel：动作与减免", () => {
 
     it("换绑交付提交选择的操作人", async () => {
       vi.mocked(orderFormFieldsApi.list).mockImplementation(async (scope) => scope === "INSTDELIVER" ? [
+        { id: 910, order_type_code: scope, field_key: "note", label: "交付核验说明", field_type: "TEXT",
+          required: true, is_active: true, sort_order: 0, locked: false, is_custom: false, section: "DELIVER" },
         { id: 911, order_type_code: scope, field_key: "proof", label: "交付补充", field_type: "TEXT",
           required: true, is_active: true, sort_order: 1, locked: false, is_custom: true, section: "DELIVER" },
         { id: 912, order_type_code: scope, field_key: "finance_note", label: "交付财务说明", field_type: "TEXT",
@@ -268,7 +270,7 @@ describe("InstallmentsPanel：动作与减免", () => {
       await waitFor(() => expect(within(modal).getByRole("combobox", { name: "操作人" }).closest(".ant-select")).toHaveTextContent("管理员"));
       await ui.click(within(modal).getByRole("combobox", { name: "操作人" }));
       await ui.click(await screen.findByText("协作人员", { selector: ".ant-select-item-option-content" }));
-      await ui.type(within(modal).getByLabelText("换绑说明"), "交付完成");
+      await ui.type(within(modal).getByLabelText("交付核验说明"), "交付完成");
       const input = modal.querySelector<HTMLInputElement>('input[type="file"]')!;
       await ui.upload(input, [new File(["image"], "换绑.png", { type: "image/png" }),
         new File(["video"], "换绑.mp4", { type: "video/mp4" })]);

@@ -1260,6 +1260,11 @@ CASE_OVERRIDES = {
     "IT-SYS13-2009": "P1",  # 并行迁移测试模板库名称唯一且长度有效
     "IT-SYS13-2012": "P0",  # 基线结构和业务种子符合当前表字段约束
     "IT-SYS13-2023": "P0",  # 下线服务收入流水存在时阻止迁移并保留数据
+    "IT-SYS13-2098": "P0",  # 清理退役列遇历史值须中止并回滚
+    "IT-SYS13-2101": "P0",  # 补修入口拒绝共享库和连接参数覆盖
+    "IT-SYS13-2103": "P0",  # 同版本补修保留微博归属、历史审计和自定义配置
+    "IT-SYS13-2100": "P0",  # 库存分类冲突阻止升级，保留成本和自定义字典
+    "IT-SYS13-2099": "P0",  # 退役表非空时阻止升级且保留全部历史记录
     "IT-SYS13-2024": "P0",  # 清理下线核算属性字典时保留其他选项
     "IT-SYS13-2030": "P0",  # 微信同步任务表升级保留原消息
     "IT-SYS13-2031": "P0",  # 账户编码迁移后流水导入使用新编码且幂等
@@ -1785,7 +1790,7 @@ CRITICAL = re.compile(
 # 只对断言提取的结果做匹配，避免把准备数据时构造的金额当作测试目标。
 CRITICAL_RESULT = re.compile(
     r"\b(?:transition|ORDER_TRANSITIONS|ACCOUNT_TRANSITIONS|INSTALLMENT_TRANSITIONS|"
-    r"in_transit_cost_by_entry_date|cash_balance|net_profit|principal|allocation_rate|payable|remaining_principal|"
+    r"in_transit_cost_by_entry_date|available|net_profit|principal|allocation_rate|payable|remaining_principal|"
     r"total_in|total_out|total_receivable|total_received|deposit_held_total|remaining_amount|returned_amount|lost_amount|"
     r"rebate_income|total_income|total_expense|paid_amount|amount_cents|order_profit|"
     r"ORDER_STATUS_CONFLICT|PayrollOrderLock)\b|"

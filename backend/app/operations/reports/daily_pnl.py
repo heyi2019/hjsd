@@ -8,7 +8,7 @@ from sqlalchemy import Date, cast, func, literal, select, union_all
 from sqlalchemy.orm import Session
 
 from app.business.orders.querying.filters import order_list_statement
-from app.business.inventory._common import INVENTORY_STATUSES
+from app.domain.enums import AccountStatus
 from app.business.inventory.transit_cost import in_transit_cost_by_order_query
 from app.core.security import CurrentUser, PERM_CUSTOMER_READ
 from app.domain.parties import Customer, CustomerLead
@@ -43,10 +43,10 @@ def daily_pnl_report(session: Session, *, from_date: date | None, to_date: date 
                         group_by_day=True, owner_ids=owners, include_rebate_breakdown=False)
     order_stmt = order_list_statement(
         order_type=None, status=None, trade_date_from=from_date, trade_date_to=to_date,
-        owner_id=None, pool_id=None, keyword=None, user=user, mine=False, session=session,
+        pool_id=None, keyword=None, user=user, mine=False, session=session,
     ).with_only_columns(Order.trade_date, func.count(Order.id), maintain_column_froms=True).group_by(Order.trade_date)
     if owners is not None:
-        order_stmt = order_stmt.where(Order.owner_id.in_(owners))
+        order_stmt = order_stmt.where(Order.has_any_operator(owners))
     # 三类计数分别应用各自的可见范围，不拼接明细，避免客户和需求互相放大。
     can_read_customers = user is None or user.has(PERM_CUSTOMER_READ)
     counts = [order_stmt.add_columns(literal(0))]
@@ -55,19 +55,19 @@ def daily_pnl_report(session: Session, *, from_date: date | None, to_date: date 
             stmt = _created_counts_query(session, model, from_date=from_date, to_date=to_date, user=user, owners=owners)
             counts.append(stmt.add_columns(literal(index)))
     entry_stmt = _apply_order_scope(
-        select(Order.id, Account.inventory_entry_at, Account.inventory_status).join(Account, Account.id == Order.account_id), user, session,
+        select(Order.id, Account.inventory_entry_at, Account.status).join(Account, Account.id == Order.account_id), user, session,
     )
     if from_date is not None:
         entry_stmt = entry_stmt.where(Account.inventory_entry_at >= datetime.combine(from_date, time.min))
     if to_date is not None and to_date < date.max:
         entry_stmt = entry_stmt.where(Account.inventory_entry_at < datetime.combine(to_date + timedelta(days=1), time.min))
     if owners is not None:
-        entry_stmt = entry_stmt.where(Order.owner_id.in_(owners))
+        entry_stmt = entry_stmt.where(Order.has_any_operator(owners))
     # 先按订单汇总在库成本，再按入库日汇总。无流水、已售出的入库订单也计入笔数。
     entries = entry_stmt.cte("daily_entries")
     costs = (in_transit_cost_by_order_query()
              .join(entries, Cashflow.order_id == entries.c.id)
-             .where(entries.c.inventory_status.in_(INVENTORY_STATUSES)).subquery())
+             .where(entries.c.status == AccountStatus.WAITING.value).subquery())
     entered = cast(entries.c.inventory_entry_at, Date)
     inbound = (select(entered, func.count(entries.c.id), literal(3), func.sum(costs.c.cost))
                .select_from(entries).outerjoin(costs, costs.c.order_id == entries.c.id).group_by(entered))

@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 
 from app.core.security import CurrentUser, PERM_CUSTOMER_READ
 from app.domain.parties import Customer
+from app.domain.trade_models.order import Order
 from app.domain.users import Team, User
 
 
@@ -34,6 +35,11 @@ def owner_scope_ids(session: Session, user: CurrentUser) -> set[int] | None:
         return {user.id}
     matching_team = or_(*(cast(User.team_ids, JSONB).contains([team_id]) for team_id in active))
     return {user.id, *session.scalars(select(User.id).where(matching_team)).all()}
+
+
+def order_scope_filter(user: CurrentUser, session: Session) -> ColumnElement | None:
+    ids = owner_scope_ids(session, user)
+    return None if ids is None else Order.has_any_operator(ids)
 
 
 def owner_scope_filter(

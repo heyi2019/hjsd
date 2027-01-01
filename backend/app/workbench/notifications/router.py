@@ -20,7 +20,7 @@ from app.settings.auth.session import (
 from app.domain.notifications import Notification
 from app.domain.trade_models.order import Order
 from app.domain.users import User
-from app.shared.scope import owner_scope_filter
+from app.shared.scope import order_scope_filter
 from app.shared.user_identity import actor_display_names
 from app.workbench.notifications.profit_details import profit_details_for_notifications
 from app.workbench.notifications import query, schemas, service
@@ -73,7 +73,7 @@ def pending_profit_order(
     if item is None:
         return schemas.PendingProfitOrderOut(order_no=None, order_id=None)
     stmt = select(Order.id).where(Order.order_no == item.entity_id)
-    scope = owner_scope_filter(Order.owner_id, user, db)
+    scope = order_scope_filter(user, db)
     if scope is not None:
         stmt = stmt.where(scope)
     return schemas.PendingProfitOrderOut(order_no=item.entity_id, order_id=db.scalar(stmt), notification_id=item.id)

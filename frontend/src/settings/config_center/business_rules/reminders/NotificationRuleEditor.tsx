@@ -40,7 +40,7 @@ export function NotificationRuleEditor({ kind, rule, update }: {
             roles: next.includes("roles") ? rule.roles : undefined });
         }}>
           <Checkbox value="default">{audience}</Checkbox>
-          {supportsOwner.has(kind) && <Checkbox value="owner">{kind === "deposit" ? "押金登记人" : "订单负责人"}</Checkbox>}
+          {supportsOwner.has(kind) && <Checkbox value="owner">{kind === "deposit" ? "押金登记人" : "入库操作人"}</Checkbox>}
           {["inventory", "due", "overdue"].includes(kind) &&
             <Checkbox value="operator">{kind === "inventory" ? "业务操作人" : "售出操作人"}</Checkbox>}
           <Checkbox value="roles">指定角色</Checkbox>

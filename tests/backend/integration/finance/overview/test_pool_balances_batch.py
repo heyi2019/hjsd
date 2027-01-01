@@ -140,7 +140,7 @@ def test_balance_summary_reads_accounts_and_amounts_once(seeded_db):
     with count_selects(seeded_db) as queries:
         items, totals = pool_balance_summary(seeded_db)
     assert [item["pool_id"] for item in items] == ids
-    assert totals["cash_balance"] == Decimal("12.34")
+    assert totals["available"] == Decimal("12.34")
     assert queries.total() == 1
 
 
@@ -167,7 +167,7 @@ def test_balance_aggregates_attributes_before_returning_rows(seeded_db):
     finally:
         event.remove(connection, "after_cursor_execute", record_rows)
     assert balance["income"] == Decimal("30.30")
-    assert balance["cash_balance"] == Decimal("30.30")
+    assert balance["available"] == Decimal("30.30")
     assert row_counts == [1]
 
 
@@ -216,9 +216,9 @@ def test_batch_items_match_single_pool_and_totals_are_decimal_sums(
     body = batch.json()
 
     items_by_code = {item["pool_code"]: item for item in body["items"]}
-    assert items_by_code["pool_01"]["cash_balance"] == "0.00"
+    assert items_by_code["pool_01"]["available"] == "0.00"
     assert items_by_code["pool_01"]["deposit_held"] == "70.00"  # (50 − 4) + (30 − 6)
-    assert items_by_code["pool_02"]["cash_balance"] == "1000.05"
+    assert items_by_code["pool_02"]["available"] == "1000.05"
     assert items_by_code["pool_02"]["deposit_held"] == "83.75"
     for item in body["items"]:
         single = seeded_client.get(
@@ -227,14 +227,12 @@ def test_batch_items_match_single_pool_and_totals_are_decimal_sums(
         assert single.status_code == 200, single.text
         balance = single.json()
         assert item["pool_code"] == balance["pool_code"]
-        assert item["cash_balance"] == balance["cash_balance"]
+        assert "cash_balance" not in item and "cash_balance" not in balance
         assert item["available"] == balance["available"]
         assert item["deposit_held"] == balance["deposit_held"]
 
     totals = body["totals"]
-    assert Decimal(totals["cash_balance"]) == sum(
-        (Decimal(item["cash_balance"]) for item in body["items"]), Decimal("0")
-    )
+    assert "pool_count" not in totals and "cash_balance" not in totals
     assert Decimal(totals["available"]) == sum(
         (Decimal(item["available"]) for item in body["items"]), Decimal("0")
     )
@@ -248,7 +246,7 @@ def test_account_without_pool_scope_gets_empty_batch(seeded_client, viewer_heade
     assert response.status_code == 200, response.text
     body = response.json()
     assert body["items"] == []
-    assert Decimal(body["totals"]["cash_balance"]) == Decimal("0")
+    assert Decimal(body["totals"]["available"]) == Decimal("0")
 
 
 def test_finance_overview_respects_pool_and_inventory_scope(seeded_client, seeded_db, headers, viewer_headers):
@@ -259,7 +257,7 @@ def test_finance_overview_respects_pool_and_inventory_scope(seeded_client, seede
     visible = create_account(seeded_db, game_account="visible-overview", actor="viewer", business_mode="SELF", inventory_type="RECOVERY")
     hidden = create_account(seeded_db, game_account="hidden-overview", actor="admin", business_mode="SELF", inventory_type="RECOVERY")
     for stock, amount in ((visible, "50.25"), (hidden, "90.75")):
-        order = create_order(seeded_db, order_type="HS", trade_date=TODAY, account_id=stock.id, actor="admin")
+        order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=TODAY, account_id=stock.id, actor="admin")
         post_event(seeded_db, order.id, event_type="BUY", amount=amount, pool_id=pool.id, occurred_on=TODAY, actor="admin")
     seeded_db.commit()
 
@@ -298,7 +296,7 @@ def test_finance_overview_tracks_deposit_and_inventory_lifecycle(seeded_client, 
     _flow(seeded_db, pool.id, direction="IN", amount="1000.00", note="初始资金")
     deposit = create_deposit(seeded_db, pool_id=pool.id, ledger_type="STUDIO", amount="200.00", paid_on=TODAY, actor="pytest", counterparty_id=deposit_counterparty(seeded_db))
     stock = create_account(seeded_db, game_account="overview-stock", actor="pytest", business_mode="SELF", inventory_type="RECOVERY")
-    order = create_order(seeded_db, order_type="HS", account_id=stock.id, trade_date=TODAY, actor="pytest")
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", account_id=stock.id, trade_date=TODAY, actor="pytest")
     post_event(seeded_db, order.id, event_type="BUY", amount="300", occurred_on=TODAY, actor="pytest", pool_id=pool.id)
     seeded_db.commit()
 
@@ -341,7 +339,7 @@ def test_in_transit_cost_excludes_order_deposits_and_losses(seeded_client, seede
     _flow(seeded_db, pool_id, direction="IN", amount="5000", note="初始资金")
     stock = create_account(seeded_db, game_account="deposit-independent", actor="pytest",
                            business_mode="SELF", inventory_type="RECOVERY")
-    order = create_order(seeded_db, order_type="HS", account_id=stock.id, trade_date=TODAY, actor="pytest")
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", account_id=stock.id, trade_date=TODAY, actor="pytest")
     post_event(seeded_db, order.id, event_type="BUY", amount="3000", pool_id=pool_id, occurred_on=TODAY, actor="pytest")
     deposit = create_deposit(seeded_db, source_order_id=order.id, pool_id=pool_id, amount="500", paid_on=TODAY,
                              counterparty_id=deposit_counterparty(seeded_db), actor="pytest")
@@ -381,7 +379,7 @@ def test_deposit_held_uses_today_cutoff_for_accounts_and_overview(seeded_client,
                     amount="1000", category="OTHER", actor="pytest")
     stock = create_account(seeded_db, game_account="deposit-cutoff", actor="pytest",
                            business_mode="SELF", inventory_type="RECOVERY")
-    order = create_order(seeded_db, order_type="HS", account_id=stock.id, trade_date=today, actor="pytest")
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", account_id=stock.id, trade_date=today, actor="pytest")
     post_event(seeded_db, order.id, event_type="BUY", amount="300", pool_id=pool_id, occurred_on=today, actor="pytest")
     linked = create_deposit(seeded_db, pool_id=pool_id, amount="40", paid_on=today, actor="pytest",
                             source_order_id=order.id, counterparty_id=deposit_counterparty(seeded_db))
@@ -430,7 +428,7 @@ def test_finance_overview_tracks_real_purchase_and_sale(seeded_client, seeded_db
     from app.business.inventory.account_create import create_account
 
     stock = create_account(seeded_db, game_account="overview-sale", actor="pytest", business_mode="SELF", inventory_type="RECOVERY")
-    order = create_order(seeded_db, order_type="HS", trade_date=TODAY, account_id=stock.id, actor="pytest")
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=TODAY, account_id=stock.id, actor="pytest")
     post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount=Decimal("70.00"), occurred_on=TODAY, actor="pytest")
     seeded_db.commit()
     before = seeded_client.get("/api/finance/overview", headers=headers).json()
@@ -449,7 +447,7 @@ def test_refund_and_resale_use_net_order_cashflows_while_in_stock(seeded_db, see
 
     stock = create_account(seeded_db, game_account="pickup-refund", business_mode="DISTRIBUTION",
                            inventory_type="PICKUP", actor="pytest")
-    order = create_order(seeded_db, order_type="TH", account_id=stock.id, trade_date=TODAY, actor="pytest")
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="TH", account_id=stock.id, trade_date=TODAY, actor="pytest")
     def event(kind, amount, **kwargs):
         return post_event(seeded_db, order.id, pool_id=1, event_type=kind, amount=amount,
                           occurred_on=TODAY, actor="pytest", **kwargs)[0]
@@ -583,7 +581,7 @@ def test_installment_occupied_tracks_cash_invested_per_order(seeded_client, seed
     pool = seeded_db.scalar(select(Pool).where(Pool.code == "pool_01"))
 
     def contract(key, cost):
-        order = create_order(seeded_db, order_type="HS", trade_date=TODAY, actor="pytest",
+        order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=TODAY, actor="pytest",
                              account_snapshot={"game_account": key, "game_type": "王者荣耀"})
         post_event(seeded_db, order.id, event_type="BUY", amount=cost,
                    occurred_on=TODAY, actor="pytest", pool_id=pool.id)
@@ -603,7 +601,7 @@ def test_installment_occupied_tracks_cash_invested_per_order(seeded_client, seed
 
     order, first = contract("occupied-first", "1150")
     stock = seeded_db.get(Account, order.account_id)
-    stock.inventory_status = "OUT_OF_STOCK"
+    stock.status = "SOLD"
     assert summary()["installment_occupied"] == "1150.00"
     pay(seeded_db, first.id, amount="350", paid_on=TODAY, actor="pytest", pool_id=pool.id, period_no=0)
     data = summary()
@@ -622,7 +620,7 @@ def test_installment_occupied_tracks_cash_invested_per_order(seeded_client, seed
         assert summary()["installment_occupied"] == "800.00"
     assert seeded_client.get("/api/finance/overview", headers=viewer_headers).json()["installment_occupied"] == "0.00"
     other, second = contract("occupied-second", "100")
-    seeded_db.get(Account, other.account_id).inventory_status = "OUT_OF_STOCK"
+    seeded_db.get(Account, other.account_id).status = "SOLD"
     pay(seeded_db, second.id, amount="350", paid_on=TODAY, actor="pytest", pool_id=pool.id, period_no=0)
     import pytest
     from app.core.errors import Validation
@@ -640,5 +638,5 @@ def test_installment_occupied_tracks_cash_invested_per_order(seeded_client, seed
         first.status = status
         assert summary()["installment_occupied"] == ("800.00" if status in ("OVERDUE", "DEFAULTED") else "0.00")
     first.status = "ACTIVE"
-    stock.inventory_status = "IN_STOCK"
+    stock.status = "WAITING"
     assert summary()["installment_occupied"] == "0.00"

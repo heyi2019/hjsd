@@ -3,7 +3,7 @@ from sqlalchemy import Date, and_, case, cast, exists, func, or_, select
 
 from sqlalchemy.orm import aliased
 
-from app.domain.enums import AccountStatus, AuditAction, CONSIGNMENT_ORDER_TYPE, EventType, InstallmentStatus, InventoryStatus, InventoryType, OrderStatus
+from app.domain.enums import AccountStatus, AuditAction, CONSIGNMENT_ORDER_TYPE, EventType, InstallmentStatus, OrderStatus
 from app.domain.foundation import AuditLog
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.cashflow import Cashflow
@@ -52,7 +52,6 @@ def cancelled_profit_date_expression():
         has_recovery_cost(),
         exists(select(Account.id).where(
             Account.id == Order.account_id, Account.status == AccountStatus.VOID.value,
-            Account.inventory_status == InventoryStatus.OUT_OF_STOCK.value,
         ).correlate(Order)),
     )
     return (select(func.coalesce(inventory_cancel, event_date, audit_date, func.max(Cashflow.occurred_on))).where(
@@ -67,8 +66,6 @@ def recognized_profit_date_expression(*, include_unfinished_installments: bool =
     retired_account = exists(select(Account.id).where(
         Account.id == Order.account_id,
         Account.status == AccountStatus.VOID.value,
-        Account.inventory_status == InventoryStatus.OUT_OF_STOCK.value,
-        or_(Order.order_type != CONSIGNMENT_ORDER_TYPE, Account.inventory_type == InventoryType.CONSIGNMENT.value),
     ).correlate(Order))
     is_system_offsale = and_(
         Order.order_type == CONSIGNMENT_ORDER_TYPE,
@@ -91,9 +88,7 @@ def recognized_profit_date_expression(*, include_unfinished_installments: bool =
         Order.order_type == CONSIGNMENT_ORDER_TYPE,
         exists(select(Account.id).where(
             Account.id == Order.account_id,
-            or_(Account.status != AccountStatus.SOLD.value,
-                Account.inventory_status != InventoryStatus.OUT_OF_STOCK.value,
-                Account.inventory_type.is_distinct_from(InventoryType.CONSIGNMENT.value)),
+            Account.status != AccountStatus.SOLD.value,
         ).correlate(Order)),
     )
     return case(

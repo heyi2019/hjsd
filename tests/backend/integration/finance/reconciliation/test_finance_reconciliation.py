@@ -793,7 +793,7 @@ def test_order_date_shift_onto_calibration_day_keeps_counted_expense(seeded_db, 
     today = date.today()
     yesterday = today - timedelta(days=1)
     pool = finance_pool(seeded_db, "pool_01")
-    order = create_order(seeded_db, order_type="HS", trade_date=yesterday, actor="pytest")
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=yesterday, actor="pytest")
     create_cashflow(seeded_db, pool_id=pool.id, order_id=order.id, amount="50", occurred_on=yesterday,
                     direction="OUT", category="OTHER", actor="pytest")
     seeded_db.flush()

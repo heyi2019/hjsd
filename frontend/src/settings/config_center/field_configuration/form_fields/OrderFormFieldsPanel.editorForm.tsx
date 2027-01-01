@@ -170,12 +170,12 @@ export function renderOrderFormFieldEditorForm(params: FieldConfigurationActions
         >
           <Switch disabled={Boolean(condFieldKey || editingField?.required_locked) || editorDisabled} />
         </CfgItem>
-        {scope === "ALLOCATION" ? (
+        {scope === "ALLOCATION" && editingField?.field_key !== "business_responsible_ids" ? (
           <CfgItem
             name="override_allowed"
             label="分润保存时覆盖"
             valuePropName="checked"
-            labelHelp="分润保存时是否用分润选中的人回写覆盖该操作人字段（入库/售出默认允许，运营默认不允许）"
+            labelHelp="分润保存时是否用分润选中的人回写覆盖该操作人字段（售出默认允许，运营默认不允许）"
           >
             <Switch disabled={editorDisabled} />
           </CfgItem>

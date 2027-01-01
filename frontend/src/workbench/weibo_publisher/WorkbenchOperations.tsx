@@ -53,7 +53,7 @@ export function WorkbenchOperations({ checkMissing, inspecting, chromeBusy, rech
   const [batch, setBatch] = useState<ReturnType<typeof reviewDrafts>>([]);
   const [reviewing, setReviewing] = useState(false);
   const [batchVersion, setBatchVersion] = useState(0);
-  const withImages = new Set(state.assets.filter(a => a.images.length && /^(shots|productImages):/.test(a.storageKey))
+  const withImages = new Set(state.assets.filter(a => (a.deferred || a.images.length) && /^(shots|productImages):/.test(a.storageKey))
     .map(a => a.storageKey.split(":")[1]));
   const missingImages = (row: WeiboCapture) => row.payload.warehouse === true && !withImages.has(row.goods);
   const count = state.captures.filter(c => withImages.has(c.goods)).length;
@@ -61,10 +61,15 @@ export function WorkbenchOperations({ checkMissing, inspecting, chromeBusy, rech
   const reviewSession = useRequestSession(state.revision);
   const startReview = () => void opening.run(async () => {
     const token = reviewSession.start();
-    const saved = await weiboWorkbenchApi.reviews();
+    const pending = state.captures.filter(c => withImages.has(c.goods)).map(c => c.goods);
+    const [saved, assets] = await Promise.all([
+      weiboWorkbenchApi.reviews(),
+      pending.length && state.assets.some(a => a.deferred)
+        ? weiboWorkbenchApi.assets(state.revision, pending) : state.assets,
+    ]);
     if (!reviewSession.isCurrent(token)) return;
     if (saved.revision !== state.revision) throw new Error("采集数据已更新，请刷新后重新审核。");
-    const rows = reviewDrafts(state, pricing.quote, saved.items);
+    const rows = reviewDrafts({ ...state, assets }, pricing.quote, saved.items);
     if (state.settings.collectionPlan?.autoApprove === true && form.autoApprove) {
       await autoApproveDrafts(rows, () => reviewSession.isCurrent(token));
       if (!reviewSession.isCurrent(token)) return;
@@ -122,9 +127,15 @@ export function WorkbenchOperations({ checkMissing, inspecting, chromeBusy, rech
     if (collageSession.isCurrent(token)) setCollage(result);
   });
 
-  const pick = (c: WeiboCapture) => {
+  const [previewImages, setPreviewImages] = useState<string[]>([]);
+  const pick = (c: WeiboCapture) => void opening.run(async () => {
     if (collageAction.isPending() || copyAction.isPending() || enqueueAction.isPending()) return;
-    const images = imagesFor(state, c.goods);
+    const token = reviewSession.start();
+    const assets = withImages.has(c.goods) && state.assets.some(a => a.deferred)
+      ? await weiboWorkbenchApi.assets(state.revision, [c.goods]) : state.assets;
+    if (!reviewSession.isCurrent(token)) return;
+    const images = imagesFor({ ...state, assets }, c.goods);
+    setPreviewImages(images);
     const next = previewCode(state, c.goods);
     const sale = pricing.quote(c);
     const safe = previewFacts(c);
@@ -144,7 +155,7 @@ export function WorkbenchOperations({ checkMissing, inspecting, chromeBusy, rech
     setChosen(images);
     if (images.length) makeCollage(images);
     if (sale && safe) void copyAction.run(async () => { setCopy(listingCopy(c, next, sale, safe)); });
-  };
+  });
 
   const genCopy = (ai: boolean) => copyAction.run(async () => {
     if (!current) return;
@@ -220,7 +231,7 @@ export function WorkbenchOperations({ checkMissing, inspecting, chromeBusy, rech
               <PermissionButton permission="weibo.collect" size="small" loading={inspecting === c.goods}
                 disabled={!!inspecting || acting || checking || chromeBusy || !!batch.length || !!selected || opening.pending}
                 onClick={() => checkMissing(c.goods)}>核对缺图</PermissionButton> :
-            <PermissionButton permission="weibo.edit" size="small" disabled={!!inspecting || checking || collageAction.pending || enqueueAction.pending || copyAction.pending} onClick={() => pick(c)}>生成预览</PermissionButton> },
+            <PermissionButton permission="weibo.edit" size="small" disabled={opening.pending || !!inspecting || checking || collageAction.pending || enqueueAction.pending || copyAction.pending} onClick={() => pick(c)}>生成预览</PermissionButton> },
         ]}
         key={filter ? filter.task + filter.label : "all"} rows={captures}
         emptyText={filter ? "当前采集列表中没有该任务的匹配商品。" : "暂无采集结果，请先点「只采集」。"} />
@@ -248,7 +259,7 @@ export function WorkbenchOperations({ checkMissing, inspecting, chromeBusy, rech
         <div className="weibo-ops__section">
           <div className="weibo-ops__head"><strong>配图</strong><Typography.Text type="secondary">已选 {chosen.length} 张，超过 20 张需先拼图</Typography.Text></div>
           <div className="weibo-ops__thumbs">
-            {imagesFor(state, current.goods).map((src, i) => (
+            {previewImages.map((src, i) => (
               <button key={i} type="button" className={`weibo-ops__thumb ${chosen.includes(src) ? "is-on" : ""}`}
                 disabled={collageAction.pending} onClick={() => toggleImage(src)} aria-label={`配图 ${i + 1}`}>
                 <img src={src} alt={`配图 ${i + 1}`} />

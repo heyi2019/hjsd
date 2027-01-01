@@ -20,7 +20,6 @@ export interface PoolBalance {
   transfer_in: string;
   transfer_out: string;
   adjustment?: string;
-  cash_balance: string;
   deposit_held: string;
   available: string;
 }
@@ -58,8 +57,6 @@ export interface FinanceOverview {
 
 /** 资金账户余额汇总：由服务端聚合，前端只展示，不再本地累加。 */
 export interface PoolBalanceTotals {
-  pool_count: number;
-  cash_balance: string;
   available: string;
   deposit_held: string;
 }

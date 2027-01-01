@@ -103,7 +103,6 @@ beforeEach(() => {
       order_count: 1,
       active_order_count: 1,
       completed_order_count: 0,
-      cancelled_order_count: 0,
       last_trade_date: "2026-10-18",
       cumulative_profit: "250.00",
       installment_paid_total: "100.00",
@@ -798,7 +797,7 @@ describe("CustomersPage：权限门控与写操作", () => {
     vi.mocked(counterpartiesApi.page).mockResolvedValue(pageResponse([]));
     vi.mocked(orderFormFieldsApi.list).mockResolvedValue(fieldDefs);
     vi.mocked(customersApi.detail).mockResolvedValue(customerDetail(customers[0], {
-      overview: { order_count: 1, active_order_count: 1, completed_order_count: 0, cancelled_order_count: 0, last_trade_date: "2026-10-18", cumulative_profit: "250.00", installment_paid_total: "100.00", installment_receivable_total: "1000.00", installment_remaining_total: "900.00", overdue_period_count: 1 },
+      overview: { order_count: 1, active_order_count: 1, completed_order_count: 0, last_trade_date: "2026-10-18", cumulative_profit: "250.00", installment_paid_total: "100.00", installment_receivable_total: "1000.00", installment_remaining_total: "900.00", overdue_period_count: 1 },
       business: [{ order_id: 10, order_no: "HS-2026-0010", order_type: "HS", status: "ACTIVE", trade_date: "2026-10-18", roles: ["BUYER"] }],
       installments: [{ id: 20, inst_no: "HS-2026-0010-INS01", order_id: 10, order_no: "HS-2026-0010", contract_type: "STOCK_SALE", status: "PENDING", display_status: "OVERDUE", principal: "1000.00", total_receivable: "1000.00", paid_amount: "100.00", remaining_amount: "900.00", overdue_periods: 1, first_due_on: "2026-10-17" }],
     }));

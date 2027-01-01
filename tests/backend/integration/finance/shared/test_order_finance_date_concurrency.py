@@ -73,7 +73,9 @@ def test_rebate_service_and_order_date_edit_keep_latest_data(v1_engine, concurre
         with factory() as session:
             seed_foundation(session, actor="pytest", include_example_data=True)
             account = create_account(session, game_account="rebate-date-race", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
-            order = create_order(session, order_type="HS", trade_date=day, actor="pytest", account_id=account.id)
+            session.add(User(username="pytest", display_name="测试", password_hash="unused", role="ADMIN"))
+            session.flush()
+            order = create_order(session, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=day, actor="pytest", account_id=account.id)
             rebate = create_rebate(session, pool_id=1, source_order_id=order.id, rebate_type="BUY", amount="100", collected_on=day, actor="pytest")
             action = session.scalar(select(OrderEvent).where(OrderEvent.source_type == "REBATE", OrderEvent.source_id == rebate.rebate_no))
             flow = session.scalar(select(Cashflow).where(Cashflow.source_type == "ORDER_EVENT", Cashflow.source_id == action.event_no))
@@ -125,7 +127,8 @@ def test_order_date_shift_and_new_deposit_keep_matching_dates(v1_engine, concurr
         with factory() as session:
             seed_foundation(session, actor="pytest", include_example_data=True)
             session.add(User(username="pytest", display_name="测试", password_hash="unused"))
-            order = create_order(session, order_type="HS", trade_date=old_day, actor="pytest")
+            session.flush()
+            order = create_order(session, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=old_day, actor="pytest")
             pool = session.scalar(select(Pool).where(Pool.code == "pool_01"))
             order_id, pool_id = order.id, pool.id
             session.commit()
@@ -194,7 +197,8 @@ def test_order_date_shift_and_deposit_return_do_not_deadlock(v1_engine, concurre
         with factory() as session:
             seed_foundation(session, actor="pytest", include_example_data=True)
             session.add(User(username="pytest", display_name="测试", password_hash="unused"))
-            order = create_order(session, order_type="HS", trade_date=old_day, actor="pytest")
+            session.flush()
+            order = create_order(session, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=old_day, actor="pytest")
             pool = session.scalar(select(Pool).where(Pool.code == "pool_01"))
             deposit = create_deposit(session, counterparty_id=deposit_counterparty(session), pool_id=pool.id, amount="50", paid_on=old_day,
                                      source_order_id=order.id, actor="pytest")
@@ -269,7 +273,9 @@ def test_order_date_shift_keeps_concurrent_rebate_date_edit(v1_engine, concurren
         old_day, new_day = date(2026, 11, 1), date(2026, 11, 11)
         with factory() as session:
             seed_foundation(session, actor="pytest", include_example_data=True)
-            order = create_order(session, order_type="HS", trade_date=old_day, actor="pytest")
+            session.add(User(username="pytest", display_name="测试", password_hash="unused", role="ADMIN"))
+            session.flush()
+            order = create_order(session, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=old_day, actor="pytest")
             rebate = create_rebate(session, pool_id=1, source_order_id=order.id, rebate_type="BUY", amount="10",
                                    collected_on=old_day, actor="pytest")
             order_id, rebate_id, rebate_no = order.id, rebate.id, rebate.rebate_no
@@ -325,7 +331,8 @@ def test_reconciliation_sees_one_committed_order_date_shift(v1_engine, concurren
         with factory() as session:
             seed_foundation(session, actor="pytest", include_example_data=True)
             session.add(User(username="pytest", display_name="测试", password_hash="unused"))
-            order = create_order(session, order_type="HS", trade_date=day, actor="pytest")
+            session.flush()
+            order = create_order(session, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=day, actor="pytest")
             pool = session.scalar(select(Pool).where(Pool.code == "pool_01"))
             for direction, amount in (("OUT", "100"), ("IN", "50")):
                 create_cashflow(session, pool_id=pool.id, order_id=order.id, amount=amount, occurred_on=day,

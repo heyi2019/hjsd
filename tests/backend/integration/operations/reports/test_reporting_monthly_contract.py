@@ -72,7 +72,7 @@ def _order(seeded_db, *, trade_date: date = D, account_id: int | None = None):
             actor="pytest",
         ).id
     return create_order(
-        seeded_db, order_type="HS", trade_date=trade_date, actor="pytest",
+        seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=trade_date, actor="pytest",
         account_id=account_id,
     )
 
@@ -119,7 +119,7 @@ from app.finance.rebates.rebate_create import create_rebate  # noqa: E402
 
 
 def _pool1_user(seeded_db) -> CurrentUser:
-    """真实 User 行 + 仅授权池 1 的 CurrentUser（orders.owner_id 有 FK 约束）。"""
+    """真实 User 行 + 仅授权池 1 的 CurrentUser。"""
     from app.core.tokens import hash_password
     from app.domain.users import User
 
@@ -155,10 +155,10 @@ def test_monthly_pool_scope_and_date_window_filters(seeded_db):
         actor="pytest",
     ).id
     order = create_order(
-        seeded_db, order_type="HS", trade_date=D, actor="pytest",
+        seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=D, actor="pytest",
         account_id=account_id,
     )
-    order.owner_id = user.id
+    order.form_extra = {**(order.form_extra or {}), "business_responsible_ids": [user.id]}
     seeded_db.flush()
     late = date(2026, 11, 20)
     # 窗口 [2026-10-01, 2026-10-31] 两侧各一笔返点：早于 from / 晚于 to
@@ -432,7 +432,7 @@ class TestReports:
         )
         order = create_order(
             seeded_db,
-            order_type="HS",
+            form_extra={"business_responsible_ids": [1]}, order_type="HS",
             trade_date=date(2026, 10, 4),
             actor="pytest",
             account_id=account.id,
@@ -475,7 +475,7 @@ def test_period_net_profit_excludes_deposits_and_transfers_and_uses_sale_month(s
     order = _order(seeded_db)
     post_event(seeded_db, order.id, pool_id=1, event_type='BUY', amount='100', occurred_on=EARLY, actor='pytest')
     post_event(seeded_db, order.id, pool_id=1, event_type='SELL', amount='160', occurred_on=D, actor='pytest')
-    order.owner_id = 7
+    order.form_extra = {**(order.form_extra or {}), "business_responsible_ids": [7]}
     for no, direction, amount, source, attribute, category, order_id in (
         ('test-deposit-hold', 'OUT', '40', 'DEPOSIT', 'DEPOSIT', 'DEPOSIT_HOLD', order.id),
         ('test-deposit-back', 'IN', '10', 'DEPOSIT', 'DEPOSIT', 'DEPOSIT_RELEASE', order.id),
@@ -494,7 +494,7 @@ def test_period_net_profit_excludes_deposits_and_transfers_and_uses_sale_month(s
     seeded_db.flush()
     team = create_team(seeded_db, name='日常团队', description=None, actor='pytest')
     from app.shared.scope import team_member_ids
-    assert order.owner_id == 7
+    assert order.business_operator_ids[0] == 7
     assert 7 in team_member_ids(seeded_db, team.id)
     report = monthly_pnl_report(seeded_db)
     assert _month_item(report, '2026-10')['net_profit'] == Decimal('80')

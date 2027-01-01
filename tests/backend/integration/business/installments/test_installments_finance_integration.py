@@ -66,7 +66,7 @@ class TestDistributionInstallmentSale:
 
         order = create_order(
             seeded_db,
-            order_type="TH",
+            form_extra={"business_responsible_ids": [1]}, order_type="TH",
             trade_date=TODAY,
             actor="pytest",
             customer_roles=[(customer.id, "BUYER")],
@@ -146,7 +146,7 @@ class TestHsStockSale:
         account = _account(seeded_db, "hs-acc")
         seeded_db.commit()
         order = create_order(
-            seeded_db, order_type="HS", trade_date=TODAY, actor="pytest", account_id=account.id
+            seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=TODAY, actor="pytest", account_id=account.id
         )
         seeded_db.commit()
         post_event(
@@ -221,7 +221,7 @@ class TestHsStockSale:
         account = _account(seeded_db, "hs-acc2")
         seeded_db.commit()
         order = create_order(
-            seeded_db, order_type="HS", trade_date=TODAY, actor="pytest", account_id=account.id
+            seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=TODAY, actor="pytest", account_id=account.id
         )
         seeded_db.commit()
         post_event(
@@ -251,7 +251,7 @@ class TestRebate:
 
     def test_rebate_requires_active_source_order(self, seeded_db):
         order = create_order(
-            seeded_db, order_type="HS", trade_date=TODAY, actor="pytest"
+            seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=TODAY, actor="pytest"
         )
         # 新规则：订单创建即 ACTIVE；用取消态验证返利仍拒绝非活动来源单。
         order.status = "CANCELLED"
@@ -277,7 +277,7 @@ class TestBusinessFinanceIntegrationApi:
         )
         order_response = seeded_client.post(
             "/api/orders",
-            json={
+            json={"form_extra": {"business_responsible_ids": [1]},
                 "order_type": "HS",
                 "trade_date": TODAY.isoformat(),
                 "account_id": account.id,
@@ -334,7 +334,7 @@ class TestBusinessFinanceIntegrationApi:
 
     def test_partial_deposit_return_and_excess_rejection_preserve_balance(self, seeded_client, headers, seeded_db):
         invest = _pool(seeded_db, "pool_01")
-        before = pool_balance(seeded_db, invest.id)["cash_balance"]
+        before = pool_balance(seeded_db, invest.id)["available"]
         deposit = seeded_client.post(
             "/api/deposits",
             json={"pool_id": invest.id, "amount": "2000.00", "paid_on": TODAY.isoformat(),
@@ -345,7 +345,7 @@ class TestBusinessFinanceIntegrationApi:
         assert deposit.json()["status"] == "PAID"
 
         held = pool_balance(seeded_db, invest.id)
-        assert held["cash_balance"] == held["available"] == before - Decimal("2000")
+        assert held["available"] == before - Decimal("2000")
         assert held["deposit_held"] == Decimal("2000")
 
         returned = seeded_client.post(
@@ -358,7 +358,7 @@ class TestBusinessFinanceIntegrationApi:
         assert Decimal(returned.json()["returned_amount"]) == 1200
         assert Decimal(returned.json()["remaining_amount"]) == 800
         balance = pool_balance(seeded_db, invest.id)
-        assert balance["cash_balance"] == balance["available"] == before - Decimal("800")
+        assert balance["available"] == before - Decimal("800")
         assert balance["deposit_held"] == 800
 
         rejected = seeded_client.post(
@@ -369,5 +369,5 @@ class TestBusinessFinanceIntegrationApi:
         assert rejected.status_code == 422, rejected.text
         assert rejected.json()["code"] == ErrorCode.PAYMENT_EXCEEDS_RECEIVABLE
         unchanged = pool_balance(seeded_db, invest.id)
-        for field in ("cash_balance", "available", "deposit_held"):
+        for field in ("available", "deposit_held"):
             assert unchanged[field] == balance[field]

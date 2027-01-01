@@ -29,7 +29,7 @@ describe("资金总览汇总", () => {
   });
 
   it("账户明细金额缺失时拒绝显示不完整数据", async () => {
-    const item = { pool_id: 1, pool_code: "A", pool_name: "账户", status: "ACTIVE", is_default: false, note: null, income: "10", expense: "0", transfer_in: "0", transfer_out: "0", cash_balance: "10", available: "10", deposit_held: "0" };
+    const item = { pool_id: 1, pool_code: "A", pool_name: "账户", status: "ACTIVE", is_default: false, note: null, income: "10", expense: "0", transfer_in: "0", transfer_out: "0", available: "10", deposit_held: "0" };
     const missingStatus = { ...item, status: undefined };
     const invalidItems = [[{ ...item, available: null }], [missingStatus], [item, item]];
     const { result } = renderHook(() => usePoolResources());

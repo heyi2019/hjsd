@@ -106,7 +106,7 @@ def test_csv_line_numbers_and_row_limit_include_multiline_fields(monkeypatch):
 def test_template_dropdowns_use_supported_values_and_current_authorized_pools(seeded_client, seeded_db, headers):
     from app.domain.foundation import Pool
 
-    seeded_db.add(Pool(code="TEMPLATE_POOL", name="模板测试账户", pool_type="OTHER", status="ACTIVE"))
+    seeded_db.add(Pool(code="TEMPLATE_POOL", name="模板测试账户", status="ACTIVE"))
     seeded_db.commit()
     response = seeded_client.get("/api/order-imports/template.xlsx", params=[("sections", "events"), ("sections", "cashflows"), ("sections", "rebates")], headers=headers)
     assert response.status_code == 200
@@ -438,7 +438,7 @@ def test_event_preview_corrects_operation_date_and_note_without_posting_cash(see
     from app.domain.trade_models.order import OrderEvent
     from app.domain.trade_models.cashflow import Cashflow
 
-    order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest")
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest")
     seeded_db.commit()
     book = Workbook()
     book.active.title = "主订单信息"

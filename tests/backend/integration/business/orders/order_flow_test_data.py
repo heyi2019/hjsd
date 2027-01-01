@@ -16,8 +16,7 @@ TODAY = date(2026, 10, 4)
 def _new_account(seeded_db, *, game_account: str = "acc-001") -> Account:
     account = Account(
         game_account=game_account,
-        business_mode="SELF" if game_account != "th-stock-acc" else "DISTRIBUTION",
-        inventory_type="RECOVERY" if game_account != "th-stock-acc" else "PICKUP",
+        pending_order_type="HS" if game_account != "th-stock-acc" else "TH",
         status=AccountStatus.WAITING.value,
         created_by="pytest",
         updated_by="pytest",
@@ -32,7 +31,7 @@ def _customer(seeded_db, name: str = "甲"):
 def _settled_hs_installment(seeded_db):
     account = _new_account(seeded_db, game_account="delivery-account")
     order = create_order(
-        seeded_db, order_type="HS", trade_date=TODAY, actor="pytest", account_id=account.id
+        seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=TODAY, actor="pytest", account_id=account.id
     )
     post_event(
         seeded_db, order.id, pool_id=1, event_type="BUY", amount=Decimal("500"),

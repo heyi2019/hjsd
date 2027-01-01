@@ -16,7 +16,6 @@ class OrderBaseOut(BaseModel):
     order_type: str
     business_mode: str | None = None
     business_type: str | None = None
-    value_added_service: str | None = None
     trade_date: date
     profit_rule_id: int | None = None
     profit_rule: Literal["profit_allocation_rule_01", "profit_allocation_rule_02"] | None = None
@@ -24,7 +23,6 @@ class OrderBaseOut(BaseModel):
     option_label_snapshot: dict[str, str | dict[str, str]] | None = None
     account_id: int | None = None
     status: str
-    owner_id: int | None = None
     note: str | None = None
     created_at: datetime
 
@@ -48,7 +46,6 @@ class OrderListOut(OrderBaseOut):
     stock_no: str | None = None
     account_game_account: str | None = None
     account_channel_region: str | None = None
-    account_channel_region_label: str | None = None
     account_business_mode: str | None = None
     account_platform: str | None = None
     account_status: str | None = None
@@ -58,11 +55,8 @@ class OrderListOut(OrderBaseOut):
     supplier_name: str | None = None
     party_name: str | None = None
     party_type: Literal["customer", "counterparty"] | None = None
-    party_role: str | None = None
     party_source: str | None = None
     party_source_label: str | None = None
-    party_created_by: str | None = None
-    party_created_at: datetime | None = None
     inventory_entry_at: datetime | None = None
     inventory_operator: str | None = None
     business_operator: str | None = None
@@ -74,14 +68,8 @@ class OrderListOut(OrderBaseOut):
     cost_amount: Decimal | None = None
     profit_base: Decimal | None = None
     cancellation_profit_date: date | None = None
-    system_offsale_profit_date: date | None = None
     consignment_profit_recognition_date: date | None = None
-    last_event_type: str | None = None
-    last_event_amount: Decimal | None = None
-    last_event_on: date | None = None
-    installment_principal: Decimal | None = None
     installment_paid: Decimal | None = None
-    installment_periods: int | None = None
     installment_status: str | None = None
     installment_cancel_block_reason: str | None = None
     installment_display_status: str | None = None

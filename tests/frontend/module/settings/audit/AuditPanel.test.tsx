@@ -335,6 +335,8 @@ describe("AuditPanel：审计记录", () => {
     const samples = [
       ["DEV_NOTE_NORMALIZE", "deposit", "开发数据备注规范", "押金"],
       ["DEV_LABEL_NORMALIZE", "reconciliation", "开发数据名称规范", "对账"],
+      ["IMPORT_MAP", "order", "映射导入行", "订单"],
+      ["IMPORT_CORRECTION", "order", "更正导入批次", "订单"],
       ["ROUTE_UPDATE", "OrderTypePool", "更新资金路由", "业务类型资金路由"],
       ["FIELD_DEFINITION_CHANGE", "dictionary_migration", "变更表单字段配置", "字典迁移"],
       ["FUTURE_ACTION", "future_entity", "FUTURE_ACTION", "future_entity"],

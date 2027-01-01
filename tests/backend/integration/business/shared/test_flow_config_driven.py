@@ -28,7 +28,7 @@ def _hs_order(seeded_db, *, game_account, with_field=None):
     return create_order(
         seeded_db, order_type="HS", trade_date=TODAY, actor="pytest",
         account_snapshot={"game_account": game_account, "game_type": "王者荣耀"},
-        form_extra=form_extra,
+        form_extra={"business_responsible_ids": [1], **(form_extra or {})},
     )
 
 
@@ -75,12 +75,12 @@ def test_order_custom_field_condition_uses_account_snapshot(seeded_db):
         create_order(seeded_db, **common, account_snapshot=snapshot, form_extra={"game_type": "其他"})
 
     order = create_order(
-        seeded_db, **common, account_snapshot=snapshot, form_extra={"account_receipt": "凭据A"},
+        seeded_db, **common, account_snapshot=snapshot, form_extra={"account_receipt": "凭据A", "business_responsible_ids": [1]},
     )
     from app.domain.trade_models.account import Account
     assert seeded_db.get(Account, order.account_id).form_extra["account_receipt"] == "凭据A"
     create_order(
-        seeded_db, **common, account_snapshot={"game_account": "conditional-optional", "game_type": "其他"},
+        seeded_db, **common, form_extra={"business_responsible_ids": [1]}, account_snapshot={"game_account": "conditional-optional", "game_type": "其他"},
     )
 
 
@@ -97,16 +97,16 @@ def test_order_condition_matches_secondary_display_value(seeded_db, has_secondar
     )
     with pytest.raises(Validation, match="二次说明"):
         create_order(
-            seeded_db, order_type="HS", trade_date=TODAY, actor="pytest",
+            seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=TODAY, actor="pytest",
             account_snapshot={"game_account": f"secondary-{trigger}", "has_secondary": has_secondary},
         )
     saved = create_order(
         seeded_db, order_type="HS", trade_date=TODAY, actor="pytest",
         account_snapshot={"game_account": f"secondary-{trigger}", "has_secondary": has_secondary},
-        form_extra={"secondary_note": "已确认"},
+        form_extra={"business_responsible_ids": [1], "secondary_note": "已确认"},
     )
     assert saved.form_extra["secondary_note"] == "已确认"
     create_order(
-        seeded_db, order_type="HS", trade_date=TODAY, actor="pytest",
+        seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=TODAY, actor="pytest",
         account_snapshot={"game_account": f"secondary-other-{trigger}", "has_secondary": not has_secondary},
     )

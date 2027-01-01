@@ -20,7 +20,7 @@ def _user(uid=1, *, role="OPERATOR"):
 
 
 def _schedule(db, n, *, owner=1, due=TODAY - timedelta(days=1), received="0", waived="0", kind="STOCK_SALE", status="PENDING"):
-    order = create_order(db, order_type="TH", trade_date=TODAY, owner_id=owner, actor="pytest")
+    order = create_order(db, order_type="TH", trade_date=TODAY, form_extra={"business_responsible_ids": [owner]}, actor="pytest")
     contract = Installment(inst_no=f"INST-OVERDUE-{n}", order_id=order.id, contract_type=kind,
         principal=100, down_payment=0, periods=1, per_period=100, status=status,
         created_by="pytest", updated_by="pytest")

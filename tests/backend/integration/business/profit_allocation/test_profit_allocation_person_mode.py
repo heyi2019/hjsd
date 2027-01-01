@@ -66,7 +66,7 @@ def _order_with_profit(seeded_db, *, buy: str = "1000", sell: str = "1500", sale
     order = create_order(
         seeded_db,
         order_type="HS",
-        owner_id=1,
+        form_extra={"business_responsible_ids": [1]},
         trade_date=D,
         actor="pytest",
         account_id=account.id,
@@ -153,7 +153,8 @@ def test_person_mode_assigns_one_name_the_remaining_personnel_rate(seeded_db):
     assert rows[1]["allocation_rate"] == "40.00"
     assert rows[0]["allocation_rate"] == "60.00"
     assert rows[0]["allocation_amount"] == "0.00"
-    assert rows[0]["total_rate"] == "100.00"
+    assert sum(Decimal(row["allocation_rate"]) for row in rows) == Decimal("100.00")
+    assert all("total_rate" not in row and "total_amount" not in row for row in rows)
 
 
 def test_person_amount_allocation_and_audit(seeded_db):
@@ -171,7 +172,7 @@ def test_person_amount_allocation_and_audit(seeded_db):
 
     assert [row["allocation_amount"] for row in rows if row["user_id"] is not None] == ["120.00", "180.00"]
     assert all(row["allocation_rate"] == "0.00" for row in rows if row["user_id"] is not None)
-    assert rows[0]["total_amount"] == "300.00"
+    assert sum(Decimal(row["allocation_amount"]) for row in rows) == Decimal("300.00")
 
     order = seeded_db.get(Order, order_id)
     entry = _latest_audit(seeded_db, "order", order.order_no)
@@ -200,7 +201,7 @@ def test_mixed_fixed_and_percentage_shares_keep_profit_base(seeded_db):
 def test_person_mode_amount_requires_positive_profit(seeded_db):
     """没有过账事件的订单没有利润，按金额分润应显式报错而不是记账 0。"""
     order = create_order(
-        seeded_db, order_type="HS", owner_id=1, trade_date=D, actor="pytest"
+        seeded_db, order_type="HS", form_extra={"business_responsible_ids": [1]}, trade_date=D, actor="pytest"
     )
 
     with pytest.raises(Validation):

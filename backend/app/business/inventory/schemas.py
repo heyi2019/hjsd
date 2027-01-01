@@ -23,7 +23,6 @@ class AccountOut(BaseModel):
     game_type: str | None = None
     business_mode: str | None = None
     inventory_type: str | None = None
-    value_added_service: str | None = None
     _include_password: bool = PrivateAttr(default=False)
 
     game_password: str | None = None

@@ -24,7 +24,7 @@ def test_existing_system_offsale_event_matches_full_export_without_duplicate(see
     from app.finance.cashflow.writes.create import create_cashflow
     from app.operations.reports.profit import order_profit_detail
 
-    order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 11, 1), actor="pytest",
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="DG", trade_date=date(2026, 11, 1), actor="pytest",
                          account_snapshot={"game_account": f"offsale-roundtrip-{has_platform}"})
     if has_platform:
         register_consignment(seeded_db, order.id, occurred_on=date(2026, 11, 1), actor="pytest",
@@ -79,7 +79,7 @@ def test_cashflow_entry_source_survives_full_export(seeded_client, seeded_db, he
     from app.business.orders.creation.create import create_order
     from app.domain.trade_models.cashflow import Cashflow
 
-    order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest")
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest")
     seeded_db.commit()
     response = seeded_client.post(f"/api/orders/{order.id}/cashflows", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
         "pool_id": 1, "occurred_on": "2026-10-17", "direction": "OUT",
@@ -106,8 +106,8 @@ def test_cashflow_entry_source_survives_full_export(seeded_client, seeded_db, he
     assert rows[1][rows[0].index("登记入口")] == "ORDER_CASHFLOW"
     book = Workbook()
     book.active.title = "主订单信息"
-    book.active.append(["订单号", "入库时间", "业务类型"])
-    book.active.append(["DG0987", "2026-10-17", "代挂"])
+    book.active.append(["订单号", "入库时间", "业务类型", "入库操作人"])
+    book.active.append(["DG0987", "2026-10-17", "代挂", "admin"])
     flows = book.create_sheet("资金明细")
     flows.append(list(rows[0]))
     imported_row = list(rows[1])
@@ -193,7 +193,7 @@ def test_exported_ledger_updates_existing_order_without_rewriting_derived_column
     from app.domain.trade_models.cashflow import Cashflow
     from app.domain.trade_models.order import OrderEvent
 
-    order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest",
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest",
                          account_snapshot={"game_account": "台账回流", "game_type": "手游"})
     update_account_profile(seeded_db, order.account_id, actor="pytest", game_account="已更新账号")
     seeded_db.commit()
@@ -245,7 +245,7 @@ def test_profit_rule_only_appears_in_full_order_exports(seeded_client, seeded_db
     from app.business.orders.creation.create import create_order
     from app.business.orders.event_processing.events import post_event
 
-    order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest",
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest",
                          account_snapshot={"game_account": "分润规则导出", "game_type": "手游"})
     post_event(seeded_db, order.id, pool_id=1, event_type="SELL", amount="100", occurred_on=date(2026, 10, 17), actor="pytest")
     response = seeded_client.get(f"/api/orders/export.{extension}", headers=headers,
@@ -270,7 +270,7 @@ def test_exported_profit_rule_is_readonly_when_importing_existing_order(seeded_c
     from app.business.orders.creation.create import create_order
     from app.business.orders.event_processing.events import post_event
 
-    order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest",
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest",
                          account_snapshot={"game_account": "规则回流", "game_type": "手游"})
     post_event(seeded_db, order.id, pool_id=1, event_type="SELL", amount="100", occurred_on=date(2026, 10, 17), actor="pytest")
     exported = seeded_client.get(f"/api/orders/export.{extension}", headers=headers, params={"mode": "full", **{"keyword": order.order_no}})
@@ -321,7 +321,7 @@ def test_exported_dictionary_labels_can_round_trip_into_existing_order(seeded_cl
 
     game = create_game_type(seeded_db, name="原游戏", channel_regions=[{"label": "原渠道"}], actor="pytest")
     channel = game.channel_regions[0]["value"]
-    order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest",
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest",
                          account_snapshot={"game_account": "编码回流", "game_type": game.value, "channel_region": channel})
     update_game_type(seeded_db, game.id, expected={"name": game.name, "sort_order": game.sort_order, "channel_regions": game.channel_regions}, name="现游戏", channel_regions=[{"value": channel, "label": "现渠道"}], actor="pytest")
     seeded_db.commit()
@@ -351,7 +351,7 @@ def test_order_export_uses_current_linked_account_details(seeded_client, seeded_
     from app.settings.lists.services.configs import save_config
 
     order = create_order(
-        seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest",
+        seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest",
         account_snapshot={"game_account": "导出账号", "channel_region": "旧区", "bound_phone": "旧手机号", "has_secondary": True},
     )
     update_account_profile(
@@ -398,8 +398,8 @@ def test_selected_order_details_imports_snapshot_and_note_without_binding_stock(
     book = Workbook()
     main = book.active
     main.title = "主订单信息"
-    main.append(["订单号", "入库时间", "业务类型", "游戏账号/产品", "游戏/产品类型"])
-    main.append(["DG0960", "2026-10-17", "代挂", "历史账号", "手游"])
+    main.append(["订单号", "入库时间", "业务类型", "游戏账号/产品", "游戏/产品类型", "入库操作人"])
+    main.append(["DG0960", "2026-10-17", "代挂", "历史账号", "手游", "admin"])
     details = book.create_sheet("详情信息")
     details.append(["订单标识", "账号详情", None, None, None, "订单信息"])
     details.append([None, None, None, None, None, None])
@@ -550,7 +550,7 @@ def test_rebate_event_and_cashflow_are_imported_once_together_from_export(seeded
     from app.finance.rebates.rebate_create import create_rebate
     from app.shared.orders.order_amounts import order_cashflow_profit
 
-    original = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest")
+    original = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest")
     create_rebate(seeded_db, pool_id=1, source_order_id=original.id, rebate_type="SELL", amount="12.50",
                   collected_on=date(2026, 10, 18), actor="pytest", note="渠道返点")
     seeded_db.commit()
@@ -560,8 +560,8 @@ def test_rebate_event_and_cashflow_are_imported_once_together_from_export(seeded
     book = Workbook()
     main = book.active
     main.title = "主订单信息"
-    main.append(["订单号", "入库时间", "业务类型"])
-    main.append(["DG0985", "2026-10-17", "代挂"])
+    main.append(["订单号", "入库时间", "业务类型", "入库操作人"])
+    main.append(["DG0985", "2026-10-17", "代挂", "admin"])
     for title in ("操作明细", "资金明细", "返点明细"):
         sheet = book.create_sheet(title)
         for cells in source[title].values:
@@ -595,7 +595,7 @@ def test_readable_order_export_classifies_rebate_as_finance(seeded_client, seede
     from app.business.orders.creation.create import create_order
     from app.finance.rebates.rebate_create import create_rebate
 
-    order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest")
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest")
     create_rebate(seeded_db, pool_id=1, source_order_id=order.id, rebate_type="SELL", amount="12.50",
                   collected_on=date(2026, 10, 18), actor="pytest")
     seeded_db.commit()
@@ -623,7 +623,7 @@ def test_csv_export_rebate_details_keep_machine_codes_for_import(seeded_client, 
     from app.domain.trade_models.deposit_rebate import RebateRecord
     from app.finance.rebates.rebate_create import create_rebate
 
-    original = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest")
+    original = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest")
     create_rebate(seeded_db, pool_id=1, source_order_id=original.id, rebate_type="SELL", amount="12.50",
                   collected_on=date(2026, 10, 18), actor="pytest", note="SELF")
     seeded_db.commit()
@@ -637,7 +637,7 @@ def test_csv_export_rebate_details_keep_machine_codes_for_import(seeded_client, 
     assert event["来源类型"] == "REBATE"
     assert event["来源编号"].startswith(original.order_no)
     assert flow["业务类别编码"] == "REBATE" and flow["来源类型"] == "ORDER_EVENT"
-    columns = ["订单号", "入库时间", "业务类型", "操作明细", "资金明细", "返点明细"]
+    columns = ["订单号", "入库时间", "业务类型", "操作明细", "资金明细", "返点明细", "入库操作人"]
     target = {key: record[key].replace(original.order_no, "DG0986") for key in columns}
     flows = json.loads(target["资金明细"])
     flows[0]["流水号"] = "SR09860"
@@ -668,7 +668,7 @@ def test_exported_sale_cancellation_imports_with_original_event_reference(seeded
     from app.domain.trade_models.order import Order, OrderEvent
     from app.shared.orders.order_amounts import order_cashflow_profit
 
-    original = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest",
+    original = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest",
                             account_snapshot={"game_account": "cancel-source"})
     sale, _ = post_event(seeded_db, original.id, pool_id=1, event_type="SELL", sale_mode="FULL", portion="GROSS", amount="50",
                          occurred_on=date(2026, 10, 18), actor="pytest")
@@ -684,8 +684,8 @@ def test_exported_sale_cancellation_imports_with_original_event_reference(seeded
         source["操作明细"].cell(1, event_header.index("退款关联事件号") + 1).value = "冲销来源事件号"
     book = Workbook()
     book.active.title = "主订单信息"
-    book.active.append(["订单号", "入库时间", "业务类型"])
-    book.active.append(["DG0983", "2026-10-17", "代挂"])
+    book.active.append(["订单号", "入库时间", "业务类型", "入库操作人"])
+    book.active.append(["DG0983", "2026-10-17", "代挂", "admin"])
     for title in ("操作明细", "资金明细"):
         sheet = book.create_sheet(title)
         for cells in source[title].values:
@@ -732,7 +732,7 @@ def test_zero_refund_sale_cancellation_survives_full_export_and_import(seeded_cl
     from app.domain.trade_models.order import Order, OrderEvent
     from app.shared.orders.order_amounts import order_cashflow_profit
 
-    original = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest",
+    original = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest",
                             account_snapshot={"game_account": "zero-refund-source"})
     sale, _ = post_event(seeded_db, original.id, pool_id=1, event_type="SELL", amount="200",
                          occurred_on=date(2026, 10, 18), actor="pytest")
@@ -784,8 +784,8 @@ def test_zero_refund_sale_cancellation_survives_full_export_and_import(seeded_cl
     source = load_workbook(BytesIO(export.content))
     book = Workbook()
     book.active.title = "主订单信息"
-    book.active.append(["订单号", "入库时间", "业务类型"])
-    book.active.append(["DG0982", "2026-10-17", "代挂"])
+    book.active.append(["订单号", "入库时间", "业务类型", "入库操作人"])
+    book.active.append(["DG0982", "2026-10-17", "代挂", "admin"])
     for title in ("操作明细", "资金明细"):
         sheet = book.create_sheet(title)
         for cells in source[title].values:
@@ -827,7 +827,7 @@ def test_exported_delivery_import_restores_recorded_phone_and_order_details(seed
     seeded_db.add(person)
     seeded_db.flush()
     operators = [person.id] if employee != "unassigned" else None
-    original = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest",
+    original = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest",
                             account_snapshot={"game_account": "delivery-source"})
     post_event(seeded_db, original.id, pool_id=1, event_type="SELL", sale_mode="FULL", portion="GROSS", amount="50",
                occurred_on=date(2026, 10, 18), actor="pytest")
@@ -847,8 +847,8 @@ def test_exported_delivery_import_restores_recorded_phone_and_order_details(seed
     assert sale["金额归属"] == "总额"
     book = Workbook()
     book.active.title = "主订单信息"
-    book.active.append(["订单号", "入库时间", "业务类型", "游戏账号/产品"])
-    book.active.append(["DG0984", "2026-10-17", "代挂", "delivery-target"])
+    book.active.append(["订单号", "入库时间", "业务类型", "游戏账号/产品", "入库操作人"])
+    book.active.append(["DG0984", "2026-10-17", "代挂", "delivery-target", "admin"])
     events = book.create_sheet("操作明细")
     for cells in source["操作明细"].values:
         events.append([cell.replace(original.order_no, "DG0984") if isinstance(cell, str) else cell for cell in cells])
@@ -882,7 +882,7 @@ def test_corrected_rebate_full_export_round_trip(seeded_client, seeded_db, heade
     from app.finance.rebates.rebate_create import create_rebate
     from app.finance.rebates.rebates import update_rebate
 
-    original = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest")
+    original = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest")
     rebate = create_rebate(seeded_db, pool_id=1, source_order_id=original.id, rebate_type="SELL", amount="12.50",
                            collected_on=date(2026, 10, 18), actor="pytest", note="渠道返点")
     update_rebate(seeded_db, rebate.id, collected_at=datetime(2026, 10, 18, 14, 32), actor="pytest")
@@ -943,7 +943,7 @@ def test_corrected_rebate_csv_export_round_trip(seeded_client, seeded_db, header
     from app.domain.trade_models.order import Order
     from app.finance.rebates.rebate_create import create_rebate
 
-    original = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest")
+    original = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest")
     rebate = create_rebate(seeded_db, pool_id=1, source_order_id=original.id, rebate_type="SELL", amount="12.50",
                            collected_on=date(2026, 10, 18), actor="pytest")
     from integration.shared.historical_reversal import historical_reversal
@@ -986,7 +986,7 @@ def test_manual_cashflow_correction_export_round_trip(seeded_client, seeded_db, 
     from app.domain.trade_models.order import Order
     from app.finance.cashflow.writes.create import create_cashflow
 
-    original = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest")
+    original = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest")
     flow = create_cashflow(seeded_db, pool_id=1, order_id=original.id, occurred_on=date(2026, 10, 18),
                            direction="OUT", category="OTHER", amount="12.50", note="修图费", actor="admin")
     seeded_db.commit()
@@ -1046,7 +1046,7 @@ def test_manual_cashflow_correction_csv_export_round_trip(seeded_client, seeded_
     from app.domain.trade_models.order import Order
     from app.finance.cashflow.writes.create import create_cashflow
 
-    order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest")
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest")
     flow = create_cashflow(seeded_db, pool_id=1, order_id=order.id, occurred_on=date(2026, 10, 18),
                            direction="OUT", category="OTHER", amount="12.50", note="修图费", actor="admin")
     flow.created_at = datetime(2026, 10, 18, 14, 32)
@@ -1095,7 +1095,7 @@ def test_rebate_cashflow_export_uses_rebate_business_time(seeded_client, seeded_
     from app.domain.trade_models.order import OrderEvent
     from app.finance.rebates.rebate_create import create_rebate
 
-    order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest")
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest")
     rebate = create_rebate(seeded_db, pool_id=1, source_order_id=order.id, rebate_type="SELL", amount="12.50", collected_on=date(2026, 10, 18), actor="pytest")
     event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.source_id == rebate.rebate_no))
     flow = seeded_db.scalar(select(Cashflow).where(Cashflow.source_id == event.event_no))
@@ -1122,7 +1122,7 @@ def test_extended_numbers_and_large_cashflow_survive_order_roundtrip(seeded_clie
     for key, current in (("ORDER_DG", 9999), ("CASHFLOW_IN", 99999)):
         seeded_db.scalar(select(DocumentSequence).where(DocumentSequence.sequence_key == key)).current_value = current
     seeded_db.flush()
-    order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest")
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest")
     seeded_db.commit()
     assert order.order_no == "DG10000"
     response = seeded_client.post(f"/api/orders/{order.id}/cashflows", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
@@ -1175,7 +1175,7 @@ def test_existing_events_match_in_one_batch(seeded_db):
     from integration.shared.query_counts import count_selects
 
     day = date(2026, 11, 1)
-    order = create_order(seeded_db, order_type="DG", trade_date=day, actor="pytest")
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="DG", trade_date=day, actor="pytest")
     rows = []
     for index in range(1, 11):
         number = f"{order.order_no}-EV-OPERATE-{index:02d}"
@@ -1226,8 +1226,8 @@ def test_missing_consignment_sale_price_roundtrip_keeps_actual_receipts(seeded_c
         source = load_workbook(BytesIO(exported.content))
         book = Workbook()
         book.active.title = "主订单信息"
-        book.active.append(["订单号", "入库时间", "业务类型"])
-        book.active.append(["DG0986", "2026-10-01", "代挂"])
+        book.active.append(["订单号", "入库时间", "业务类型", "入库操作人"])
+        book.active.append(["DG0986", "2026-10-01", "代挂", "admin"])
         for name in ("操作明细", "资金明细"):
             sheet = book.create_sheet(name)
             for row in source[name].values:
@@ -1373,8 +1373,8 @@ def test_imported_consignment_refunds_use_total_commission_not_sale_price(seeded
     code = seeded_db.get(Pool, 1).code
     book = Workbook()
     book.active.title = "主订单信息"
-    book.active.append(["订单号", "入库时间", "业务类型"])
-    book.active.append(["DG0982", "2026-10-17", "代挂"])
+    book.active.append(["订单号", "入库时间", "业务类型", "入库操作人"])
+    book.active.append(["DG0982", "2026-10-17", "代挂", "admin"])
     events = book.create_sheet("操作明细")
     events.append(["订单号", "事件号", "动作", "动作时间", "金额", "金额归属", "资金账户编码", "退款关联事件号", "原因", "运营详情(JSON)"])
     sale = "DG0982-EV-SELL-01"
@@ -1429,7 +1429,7 @@ def test_full_import_preserves_cost_category_pool_and_manual_number(seeded_clien
     from app.domain.trade_models.order import Order
     from app.finance.rebates.rebate_create import create_rebate
 
-    pack = {"order_type": "HS", "trade_date": "2026-10-17", "account_snapshot": {"game_account": "initial-expense"},
+    pack = {"form_extra": {"business_responsible_ids": [1]}, "order_type": "HS", "trade_date": "2026-10-17", "account_snapshot": {"game_account": "initial-expense"},
             "initial_buy": {"amount": "100", "occurred_on": "2026-10-17", "pool_id": 1}}
     if scenario == "initial":
         pack.update(initial_costs=[{"amount": "15", "occurred_on": "2026-10-17", "pool_id": 1}])
@@ -1481,8 +1481,8 @@ def test_full_import_preserves_cost_category_pool_and_manual_number(seeded_clien
     wb = load_workbook(BytesIO(exp.content))
     book = Workbook()
     book.active.title = "主订单信息"
-    book.active.append(["订单号", "入库时间", "业务类型"])
-    book.active.append(["HS0985", "2026-10-17", "回收"])
+    book.active.append(["订单号", "入库时间", "业务类型", "入库操作人"])
+    book.active.append(["HS0985", "2026-10-17", "回收", "admin"])
     for title in ("操作明细", "资金明细", "返点明细"):
         sheet = book.create_sheet(title)
         for cells in wb[title].values:
@@ -1510,8 +1510,8 @@ def test_import_rejects_manual_sale_and_rebate_without_source(seeded_client, see
     pool = seeded_db.get(Pool, 1)
     book = Workbook()
     book.active.title = "主订单信息"
-    book.active.append(["订单号", "入库时间", "业务类型"])
-    book.active.append(["TH0986", "2026-10-01", "提号"])
+    book.active.append(["订单号", "入库时间", "业务类型", "入库操作人"])
+    book.active.append(["TH0986", "2026-10-01", "提号", "admin"])
     events = book.create_sheet("操作明细")
     events.append(["订单号", "事件号", "动作", "动作时间", "金额", "金额归属", "资金账户编码"])
     events.append(["TH0986", "TH0986-EV-BUY-01", "BUY", "2026-10-01", "80", "本金", pool.code])

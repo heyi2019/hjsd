@@ -41,7 +41,7 @@ def _inventory_ids(session) -> set[int]:
 def test_dg_sale_refund_returns_inventory_and_resale_uses_latest_event(seeded_client, seeded_db, headers):
     from app.operations.reports.profit import order_profit_detail
 
-    order = create_order(seeded_db, order_type="DG", trade_date=D, actor="pytest", account_snapshot=_snapshot("dg-refund-resale"))
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="DG", trade_date=D, actor="pytest", account_snapshot=_snapshot("dg-refund-resale"))
     sell, _ = post_event(seeded_db, order.id, pool_id=1, event_type="SELL", amount=Decimal("200"), occurred_on=date(2026, 11, 2), actor="pytest")
     response = seeded_client.post(f"/api/orders/{order.id}/events", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
         "event_type": "CANCEL", "amount": "150", "occurred_on": "2026-11-02", "offset_event_id": sell.id,
@@ -89,7 +89,7 @@ def test_dg_multiple_sale_cancellations_settle_only_after_system_offsale(seeded_
     from app.operations.reports.monthly_pnl import monthly_pnl_report
     from app.operations.reports.profit import order_profit_detail
 
-    order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 11, 1), actor="pytest",
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="DG", trade_date=date(2026, 11, 1), actor="pytest",
                          account_snapshot=_snapshot("dg-multiple-sale-offsale"))
     listing, _ = register_consignment(seeded_db, order.id, occurred_on=date(2026, 11, 1), actor="pytest",
                                      form_extra={"consignment_platforms": ["测试平台"]})
@@ -191,7 +191,7 @@ def test_cancel_voids_inline_stock_and_allows_repurchase(seeded_db):
     """内联建库的回收单无流水取消后，账号退出库存，不再可被误卖。"""
     order = create_order(
         seeded_db,
-        order_type="HS",
+        form_extra={"business_responsible_ids": [1]}, order_type="HS",
         trade_date=D,
         actor="pytest",
         account_snapshot=_snapshot("cancel-inline-hs"),
@@ -212,7 +212,7 @@ def test_cancel_voids_inline_stock_and_allows_repurchase(seeded_db):
 
     second = create_order(
         seeded_db,
-        order_type="HS",
+        form_extra={"business_responsible_ids": [1]}, order_type="HS",
         trade_date=D,
         actor="pytest",
         account_snapshot=_snapshot("cancel-inline-hs"),
@@ -229,7 +229,7 @@ def test_plain_cancel_with_posted_event_is_blocked_and_account_untouched(seeded_
     """有已登记事件时仍拦下要求先冲销，且不擅自改账号状态。"""
     order = create_order(
         seeded_db,
-        order_type="HS",
+        form_extra={"business_responsible_ids": [1]}, order_type="HS",
         trade_date=D,
         actor="pytest",
         account_snapshot=_snapshot("cancel-with-event"),
@@ -261,7 +261,7 @@ def test_dg_platform_offsale_keeps_account_in_stock(seeded_db):
 
     order = create_order(
         seeded_db,
-        order_type="DG",
+        form_extra={"business_responsible_ids": [1]}, order_type="DG",
         trade_date=D,
         actor="pytest",
         account_snapshot=_snapshot("dg-platform-offsale"),
@@ -296,7 +296,7 @@ def test_cancel_completed_sale_returns_account_to_inventory(seeded_db, order_typ
     from app.operations.reports.commission import commission_reconciliation
 
     snapshot = {**_snapshot(f"cancel-sale-{order_type}"), "bound_phone": "13700000001"}
-    order = create_order(seeded_db, order_type=order_type, trade_date=D, actor="pytest", account_snapshot=snapshot, form_extra={"intermediary_platform": "买号平台"})
+    order = create_order(seeded_db, order_type=order_type, trade_date=D, actor="pytest", account_snapshot=snapshot, form_extra={"business_responsible_ids": [1], "intermediary_platform": "买号平台"})
     assert order.form_extra["bound_phone"] == "13700000001"
     post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount=Decimal("100"), occurred_on=D, actor="pytest")
     sell, _ = post_event(seeded_db, order.id, pool_id=1, event_type="SELL", amount=Decimal("200"), occurred_on=D, actor="pytest", bound_phone="13900000002", form_extra_context={"intermediary_platform": "第一次售出平台", "delivery_responsible_ids": [1]})
@@ -345,7 +345,7 @@ def test_cancel_sale_with_partial_refund_returns_inventory(seeded_client, seeded
     from app.business.profit_allocation.write import set_allocations
     from app.operations.reports.commission import commission_reconciliation
     from app.shared.orders.order_amounts import order_cashflow_profit_by_order
-    order = create_order(seeded_db, order_type=order_type, trade_date=D, actor="pytest", account_snapshot=_snapshot(f"partial-sale-{order_type}"))
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type=order_type, trade_date=D, actor="pytest", account_snapshot=_snapshot(f"partial-sale-{order_type}"))
     operators = list(seeded_db.scalars(select(User).where(User.is_active.is_(True)).order_by(User.id).limit(2)))
     operator, previous_operator = operators
     post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount=Decimal("100"), occurred_on=D, actor="pytest")
@@ -407,7 +407,7 @@ def test_partial_sale_refund_resale_profit_counts_cost_once_and_last_sale_month(
     from app.operations.reports.monthly_pnl import monthly_pnl_report
     from app.shared.orders.order_amounts import order_cashflow_profit_by_order
 
-    order = create_order(seeded_db, order_type="HS", trade_date=D, actor="pytest", account_snapshot=_snapshot("resale-profit-month"))
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=D, actor="pytest", account_snapshot=_snapshot("resale-profit-month"))
     post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount=Decimal("100"), occurred_on=D, actor="pytest")
     sale, _ = post_event(seeded_db, order.id, pool_id=1, event_type="SELL", amount=Decimal("200"), occurred_on=D, actor="pytest")
     response = seeded_client.post(f"/api/orders/{order.id}/events", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
@@ -451,7 +451,7 @@ def test_cancelled_sale_resold_on_installment_excludes_old_allocation_until_sett
     from app.core.security import CurrentUser
     from app.shared.orders.profit_allocation import order_allocation_block_reason
 
-    order = create_order(seeded_db, order_type=order_type, trade_date=D, actor="pytest", account_snapshot=_snapshot(f"resale-unsettled-{order_type}"))
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type=order_type, trade_date=D, actor="pytest", account_snapshot=_snapshot(f"resale-unsettled-{order_type}"))
     post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount=Decimal("100"), occurred_on=D, actor="pytest")
     sale, _ = post_event(seeded_db, order.id, pool_id=1, event_type="SELL", amount=Decimal("200"), occurred_on=D, actor="pytest")
     set_allocations(seeded_db, order.id, items=[{"user_id": 1, "role": "OWNER", "allocation_rate": "60"}], actor="pytest")
@@ -486,7 +486,7 @@ def test_sale_cancel_without_refund_returns_stock_and_preserves_sale_receipt(see
     from app.shared.orders.order_amounts import order_cashflow_profit_by_order
     from app.domain.trade_models.cashflow import Cashflow
 
-    order = create_order(seeded_db, order_type=order_type, trade_date=D, actor="pytest", account_snapshot=_snapshot(f"zero-sale-refund-{order_type}"))
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type=order_type, trade_date=D, actor="pytest", account_snapshot=_snapshot(f"zero-sale-refund-{order_type}"))
     if order_type != "DG":
         post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount=Decimal("100"), occurred_on=D, actor="pytest")
     sale, _ = post_event(seeded_db, order.id, pool_id=1, event_type="SELL", amount=Decimal("200"), occurred_on=D, actor="pytest")

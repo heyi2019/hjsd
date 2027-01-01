@@ -41,7 +41,7 @@ def _post_hs_recycle(seeded_client, headers, *, game_account: str):
     """建一张 HS 回收单（携带账号快照），返回 (order_id, account_id)。"""
     resp = seeded_client.post(
         "/api/orders",
-        json={
+        json={"form_extra": {"business_responsible_ids": [1]},
             "order_type": "HS",
             "trade_date": TODAY.isoformat(),
             "account_snapshot": {
@@ -73,7 +73,7 @@ def test_recycle_flow_buy_event_records_cashflow_and_updates_pool_balance(
     # 基线现金余额（记账前，隔离种子数据）。
     balance_before = Decimal(
         seeded_client.get(f"/api/pools/{pool.id}/balance", headers=headers).json()[
-            "cash_balance"
+            "available"
         ]
     )
 
@@ -101,10 +101,10 @@ def test_recycle_flow_buy_event_records_cashflow_and_updates_pool_balance(
     assert flow.amount == 1000
     assert flow.pool_id == pool.id
 
-    # 资金账户现金余额 = 有效流水有符号和；支出 1000 应使 cash_balance 减少 1000。
+    # 资金账户现金余额 = 有效流水有符号和；支出 1000 应使 available 减少 1000。
     balance_after = Decimal(
         seeded_client.get(f"/api/pools/{pool.id}/balance", headers=headers).json()[
-            "cash_balance"
+            "available"
         ]
     )
     assert balance_after == balance_before - 1000

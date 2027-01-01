@@ -149,12 +149,16 @@ def test_builtin_editable_dictionaries_are_not_deletable(seeded_client, seeded_d
     assert seeded_client.delete(f"{OPTION_SETS}/BUSINESS_OVERVIEW_REMINDERS", headers=headers).status_code == 422
 
 
-def test_allocation_types_are_fixed_even_though_old_seed_marks_them_editable(seeded_client, seeded_db, headers):
+def test_retired_allocation_dictionary_cannot_be_reopened(seeded_client, seeded_db, headers):
     seed_catalog(seeded_db, actor="pytest")
-    url = f"{OPTION_SETS}/ALLOCATION_TYPE"
-    result = seeded_client.get(url, headers=headers)
-    assert result.json()["editable"] is False
-    assert _put_options(seeded_client, url, json={"options": [{"value": "OTHER", "label": "其他"}]}, headers=headers).status_code == 422
+    code = "ALLOCATION_TYPE"
+    url = f"{OPTION_SETS}/{code}"
+    assert seeded_db.scalar(select(OptionSet).where(OptionSet.code == code)) is None
+    assert seeded_client.get(url, headers=headers).status_code == 404
+    payload = {"code": code, "label": "归属动作", "options": [{"value": "OTHER", "label": "其他"}]}
+    response = seeded_client.post(OPTION_SETS, json=payload, headers=headers)
+    assert response.status_code == 422 and "该字典已下线" in response.text
+    assert seeded_client.put(url, json={"options": payload["options"], "expected_options": []}, headers=headers).status_code == 422
 
 
 def test_missing_builtin_enum_cannot_be_recreated_with_arbitrary_values(client, headers):

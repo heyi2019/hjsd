@@ -13,7 +13,7 @@ from app.shared.operator_display import employee_names_by_id
 from app.business.orders.router_outputs.output_schema import OrderOut
 from app.business.orders.event_processing.event_schema import EventOut
 from app.business.orders.router_outputs.output_labels import _selected_operator_label
-from app.settings.field_definitions.classification import classification_for_order_type
+from app.domain.order_classification import classification_for_order_type
 
 
 def _apply_common_output(output: OrderOut, order: Order, *, include_password: bool = False) -> OrderOut:
@@ -24,7 +24,6 @@ def _apply_common_output(output: OrderOut, order: Order, *, include_password: bo
     if classification:
         output.business_mode = classification["business_mode"]
         output.business_type = classification["business_type"]
-        output.value_added_service = classification["value_added_service"]
     return output
 
 

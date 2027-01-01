@@ -32,7 +32,7 @@ from app.business.installments.form_fields import merge_form_extra
 from app.business.installments.schedule_rules import prepare_overdue_action
 from ..reconciliation import reconcile_installment
 from app.shared.orders.installment_amounts import total_receivable
-from app.settings.auth.order_ownership import require_order_owner
+from app.settings.auth.order_ownership import require_order_operator
 from app.business.shared.order_detail.timestamps import business_timestamp
 
 
@@ -63,9 +63,9 @@ def _recovery_source(
     if existing is not None:
         raise Conflict("该分期合约已登记回收")
     validate_recovery_overdue(session, installment, occurred_on, locked_rows=locked_rows)
-    if order.owner_id is not None:
+    for uid in sorted(order.business_operator_ids):
         # 已锁原单，遇到先锁人员的停用交接时直接重试，避免反向等待。
-        require_order_owner(session, order.owner_id, nowait=True)
+        require_order_operator(session, uid, nowait=True)
     return order, account
 
 

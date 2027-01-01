@@ -34,7 +34,7 @@ CUSTOMER_SOURCE_KEY = {
 
 def _base_payload(order_type: str) -> dict:
     """返回该类型「最小可建单」负载（含触发内联库存账号的必填项）。"""
-    base = {"order_type": order_type, "trade_date": D.isoformat()}
+    base = {"form_extra": {"business_responsible_ids": [1]}, "order_type": order_type, "trade_date": D.isoformat()}
     if order_type == "HS":
         return {
             **base,
@@ -59,7 +59,7 @@ def test_customer_source_accepts_free_typed_value(seeded_client, seeded_db, head
     """可输入：不在预设选项里的自由文本也应被接受并落库。"""
     key = CUSTOMER_SOURCE_KEY[order_type]
     payload = _base_payload(order_type)
-    payload["form_extra"] = {key: free_value}
+    payload["form_extra"] = {"business_responsible_ids": [1], key: free_value}
 
     resp = seeded_client.post("/api/orders", json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
     assert resp.status_code == 201, resp.text
@@ -189,7 +189,7 @@ def test_recovery_selected_customer_supplies_profile_fields_for_required_order_v
                                  "resolution": {"action": "USE", "record_id": selected.id}}
     missing = seeded_client.post("/api/orders", json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
     assert missing.status_code == 422, missing.text
-    payload["form_extra"] = {"source_detail": "转介绍"}
+    payload["form_extra"] = {"business_responsible_ids": [1], "source_detail": "转介绍"}
     response = seeded_client.post("/api/orders", json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
     assert response.status_code == 201, response.text
 
@@ -206,7 +206,7 @@ def test_pickup_selected_supplier_source_triggers_order_conditional_fields(seede
                                      "resolution": {"action": "USE", "record_id": selected.id}}
     missing = seeded_client.post("/api/orders", json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
     assert missing.status_code == 422, missing.text
-    payload["form_extra"] = {"source_detail": "同行介绍"}
+    payload["form_extra"] = {"business_responsible_ids": [1], "source_detail": "同行介绍"}
     response = seeded_client.post("/api/orders", json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
     assert response.status_code == 201, response.text
 
@@ -422,6 +422,7 @@ def test_order_inline_customer_inherits_operator_scope(seeded_client, seeded_db,
     user = CurrentUser.build(id=9, username=employee.username, roles=["OPERATOR"], owner_scope=scope, pool_ids={1})
     hidden = create_customer(seeded_db, display_name="新客", phone="其他人", owner_id=1, actor="pytest")
     payload = _base_payload(kind)
+    payload["form_extra"] = {"business_responsible_ids": [user.id]}
     payload["customer_input"] = {"display_name": "新客", "role": "SELLER" if kind == "HS" else "CONSIGNOR"}
     response = seeded_client.post("/api/orders", json=payload, headers={"Authorization": f"Bearer {build_access_token(user)}", "Idempotency-Key": uuid4().hex})
     assert response.status_code == 201, response.text
@@ -477,7 +478,7 @@ def test_initial_payment_pool_controls_required_receipt(seeded_client, seeded_db
     payload["form_extra"] = {"payment_pool_id": 1}
     required = seeded_client.post("/api/orders", json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
     assert required.status_code == 422 and "付款凭据" in required.text
-    payload.pop("form_extra")
+    payload["form_extra"] = {"business_responsible_ids": [1]}
     del payload["initial_buy"]["pool_id"]
     missing = seeded_client.post("/api/orders", json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
     assert missing.status_code == 422 and "initial_buy.pool_id" in missing.text

@@ -37,7 +37,7 @@ def submit(seeded_client, seeded_db, headers):
 
 
 def _stock(db, kind="HS", *, repurchase=False, name="return-cycle"):
-    order = create_order(db, order_type=kind, trade_date=date(2026, 11, 1), actor="pytest",
+    order = create_order(db, form_extra={"business_responsible_ids": [1]}, order_type=kind, trade_date=date(2026, 11, 1), actor="pytest",
                          account_snapshot={"game_account": name, "game_type": "王者荣耀"},
                          confirm_repurchase=repurchase)
     buy = None
@@ -247,7 +247,7 @@ def test_inventory_cancel_cannot_predate_current_purchase(seeded_db, submit, kin
 def test_zero_refund_respects_latest_inventory_entry(seeded_db, submit, source):
     """取消入库须核对重开买入、历史明示入库时间及无买入流水的订单业务日，禁止跨期确认亏损。"""
     if source == "no_purchase":
-        order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 11, 5), actor="pytest",
+        order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=date(2026, 11, 5), actor="pytest",
                              account_snapshot={"game_account": "no-purchase"})
     else:
         order, _ = _stock(seeded_db)

@@ -12,7 +12,7 @@ from app.domain.trade_models.order import Order, OrderEvent
 from app.shared.orders.amount_scope import restricted_amount_ids
 from app.shared.orders.order_amounts import order_cashflow_profit_by_order
 from app.shared.orders.order_profit_recognition import recognized_profit_date_expression
-from app.shared.scope import owner_scope_filter
+from app.shared.scope import order_scope_filter
 
 
 @cache
@@ -31,7 +31,7 @@ def recognized_list_order(*, joined_events: bool = False):
 
 def list_profits(db: Session, links: Select, user: CurrentUser) -> dict[int, Decimal | None]:
     stmt = links.where(recognized_list_order()).distinct()
-    scope = owner_scope_filter(Order.owner_id, user, db)
+    scope = order_scope_filter(user, db)
     if scope is not None:
         stmt = stmt.where(scope)
     return profits_for_visible_pairs(db, db.execute(stmt), user)

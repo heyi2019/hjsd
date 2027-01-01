@@ -17,7 +17,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Any
 from app.core.security import CurrentUser
-from app.settings.field_definitions.classification import classification_for_order_type
+from app.domain.order_classification import classification_for_order_type
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.domain.trade_models.order import Order
@@ -55,7 +55,6 @@ def business_pnl_report(
         classification = classification_for_order_type(order_type) or {
             "business_mode": None,
             "business_type": None,
-            "value_added_service": None,
         }
         items.append(
             {

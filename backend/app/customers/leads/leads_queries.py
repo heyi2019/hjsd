@@ -14,7 +14,7 @@ from app.domain.enums import LeadStatus, OrderStatus
 from app.domain.parties import Customer, CustomerLead, OrderCustomerRole
 from app.domain.trade_models.order import Order
 from app.domain.users import User
-from app.shared.scope import owner_scope_filter
+from app.shared.scope import order_scope_filter, owner_scope_filter
 from ..shared.party_fields import apply_created_range
 
 TodoFilter = Literal["ALL", "TODAY", "OVERDUE", "UNASSIGNED", "UNDATED"]
@@ -48,7 +48,7 @@ def list_lead_order_options(session: Session, lead_id: int, user: CurrentUser, k
         stmt = stmt.where(Order.id.in_(
             select(OrderCustomerRole.order_id).where(OrderCustomerRole.customer_id == lead.customer_id)
         ))
-    scope = owner_scope_filter(Order.owner_id, user, session)
+    scope = order_scope_filter(user, session)
     if scope is not None:
         stmt = stmt.where(scope)
     if keyword.strip():

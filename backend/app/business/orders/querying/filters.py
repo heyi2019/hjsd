@@ -5,7 +5,6 @@ from datetime import date
 from decimal import Decimal
 
 from sqlalchemy import Numeric, case, cast, exists, func, or_, select
-from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Session
 
 from app.core.like_pattern import like_contains
@@ -15,7 +14,7 @@ from app.domain.enums import CONSIGNMENT_ORDER_TYPE, IN_STOCK_ORDER_TYPES
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order, OrderEvent
-from app.settings.field_definitions.classification import BUSINESS_CLASSIFICATION
+from app.domain.order_classification import BUSINESS_CLASSIFICATION
 from app.shared.amount_search import amount_keyword
 from app.shared.games.game_references import matching_game_references
 from app.shared.orders.party_search import order_party_keyword_conditions
@@ -68,7 +67,7 @@ def restrict_ledger_rows(stmt, order_type: str | None, status: str | None):
 def order_list_statement(
     *, order_type: str | None, status: str | None,
     trade_date_from: date | None, trade_date_to: date | None,
-    owner_id: int | None, pool_id: int | None, keyword: str | None,
+    pool_id: int | None, keyword: str | None,
     inventory_operator_ids: list[int] | None = None,
     sale_operator_ids: list[int] | None = None,
     business_mode: str | None = None, game_type: str | None = None,
@@ -84,7 +83,7 @@ def order_list_statement(
             value=Order.order_type,
             else_=None,
         )
-        stmt = stmt.where(func.coalesce(mode_by_order_type, Account.business_mode) == business_mode)
+        stmt = stmt.where(mode_by_order_type == business_mode)
     if game_type:
         stmt = stmt.where(
             func.coalesce(Account.game_type, Order.account_snapshot["game_type"].as_string()) == game_type
@@ -92,14 +91,9 @@ def order_list_statement(
     if account_status:
         stmt = stmt.where(Account.status == account_status)
     if inventory_operator_ids:
-        stmt = stmt.where(or_(*(
-            cast(Order.form_extra, JSONB).contains({"business_responsible_ids": [operator_id]})
-            for operator_id in inventory_operator_ids
-        )))
+        stmt = stmt.where(Order.has_any_operator(inventory_operator_ids))
     if sale_operator_ids:
         stmt = stmt.where(latest_sale_operator_matches(sale_operator_ids))
-    if owner_id is not None:
-        stmt = stmt.where(Order.owner_id == owner_id)
     if pool_id is not None:
         stmt = stmt.where(
             or_(

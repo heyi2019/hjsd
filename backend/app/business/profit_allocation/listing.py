@@ -17,12 +17,8 @@ def collect_allocations(session: Session, order: Order) -> list[dict[str, Any]]:
         .where(OrderProfitAllocation.order_id == order.id)
         .order_by(OrderProfitAllocation.id)
     ).all()
-    total = Decimal("0")
-    total_amount = Decimal("0")
     out = []
     for row in rows:
-        total += to_money(row.allocation_rate)
-        total_amount += to_money(row.allocation_amount)
         out.append(
             {
                 "id": row.id,
@@ -34,10 +30,7 @@ def collect_allocations(session: Session, order: Order) -> list[dict[str, Any]]:
                 "allocation_amount": str(to_money(row.allocation_amount)),
             }
         )
-    return [
-        {**item, "total_rate": str(total), "total_amount": str(total_amount)}
-        for item in out
-    ]
+    return out
 
 
 def summarize_allocations_by_type(

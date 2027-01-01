@@ -10,7 +10,7 @@ from app.shared.notification_rules import accepts, audience_filter, rule_for
 from sqlalchemy.orm import Session
 
 from app.core.security import CurrentUser, PERM_INVENTORY_READ, PERM_DEPOSIT_READ, PERM_INSTALLMENT_READ
-from app.domain.enums import InventoryStatus
+from app.domain.enums import AccountStatus
 from app.domain.notifications import Notification
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.deposit_rebate import Deposit
@@ -39,7 +39,7 @@ def resolve_completed_reminders(db: Session, user: CurrentUser, *, sync: Reminde
                             Notification.entity_id.in_([order.order_no for order in confirmed])))
     if rules["auto_read_inventory"]:
         departed = select(cast(Account.id, String)).where(
-            Account.inventory_status == InventoryStatus.OUT_OF_STOCK.value,
+            Account.status != AccountStatus.WAITING.value,
         )
         matches.append(and_(Notification.notification_type == INVENTORY_AGING,
                             Notification.entity_id.in_(departed)))
@@ -93,7 +93,7 @@ def repeat_pending_allocations(db: Session, user: CurrentUser, sync: ReminderSyn
         return 0
     by_number = {item.entity_id: item.message for item in rows}
     candidates = select(Order).where(Order.order_no.in_(by_number))
-    candidates = candidates.where(audience_filter(rule, user, Order.owner_id == user.id))
+    candidates = candidates.where(audience_filter(rule, user, Order.has_any_operator([user.id])))
     pending = matching_allocation_orders(db, candidates, "pending", reminder_config=config)
     return add_numbered_notifications(db, user_id=user.id, notification_type=PROFIT_PENDING,
                                       title="订单分润待配置", entity_type="order",

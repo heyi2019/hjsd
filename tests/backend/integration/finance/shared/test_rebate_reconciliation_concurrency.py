@@ -80,7 +80,8 @@ def test_reconciliation_and_amount_edit_serialize(v1_engine, concurrency_schema_
             session.add(User(username="pytest", display_name="测试", password_hash="unused"))
             session.flush()
             account = create_account(session, game_account="reconciliation-edit-race", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
-            order = create_order(session, order_type="HS", trade_date=day, actor="pytest", account_id=account.id)
+            session.flush()
+            order = create_order(session, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=day, actor="pytest", account_id=account.id)
             if edit_kind == "order":
                 action, _ = post_event(session, order.id, pool_id=1, event_type="BUY", amount="100", occurred_on=day, actor="pytest")
                 rebate_id = None
@@ -184,7 +185,9 @@ def test_concurrent_rebate_edits_keep_record_event_and_flow_consistent(v1_engine
             seed_foundation(session, actor="pytest", include_example_data=True)
             account = create_account(session, game_account="rebate-concurrent", business_mode="SELF",
                                      inventory_type="RECOVERY", actor="pytest")
-            order = create_order(session, order_type="HS", trade_date=day, actor="pytest", account_id=account.id)
+            session.add(User(username="pytest", display_name="测试", password_hash="unused", role="ADMIN"))
+            session.flush()
+            order = create_order(session, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=day, actor="pytest", account_id=account.id)
             rebate = create_rebate(session, pool_id=1, source_order_id=order.id, rebate_type="BUY", amount="100",
                                    collected_on=day, actor="pytest")
             rebate_id, rebate_no = rebate.id, rebate.rebate_no
@@ -388,7 +391,7 @@ def test_finance_edit_checks_version_after_lock(seeded_client, seeded_db, header
     if resource == "rebates":
         account = create_account(seeded_db, game_account="rebate-version", business_mode="SELF",
                                  inventory_type="RECOVERY", actor="pytest")
-        order = create_order(seeded_db, order_type="HS", trade_date=day, actor="pytest", account_id=account.id)
+        order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=day, actor="pytest", account_id=account.id)
         values.update(source_order_id=order.id, rebate_type="BUY", collected_on=day.isoformat())
     elif resource == "cashflows":
         values.update(ledger_type="STUDIO", direction="IN", category="货款", occurred_on=day.isoformat())
@@ -450,10 +453,10 @@ def test_write_rechecks_fresh_order_owner(seeded_db, operation):
     day = date(2026, 11, 1)
     account = create_account(seeded_db, game_account="scope-before-write", business_mode="SELF",
                              inventory_type="RECOVERY", actor="pytest")
-    order = create_order(seeded_db, order_type="HS", trade_date=day, owner_id=1, actor="pytest", account_id=account.id)
+    order = create_order(seeded_db, order_type="HS", trade_date=day, form_extra={"business_responsible_ids": [1]}, actor="pytest", account_id=account.id)
     actor = CurrentUser.build(id=1, username="operator", roles=["OPERATOR"], owner_scope="SELF", pool_ids=frozenset({1}))
-    seeded_db.execute(update(Order).where(Order.id == order.id).values(owner_id=2).execution_options(synchronize_session=False))
-    assert order.owner_id == 1
+    seeded_db.execute(update(Order).where(Order.id == order.id).values(form_extra={"business_responsible_ids": [2]}).execution_options(synchronize_session=False))
+    assert order.business_operator_ids[0] == 1
     common = {"actor": "pytest", "user": actor}
     with pytest.raises(NotFound):
         if operation == "rebate":

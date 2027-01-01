@@ -736,7 +736,7 @@ describe("工资发放", () => {
     vi.mocked(payrollApi.pay).mockResolvedValue({} as never);
     vi.mocked(employeesApi.list).mockResolvedValue([]);
     renderPanel(<PayrollPanel fundsReady pools={[{ id: 1, code: "P1", name: "工资账户", status: "ACTIVE" }]}
-      balances={{ 1: { pool_id: 1, pool_code: "P1", income: "0.00", expense: "0.00", transfer_in: "0.00", transfer_out: "0.00", cash_balance: "0.00", available: "0.00", deposit_held: "0.00" } }} reloadFunds={async () => {}} />, { user: "admin" });
+      balances={{ 1: { pool_id: 1, pool_code: "P1", income: "0.00", expense: "0.00", transfer_in: "0.00", transfer_out: "0.00", available: "0.00", deposit_held: "0.00" } }} reloadFunds={async () => {}} />, { user: "admin" });
     await screen.findByText("小王");
     await user.click(screen.getByRole("button", { name: "登记发放" }));
     const dialog = within(screen.getByRole("dialog", { name: "登记工资发放" }));

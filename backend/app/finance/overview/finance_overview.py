@@ -11,9 +11,8 @@ from app.core.money import to_money
 from app.core.security import CurrentUser
 from app.domain.enums import CashflowSourceType, ReconciliationStatus
 from app.domain.trade_models.cashflow import Cashflow, Reconciliation
-from app.domain.trade_models.order import Order
 from app.shared.orders.order_amounts import business_cashflow_filter
-from app.shared.scope import owner_scope_filter, visible_pool_ids
+from app.shared.scope import order_scope_filter, visible_pool_ids
 from app.shared.business_period import business_period, period_start_day
 
 from .balances import account_totals_query, pool_balance_from_row
@@ -83,7 +82,7 @@ def finance_overview_summary(session: Session, *, user: CurrentUser) -> dict:
     else:
         stmt = _overview_statement(
             permitted_pools, cutoff, start, in_stock_order_ids_query(session, user=user),
-            owner_scope_filter(Order.owner_id, user, session),
+            order_scope_filter(user, session),
         )
     rows = session.execute(stmt).all()
     items = []

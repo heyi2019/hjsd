@@ -146,7 +146,20 @@ class TestDeliverGuards:
     def test_delivery_binding_requirements(self, seeded_db):
         from app.business.shared.form_config.form_field_admin_ops.writes import create_order_form_field
 
+        from app.domain.trade_models.form_config import OrderFormField
+        from app.settings.field_definitions.catalog_seed import seed_catalog
+
         contract = self._settled(seeded_db)
+        seed_catalog(seeded_db, actor="pytest")
+        field = seeded_db.scalar(select(OrderFormField).where(
+            OrderFormField.order_type_code == "INSTDELIVER", OrderFormField.field_key == "note",
+        ))
+        assert field.label == "换绑说明" and not field.required
+        field.label, field.required = "交付核验说明", True
+        seeded_db.flush()
+        with pytest.raises(Validation, match="交付核验说明"):
+            inst_delivery.deliver(seeded_db, contract.id, delivered_on=TODAY, actor="pytest", note="  ",
+                                  form_extra={"note": "不能替代正文"})
         for key, label in (("bound_phone", "换绑手机号"), ("bound_phone_owner", "手机号绑定人")):
             create_order_form_field(seeded_db, order_type_code="INSTDELIVER", field_key=key,
                                     label=label, required=True, actor="pytest")

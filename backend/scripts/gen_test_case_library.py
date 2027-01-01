@@ -64,6 +64,7 @@ from catalog import (  # noqa: E402
     frontend_test_files,
     is_frontend_test,
     load_registry,
+    validate_backend_test_names,
 )
 
 # Playwright 的结构性调用：命中 `test` + `(` 但本身不是用例（见 scan_ts 说明）。
@@ -574,6 +575,7 @@ def _check_published_classifications(cases: list[dict]) -> dict[str, str]:
 
 
 def main() -> None:
+    validate_backend_test_names(Path(REPO))
     os.makedirs(REPORT_DIR, exist_ok=True)
     reg = load_registry()
 

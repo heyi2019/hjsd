@@ -181,7 +181,7 @@ def test_encoding_migration_archives_unconfigured_channel_and_preserves_financia
     game = list_game_types(seeded_db)[0]
     account = create_account(seeded_db, game_account="legacy-unlisted-channel", game_type=game.name,
                              channel_region="旧渠道", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
-    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 1, 1), actor="pytest", account_id=account.id)
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=date(2026, 1, 1), actor="pytest", account_id=account.id)
     order.account_snapshot = {"game_type": game.name, "channel_region": "旧渠道"}
     pool = seeded_db.scalar(select(Pool).where(Pool.code == "pool_01"))
     pool_id = pool.id

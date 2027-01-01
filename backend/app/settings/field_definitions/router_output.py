@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import Any
 
 from app.settings.field_definitions import schemas
-from app.settings.field_definitions.classification import classification_for_order_type
+from app.domain.order_classification import classification_for_order_type
 
 
 def _order_type_output(order_type: Any) -> schemas.OrderTypeOut:
@@ -13,5 +13,4 @@ def _order_type_output(order_type: Any) -> schemas.OrderTypeOut:
     if classification:
         payload.business_mode = classification["business_mode"]
         payload.business_type = classification["business_type"]
-        payload.value_added_service = classification["value_added_service"]
     return payload

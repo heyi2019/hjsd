@@ -8,12 +8,12 @@ from app.business.inventory.stock_scope import in_stock_order_ids_query
 from app.business.inventory.transit_cost import in_transit_cost_query, in_transit_cost_by_order_query
 from app.core.money import to_money
 from app.core.security import CurrentUser
-from app.domain.enums import CashflowSourceType, InstallmentStatus, InventoryStatus
+from app.domain.enums import AccountStatus, CashflowSourceType, InstallmentStatus
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.installment import Installment
 from app.domain.trade_models.order import Order
-from app.shared.scope import owner_scope_filter, visible_pool_ids
+from app.shared.scope import order_scope_filter, visible_pool_ids
 
 
 def _installment_orders_query(
@@ -33,7 +33,7 @@ def _installment_orders_query(
         .outerjoin(Account, Account.id == Order.account_id)
         .where(
             active_contract,
-            Account.inventory_status.is_distinct_from(InventoryStatus.IN_STOCK.value),
+            Account.status.is_distinct_from(AccountStatus.WAITING.value),
             Cashflow.occurred_on <= cutoff,
             Cashflow.source_type != CashflowSourceType.TRANSFER.value,
         )
@@ -59,7 +59,7 @@ def occupied_orders(session: Session, kind: str, *, user: CurrentUser):
         rows = in_transit_cost_by_order_query(pool_ids=pools).where(Cashflow.order_id.in_(stock)).subquery()
         amount = rows.c.cost
     else:
-        rows = _installment_orders_query(pools, date.today(), owner_scope_filter(Order.owner_id, user, session)).subquery()
+        rows = _installment_orders_query(pools, date.today(), order_scope_filter(user, session)).subquery()
         amount = rows.c.occupied
     stmt = (
         select(Order.id.label("order_id"), Order.order_no, amount.label("amount"))

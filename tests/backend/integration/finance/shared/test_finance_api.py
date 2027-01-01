@@ -373,7 +373,7 @@ class TestFinanceApi:
             order_type="HS",
             trade_date=TODAY,
             actor="scoped-finance",
-            owner_id=9,
+            form_extra={"business_responsible_ids": [9]},
             account_id=own_account.id,
         )
         other_account = create_account(
@@ -388,7 +388,7 @@ class TestFinanceApi:
             order_type="HS",
             trade_date=TODAY,
             actor="other",
-            owner_id=8,
+            form_extra={"business_responsible_ids": [8]},
             account_id=other_account.id,
         )
         post_event(
@@ -455,7 +455,7 @@ class TestFinanceApi:
             order_type="HS",
             trade_date=TODAY,
             actor="other",
-            owner_id=8,
+            form_extra={"business_responsible_ids": [8]},
         )
 
         response = seeded_client.post(
@@ -479,14 +479,15 @@ class TestFinanceApi:
     ("/api/reconciliations/page", "pool_id"), ("/api/balance-snapshots", "pool_id"),
     ("/api/orders", "pool_id"), ("/api/cashflows", "order_id"),
     ("/api/cashflows/totals", "order_id"), ("/api/cashflows/export.csv", "order_id"),
-    ("/api/rebates", "source_order_id"), ("/api/orders", "owner_id"),
+    ("/api/rebates", "source_order_id"), ("/api/orders", "inventory_operator_ids"),
 ])
 def test_order_and_owner_filters_reject_invalid_database_ids(seeded_client, headers, path, field):
     """账户、订单与负责人筛选拒绝零、负数和越界编号，并指出具体字段。"""
     for value in (0, -1, 2147483648):
         response = seeded_client.get(path, headers=headers, params={field: value})
         assert response.status_code == 422, (value, response.text)
-        assert {e["field"] for e in response.json()["details"]["errors"]} == {field}, (value, response.text)
+        expected = f"{field}.0" if field == "inventory_operator_ids" else field
+        assert {e["field"] for e in response.json()["details"]["errors"]} == {expected}, (value, response.text)
 
 
 @pytest.mark.parametrize("endpoint", ["transfers", "deposits", "returns", "losses"])
@@ -539,8 +540,8 @@ def test_current_pool_and_reconciliation_share_cutoff(seeded_client, seeded_db, 
     for day, amount in [(today, "20"), (tomorrow, "500")]:
         create_cashflow(seeded_db, pool_id=1, occurred_on=day, direction="IN", category="OTHER", amount=amount, actor="pytest")
     overview = seeded_client.get("/api/finance/overview", headers=headers).json()
-    assert pool_balance(seeded_db, 1)["cash_balance"] == 20
-    assert Decimal(next(row["cash_balance"] for row in overview["items"] if row["pool_id"] == 1)) == 20
+    assert pool_balance(seeded_db, 1)["available"] == 20
+    assert Decimal(next(row["available"] for row in overview["items"] if row["pool_id"] == 1)) == 20
     for day, expected in [(today, 20), (tomorrow, 520)]:
         preview = seeded_client.get("/api/reconciliations/preview", params={"pool_id": 1, "reconciled_on": day}, headers=headers)
         assert Decimal(preview.json()["system_balance"]) == expected

@@ -10,7 +10,7 @@ from app.shared.orders.profit_allocation import allocation_block_reason
 from app.shared.orders.order_extra_values import merged_order_extra_values
 from app.business.shared.cancellation.installment_cancellation import installment_cancel_block_reason
 from app.business.shared.order_detail.timestamps import sale_timestamp
-from app.settings.field_definitions.classification import classification_for_order_type
+from app.domain.order_classification import classification_for_order_type
 from app.shared.orders.installment_overdue import installment_display_status
 from sqlalchemy.orm import Session
 
@@ -68,7 +68,6 @@ def _order_summary(order: Order, batch: ListBatch, *, show_installment: bool) ->
         order.status, contract.status if contract else None,
         final_with_profit=bool(cancellation_day and batch.basis.profits.get(order.id)),
     )
-    latest = events[0] if events else None
     sale_event = latest_sale_event(order.order_type, events)
     sale_at = (
         sale_timestamp(sale_event)
@@ -86,13 +85,11 @@ def _order_summary(order: Order, batch: ListBatch, *, show_installment: bool) ->
         "order_type": order.order_type,
         "business_mode": classification.get("business_mode"),
         "business_type": classification.get("business_type"),
-        "value_added_service": classification.get("value_added_service"),
         "trade_date": order.trade_date,
         "profit_rule_id": profit_rules[order.id].id if order.id in profit_rules else None,
         "profit_rule": profit_rules[order.id].rule_type if order.id in profit_rules else None,
         "account_id": order.account_id,
         "status": order.status,
-        "owner_id": order.owner_id,
         "note": order.note,
         "extra_values": extra_values,
         "option_label_snapshot": option_snapshot or None,
@@ -104,20 +101,16 @@ def _order_summary(order: Order, batch: ListBatch, *, show_installment: bool) ->
         "account_game_type_label": snapshot.get("game_type_label") if not account or not account.game_type or account.game_type == snapshot.get("game_type") else None,
         "account_game_account": (account.game_account if account else None) or snapshot.get("game_account"),
         "account_channel_region": (account.channel_region if account else None) or snapshot.get("channel_region"),
-        "account_channel_region_label": snapshot.get("channel_region_label") if not account or not account.channel_region or account.channel_region == snapshot.get("channel_region") else None,
-        "account_business_mode": account.business_mode if account else None,
+        "account_business_mode": classification.get("business_mode") if account else None,
         "account_status": account.status if account else None,
         "customers": batch.customers_by_order.get(order.id, []),
         "counterparties": batch.counterparties_by_order.get(order.id, []),
         "supplier_linked": order.id in batch.supplier_names if order.order_type == "TH" else None,
         "supplier_name": batch.supplier_names.get(order.id) if order.order_type == "TH" else None,
         "party_name": party[0] if party else None,
-        "party_type": party[5] if party else None,
-        "party_role": party[1] if party else None,
-        "party_source": party[2] if party else None,
+        "party_type": party[2] if party else None,
+        "party_source": party[1] if party else None,
         "party_source_label": batch.source_labels.get(order.id),
-        "party_created_by": party[3] if party else None,
-        "party_created_at": party[4] if party else None,
         "inventory_entry_at": inventory_entry_at,
         "business_operator": business_operator,
         "inventory_operator": business_operator if account else None,
@@ -134,14 +127,8 @@ def _order_summary(order: Order, batch: ListBatch, *, show_installment: bool) ->
         "cancellation_profit_date": cancellation_day if order.id not in batch.restricted and (
             contract is None or contract.status in {"CANCELLED", "SETTLED", "DELIVERED", "CLOSED"}
         ) else None,
-        "system_offsale_profit_date": batch.recognition_dates.get(order.id) if order.status == "CANCELLED" else None,
         "consignment_profit_recognition_date": batch.recognition_dates.get(order.id),
-        "last_event_type": latest.event_type if latest else None,
-        "last_event_amount": latest.amount if latest and order.id not in batch.restricted else None,
-        "last_event_on": latest.occurred_on if latest else None,
-        "installment_principal": installment.principal if installment else None,
         "installment_paid": installment.paid_amount if installment else None,
-        "installment_periods": installment.periods if installment else None,
         "installment_status": installment.status if installment else None,
         "installment_cancel_block_reason": installment_cancel_block_reason(
             order.status, installment.status if installment else None, installment.inst_no if installment else None,

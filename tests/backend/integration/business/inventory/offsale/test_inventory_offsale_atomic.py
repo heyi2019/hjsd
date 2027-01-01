@@ -42,6 +42,9 @@ def committed_offsale_client(v1_engine, app):
         Base.metadata.create_all(engine)
         with Session(engine, autoflush=False) as session:
             seed_foundation(session, actor="pytest", include_example_data=True)
+            from app.domain.users import User
+            session.add(User(id=1, username="pytest", display_name="测试", password_hash="test", role="ADMIN"))
+            session.flush()
             session.commit()
 
         def request_db():
@@ -67,7 +70,7 @@ def committed_offsale_client(v1_engine, app):
 def test_inventory_offsale_concurrent_retries_commit_once(committed_offsale_client, headers):
     client, engine = committed_offsale_client
     with Session(engine) as session:
-        order = create_order(session, order_type="DG", trade_date=date(2026, 11, 1), actor="pytest", account_snapshot={"game_account": "concurrent-offsale"})
+        order = create_order(session, form_extra={"business_responsible_ids": [1]}, order_type="DG", trade_date=date(2026, 11, 1), actor="pytest", account_snapshot={"game_account": "concurrent-offsale"})
         register_consignment(session, order.id, occurred_on=date(2026, 11, 1), actor="pytest", form_extra={"consignment_platforms": ["测试平台"]})
         order_id = order.id
         session.commit()
@@ -98,7 +101,7 @@ def test_inventory_offsale_failure_rolls_back_idempotency_and_allows_retry(commi
 
     client, engine = committed_offsale_client
     with Session(engine) as session:
-        order = create_order(session, order_type="HS", trade_date=date(2026, 11, 1), actor="pytest", account_snapshot={"game_account": "rollback-offsale"})
+        order = create_order(session, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=date(2026, 11, 1), actor="pytest", account_snapshot={"game_account": "rollback-offsale"})
         order_id, account_id = order.id, order.account_id
         session.commit()
     payload = {"reason": "取消交易", "amount": "0", "occurred_on": "2026-11-02", "unlisted_at": "2026-11-02T12:00"}
@@ -120,7 +123,7 @@ def test_inventory_offsale_failure_rolls_back_idempotency_and_allows_retry(commi
 
 @pytest.mark.parametrize(("order_type", "amount"), [("HS", "0"), ("HS", "30"), ("DG", None)])
 def test_inventory_offsale_idempotent_retry_and_conflicting_payload(seeded_db, seeded_client, headers, order_type, amount):
-    order = create_order(seeded_db, order_type=order_type, trade_date=date(2026, 11, 1),
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type=order_type, trade_date=date(2026, 11, 1),
                          actor="pytest", account_snapshot={"game_account": f"retry-{order_type}"})
     buy = None
     if amount == "30":
@@ -165,7 +168,7 @@ def _conditional_receipt(seeded_db, scope, dependency):
 
 
 def test_active_platforms_are_server_derived_and_legacy_whitespace_is_consistent(seeded_db, seeded_client, headers):
-    order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 11, 1),
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="DG", trade_date=date(2026, 11, 1),
                          actor="pytest", account_snapshot={"game_account": "server-listing-state"})
     first, _ = register_consignment(seeded_db, order.id, occurred_on=date(2026, 11, 1), actor="pytest",
                                     form_extra={"consignment_platforms": ["平台甲", "平台乙"], "consignment_price": "120"})
@@ -197,7 +200,7 @@ def test_active_platforms_are_server_derived_and_legacy_whitespace_is_consistent
 
 
 def test_financial_reversal_does_not_become_unlisting_time(seeded_db, seeded_client, headers):
-    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 11, 1), actor="pytest",
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=date(2026, 11, 1), actor="pytest",
                          account_snapshot={"game_account": "reversal-not-unlisting"})
     buy, _ = post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount="100", occurred_on=date(2026, 11, 1), actor="pytest")
     post_event(seeded_db, order.id, event_type="CANCEL", amount="20", occurred_on=date(2026, 11, 2),
@@ -210,7 +213,7 @@ def test_financial_reversal_does_not_become_unlisting_time(seeded_db, seeded_cli
 
 @pytest.mark.parametrize("order_type", ["HS", "DG"])
 def test_inventory_offsale_without_platform_listing_keeps_unlisted_time(seeded_db, seeded_client, headers, order_type):
-    order = create_order(seeded_db, order_type=order_type, trade_date=date(2026, 11, 1), actor="pytest",
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type=order_type, trade_date=date(2026, 11, 1), actor="pytest",
                          account_snapshot={"game_account": f"no-listing-{order_type}"})
     seeded_db.commit()
     payload = {"reason": "取消", "occurred_on": "2026-11-02", "unlisted_at": "2026-11-02T12:00"}
@@ -232,7 +235,7 @@ def test_historical_system_unlisting_has_consistent_execution_and_export_platfor
     from io import BytesIO
     from openpyxl import load_workbook
 
-    order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 11, 1), actor="pytest",
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="DG", trade_date=date(2026, 11, 1), actor="pytest",
                          account_snapshot={"game_account": "historical-system-unlist"})
     listing, _ = register_consignment(seeded_db, order.id, occurred_on=date(2026, 11, 1), actor="pytest",
                                       form_extra={"consignment_platforms": ["平台甲"]})
@@ -329,7 +332,7 @@ def test_editing_consignment_keeps_platform_name_snapshots_in_sync(seeded_db, se
 
 @pytest.mark.parametrize("dependency", ["platform_ids", "operator_user_ids"])
 def test_consignment_conditions_use_selected_platform_and_operators(seeded_db, seeded_client, headers, dependency):
-    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 11, 1),
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=date(2026, 11, 1),
                          actor="pytest", account_snapshot={"game_account": f"consignment-condition-{dependency}"})
     _conditional_receipt(seeded_db, "CONSIGN", dependency)
     seeded_db.commit()
@@ -351,7 +354,7 @@ def test_consignment_conditions_use_selected_platform_and_operators(seeded_db, s
     ("HS", "30", "amount"), ("DG", None, "listing_id"),
 ])
 def test_inventory_cancellation_conditions_use_parent_form_values(seeded_db, seeded_client, headers, order_type, amount, dependency):
-    order = create_order(seeded_db, order_type=order_type, trade_date=date(2026, 11, 1),
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type=order_type, trade_date=date(2026, 11, 1),
                          actor="pytest", account_snapshot={"game_account": f"condition-{order_type}-{amount}"})
     buy = None
     if order_type != "DG":
@@ -380,7 +383,7 @@ def test_inventory_cancellation_conditions_use_parent_form_values(seeded_db, see
 
 
 def test_plain_order_cancellation_conditions_use_reason(seeded_db, seeded_client, headers):
-    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 11, 1),
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=date(2026, 11, 1),
                          actor="pytest", account_snapshot={"game_account": "plain-conditional-cancel"})
     _conditional_receipt(seeded_db, "ORDERCANC", "reason")
     seeded_db.commit()
@@ -393,7 +396,7 @@ def test_plain_order_cancellation_conditions_use_reason(seeded_db, seeded_client
 
 
 def test_inventory_refund_records_selected_operators(seeded_db, seeded_client, headers):
-    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 11, 1),
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=date(2026, 11, 1),
                          actor="pytest", account_snapshot={"game_account": "refund-operators"})
     buy, _ = post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount="100",
                         occurred_on=date(2026, 11, 1), actor="pytest")
@@ -413,7 +416,7 @@ def test_inventory_refund_records_selected_operators(seeded_db, seeded_client, h
     (False, "reason"), (False, "refund_amount"), (True, "amount"), (True, "cancel_amount"),
 ])
 def test_cancel_event_conditions_use_reason_and_amount(seeded_db, seeded_client, headers, is_sale, dependency):
-    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 11, 1),
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=date(2026, 11, 1),
                          actor="pytest", account_snapshot={"game_account": f"conditional-event-{is_sale}"})
     buy, _ = post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount="100", occurred_on=date(2026, 11, 1), actor="pytest")
     source = buy
@@ -434,7 +437,7 @@ def test_cancel_event_conditions_use_reason_and_amount(seeded_db, seeded_client,
 
 @pytest.mark.parametrize("dependency", ["reason", "listing_id", "unlisted_at"])
 def test_platform_unlist_conditions_use_original_form_values(seeded_db, seeded_client, headers, dependency):
-    order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 11, 1),
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="DG", trade_date=date(2026, 11, 1),
                          actor="pytest", account_snapshot={"game_account": f"platform-condition-{dependency}"})
     listing, _ = register_consignment(seeded_db, order.id, occurred_on=date(2026, 11, 1), actor="pytest",
                                       form_extra={"consignment_platforms": ["测试平台"]})
@@ -457,7 +460,7 @@ def test_platform_unlist_conditions_use_original_form_values(seeded_db, seeded_c
     ("DG", None, "INVOID", "INVREFUND"),
 ])
 def test_offsale_uses_its_own_custom_fields(seeded_db, seeded_client, headers, order_type, amount, scope, other_scope):
-    order = create_order(seeded_db, order_type=order_type, trade_date=date(2026, 11, 1),
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type=order_type, trade_date=date(2026, 11, 1),
                          actor="pytest", account_snapshot={"game_account": f"fields-{order_type}-{amount}"})
     buy = None
     if order_type == "HS":
@@ -485,7 +488,7 @@ def test_offsale_uses_its_own_custom_fields(seeded_db, seeded_client, headers, o
 
 
 def test_sale_cancel_event_cannot_change_field_scope(seeded_db, seeded_client, headers):
-    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 11, 1),
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=date(2026, 11, 1),
                          actor="pytest", account_snapshot={"game_account": "cancel-sale-fields"})
     post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount="100", occurred_on=date(2026, 11, 1), actor="pytest")
     sale, _ = post_event(seeded_db, order.id, pool_id=1, event_type="SELL", sale_mode="FULL", amount="200",
@@ -509,7 +512,7 @@ def test_sale_cancel_event_cannot_change_field_scope(seeded_db, seeded_client, h
 
 
 def test_consignment_event_cannot_change_field_scope(seeded_db, seeded_client, headers):
-    order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 11, 1),
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="DG", trade_date=date(2026, 11, 1),
                          actor="pytest", account_snapshot={"game_account": "consignment-fields"})
     create_order_form_field(seeded_db, order_type_code="CONSIGN", field_key="receipt",
                             label="上架凭据", required=True, actor="pytest")
@@ -528,20 +531,14 @@ def test_consignment_event_cannot_change_field_scope(seeded_db, seeded_client, h
     assert done.json()["event"]["form_extra"]["receipt"] == "凭据A"
 
 
-@pytest.mark.parametrize("invalid", ["sold", "out_of_stock", "wrong_inventory_type"])
+@pytest.mark.parametrize("invalid", ["SOLD", "VOID"])
 def test_active_consignment_offsale_rejects_invalid_inventory_state(seeded_db, seeded_client, headers, invalid):
-    order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 11, 1), actor="pytest",
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="DG", trade_date=date(2026, 11, 1), actor="pytest",
                          account_snapshot={"game_account": f"invalid-active-inventory-{invalid}"})
     register_consignment(seeded_db, order.id, occurred_on=date(2026, 11, 1), actor="pytest",
                          form_extra={"consignment_platforms": ["测试平台"]})
     account = seeded_db.get(Account, order.account_id)
-    if invalid == "sold":
-        account.status = "SOLD"
-    elif invalid == "out_of_stock":
-        account.inventory_status = "OUT_OF_STOCK"
-    else:
-        account.business_mode = "SELF"
-        account.inventory_type = "RECOVERY"
+    account.status = invalid
     seeded_db.commit()
     state_before = (order.status, account.status, account.inventory_status, account.inventory_type)
     event_ids = seeded_db.scalars(select(OrderEvent.id).where(OrderEvent.order_id == order.id)).all()
@@ -571,7 +568,7 @@ def test_fully_refunded_consignment_can_exit_inventory_without_changing_finance(
     from app.domain.foundation import AuditLog
     from app.shared.orders.order_amounts import order_cashflow_profit
 
-    order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 11, 1), actor="pytest",
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="DG", trade_date=date(2026, 11, 1), actor="pytest",
                          account_snapshot={"game_account": f"refunded-offsale-{uuid4().hex}"})
     if with_listing:
         register_consignment(seeded_db, order.id, occurred_on=date(2026, 11, 1), actor="pytest",
@@ -615,7 +612,7 @@ def test_consignment_offsale_preserves_net_income_after_sale_refund(seeded_db, s
     from app.operations.reports.profit import order_profit_detail
     from app.shared.orders.order_amounts import order_cashflow_profit
 
-    order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 11, 1), actor="pytest",
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="DG", trade_date=date(2026, 11, 1), actor="pytest",
                          account_snapshot={"game_account": f"finalized-sale-{refund_amount}"})
     sale, _ = post_event(seeded_db, order.id, pool_id=1, event_type="SELL", sale_mode="FULL", amount="1600",
                          occurred_on=date(2026, 11, 1), actor="pytest")
@@ -664,14 +661,16 @@ def test_consignment_offsale_preserves_net_income_after_sale_refund(seeded_db, s
     assert [(row["order_id"], row["net_profit"]) for row in rows] == [(order.id, expected_profit)]
     listed = seeded_client.get("/api/orders", params={"keyword": order.order_no}, headers=headers)
     assert listed.status_code == 200, listed.text
-    assert listed.json()["items"][0]["system_offsale_profit_date"] == "2026-12-03"
+    item = listed.json()["items"][0]
+    assert item["consignment_profit_recognition_date"] == "2026-12-03"
+    assert "system_offsale_profit_date" not in item and "account_channel_region_label" not in item
 
 
 def test_sale_refund_is_not_labeled_as_system_offsale_in_detail_or_export(seeded_db, seeded_client, headers):
     from io import BytesIO
     from openpyxl import load_workbook
 
-    order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 11, 1), actor="pytest",
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="DG", trade_date=date(2026, 11, 1), actor="pytest",
                          account_snapshot={"game_account": "sale-refund-distinct-from-system-offsale"})
     sale, _ = post_event(seeded_db, order.id, pool_id=1, event_type="SELL", sale_mode="FULL", amount="1600",
                          occurred_on=date(2026, 11, 1), actor="pytest")
@@ -704,7 +703,7 @@ def test_sale_refund_is_not_labeled_as_system_offsale_in_detail_or_export(seeded
 
 @pytest.mark.parametrize("case", ["partial", "wrong_refund_flow", "missing_refund_flow", "new_unrefunded_sale", "account_sold"])
 def test_refunded_consignment_offsale_rejects_unsettled_or_inconsistent_history(seeded_db, case):
-    order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 11, 1), actor="pytest",
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="DG", trade_date=date(2026, 11, 1), actor="pytest",
                          account_snapshot={"game_account": f"bad-refund-{case}"})
     sale, _ = post_event(seeded_db, order.id, pool_id=1, event_type="SELL", sale_mode="FULL", amount="1600",
                          occurred_on=date(2026, 11, 1), actor="pytest")
@@ -736,7 +735,7 @@ def test_refunded_consignment_offsale_rejects_unsettled_or_inconsistent_history(
 @pytest.mark.parametrize("case", ["unconfirmed_partial", "wrong_refund_flow", "missing_refund_flow", "new_unrefunded_sale", "invalid_inventory_status"])
 def test_cancelled_consignment_offsale_rejects_inconsistent_sale_history(seeded_db, seeded_client, headers, case):
     """历史已取消订单不能绕过售出、退款和资金凭证核对。"""
-    order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 11, 1), actor="pytest",
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="DG", trade_date=date(2026, 11, 1), actor="pytest",
                          account_snapshot={"game_account": f"cancelled-bad-sale-{case}"})
     register_consignment(seeded_db, order.id, occurred_on=date(2026, 11, 1), actor="pytest",
                          form_extra={"consignment_platforms": ["测试平台"]})
@@ -757,7 +756,7 @@ def test_cancelled_consignment_offsale_rejects_inconsistent_sale_history(seeded_
     order.status = "CANCELLED"
     account.status = "WAITING"
     if case == "invalid_inventory_status":
-        account.inventory_status = "OUT_OF_STOCK"
+        account.status = "SOLD"
     seeded_db.commit()
     original_events = seeded_db.scalars(select(OrderEvent.id).where(OrderEvent.order_id == order.id).order_by(OrderEvent.id)).all()
     original_flows = seeded_db.execute(select(Cashflow.id, Cashflow.direction, Cashflow.amount)
@@ -770,7 +769,7 @@ def test_cancelled_consignment_offsale_rejects_inconsistent_sale_history(seeded_
     seeded_db.refresh(order)
     seeded_db.refresh(account)
     inventory_status = "OUT_OF_STOCK" if case == "invalid_inventory_status" else "IN_STOCK"
-    assert (order.status, account.status, account.inventory_status) == ("CANCELLED", "WAITING", inventory_status)
+    assert (order.status, account.status, account.inventory_status) == ("CANCELLED", "SOLD" if case == "invalid_inventory_status" else "WAITING", inventory_status)
     assert seeded_db.scalars(select(OrderEvent.id).where(OrderEvent.order_id == order.id).order_by(OrderEvent.id)).all() == original_events
     assert seeded_db.execute(select(Cashflow.id, Cashflow.direction, Cashflow.amount)
                              .where(Cashflow.order_id == order.id).order_by(Cashflow.id)).all() == original_flows
@@ -787,7 +786,7 @@ def test_cancelled_consignment_offsale_accepts_valid_returned_sale_history(
     from app.operations.reports.profit import order_profit_detail
     from app.shared.orders.order_amounts import order_cashflow_profit
 
-    order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 11, 1), actor="pytest",
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="DG", trade_date=date(2026, 11, 1), actor="pytest",
                          account_snapshot={"game_account": f"cancelled-valid-sale-{refund}"})
     sale, _ = post_event(seeded_db, order.id, pool_id=1, event_type="SELL", sale_mode="FULL", amount="1600",
                          occurred_on=date(2026, 11, 1), actor="pytest")
@@ -835,7 +834,7 @@ def test_system_offsale_retires_cancelled_consignment_inventory(seeded_db, has_l
     from app.finance.cashflow.writes.create import create_cashflow
     from app.operations.reports.profit import order_profit_detail
 
-    order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 11, 1),
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="DG", trade_date=date(2026, 11, 1),
         actor="pytest", account_snapshot={"game_account": f"cancelled-stock-{has_listing}"})
     if has_listing:
         register_consignment(seeded_db, order.id, occurred_on=date(2026, 11, 1), actor="pytest",
@@ -871,7 +870,7 @@ def test_system_offsale_retires_cancelled_consignment_inventory(seeded_db, has_l
 
 
 def test_system_offsale_ignores_unposted_platform_unlisting(seeded_db):
-    order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 11, 1),
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="DG", trade_date=date(2026, 11, 1),
         actor="pytest", account_snapshot={"game_account": "unposted-unlist"})
     listing, _ = register_consignment(seeded_db, order.id, occurred_on=date(2026, 11, 1), actor="pytest",
         form_extra={"consignment_platforms": ["测试平台"]})
@@ -890,7 +889,7 @@ def test_system_offsale_ignores_unposted_platform_unlisting(seeded_db):
 
 
 def test_system_offsale_ignores_unposted_platform_listing(seeded_db):
-    order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 11, 1),
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="DG", trade_date=date(2026, 11, 1),
         actor="pytest", account_snapshot={"game_account": "unposted-listing"})
     listing, _ = register_consignment(seeded_db, order.id, occurred_on=date(2026, 11, 1), actor="pytest",
         form_extra={"consignment_platforms": ["测试平台"]})
@@ -908,7 +907,7 @@ def test_system_offsale_ignores_unposted_platform_listing(seeded_db):
 
 
 def test_system_offsale_does_not_repeat_whitespace_platform_unlisting(seeded_db):
-    order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 11, 1),
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="DG", trade_date=date(2026, 11, 1),
         actor="pytest", account_snapshot={"game_account": "whitespace-offsale", "game_type": "王者荣耀"})
     listing, _ = register_consignment(seeded_db, order.id, occurred_on=date(2026, 11, 1), actor="pytest",
         form_extra={"consignment_platforms": [" 测试平台 "]})
@@ -928,7 +927,7 @@ def test_system_offsale_does_not_repeat_whitespace_platform_unlisting(seeded_db)
 
 
 def test_other_platform_unlisting_does_not_hide_remaining_platform(seeded_db):
-    order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 11, 1),
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="DG", trade_date=date(2026, 11, 1),
         actor="pytest", account_snapshot={"game_account": "renamed-platform", "game_type": "王者荣耀"})
     listing, _ = register_consignment(seeded_db, order.id, occurred_on=date(2026, 11, 1), actor="pytest",
         form_extra={"consignment_platforms": ["旧平台"]})
@@ -943,7 +942,7 @@ def test_other_platform_unlisting_does_not_hide_remaining_platform(seeded_db):
 
 
 def test_recovery_offsale_rolls_back_unlisting_when_refund_invalid(seeded_db):
-    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 11, 1),
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=date(2026, 11, 1),
         actor="pytest", account_snapshot={"game_account": "atomic-recovery", "game_type": "王者荣耀"})
     buy, _ = post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount="100", occurred_on=date(2026, 11, 1), actor="pytest")
     register_consignment(seeded_db, order.id, occurred_on=date(2026, 11, 1), actor="pytest",
@@ -964,7 +963,7 @@ def test_recovery_offsale_rolls_back_unlisting_when_refund_invalid(seeded_db):
 def test_recovery_cancellation_with_buy_refund_exits_inventory(seeded_db, refund, cost, profit):
     from app.business.orders.router_outputs.list_payload import order_list_payload
     from app.shared.orders.order_amounts import order_cashflow_profit_by_order
-    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 11, 1), actor="pytest", account_snapshot={"game_account": "partial-cancel", "game_type": "王者荣耀"})
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=date(2026, 11, 1), actor="pytest", account_snapshot={"game_account": "partial-cancel", "game_type": "王者荣耀"})
     buy, _ = post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount="100", occurred_on=date(2026, 11, 1), actor="pytest")
     seeded_db.add_all([
         Cashflow(flow_no="CF-CANCEL-OTHER-IN", pool_id=buy.pool_id, occurred_on=date(2026, 11, 1), direction="IN", category="OTHER", amount=40, order_id=order.id, created_by="pytest", updated_by="pytest"),
@@ -992,7 +991,7 @@ def test_recovery_cancellation_with_buy_refund_exits_inventory(seeded_db, refund
 @pytest.mark.parametrize("has_buy", [False, True])
 def test_unsold_cancellation_without_refund_keeps_existing_finance(seeded_db, has_buy):
     from app.shared.orders.order_amounts import order_cashflow_profit_by_order
-    order = create_order(seeded_db, order_type="TH", trade_date=date(2026, 11, 1), actor="pytest", account_snapshot={"game_account": f"zero-cancel-{has_buy}", "game_type": "王者荣耀"})
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="TH", trade_date=date(2026, 11, 1), actor="pytest", account_snapshot={"game_account": f"zero-cancel-{has_buy}", "game_type": "王者荣耀"})
     if has_buy:
         post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount="100", occurred_on=date(2026, 11, 1), actor="pytest")
     payload = InventoryOffsaleIn(reason="取消交易", occurred_on=date(2026, 11, 2), unlisted_at="2026-11-02T12:00", amount="0")
@@ -1007,7 +1006,7 @@ def test_unsold_cancellation_without_refund_keeps_existing_finance(seeded_db, ha
 
 
 def test_http_failure_rolls_back_and_retry_succeeds(seeded_db, seeded_client, headers, monkeypatch):
-    order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 11, 1),
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="DG", trade_date=date(2026, 11, 1),
         actor="pytest", account_snapshot={"game_account": "atomic-http", "game_type": "王者荣耀"})
     register_consignment(seeded_db, order.id, occurred_on=date(2026, 11, 1), actor="pytest",
         form_extra={"consignment_platforms": ["测试平台"]})
@@ -1046,7 +1045,7 @@ def test_http_failure_rolls_back_and_retry_succeeds(seeded_db, seeded_client, he
 
 @pytest.mark.parametrize("timestamp", ["无效时间", "2026-11-03T12:00", "2026-11-02T12:00+08:00"])
 def test_http_rejects_invalid_offsale_timestamp(seeded_db, seeded_client, headers, timestamp):
-    order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 11, 1),
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="DG", trade_date=date(2026, 11, 1),
         actor="pytest", account_snapshot={"game_account": "invalid-offsale-time", "game_type": "王者荣耀"})
     response = seeded_client.post(f"/api/orders/{order.id}/inventory-offsale", headers={**headers, "Idempotency-Key": uuid4().hex},
         json={"reason": "结束代挂", "occurred_on": "2026-11-02", "unlisted_at": timestamp})
@@ -1055,7 +1054,7 @@ def test_http_rejects_invalid_offsale_timestamp(seeded_db, seeded_client, header
 
 
 def test_http_requires_order_update_permission(seeded_db, seeded_client):
-    order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 11, 1),
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="DG", trade_date=date(2026, 11, 1),
         actor="pytest", account_snapshot={"game_account": "off-sale-no-permission", "game_type": "王者荣耀"})
     response = seeded_client.post(f"/api/orders/{order.id}/inventory-offsale",
         headers={**{"X-Dev-User": "finance"}, "Idempotency-Key": uuid4().hex}, json={"reason": "结束代挂", "occurred_on": "2026-11-02", "unlisted_at": "2026-11-02T12:00"})

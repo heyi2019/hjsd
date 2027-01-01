@@ -65,6 +65,42 @@ CUSTOMER_API_FILES = {
     "frontend/src/shared/api/partyRequests.ts": (*TRADE_SPECS, ORDER_IMPORT),
     "frontend/src/shared/api/leads.api.ts": ORDER_SPECS,
 }
+
+# 已核对的通知调用方。导入规格不读取工作台通知，也不调用消息规则。
+NOTIFICATION_SOURCES = {
+    'frontend/src/shared/api/notifications.api.ts': (*ORDER_SPECS, SMOKE_SPEC, TRANSFER, *AUTH_SPECS),
+    'backend/app/shared/notification_rules.py': (*TRADE_SPECS, *AUTH_SPECS, SMOKE_SPEC),
+}
+INBOX_SPECS = (SMOKE_SPEC, TRANSFER, *AUTH_SPECS)
+for _name in ('pagination', 'preferences', 'query', 'router', 'schemas'):
+    NOTIFICATION_SOURCES[f'backend/app/workbench/notifications/{_name}.py'] = INBOX_SPECS
+NOTIFICATION_SOURCES['frontend/H5/settings/config_center/business_rules/H5Reminders.css'] = (SMOKE_SPEC, *AUTH_SPECS)
+
+
+@lru_cache(maxsize=2)
+def notification_consumers_known():
+    """A new direct caller outside the reviewed business chains restores the full E2E scope."""
+    checked = (
+        ('backend/app/', '.py', 'notification_rules',
+         ('backend/app/workbench/notifications/', 'backend/app/business/profit_allocation/',
+          'backend/app/finance/reconciliation/', 'backend/app/shared/reminder_config.py')),
+        ('frontend/', ('.ts', '.tsx'), 'notifications.api',
+         ('frontend/src/workbench/', 'frontend/src/business/profit_allocation/')),
+    )
+    try:
+        for directory, suffix, needle, allowed in checked:
+            for source in (ROOT / directory).rglob('*'):
+                if source.suffix not in (suffix if isinstance(suffix, tuple) else (suffix,)) or source.is_symlink():
+                    continue
+                path = source.relative_to(ROOT).as_posix()
+                if path in ('backend/app/shared/notification_rules.py',
+                            'frontend/src/shared/api/notifications.api.ts'):
+                    continue
+                if needle in source.read_text() and not path.startswith(allowed):
+                    return False
+    except (OSError, UnicodeError):
+        return False
+    return True
 SOURCE_PREFIXES = (
     # 首个匹配项生效，子目录排在所属目录之前。
     ("backend/app/business/installments/", FINANCE_SPECS),
@@ -119,13 +155,14 @@ SOURCE_PREFIXES = (
     ("frontend/src/settings/auth/", AUTH_SPECS),
     ("frontend/src/settings/business_dictionary/", CORE_SPECS),
     ("frontend/src/settings/configCatalog", (ORDER_IMPORT, SMOKE_SPEC)),
+    ("frontend/src/settings/config_center/business_rules/reminders/", (SMOKE_SPEC, *AUTH_SPECS)),
     ("frontend/src/settings/config_center/", CORE_SPECS),
     ("frontend/src/settings/imports/", IMPORT_SPECS),
     ("frontend/src/settings/lists/", CORE_SPECS),
     ("frontend/src/settings/panels/", (ORDER_IMPORT, SMOKE_SPEC)),
     ("frontend/src/settings/shared/OptionDictionarySection", CORE_SPECS),
     ("frontend/src/settings/users/", AUTH_SPECS),
-    ("frontend/src/workbench/notifications/", CORE_SPECS),
+    ("frontend/src/workbench/notifications/", INBOX_SPECS),
     ("frontend/src/workbench/preferences/", (SMOKE_SPEC, TRANSFER)),
     ("frontend/src/workbench/ai_finder/", (SMOKE_SPEC, TRANSFER)),
     ("frontend/src/workbench/quick-access/", (SMOKE_SPEC, TRANSFER)),
@@ -344,7 +381,8 @@ def preview_specs(training):
     return previews
 
 
-def select(paths: list[str], full: bool, *, legacy=False, training=True) -> tuple[str, list[str]]:
+def select(paths: list[str], full: bool, *, legacy=False, training=True,
+           legacy_notifications=False) -> tuple[str, list[str]]:
     if full:
         return "all", []
     selected: list[str] = []
@@ -352,7 +390,14 @@ def select(paths: list[str], full: bool, *, legacy=False, training=True) -> tupl
         parts = PurePosixPath(path).parts
         if not path or path.startswith("/") or ".." in parts or any(ch in path for ch in "\r\n\x00"):
             return "all", []
-        if not legacy and path in preview_specs(training):
+        if legacy_notifications and path.startswith(('frontend/src/workbench/notifications/',
+                                                     'frontend/src/settings/config_center/business_rules/reminders/')):
+            specs = CORE_SPECS
+        elif not (legacy or legacy_notifications) and path in NOTIFICATION_SOURCES:
+            if not notification_consumers_known():
+                return "all", []
+            specs = NOTIFICATION_SOURCES[path]
+        elif not legacy and path in preview_specs(training):
             specs = preview_specs(training)[path]
         elif path in SHARED or (path.startswith(SHARED_PREFIXES) and path not in CUSTOMER_API_FILES):
             return "all", []

@@ -175,6 +175,16 @@ class SettingsIn(_Fields):
     collection_report: Annotated[str, Field(max_length=2000)] = ""
 
 
+class SettingsUpdate(_Fields):
+    revision: Uuid
+    settings: SettingsIn
+
+
+class AssetRequest(_Fields):
+    revision: Uuid
+    goods: list[Goods] = Field(min_length=1, max_length=2000)
+
+
 class StateIn(_Fields):
     # 首次同步传 null；后续必须带回上次响应里的 revision，不一致即冲突。
     revision: Uuid | None = None

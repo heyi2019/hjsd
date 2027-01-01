@@ -32,7 +32,7 @@ pytestmark = pytest.mark.db
 
 def _converted_lead(db, owner_id=None):
     customer = create_customer(db, display_name="原需求客户", actor="pytest")
-    order = create_order(db, order_type="HS", trade_date=date(2026, 10, 17), actor="pytest",
+    order = create_order(db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=date(2026, 10, 17), actor="pytest",
                          customer_roles=[(customer.id, "BUYER")])
     lead = create_lead(db, customer_id=customer.id, request_type="FIND_ACCOUNT",
                        target="已转单", owner_id=owner_id, actor="pytest")
@@ -46,7 +46,7 @@ def _lead_order_fixture(db):
 
     account = create_account(db, game_account="lead-order-check", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
     customer = create_customer(db, display_name="订单关联人", actor="pytest")
-    order = create_order(db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest",
+    order = create_order(db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest",
                          account_id=account.id, customer_roles=[(customer.id, "SELLER")])
     lead = create_lead(db, customer_id=customer.id, request_type="FIND_ACCOUNT", target="跟进目标", actor="pytest")
     db.commit()
@@ -95,7 +95,7 @@ def test_reconfirming_historical_cross_customer_pair_records_confirmation(seeded
 def test_cancelled_orders_cannot_be_new_conversion_targets(seeded_client, seeded_db, headers, mode):
     lead, order = _lead_order_fixture(seeded_db)
     url = f"/api/leads/{lead.id}"
-    existing = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 2), actor="pytest",
+    existing = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=date(2026, 10, 2), actor="pytest",
                             customer_roles=[(lead.customer_id, "SELLER")])
     historical = create_lead(seeded_db, customer_id=lead.customer_id, request_type="FIND_ACCOUNT", target="保留原单", actor="pytest")
     convert_lead(seeded_db, historical.id, order_no=order.order_no, actor="pytest")
@@ -132,7 +132,7 @@ def test_changing_pending_order_requires_original_order_in_scope(seeded_client, 
     lead.customer_id = None
     customer = create_customer(seeded_db, display_name="本人客户", actor="pytest", owner_id=employee.id)
     replacement = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 2), actor="pytest",
-                               customer_roles=[(customer.id, "SELLER")], owner_id=employee.id)
+                               customer_roles=[(customer.id, "SELLER")], form_extra={"business_responsible_ids": [employee.id]})
     # 先合法建单再撤权，保留旧单归属并复核需求换绑的可见范围。
     seeded_db.get(CustomRole, employee.role).permissions = stored_grants(["lead.read", "lead.convert", "lead.close", "customer.read"])
     seeded_db.commit()
@@ -151,7 +151,7 @@ def test_changing_pending_order_requires_original_order_in_scope(seeded_client, 
     accepted = seeded_client.post(url + "/convert", headers=headers, json=payload)
     assert accepted.status_code == 200 and accepted.json()["converted_order_no"] == replacement.order_no
     seeded_db.refresh(replacement)
-    assert replacement.owner_id == employee.id
+    assert replacement.business_operator_ids == [employee.id]
 
 
 def test_customer_permissions_do_not_grant_lead_access(seeded_client, seeded_db, headers):
@@ -178,7 +178,7 @@ def test_customer_permissions_do_not_grant_lead_access(seeded_client, seeded_db,
 def test_lead_editor_without_conversion_permission_cannot_reassign_order(seeded_client, seeded_db):
     _, auth = lead_employee(seeded_db, "customer.read", "lead.read", "lead.update")
     lead, order = _converted_lead(seeded_db)
-    other = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 18), actor="pytest",
+    other = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=date(2026, 10, 18), actor="pytest",
                          customer_roles=[(lead.customer_id, "BUYER")])
     seeded_db.commit()
     url = f"/api/leads/{lead.id}"
@@ -195,7 +195,7 @@ def test_lead_editor_without_conversion_permission_cannot_reassign_order(seeded_
 def test_selecting_existing_lead_customer_requires_customer_read(seeded_client, seeded_db, action):
     _, auth = lead_employee(seeded_db, "lead.read", "lead.create", "lead.update", "lead.convert")
     customer = create_customer(seeded_db, display_name="归属范围内客户", actor="pytest")
-    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 17), actor="pytest",
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=date(2026, 10, 17), actor="pytest",
                          customer_roles=[(customer.id, "BUYER")])
     lead = create_lead(seeded_db, customer_id=customer.id, request_type="FIND_ACCOUNT",
                        target="待补客户", actor="pytest")
@@ -299,7 +299,7 @@ def test_lead_order_number_is_visible_only_in_order_scope(seeded_client, seeded_
     order.status = "CANCELLED"
     seeded_db.commit()
     assert seeded_client.get(url, headers=auth).json()["converted_order_cancelled"] is None
-    order.owner_id = employee.id
+    order.form_extra = {**(order.form_extra or {}), "business_responsible_ids": [employee.id]}
     seeded_db.commit()
     assert seeded_client.get(url, headers=auth).json()["converted_order_no"] == order.order_no
     assert seeded_client.get(url, headers=auth).json()["converted_order_cancelled"] is True
@@ -329,7 +329,7 @@ def test_pending_conversion_with_optional_order_preserves_customer(seeded_client
 @pytest.mark.parametrize("action", ["convert", "close"])
 def test_lead_terminal_action_rechecks_revision_after_transfer(seeded_client, seeded_db, headers, action):
     customer = create_customer(seeded_db, display_name="转交前客户", actor="pytest")
-    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 17), actor="pytest",
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=date(2026, 10, 17), actor="pytest",
                          customer_roles=[(customer.id, "BUYER")])
     lead = create_lead(seeded_db, customer_id=customer.id, request_type="FIND_ACCOUNT", target="转交", actor="pytest")
     seeded_db.commit()
@@ -346,7 +346,7 @@ def test_lead_terminal_action_rechecks_revision_after_transfer(seeded_client, se
 def test_lead_conversion_rejects_confirmation_for_different_customer(seeded_client, seeded_db, headers):
     customer = create_customer(seeded_db, display_name="本次客户", actor="pytest")
     other = create_customer(seeded_db, display_name="上次客户", actor="pytest")
-    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 17), actor="pytest")
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=date(2026, 10, 17), actor="pytest")
     lead = create_lead(seeded_db, customer_id=customer.id, request_type="FIND_ACCOUNT", target="核对客户", actor="pytest")
     lead.customer_id = None
     seeded_db.commit()
@@ -570,8 +570,8 @@ def test_claim_rechecks_employee_scope_after_authorization(seeded_db):
 
 def test_converted_lead_can_change_system_order_with_confirmation_and_audit(seeded_client, seeded_db, headers):
     customer = create_customer(seeded_db, display_name="转单客户", actor="pytest")
-    original = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 17), actor="pytest", customer_roles=[(customer.id, "BUYER")])
-    other = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 18), actor="pytest")
+    original = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=date(2026, 10, 17), actor="pytest", customer_roles=[(customer.id, "BUYER")])
+    other = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=date(2026, 10, 18), actor="pytest")
     lead = create_lead(seeded_db, customer_id=customer.id, request_type="FIND_ACCOUNT", target="找号", actor="pytest")
     lead.status = "CONVERTED"
     lead.converted_order_id = original.id
@@ -597,7 +597,7 @@ def test_converted_lead_can_change_system_order_with_confirmation_and_audit(seed
 @pytest.mark.parametrize("status", ["CLOSED", "CONVERTED"])
 def test_terminal_lead_can_edit_without_changing_status_or_order(seeded_client, seeded_db, headers, status):
     customer = create_customer(seeded_db, display_name="编辑需求客户", actor="pytest")
-    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 17), actor="pytest")
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=date(2026, 10, 17), actor="pytest")
     lead = create_lead(seeded_db, customer_id=customer.id, request_type="FIND_ACCOUNT", target="原目标", actor="pytest")
     lead.status = status
     lead.converted_order_id = order.id if status == "CONVERTED" else None
@@ -669,7 +669,7 @@ def test_optional_lead_fields_can_be_completed_later(seeded_client, seeded_db, h
 def test_conversion_waits_for_missing_customer_without_losing_order(seeded_client, seeded_db, headers):
     from app.settings.field_definitions.catalog_seed import seed_catalog
     customer = create_customer(seeded_db, display_name="待补客户", actor="pytest")
-    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 17), actor="pytest", customer_roles=[(customer.id, "BUYER")])
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=date(2026, 10, 17), actor="pytest", customer_roles=[(customer.id, "BUYER")])
     seed_catalog(seeded_db, actor="pytest")
     customer_field = seeded_db.scalar(select(OrderFormField).where(OrderFormField.order_type_code == "LEAD", OrderFormField.field_key == "customer_id"))
     customer_field.required = False
@@ -701,7 +701,7 @@ def test_conversion_fills_customer_in_one_step_from_convert_modal(seeded_client,
     """转单弹窗补录客户：缺客户的需求带 customer_id 一次转单即完成，不再卡在待关联。"""
     from app.settings.field_definitions.catalog_seed import seed_catalog
     customer = create_customer(seeded_db, display_name="弹窗补录客户", actor="pytest")
-    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 17), actor="pytest", customer_roles=[(customer.id, "BUYER")])
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=date(2026, 10, 17), actor="pytest", customer_roles=[(customer.id, "BUYER")])
     seed_catalog(seeded_db, actor="pytest")
     customer_field = seeded_db.scalar(select(OrderFormField).where(OrderFormField.order_type_code == "LEAD", OrderFormField.field_key == "customer_id"))
     customer_field.required = False
@@ -723,7 +723,7 @@ def test_conversion_fill_customer_rejects_disabled_customer(seeded_client, seede
     from app.domain.enums import CustomerStatus
     from app.settings.field_definitions.catalog_seed import seed_catalog
     customer = create_customer(seeded_db, display_name="停用补录客户", actor="pytest")
-    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 17), actor="pytest", customer_roles=[(customer.id, "BUYER")])
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=date(2026, 10, 17), actor="pytest", customer_roles=[(customer.id, "BUYER")])
     seed_catalog(seeded_db, actor="pytest")
     customer_field = seeded_db.scalar(select(OrderFormField).where(OrderFormField.order_type_code == "LEAD", OrderFormField.field_key == "customer_id"))
     customer_field.required = False
@@ -740,7 +740,7 @@ def test_conversion_fill_customer_rejects_disabled_customer(seeded_client, seede
 def test_closing_pending_conversion_discards_unconfirmed_order(seeded_client, seeded_db, headers):
     from app.settings.field_definitions.catalog_seed import seed_catalog
     customer = create_customer(seeded_db, display_name="待确认客户", actor="pytest")
-    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 17), actor="pytest", customer_roles=[(customer.id, "BUYER")])
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=date(2026, 10, 17), actor="pytest", customer_roles=[(customer.id, "BUYER")])
     seed_catalog(seeded_db, actor="pytest")
     field = seeded_db.scalar(select(OrderFormField).where(OrderFormField.order_type_code == "LEAD", OrderFormField.field_key == "customer_id"))
     field.required = False
@@ -784,7 +784,7 @@ def test_optional_conversion_order_can_be_linked_later(seeded_client, seeded_db,
     from app.settings.field_definitions.catalog_seed import seed_catalog
     customer = create_customer(seeded_db, display_name="待关联客户", actor="pytest")
     lead = create_lead(seeded_db, customer_id=customer.id, request_type="FIND_ACCOUNT", target="需求", actor="pytest")
-    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 17), actor="pytest", customer_roles=[(customer.id, "BUYER")])
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=date(2026, 10, 17), actor="pytest", customer_roles=[(customer.id, "BUYER")])
     seed_catalog(seeded_db, actor="pytest")
     field = seeded_db.scalar(select(OrderFormField).where(OrderFormField.order_type_code == "LEADCONVERT", OrderFormField.field_key == "order_id"))
     seeded_db.commit()
@@ -817,7 +817,7 @@ def test_competing_lead_actions_recheck_latest_status(concurrent_customer_factor
     factory = concurrent_customer_factory
     with factory() as session:
         customer = create_customer(session, display_name="并发需求", actor="pytest")
-        order = create_order(session, order_type="HS", trade_date=date(2026, 11, 1), actor="pytest", customer_roles=[(customer.id, "BUYER")])
+        order = create_order(session, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=date(2026, 11, 1), actor="pytest", customer_roles=[(customer.id, "BUYER")])
         lead = create_lead(session, customer_id=customer.id, request_type="FIND_ACCOUNT", target="测试", actor="pytest")
         lead_id, order_no = lead.id, order.order_no
         session.commit()
@@ -872,7 +872,7 @@ def test_lead_conversion_waits_for_order_removal(concurrent_customer_factory):
     factory = concurrent_customer_factory
     with factory() as session:
         customer = create_customer(session, display_name="转单并发", actor="pytest")
-        order = create_order(session, order_type="HS", trade_date=date(2026, 11, 1), actor="pytest")
+        order = create_order(session, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=date(2026, 11, 1), actor="pytest")
         lead = create_lead(session, customer_id=customer.id, request_type="FIND_ACCOUNT", target="测试", actor="pytest")
         lead_id, order_id, order_no = lead.id, order.id, order.order_no
         session.commit()
@@ -912,7 +912,7 @@ def test_import_revert_waits_for_lead_conversion(concurrent_customer_factory):
     with factory() as session:
         employee = session.scalar(select(User).where(User.username == "pytest"))
         user = CurrentUser.build(id=employee.id, username="pytest", roles=["ADMIN"], owner_scope="ALL")
-        content = "订单号,业务类型,入库时间,订单备注\nDG0957,代挂,2026-07-30,导入备注\n".encode()
+        content = "订单号,业务类型,入库操作人,入库时间,订单备注\nDG0957,代挂,pytest,2026-07-30,导入备注\n".encode()
         batch = execute_order_import(session, parse_order_import("订单.csv", content), existing="skip", sections=set(), user=user)
         customer = create_customer(session, display_name="转单客户", actor="pytest")
         lead = create_lead(session, customer_id=customer.id, request_type="FIND_ACCOUNT", target="测试", actor="pytest")
@@ -952,7 +952,7 @@ def test_customer_merge_serializes_competing_writes(concurrent_customer_factory,
         source = create_customer(session, display_name="源客户", actor="pytest")
         target = create_customer(session, display_name="目标客户", actor="pytest")
         other = create_customer(session, display_name="另一目标", actor="pytest")
-        order = create_order(session, order_type="HS", trade_date=date(2026, 11, 1), actor="pytest", customer_roles=[(source.id, "SELLER")])
+        order = create_order(session, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=date(2026, 11, 1), actor="pytest", customer_roles=[(source.id, "SELLER")])
         source_id, target_id, other_id, order_id = source.id, target.id, other.id, order.id
         session.commit()
     ready, proceed, waiting = Event(), Event(), Event()
@@ -1058,7 +1058,7 @@ def test_lead_conditional_field_can_depend_on_core_fields(seeded_client, seeded_
 def test_lead_action_conditional_field_can_depend_on_core_fields(seeded_client, seeded_db, headers, action, scope, dependency):
     customer = create_customer(seeded_db, display_name="操作条件客户", actor="pytest")
     lead = create_lead(seeded_db, customer_id=customer.id, request_type="FIND_ACCOUNT", target="测试", actor="pytest")
-    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 17), actor="pytest", customer_roles=[(customer.id, "BUYER")])
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=date(2026, 10, 17), actor="pytest", customer_roles=[(customer.id, "BUYER")])
     seeded_db.add(OrderFormField(order_type_code=scope, field_key=dependency, label="操作字段", field_type="TEXT",
                                  is_active=True, is_custom=False, created_by="pytest", updated_by="pytest"))
     note = create_order_form_field(seeded_db, order_type_code=scope, field_key="action_note", label="操作说明", actor="pytest")
@@ -1078,7 +1078,7 @@ def test_lead_action_conditional_field_can_depend_on_core_fields(seeded_client, 
 ])
 def test_lead_actions_validate_only_their_own_fields(seeded_client, seeded_db, headers, action, scope, field_key):
     customer = create_customer(seeded_db, display_name="字段配置客户", actor="pytest")
-    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 17), actor="pytest", customer_roles=[(customer.id, "BUYER")])
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=date(2026, 10, 17), actor="pytest", customer_roles=[(customer.id, "BUYER")])
     for field_scope, key in [("LEAD", "request_note"), ("LEADCLOSE", "close_note"), ("LEADCONVERT", "convert_note")]:
         create_order_form_field(seeded_db, order_type_code=field_scope, field_key=key,
                                 label=key, required=True, actor="pytest")
@@ -1315,7 +1315,7 @@ def test_lead_lifecycle_and_manual_order_conversion(seeded_client, seeded_db, he
     assert updated.json()["budget"] == "2500.00"
 
     order = create_order(
-        seeded_db, order_type="HS", trade_date=date(2026, 10, 17), actor="pytest", customer_roles=[(customer.id, "BUYER")]
+        seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=date(2026, 10, 17), actor="pytest", customer_roles=[(customer.id, "BUYER")]
     )
     legacy = write_lead(seeded_client, headers, f"/api/leads/{lead['id']}/convert", {"order_id": order.id})
     assert legacy.status_code == 422, legacy.text
@@ -1368,8 +1368,8 @@ def test_cross_customer_conversion_needs_explicit_confirmation(seeded_client, se
     buyer = create_customer(seeded_db, display_name="还款客户", actor="pytest")
     other = create_customer(seeded_db, display_name="另一客户", actor="pytest")
     lead = create_lead(seeded_db, customer_id=buyer.id, request_type="FIND_ACCOUNT", target="找号", actor="pytest")
-    own = create_order(seeded_db, order_type="HS", trade_date=date.today(), actor="pytest", customer_roles=[(buyer.id, "BUYER")])
-    foreign = create_order(seeded_db, order_type="HS", trade_date=date.today(), actor="pytest", customer_roles=[(other.id, "BUYER")])
+    own = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=date.today(), actor="pytest", customer_roles=[(buyer.id, "BUYER")])
+    foreign = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=date.today(), actor="pytest", customer_roles=[(other.id, "BUYER")])
     url = f"/api/leads/{lead.id}/convert"
     denied = write_lead(seeded_client, headers, url, {"order_no": foreign.order_no})
     assert denied.status_code == 409 and lead.status == "OPEN"
@@ -1548,7 +1548,7 @@ def test_lead_customer_binding_requires_integer_id(seeded_client, seeded_db, hea
 def test_lead_conversion_requires_integer_customer_ids(seeded_client, seeded_db, headers, field):
     """转单补录与跨客户确认须使用有效整数编号，拒绝时保留待关联需求。"""
     customer = create_customer(seeded_db, display_name="待补录客户", actor="pytest")
-    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 17), actor="pytest")
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=date(2026, 10, 17), actor="pytest")
     lead = create_lead(seeded_db, customer_id=customer.id, request_type="FIND_ACCOUNT", target="转单核对", actor="pytest")
     lead.customer_id = None
     seeded_db.commit()
@@ -1568,7 +1568,7 @@ def test_lead_conversion_requires_integer_customer_ids(seeded_client, seeded_db,
 def test_lead_order_change_requires_integer_review_ids(seeded_client, seeded_db, headers, field):
     """更换已转单需求的订单时，错误的原订单或客户编号不能通过核对。"""
     lead, original = _converted_lead(seeded_db)
-    target = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 18), actor="pytest")
+    target = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=date(2026, 10, 18), actor="pytest")
     seeded_db.commit()
     url = f"/api/leads/{lead.id}"
     review = {"order_no": target.order_no, "expected_order_id": original.id,

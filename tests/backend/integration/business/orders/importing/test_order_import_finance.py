@@ -40,7 +40,7 @@ def test_skipped_order_details_do_not_block_another_orders_rebate(seeded_client,
     from app.domain.foundation import Pool
     from app.domain.trade_models.deposit_rebate import RebateRecord
 
-    skipped = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest")
+    skipped = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest")
     pool_code = seeded_db.scalar(select(Pool.code).where(Pool.is_default.is_(True)))
     seeded_db.commit()
     new_no = "DG0988"
@@ -50,9 +50,9 @@ def test_skipped_order_details_do_not_block_another_orders_rebate(seeded_client,
         book = Workbook()
         main = book.active
         main.title = "主订单信息"
-        main.append(["订单号", "业务类型", "入库时间"])
+        main.append(["订单号", "业务类型", "入库时间", "入库操作人"])
         for number in (skipped.order_no, new_no):
-            main.append([number, "代挂", "2026-10-17"])
+            main.append([number, "代挂", "2026-10-17", "admin"])
         events = book.create_sheet("操作明细")
         events.append(["订单号", "来源类型", "来源编号"])
         events.append([skipped.order_no, "REBATE", ""])
@@ -65,9 +65,9 @@ def test_skipped_order_details_do_not_block_another_orders_rebate(seeded_client,
     else:
         stream = StringIO()
         csv.writer(stream).writerows([
-            ["订单号", "业务类型", "入库时间", "操作明细", "返点明细"],
-            [skipped.order_no, "代挂", "2026-10-17", "无效明细", "[]"],
-            [new_no, "代挂", "2026-10-17", "[]", json.dumps([rebate], ensure_ascii=False)],
+            ["订单号", "业务类型", "入库时间", "操作明细", "返点明细", "入库操作人"],
+            [skipped.order_no, "代挂", "2026-10-17", "无效明细", "[]", "admin"],
+            [new_no, "代挂", "2026-10-17", "[]", json.dumps([rebate], ensure_ascii=False), "admin"],
         ])
         content = stream.getvalue().encode()
     response = seeded_client.post("/api/order-imports/execute", headers=headers,
@@ -537,8 +537,8 @@ def test_rebate_import_is_idempotent_and_updates_the_linked_cashflow(seeded_clie
         book = Workbook()
         main = book.active
         main.title = "主订单信息"
-        main.append(["订单号", "入库时间", "业务类型"])
-        main.append(["DG0988", "2026-10-17", "代挂"])
+        main.append(["订单号", "入库时间", "业务类型", "入库操作人"])
+        main.append(["DG0988", "2026-10-17", "代挂", "admin"])
         detail = book.create_sheet("返点明细")
         detail.append(["订单号", "返点单号", "返点类型", "返点金额", "收到日期", "资金账户编码"])
         detail.append(["DG0988", "DG0988-RB01", "卖号返点", amount, "2026-10-18", pool.code])
@@ -683,8 +683,8 @@ def test_manual_cashflow_import_preserves_accounting_and_does_not_duplicate(seed
     book = Workbook()
     main = book.active
     main.title = "主订单信息"
-    main.append(["订单号", "入库时间", "业务类型"])
-    main.append(["DG0975", "2026-10-17", "代挂"])
+    main.append(["订单号", "入库时间", "业务类型", "入库操作人"])
+    main.append(["DG0975", "2026-10-17", "代挂", "admin"])
     flows = book.create_sheet("资金明细")
     flows.append(["订单号", "流水号", "业务类别编码", "方向", "金额", "时间", "资金账户编码", "核算属性", "来源类型"])
     flows.append(["DG0975", "SR00975", "OTHER", "收入", "25.75", "2026-10-18", pool.code, "OTHER_INCOME", "MANUAL"])
@@ -732,8 +732,8 @@ def test_operational_events_import_with_stable_unlisting_reference(seeded_client
     book = Workbook()
     main = book.active
     main.title = "主订单信息"
-    main.append(["订单号", "入库时间", "业务类型"])
-    main.append(["DG0970", "2026-10-17", "代挂"])
+    main.append(["订单号", "入库时间", "业务类型", "入库操作人"])
+    main.append(["DG0970", "2026-10-17", "代挂", "admin"])
     events = book.create_sheet("操作明细")
     events.append(["订单号", "事件号", "事件顺序", "动作", "运营动作", "动作时间", "运营详情(JSON)", "关联上架事件号", "备注", "原因"])
     events.append(["DG0970", "DG0970-EV-OPERATE-01", "1", "运营", "寄售", "2026-10-17",
@@ -788,8 +788,8 @@ def test_buy_sell_and_their_cashflows_import_once_as_linked_facts(seeded_client,
     book = Workbook()
     main = book.active
     main.title = "主订单信息"
-    main.append(["订单号", "入库时间", "业务类型", "游戏账号/产品"])
-    main.append(["HS0980", "2026-10-17", "回收", "历史回收账号"])
+    main.append(["订单号", "入库时间", "业务类型", "游戏账号/产品", "入库操作人"])
+    main.append(["HS0980", "2026-10-17", "回收", "历史回收账号", "admin"])
     events = book.create_sheet("操作明细")
     events.append(["订单号", "事件号", "事件顺序", "动作", "动作时间", "金额", "金额归属", "资金账户编码", "已过账"])
     events.append(["HS0980", "HS0980-EV-BUY-01", "1", "买入", "2026-10-17", "100", "PRINCIPAL", pool.code, "是"])
@@ -840,7 +840,7 @@ def test_event_split_between_multiple_accounts_imports_without_double_counting(s
     other_pool = Pool(code="split-import", name="分账测试", created_by="pytest", updated_by="pytest")
     seeded_db.add(other_pool)
     seeded_db.flush()
-    original = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest")
+    original = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest")
     event, first = post_event(seeded_db, original.id, pool_id=1, event_type="SELL", sale_mode="FULL", portion="GROSS",
                               amount="100", occurred_on=date(2026, 10, 18), actor="pytest")
     first.amount = Decimal("60.00")
@@ -853,8 +853,8 @@ def test_event_split_between_multiple_accounts_imports_without_double_counting(s
     source = load_workbook(BytesIO(export.content))
     book = Workbook()
     book.active.title = "主订单信息"
-    book.active.append(["订单号", "入库时间", "业务类型"])
-    book.active.append(["DG0989", "2026-10-17", "代挂"])
+    book.active.append(["订单号", "入库时间", "业务类型", "入库操作人"])
+    book.active.append(["DG0989", "2026-10-17", "代挂", "admin"])
     for title in ("操作明细", "资金明细"):
         sheet = book.create_sheet(title)
         for index, cells in enumerate(source[title].values):
@@ -972,8 +972,8 @@ def test_cashflow_import_reuses_reference_lookups_per_request(seeded_client, see
         order = f"DG09{80 + batch}"
         book = Workbook()
         book.active.title = "主订单信息"
-        book.active.append(["订单号", "业务类型"])
-        book.active.append([order, "代挂"])
+        book.active.append(["订单号", "业务类型", "入库操作人"])
+        book.active.append([order, "代挂", "admin"])
         sheet = book.create_sheet("资金明细")
         sheet.append(["订单号", "流水号", "业务类别编码", "方向", "金额", "时间", "资金账户编码", "核算属性", "来源类型", "操作人"])
         for index in (1, 2):
@@ -1011,7 +1011,7 @@ def test_rebate_import_locks_orders_in_one_batch(seeded_db, monkeypatch):
         pool_calls.append(args[1])
         return original_pool_lookup(*args)
     monkeypatch.setattr(rebates, "resolve_pool_code", track_pool)
-    orders = [create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest") for _ in range(3)]
+    orders = [create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest") for _ in range(3)]
     admin = seeded_db.scalar(select(User).where(User.username == "admin"))
     pool = seeded_db.scalar(select(Pool).where(Pool.is_default.is_(True)))
     user = CurrentUser.build(id=admin.id, username="admin", roles=["ADMIN"], owner_scope="ALL")
@@ -1067,8 +1067,8 @@ def test_event_import_reuses_reference_lookups_per_request(seeded_client, seeded
     monkeypatch.setattr(event_import, "resolve_operators", get_operator)
     book = Workbook()
     book.active.title = "主订单信息"
-    book.active.append(["订单号", "入库时间", "业务类型"])
-    book.active.append(["HS0981", "2026-10-17", "回收"])
+    book.active.append(["订单号", "入库时间", "业务类型", "入库操作人"])
+    book.active.append(["HS0981", "2026-10-17", "回收", "admin"])
     detail = book.create_sheet("操作明细")
     detail.append(["订单号", "事件号", "事件顺序", "动作", "动作时间", "金额", "金额归属", "资金账户编码", "已过账", "操作人"])
     detail.append(["HS0981", "HS0981-EV-BUY-01", "1", "买入", "2026-10-17", "100", "PRINCIPAL", pool_code, "是", "admin"])
@@ -1094,7 +1094,7 @@ def test_reversed_rebate_requires_one_income_and_one_reversal(seeded_db, income_
     from app.domain.foundation import Pool
     from app.domain.users import User
 
-    order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest")
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest")
     admin = seeded_db.scalar(select(User).where(User.username == "admin"))
     pool = seeded_db.scalar(select(Pool).where(Pool.is_default.is_(True)))
     user = CurrentUser.build(id=admin.id, username="admin", roles=["ADMIN"], owner_scope="ALL")
@@ -1129,8 +1129,8 @@ def test_review_finance_date_and_note_before_import(seeded_client, seeded_db, he
     seeded_db.commit()
     book = Workbook()
     book.active.title = "主订单信息"
-    book.active.append(["订单号", "入库时间", "业务类型"])
-    book.active.append(["DG0975", "2026-10-17", "代挂"])
+    book.active.append(["订单号", "入库时间", "业务类型", "入库操作人"])
+    book.active.append(["DG0975", "2026-10-17", "代挂", "admin"])
     if section == "cashflows":
         sheet = book.create_sheet("资金明细")
         sheet.append(["订单号", "流水号", "业务类别编码", "方向", "金额", "时间", "资金账户编码", "核算属性", "来源类型", "备注"])
@@ -1496,7 +1496,7 @@ def test_template_all_fields_land_in_business_records(seeded_client, seeded_db, 
         assert event.posted_at == flow.created_at == times[label + "时间"]
     expected_profit = Decimal("43.25" if kind == "DG" else "66.25")
     assert order_cashflow_profit_by_order(seeded_db, order_ids=[order.id])[order.id] == expected_profit
-    assert pool_balance(seeded_db, pool.id)["cash_balance"] == expected_profit
+    assert pool_balance(seeded_db, pool.id)["available"] == expected_profit
     assert result.json()["cashflows_created"] == len(flows) and result.json()["rebates_created"] == len(rebates)
 
 
@@ -1582,8 +1582,8 @@ def test_trade_cashflows_must_match_before_import_and_refund(seeded_client, seed
     seeded_db.commit()
     book = Workbook()
     book.active.title = "主订单信息"
-    book.active.append(["订单号", "入库时间", "业务类型"])
-    book.active.append(["TH0980", "2026-10-17", "提号"])
+    book.active.append(["订单号", "入库时间", "业务类型", "入库操作人"])
+    book.active.append(["TH0980", "2026-10-17", "提号", "admin"])
     events = book.create_sheet("操作明细")
     events.append(["订单号", "事件号", "动作", "动作时间", "金额", "金额归属", "资金账户编码", "退款关联事件号", "原因"])
     buy, sale, refund = [f"TH0980-EV-{kind}-01" for kind in ("BUY", "SELL", "CANCEL")]

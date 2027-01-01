@@ -83,7 +83,7 @@ def _period_orders(
 ):
     stmt = select(Order.id)
     if owner_ids is not None:
-        stmt = stmt.where(Order.owner_id.in_(owner_ids))
+        stmt = stmt.where(Order.has_any_operator(owner_ids))
     if include_sold_cost or group_by_day:
         stmt = stmt.outerjoin(Account, Account.id == Order.account_id)
     if include_sold_cost:

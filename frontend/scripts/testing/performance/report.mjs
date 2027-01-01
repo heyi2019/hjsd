@@ -1,3 +1,4 @@
+import { experienceChecks, phaseTasks } from "./experience.mjs";
 import { evaluate, policy, sqlWarnings, stats, valid } from "./metrics.mjs";
 
 const clean = x => String(x ?? "—").replace(/[|\r\n<]/g, " ").replaceAll(">", "＞");
@@ -79,7 +80,7 @@ const description = s => {
 };
 const fields = s => [s.value, s.limit, s.excess, description(s)];
 
-function dailyReport(data, prior) {
+function dailyReport(data, prior, experience) {
   const { pages, requests } = data;
   const all = [...pages, ...requests];
   const warnings = all.filter(problem);
@@ -96,6 +97,9 @@ function dailyReport(data, prior) {
     lines.push("", row.device + " 冷启动条件请求首次出现 · " + windows.join("、"));
   }
   lines.push("", "## 本轮异常与警告", "");
+  for (const check of experience.filter(problem)) {
+    warnings.push({ ...check, grade: check.failed ? "失败" : "警告" });
+  }
   if (!warnings.length) lines.push("已采样入口未发现异常或预算超标。");
   else lines.push(...head(["场景或请求","实测","目标","超出","等级与复核项"]), ...warnings.map(s => line([s.id, ...fields(s)])));
   const previous = new Map([...(prior?.pages ?? [])].map(s => [s.id,s.failed ? null : s.value]));
@@ -151,10 +155,44 @@ function formalReport(data, prior, rounds) {
   return lines;
 }
 
-export function report(rows, baseline, config) {
+function experienceReport(rows, config, samples, checks) {
+  if (config.version !== 4) return [];
+  const lines = ["## 浏览器体验", "",
+    "LCP 取冷启动，INP 取交互巡检。CLS 为截至各阶段结束的文档值，不相加。长任务分阶段去重，仅统计超过 " + policy.longTaskMs + " ms 的主线程任务。", "",
+    ...head(["轮","端","阶段","INP ms","LCP ms","CLS","长任务数","最长 ms","累计 ms","脚本异常数","复核项"])];
+  for (const check of checks) {
+    const { device, round, phase } = check;
+    const s = samples.find(x => x.device === device && x.round === round && x.phase === phase);
+    const tasks = phaseTasks(s, samples);
+    const cold = phase === "冷启动";
+    lines.push(line([round, device, phase, cold ? "不适用" : s?.INP ?? (s?.interactions === 0 ? "无交互" : "—"),
+      cold ? s?.LCP : "不适用", s?.CLS?.toFixed(3), tasks?.length,
+      tasks?.reduce((max,t) => Math.max(max,t.duration), 0), tasks?.reduce((sum,t) => sum+t.duration, 0),
+      s?.errors, check.warnings.join("、") || "—"]));
+  }
+  lines.push("", "JS 堆以 MiB 计，取交互文档起点及各中心结束时的已用量。采样峰值不代表进程峰值，净变化不能单独证明泄漏。错误率分别按受脚本异常影响的操作和失败 GET 计算，括号内为分子与分母。", "",
+    ...head(["轮","端","JS 堆起点","终点","采样峰值","净变化","前端操作错误率","接口错误率"]));
+  const mib = bytes => (bytes / 1048576).toFixed(2);
+  const ratio = (n,total) => total ? rate(n,total) + " (" + n + "/" + total + ")" : "—";
+  for (const s of samples.filter(x => x.phase === "巡检")) {
+    const group = rows.filter(r => r.device === s.device && r.round === s.round);
+    const requests = group.flatMap(r => r.requests);
+    const heap = s.heap?.map(h => h.bytes);
+    const memory = heap?.length === config.targets.length + 1 && heap.every(valid)
+      ? [heap[0], heap.at(-1), Math.max(...heap), heap.at(-1) - heap[0]].map(mib) : Array(4).fill(null);
+    lines.push(line([s.round, s.device, ...memory,
+      ratio(group.filter(r => r.errors.includes("脚本异常")).length, group.length),
+      ratio(requests.filter(q => q.failed || q.status !== 200).length, requests.length)]));
+  }
+  return [...lines, ""];
+}
+
+export function report(rows, baseline, config, samples = []) {
   const data = analyze(rows), prior = baseline && analyze(baseline);
+  const checks = config.version === 4 ? experienceChecks(samples, config) : [];
   return ["# ERP 双端性能巡检", "",
     "本机只读开发库 · Chromium PC " + (config.version === 1 ? 1440 : 1366) + "×844 / H5 390×844 模拟 · 附加延迟 " + config.lag + " ms · " + config.rounds + " 轮",
     "", "业务标记、保留内容和可编辑控件分别计时。未覆盖真机、其他角色、写入及专项交互，预览不能证明最新数据就绪。", "",
-    ...(config.rounds === 1 ? dailyReport(data,prior) : formalReport(data,prior,config.rounds)), ""].join("\n");
+    ...experienceReport(rows, config, samples, checks),
+    ...(config.rounds === 1 ? dailyReport(data,prior,checks) : formalReport(data,prior,config.rounds)), ""].join("\n");
 }

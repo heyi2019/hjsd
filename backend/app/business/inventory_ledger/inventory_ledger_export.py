@@ -8,7 +8,7 @@ from typing import Any
 
 from app.core.security import CurrentUser
 from app.core.csv_cells import spreadsheet_csv_cell
-from app.settings.field_definitions.classification import classification_for_order_type
+from app.domain.order_classification import classification_for_order_type
 from app.shared.games.game_references import game_reference_labels
 from app.business.shared.order_detail.view.execution import load_order_execution_detail as load_order_execution
 from app.business.shared.order_detail.view.execution_export import load_order_execution_details_for_export as load_order_execution_batch
@@ -86,7 +86,7 @@ def build_inventory_visible_csv(pairs: Sequence[tuple[Any, Any]], accounts: Sequ
     writer.writerow([spreadsheet_csv_cell(column["label"]) for column in columns])
     for (_, order), account in zip(pairs, accounts, strict=True):
         classification = classification_for_order_type(order.order_type)
-        inventory_type = account.inventory_type or (classification["business_type"] if classification else "")
+        inventory_type = classification["business_type"] if classification else account.inventory_type
         business_mode = classification["business_mode"] if classification else account.business_mode
         status = "IN_STOCK" if account.status == "WAITING" else "OUT_OF_STOCK"
         values = {

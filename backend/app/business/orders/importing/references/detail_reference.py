@@ -13,7 +13,7 @@ from app.core.security import CurrentUser, PERM_ORDER_UPDATE
 from app.domain.trade_models.order import Order
 from app.settings.lists.export_values import merge_static_value_labels
 from app.settings.lists.services.labels import get_value_labels
-from app.shared.scope import owner_scope_filter
+from app.shared.scope import order_scope_filter
 
 
 def detail_reference_values(
@@ -22,7 +22,7 @@ def detail_reference_values(
     if not order_numbers or not user.has(PERM_ORDER_UPDATE):
         return {}
     query = select(Order).where(Order.order_no.in_(order_numbers))
-    scope = owner_scope_filter(Order.owner_id, user, session)
+    scope = order_scope_filter(user, session)
     if scope is not None:
         query = query.where(scope)
     orders = list(session.scalars(query).all())

@@ -52,7 +52,6 @@ export interface CustomerOverview {
   order_count: number;
   active_order_count: number;
   completed_order_count: number;
-  cancelled_order_count: number;
   last_trade_date?: string | null;
   cumulative_profit: string | null;
   installment_paid_total: string | null;
@@ -67,7 +66,6 @@ export interface CustomerBusiness {
   order_type: string;
   status: string;
   trade_date: string;
-  owner_id?: number | null;
   roles: string[];
   profit?: string | null;
 }
@@ -120,7 +118,6 @@ export interface Counterparty extends PartyContacts {
   created_by?: string | null;
   creator_display_name?: string | null;
   extra_values?: Record<string, unknown>;
-  extra_fields?: Array<{ key: string; label: string; section: string; value: unknown }>;
   overview?: CounterpartyOverview | null;
   orders?: CounterpartyOrder[];
 }

@@ -28,7 +28,7 @@ def test_inventory_ledger_applies_saved_age_limits_without_changing_days(seeded_
         seeded_db.add(OptionSet(code=code, label="业务提醒", options=[]))
     for days in (3, 4, 6, 7):
         account = _account(seeded_db, f"age-limit-{days}")
-        create_order(seeded_db, order_type="HS", trade_date=TODAY, actor="pytest", account_id=account.id)
+        create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=TODAY, actor="pytest", account_id=account.id)
         account.inventory_entry_at = datetime.combine(date.today() - timedelta(days=days), datetime.min.time())
     seeded_db.commit()
     url = f"/api/option-sets/{code}"
@@ -48,7 +48,7 @@ def test_inventory_sorts_by_entry_time_before_pagination_and_export(seeded_clien
     from io import StringIO
 
     accounts = [_account(seeded_db, f"entry-sort-{index}") for index in range(4)]
-    orders = [create_order(seeded_db, order_type="HS", trade_date=TODAY, actor="pytest", account_id=account.id) for account in accounts]
+    orders = [create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=TODAY, actor="pytest", account_id=account.id) for account in accounts]
     for account, entry in zip(accounts, [datetime(2026, 10, 3, 8), datetime(2026, 10, 1, 12), datetime(2026, 10, 3, 8), datetime(2026, 10, 2, 9)], strict=True):
         account.inventory_entry_at = entry
     seeded_db.commit()
@@ -82,7 +82,7 @@ def _invest_pool(seeded_db) -> Pool:
 
 def _buy(seeded_db, account, amount="500"):
     order = create_order(
-        seeded_db, order_type="HS", trade_date=TODAY, actor="pytest",
+        seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=TODAY, actor="pytest",
         account_id=account.id,
     )
     post_event(
@@ -97,25 +97,23 @@ def _buy(seeded_db, account, amount="500"):
 ])
 def test_inventory_ledger_supplies_business_type_for_unclassified_stock(seeded_client, seeded_db, headers, order_type, business_type):
     account = _account(seeded_db, f"unclassified-{order_type}", inventory_type=business_type)
-    order = create_order(seeded_db, order_type=order_type, trade_date=TODAY, actor="pytest", account_id=account.id)
-    account.inventory_type = None
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type=order_type, trade_date=TODAY, actor="pytest", account_id=account.id)
     seeded_db.commit()
 
     response = seeded_client.get("/api/stocks/inventory/ledger", params={"keyword": account.game_account}, headers=headers)
     assert response.status_code == 200, response.text
     rows = response.json()["items"]
     assert len(rows) == 1
-    assert rows[0]["account"]["inventory_type"] is None
+    assert rows[0]["account"]["inventory_type"] == business_type
     assert rows[0]["order"]["id"] == order.id
     assert rows[0]["order"]["business_type"] == business_type
 
 
 def test_inventory_filter_uses_shared_order_classification(seeded_db, monkeypatch):
-    from app.settings.field_definitions.classification import BUSINESS_CLASSIFICATION
+    from app.domain.order_classification import BUSINESS_CLASSIFICATION
 
     account = _account(seeded_db, "classification-single-source")
-    order = create_order(seeded_db, order_type="HS", trade_date=TODAY, actor="pytest", account_id=account.id)
-    account.inventory_type = None
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=TODAY, actor="pytest", account_id=account.id)
     seeded_db.flush()
     monkeypatch.setitem(BUSINESS_CLASSIFICATION, "HS", {**BUSINESS_CLASSIFICATION["HS"], "business_type": "PICKUP"})
 
@@ -130,9 +128,9 @@ def test_inventory_ledger_filters_and_exports_order_mode(seeded_client, seeded_d
     from io import StringIO
 
     account = _account(seeded_db, "order-mode-stock")
-    order = create_order(seeded_db, order_type="HS", trade_date=TODAY, actor="pytest", account_id=account.id)
-    account.inventory_type = None
-    account.business_mode = stock_mode
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=TODAY, actor="pytest", account_id=account.id)
+    assert account.pending_order_type is None
+    order.account_snapshot = {**(order.account_snapshot or {}), "business_mode": stock_mode}
     seeded_db.commit()
 
     params = {"keyword": "order-mode-stock", "business_mode": "SELF"}
@@ -184,7 +182,7 @@ class TestCreateAccountGuards:
 
         account = _account(seeded_db, "source-order-reuse")
         account.form_extra = {"account_tag": "当前库存值"}
-        order = create_order(seeded_db, order_type="HS", trade_date=TODAY, actor="pytest", account_id=account.id)
+        order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=TODAY, actor="pytest", account_id=account.id)
         post_event(seeded_db, order.id, event_type="BUY", amount="123.45", occurred_on=TODAY,
                    actor="pytest", pool_id=1)
         seeded_db.flush()
@@ -232,7 +230,7 @@ class TestCreateAccountGuards:
         reused = _account_outputs(seeded_db, [account], admin, loaded_orders=[order])[0]
         assert reused.model_dump() == normal.model_dump()
         restricted = CurrentUser.build(id=999999, username="limited", roles=["VIEWER"], owner_scope="SELF")
-        assert order.owner_id != restricted.id
+        assert order.business_operator_ids[0] != restricted.id
         limited = _account_outputs(
             seeded_db, [account], restricted, loaded_orders=[order], page_costs={order.id: Decimal("123.45")},
         )[0]
@@ -263,7 +261,7 @@ class TestCreateAccountGuards:
         seeded_db.add_all([team, other_team])
         seeded_db.flush()
         owner.team_ids = [team.id]
-        order.owner_id = owner.id
+        order.form_extra = {**(order.form_extra or {}), "business_responsible_ids": [owner.id]}
         seeded_db.flush()
         scoped_users = [
             CurrentUser.build(id=owner.id, username=owner.username, roles=["VIEWER"], owner_scope="SELF"),
@@ -290,10 +288,9 @@ class TestCreateAccountGuards:
 
         for name in ("facet-query-hit", "facet-query-other"):
             account = _account(seeded_db, name)
-            create_order(seeded_db, order_type="HS", trade_date=TODAY, actor="pytest", account_id=account.id)
+            create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=TODAY, actor="pytest", account_id=account.id)
         unclassified = _account(seeded_db, "facet-query-unclassified")
-        legacy_order = create_order(seeded_db, order_type="HS", trade_date=TODAY, actor="pytest", account_id=unclassified.id)
-        unclassified.inventory_type = None
+        legacy_order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=TODAY, actor="pytest", account_id=unclassified.id)
         legacy_order.order_type = "OTHER"
         legacy_order.account_snapshot = None
         seeded_db.flush()
@@ -324,13 +321,14 @@ class TestCreateAccountGuards:
 
         owner = seeded_db.scalars(select(User).where(User.is_active.is_(True)).order_by(User.id)).first()
         team = Team(code="facet", name="库存统计组")
+        for order in seeded_db.scalars(select(Order)).all():
+            order.form_extra = {**(order.form_extra or {}), "business_responsible_ids": [owner.id]}
+        hidden_account = _account(seeded_db, "facet-query-hit-hidden")
+        create_order(seeded_db, form_extra={"business_responsible_ids": [2]}, order_type="HS", trade_date=TODAY, actor="pytest", account_id=hidden_account.id)
+        seeded_db.flush()
         seeded_db.add(team)
         seeded_db.flush()
         owner.team_ids = [team.id]
-        for order in seeded_db.scalars(select(Order)).all():
-            order.owner_id = owner.id
-        hidden_account = _account(seeded_db, "facet-query-hit-hidden")
-        create_order(seeded_db, order_type="HS", trade_date=TODAY, actor="pytest", account_id=hidden_account.id)
         seeded_db.flush()
         team_user = CurrentUser.build(id=999999, username="team-viewer", roles=["VIEWER"], owner_scope="TEAM", team_ids=frozenset({team.id}))
         statements.clear()
@@ -352,7 +350,7 @@ class TestCreateAccountGuards:
         from app.business.orders.router_outputs.list_payload import order_list_payload
 
         account = _account(seeded_db, "inventory-summary-reuse")
-        order = create_order(seeded_db, order_type="HS", trade_date=TODAY, actor="pytest", account_id=account.id)
+        order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=TODAY, actor="pytest", account_id=account.id)
         expected = order_list_payload(seeded_db, [order])
         statements = []
 
@@ -393,9 +391,9 @@ class TestCreateAccountGuards:
         recent = _account(seeded_db, "dashboard-inventory-recent")
         boundary = _account(seeded_db, "dashboard-inventory-boundary")
         unlinked = _account(seeded_db, "dashboard-inventory-unlinked")
-        create_order(seeded_db, order_type="HS", trade_date=TODAY, actor="pytest", account_id=old.id)
-        create_order(seeded_db, order_type="HS", trade_date=TODAY, actor="pytest", account_id=recent.id)
-        create_order(seeded_db, order_type="HS", trade_date=TODAY, actor="pytest", account_id=boundary.id)
+        create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=TODAY, actor="pytest", account_id=old.id)
+        create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=TODAY, actor="pytest", account_id=recent.id)
+        create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=TODAY, actor="pytest", account_id=boundary.id)
         old.inventory_entry_at = datetime.combine(date.today() - timedelta(days=45), datetime.min.time())
         recent.inventory_entry_at = datetime.combine(date.today() - timedelta(days=10), datetime.min.time())
         boundary.inventory_entry_at = datetime.combine(date.today() - timedelta(days=30), datetime.min.time())
@@ -421,6 +419,7 @@ def test_inventory_ledger_reads_operator_names_once(seeded_db, seeded_client, he
     account = _account(seeded_db, "shared-operators")
     for uid, name in ((1, "甲"), (2, "乙")):
         seeded_db.get(User, uid).display_name = name
+    seeded_db.flush()
     create_order(seeded_db, order_type="HS", trade_date=TODAY, actor="pytest", account_id=account.id,
                  form_extra={"business_responsible_ids": [2, 1]})
     seeded_db.flush()

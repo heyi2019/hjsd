@@ -755,7 +755,7 @@ def test_deactivation_requires_all_owned_orders_even_outside_current_membership(
         account = db.get(User, target)
         assert account.is_active and account.handover_user_id is None and account.handover_note is None
     bind_team(db, second, organization=True)
-    db.add(Order(order_no="HS0001", order_type="HS", trade_date=date.today(), owner_id=target, status="INSTALLMENT"))
+    db.add(Order(order_no="HS0001", order_type="HS", trade_date=date.today(), form_extra={"business_responsible_ids": [target]}, status="INSTALLMENT"))
     db.flush()
     denied = client.patch(path, headers=headers, json={"is_active": False})
     assert denied.status_code == 422, denied.text
@@ -777,7 +777,7 @@ def test_deactivation_requires_all_owned_orders_even_outside_current_membership(
     # 人员调组不改变旧单归属，旧工作室仍须处理。
     assert client.patch(path, headers=headers, json={"team_ids": [first]}).status_code == 200
     bind_team(db, first, organization=True)
-    db.add(Order(order_no="HS0001", order_type="HS", trade_date=date.today(), owner_id=target, status="ACTIVE"))
+    db.add(Order(order_no="HS0001", order_type="HS", trade_date=date.today(), form_extra={"business_responsible_ids": [target]}, status="ACTIVE"))
     db.add(CustomerLead(lead_no="REQ0001", followup_user_id=target, request_type="FIND_ACCOUNT", target="待办"))
     db.flush()
     denied = client.patch(path, headers=headers, json={"is_active": False})
@@ -795,10 +795,10 @@ def test_deactivation_requires_all_owned_orders_even_outside_current_membership(
         db.expire_all()
         assert db.get(User, target).is_active
         assert db.scalar(select(CustomerLead.followup_user_id)) == target
-        assert db.scalar(select(Order.owner_id)) == target
+        assert db.scalar(select(Order)).business_operator_ids[0] == target
     # 打开弹窗后新增订单、同笔数换单都不能沿用原确认。旧单和待办不得提前变更。
     original = db.scalar(select(Order))
-    replacement = Order(order_no="HS0002", order_type="HS", trade_date=date.today(), owner_id=target)
+    replacement = Order(order_no="HS0002", order_type="HS", trade_date=date.today(), form_extra={"business_responsible_ids": [target]})
     db.add(replacement)
     for count, status in ((2, "ACTIVE"), (1, "COMPLETED")):
         original.status = status
@@ -817,10 +817,10 @@ def test_deactivation_requires_all_owned_orders_even_outside_current_membership(
     assert db.scalar(select(CustomerLead)).followup_user_id is None
     for key, owner in ((first, target), (second, recipient)):
         bind_team(db, key, organization=True)
-        assert db.scalar(select(Order.owner_id)) == owner
+        assert db.scalar(select(Order)).business_operator_ids[0] == owner
         audits = db.scalars(select(AuditLog).where(AuditLog.action == AuditAction.USER_HANDOVER.value)).all()
         assert len(audits) == 1 and audits[0].entity_id == ("HS0002" if key == first else "HS0001")
-        assert audits[0].before_json["owner_id"] == target and audits[0].after_json["owner_id"] == owner
+        assert audits[0].before_json["business_responsible_ids"] == [target] and audits[0].after_json["business_responsible_ids"] == [owner]
         if key == first:
             assert audits[0].reason == "核对后原单保留"
 
@@ -837,7 +837,7 @@ def test_delegated_deactivation_with_orders_requests_admin_without_details(clien
         "display_name": "本组成员", "username": "staff", "password": "password123", "team_ids": [first], "role": role["code"],
     }).json()["id"]
     bind_team(db, first, organization=True)
-    db.add(Order(order_no="HS0001", order_type="HS", trade_date=date.today(), owner_id=target))
+    db.add(Order(order_no="HS0001", order_type="HS", trade_date=date.today(), form_extra={"business_responsible_ids": [target]}))
     db.flush()
     path = f"/api/users/{target}"
     denied = client.patch(path, headers=delegated, json={"is_active": False})
@@ -847,7 +847,7 @@ def test_delegated_deactivation_with_orders_requests_admin_without_details(clien
         "is_active": False, "handovers": [{"team_id": first, "handover_note": "自行保留"}],
     })
     assert denied.status_code == 403
-    assert db.get(User, target).is_active and db.scalar(select(Order.owner_id)) == target
+    assert db.get(User, target).is_active and db.scalar(select(Order)).business_operator_ids[0] == target
 
 
 def test_cross_team_profile_change_preserves_pool_and_checks_new_grants(client, db, headers):

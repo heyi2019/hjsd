@@ -1,3 +1,4 @@
+import { experienceChecks } from "./experience.mjs";
 import { randomBytes } from "node:crypto";
 import { spawn } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -30,7 +31,7 @@ if (!Number.isSafeInteger(rounds) || rounds < 1 || !Number.isSafeInteger(lag) ||
     targets.some(id => !Object.hasOwn(centers, id))) throw Error("请检查轮数、板块或延迟参数");
 const baseline = values.baseline && JSON.parse(await readFile(resolve(values.baseline), "utf8"));
 const pages = process.env.ERP_PERFORMANCE_GATE === "1" ? JSON.parse(process.env.ERP_GATE_PAGES ?? "{}") : {};
-const config = { ...(Object.keys(pages).length ? { pages } : {}), version: 3, policy, rounds, lag, targets };
+const config = { ...(Object.keys(pages).length ? { pages } : {}), version: 4, policy, rounds, lag, targets };
 if (baseline && JSON.stringify(baseline.config) !== JSON.stringify(config)) throw Error("基线的版本、轮数、延迟和板块顺序必须一致");
 const out = resolve(values.out ?? `outputs/performance/${Date.now()}`);
 const dist = values.dist && resolve(values.dist);
@@ -41,7 +42,7 @@ await mkdir(resolve(out, ".."), { recursive: true });
 await mkdir(out);
 const buildDir = process.env.ERP_PERFORMANCE_GATE === "1" && process.env.ERP_GATE_BUILD_DIR;
 const temp = await mkdtemp(resolve(tmpdir(), "erp-audit-"));
-const rows = [];
+const rows = [], samples = [];
 let server, api, browser;
 try {
   if (buildDir && !dist) await mkdir(buildDir);
@@ -66,15 +67,16 @@ try {
   const options = { variants: rounds > 1 ? new Map() : null, targets, pages, lag, origin, secret, api: await startup };
   browser = await chromium.launch();
   for (let round = 1; round <= rounds; round++) {
-    await Promise.all([false, true].map(mobile => sweep(browser, options, mobile, round, rows)));
+    await Promise.all([false, true].map(mobile => sweep(browser, options, mobile, round, rows, samples)));
     console.log(`第 ${round}/${rounds} 轮，累计 ${rows.length} 次观察`);
     const missing = gaps(rows, { ...config, rounds: round });
     const { pages: observations, requests } = analyze(rows);
     const results = [...observations, ...requests].map(({ row, request, ...result }) => result);
+    results.push(...experienceChecks(samples, { ...config, rounds: round }));
     const diagnostics = results.filter(r => r.warnings.length || (r.metric === "api" && r.excess > 0));
-    const evidence = { config, sampledAt: new Date().toISOString(), rows, results, diagnostics, missing };
+    const evidence = { config, sampledAt: new Date().toISOString(), rows, samples, results, diagnostics, missing };
     await writeFile(resolve(out, "audit.json"), JSON.stringify(evidence, null, 2));
-    await writeFile(resolve(out, "report.md"), report(rows, baseline?.rows, config) +
+    await writeFile(resolve(out, "report.md"), report(rows, baseline?.rows, { ...config, rounds: round }, samples) +
       (missing.length ? "\n## 缺测\n\n" + missing.join("、") + "\n" : ""));
     const historical = process.env.ERP_GATE_HISTORICAL === "1" && rounds > 1;
     if (missing.length || results.some(r => r.failed && !(historical && r.grade === "失败" &&

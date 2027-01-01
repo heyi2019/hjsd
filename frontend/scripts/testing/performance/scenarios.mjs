@@ -1,3 +1,4 @@
+import { trackExperience } from "./experience.mjs";
 import { setTimeout as wait } from "node:timers/promises";
 import { observe } from "./observe.mjs";
 
@@ -19,7 +20,7 @@ export async function observeStartupRequests(row, sleep = wait, now = () => perf
   return paths;
 }
 
-export async function sweep(browser, options, mobile, round, rows) {
+export async function sweep(browser, options, mobile, round, rows, samples) {
   const device = mobile ? "H5" : "PC";
   const page = await browser.newPage({
     viewport: { width: mobile ? 390 : 1366, height: 844 },
@@ -28,7 +29,13 @@ export async function sweep(browser, options, mobile, round, rows) {
   page.setDefaultTimeout(6000);
   let current, pending = 0, last = 0;
   const issue = reason => { if (current) current.errors.push(reason); };
-  page.on("pageerror", () => issue("脚本异常"));
+  const tracker = await trackExperience(page);
+  let errors = 0, interactions = 0;
+  page.on("pageerror", () => { errors++; issue("脚本异常"); });
+  const capture = async phase => {
+    samples.push({ device, round, phase, ...await tracker.finish(), errors, interactions });
+    errors = interactions = 0;
+  };
   await page.addInitScript(() => localStorage.setItem("hj.access-token", "audit-local"));
   await page.route("**/*", async route => {
     const request = route.request();
@@ -93,6 +100,7 @@ export async function sweep(browser, options, mobile, round, rows) {
     }
   }
   const open = async locator => {
+    interactions++;
     if (mobile) {
       // Ant 页签通过 transform 横移，直接 tap 可能落在遮罩或相邻页签上。
       const scroll = await locator.evaluate(el => {
@@ -260,6 +268,7 @@ export async function sweep(browser, options, mobile, round, rows) {
         await settle(0);
       }
       delete current.keys;
+      await capture("冷启动");
       rows.push({ ...current, ...continuity, data });
       current = undefined;
     }
@@ -268,13 +277,16 @@ export async function sweep(browser, options, mobile, round, rows) {
       throw Error(device + " 未进入工作台，请检查本地开发身份及构建是否使用同源 /api，旧构建请移除 --dist 重试");
     });
     await settle();
+    await tracker.checkpoint("起点");
     for (const id of options.targets) {
       try { await visit(id); }
       catch {
         rows.push({ device, round, center: centers[id][0], label: "巡检未完成", phase: "异常",
           requests: [], duplicates: 0, errors: ["检查权限或导航结构"] });
       }
+      await tracker.checkpoint(id);
       console.log(device, centers[id][0], "已记录", rows.filter(r => r.round === round && r.device === device && r.center === centers[id][0]).length);
     }
+    await capture("巡检");
   } finally { await page.close(); }
 }

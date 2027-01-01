@@ -9,7 +9,7 @@ const labels: Record<string, string> = {
   audit_action_code: "显示动作编码", audit_entity_code: "显示对象类型编码", audit_auto_count: "显示自动已读条数",
   inbox_title: "消息标题", inbox_empty: "消息为空时", audit_title: "审计列表标题",
   auto_read_inventory: "库存出库自动已读", auto_read_installment: "分期结清自动已读", auto_read_deposit: "押金归零自动已读",
-  inventory_owner_only: "库存仅订单负责人", installment_owner_only: "分期仅订单负责人", deposit_creator_only: "押金仅登记人",
+  inventory_owner_only: "库存仅入库操作人", installment_owner_only: "分期仅入库操作人", deposit_creator_only: "押金仅登记人",
   profit_start_date: "分润起算日期", profit_pending_enabled: "待配置分润提醒", profit_allocated_enabled: "已配置分润提醒",
   profit_modified_enabled: "已修改分润提醒", overdue_installments_enabled: "逾期提醒",
 };

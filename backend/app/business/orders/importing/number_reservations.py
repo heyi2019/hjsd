@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from app.core.errors import Validation
 from app.domain.enums import SequenceKey
 from app.domain.foundation import DocumentSequence
-from app.settings.field_definitions.classification import BUSINESS_CLASSIFICATION
+from app.domain.order_classification import BUSINESS_CLASSIFICATION
 from app.settings.field_definitions.order_types import get_order_type_by_code
 
 from app.business.orders.importing.field_definitions import PRICE_BY_ORDER_TYPE, PRICE_COLUMNS

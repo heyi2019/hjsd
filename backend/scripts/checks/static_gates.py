@@ -14,6 +14,7 @@ STATIC_GATES = {
     "共享层检查": ("python", "scripts/checks/check_shared_layer.py"),
     "全局无环": ("python", "scripts/checks/check_no_cycles.py"),
     "中文文案": ("python", "scripts/checks/check_labels.py"),
+    "数据库治理": ("python", "../scripts/ops/database_governance.py", "--all"),
     "文件命名": ("python", "scripts/checks/check_file_names.py"),
 }
 

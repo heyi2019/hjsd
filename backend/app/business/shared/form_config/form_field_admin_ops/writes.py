@@ -301,6 +301,8 @@ def update_order_form_field(
     if override_allowed is not _UNSET:
         if not isinstance(override_allowed, bool):
             raise Validation("override_allowed 必须为布尔值", details={"field": "override_allowed"})
+        if override_allowed and (definition.order_type_code, definition.field_key) == ("ALLOCATION", "business_responsible_ids"):
+            raise Validation("分润不可覆盖入库操作人")
         definition.override_allowed = override_allowed
     if flow_direction is not _UNSET:
         if flow_direction is not None and flow_direction not in {"BASE", "IN", "OUT"}:

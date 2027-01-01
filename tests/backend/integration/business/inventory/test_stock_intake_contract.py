@@ -43,8 +43,7 @@ def _make_account(session, *, game_account: str, game_type: str, status: str) ->
     account = Account(
         game_account=game_account,
         game_type=game_type,
-        business_mode="SELF",
-        inventory_type="RECOVERY",
+        pending_order_type="HS",
         status=status,
         created_by="pytest",
         updated_by="pytest",
@@ -80,7 +79,7 @@ def test_hs_intake_creates_inventory_account_and_writes_entry_at(
     """
     resp = seeded_client.post(
         "/api/orders",
-        json={
+        json={"form_extra": {"business_responsible_ids": [1]},
             "order_type": "HS",
             "trade_date": TODAY.isoformat(),
             "account_snapshot": {
@@ -120,7 +119,7 @@ def test_duplicate_intake_of_unsold_account_rejected_and_no_phantom_row(
 
     resp = seeded_client.post(
         "/api/orders",
-        json={
+        json={"form_extra": {"business_responsible_ids": [1]},
             "order_type": "HS",
             "trade_date": TODAY.isoformat(),
             "account_snapshot": {
@@ -143,7 +142,7 @@ def test_duplicate_intake_of_unsold_account_rejected_and_no_phantom_row(
 def test_sold_account_repurchase_requires_confirm(seeded_client, headers, seeded_db):
     """BIZ-INV-INTAKE-003（高）：历史已售同账号复购回流须显式确认。"""
     order = create_order(
-        seeded_db, order_type="HS", trade_date=TODAY, actor="pytest",
+        seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=TODAY, actor="pytest",
         account_snapshot={"game_account": "repurchase-001", "game_type": "王者荣耀"},
     )
     for event_type, amount in (("BUY", "100"), ("SELL", "150")):
@@ -156,7 +155,7 @@ def test_sold_account_repurchase_requires_confirm(seeded_client, headers, seeded
     # 未确认 → 拒绝
     rejected = seeded_client.post(
         "/api/orders",
-        json={
+        json={"form_extra": {"business_responsible_ids": [1]},
             "order_type": "HS",
             "trade_date": TODAY.isoformat(),
             "account_snapshot": {
@@ -173,7 +172,7 @@ def test_sold_account_repurchase_requires_confirm(seeded_client, headers, seeded
     # 确认 → 放行，且为复购回流新建一条库存账号（不覆盖原已售行）
     confirmed = seeded_client.post(
         "/api/orders",
-        json={
+        json={"form_extra": {"business_responsible_ids": [1]},
             "order_type": "HS",
             "trade_date": TODAY.isoformat(),
             "confirm_repurchase": True,
@@ -195,7 +194,7 @@ def test_unknown_order_type_rejected(seeded_client, headers):
     """BIZ-INV-INTAKE-004：未知业务类型建单被拒（契约边界）。"""
     resp = seeded_client.post(
         "/api/orders",
-        json={
+        json={"form_extra": {"business_responsible_ids": [1]},
             "order_type": "ZZ",
             "trade_date": TODAY.isoformat(),
             "account_snapshot": {"game_account": "x", "game_type": "王者荣耀"},
@@ -224,7 +223,7 @@ def test_referencing_existing_account_does_not_create_new_row(seeded_db):
 
     order = create_order(
         seeded_db,
-        order_type="HS",
+        form_extra={"business_responsible_ids": [1]}, order_type="HS",
         trade_date=TODAY,
         actor="pytest",
         account_id=existing.id,

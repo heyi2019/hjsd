@@ -474,7 +474,7 @@ class TestGetAndListOrders:
         assert summary["status_counts"] == {"COMPLETED": 2}
         scoped = list_orders(seeded_db, user=_scoped_user(), include_summary=True,
                              order_type="HS", allocation_status="pending", status="COMPLETED")
-        assert scoped.total == 1 and scoped.orders[0].owner_id == 9
+        assert scoped.total == 1 and scoped.orders[0].business_operator_ids[0] == 9
         assert scoped.summary["type_counts"] == {"HS": 1, "TH": 1}
         assert scoped.summary["total_count"] == 1
 
@@ -500,7 +500,7 @@ class TestGetAndListOrders:
 
     def test_unbound_imported_orders_expose_and_filter_business_modes(self, seeded_client, seeded_db):
         for number in ("HS0980", "TH0980", "DG0980"):
-            create_order(seeded_db, order_type=number[:2], trade_date=D, actor="pytest",
+            create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type=number[:2], trade_date=D, actor="pytest",
                          imported_order_no=number, bind_inventory=False)
         seeded_db.commit()
         expected = {"SELF": {"HS0980"}, "DISTRIBUTION": {"TH0980", "DG0980"}}
@@ -518,7 +518,7 @@ class TestGetAndListOrders:
     def test_order_password_requires_grant_within_data_scope(self, seeded_client, seeded_db):
         from app.settings.auth.session import get_current_user
 
-        order = create_order(seeded_db, order_type="DG", trade_date=D, actor="pytest", owner_id=2,
+        order = create_order(seeded_db, order_type="DG", trade_date=D, actor="pytest", form_extra={"business_responsible_ids": [2]},
                              account_snapshot={"game_account": "scope-account", "game_password": "secret-value"})
         seeded_db.commit()
         app = seeded_client.app
@@ -589,7 +589,7 @@ class TestGetAndListOrders:
         other = Pool(code="rebate-hidden", name="其他账户", created_by="pytest", updated_by="pytest")
         seeded_db.add(other)
         seeded_db.flush()
-        order = create_order(seeded_db, order_type="DG", trade_date=D, actor="pytest", owner_id=2,
+        order = create_order(seeded_db, order_type="DG", trade_date=D, actor="pytest", form_extra={"business_responsible_ids": [2]},
                              account_snapshot={"game_account": "rebate-scope"})
         rebate = create_rebate(seeded_db, pool_id=default.id, source_order_id=order.id, amount="12", collected_on=D,
                                actor="pytest", rebate_type="SELL")
@@ -627,7 +627,7 @@ class TestGetAndListOrders:
         from app.finance.rebates.rebate_create import create_rebate
         from integration.shared.historical_reversal import historical_reversal
 
-        order = create_order(seeded_db, order_type="DG", trade_date=D, actor="pytest",
+        order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="DG", trade_date=D, actor="pytest",
                              account_snapshot={"game_account": "rebate-summary"})
         create_rebate(seeded_db, pool_id=1, source_order_id=order.id, amount="12", collected_on=D,
                       actor="pytest", rebate_type="SELL")
@@ -798,7 +798,7 @@ class TestGetAndListOrders:
     def test_system_offsale_cancels_dg_order_and_removes_account_from_inventory(self, seeded_db):
         order = create_order(
             seeded_db,
-            order_type="DG",
+            form_extra={"business_responsible_ids": [1]}, order_type="DG",
             trade_date=D,
             actor="pytest",
             account_snapshot={"game_account": "system-offsale-dg"},
@@ -827,19 +827,19 @@ class TestGetAndListOrders:
         order = _order(seeded_db, owner_id=user.id)
         order_id = order.id
         # 模拟交接后会话仍持有旧负责人。锁后必须刷新，不能沿用首次可见性。
-        seeded_db.execute(update(Order).where(Order.id == order_id).values(owner_id=1)
+        seeded_db.execute(update(Order).where(Order.id == order_id).values(form_extra={"business_responsible_ids": [1]})
                           .execution_options(synchronize_session=False))
-        assert order.owner_id == user.id
+        assert order.business_operator_ids[0] == user.id
         with pytest.raises(NotFound):
             lock_visible_order(seeded_db, order_id, user)
-        assert order.owner_id == 1
+        assert order.business_operator_ids[0] == 1
         with count_selects(seeded_db) as denied, pytest.raises(NotFound):
             lock_visible_order(seeded_db, order_id, user)
         assert not any("FOR UPDATE" in sql for sql, _ in denied)
 
         seeded_db.expunge(order)
         with count_selects(seeded_db) as queries:
-            assert lock_visible_order(seeded_db, order_id, DEV_USERS["admin"]).owner_id == 1
+            assert lock_visible_order(seeded_db, order_id, DEV_USERS["admin"]).business_operator_ids[0] == 1
         assert sum(queries.values()) == 1
         assert "FOR UPDATE" in next(iter(queries))[0]
 
@@ -926,7 +926,7 @@ class TestGetAndListOrders:
     def test_list_orders_mine_uses_inventory_or_sale_operator(self, seeded_db):
         users = list(seeded_db.scalars(select(User).where(User.is_active.is_(True)).order_by(User.id)).all())
         inventory_by_me = _order(seeded_db, form_extra={"business_responsible_ids": [users[0].id]})
-        sold_by_me = _order(seeded_db)
+        sold_by_me = _order(seeded_db, owner_id=users[1].id)
         post_event(
             seeded_db, sold_by_me.id, pool_id=1, event_type="BUY", amount="50.00",
             occurred_on=D, actor="pytest",
@@ -944,7 +944,7 @@ class TestGetAndListOrders:
             seeded_db, both_by_me.id, pool_id=1, event_type="SELL", amount="100.00",
             occurred_on=D, actor="operator", operator_user_ids=[users[0].id],
         )
-        foreign = _order(seeded_db, owner_id=users[0].id)
+        foreign = _order(seeded_db, owner_id=users[1].id)
 
         operator = CurrentUser.build(
             id=users[0].id, username=users[0].username, roles=["ADMIN"], owner_scope="ALL"
@@ -1020,7 +1020,7 @@ class TestGetAndListOrders:
         assert workbench_order_counts(seeded_db, user=scoped_user, trade_date_from=D, trade_date_to=D) == (1, 1, 1)
         assert [customer.id for customer in list_customers(seeded_db, user=scoped_user, mine_orders=True, trade_date_from=D, trade_date_to=D)] == [visible.id]
         hidden_order_customer = create_customer(seeded_db, display_name="仅关联越权订单", actor=other.username, owner_id=other.id)
-        hidden_order = _order(seeded_db, owner_id=users[0].id, form_extra={"business_responsible_ids": [other.id]})
+        hidden_order = _order(seeded_db, owner_id=users[0].id, form_extra={"sell_responsible_ids": [other.id]})
         seeded_db.add(OrderCustomerRole(order_id=hidden_order.id, customer_id=hidden_order_customer.id, role="BUYER"))
         seeded_db.flush()
         assert hidden_order.id not in {order.id for order in list_orders(seeded_db, user=scoped_user, mine=True).orders}
@@ -1081,7 +1081,7 @@ class TestGetAndListOrders:
             params={
                 "trade_date_from": "2026-10-03",
                 "trade_date_to": "2026-10-03",
-                "owner_id": 9,
+                "inventory_operator_ids": [9],
                 "keyword": "workbench-keyword",
                 "limit": 10,
                 "offset": 0,

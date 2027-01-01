@@ -68,7 +68,7 @@ def _order(seeded_db, *, trade_date: date = D, account_id: int | None = None):
             actor="pytest",
         ).id
     return create_order(
-        seeded_db, order_type="HS", trade_date=trade_date, actor="pytest",
+        seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=trade_date, actor="pytest",
         account_id=account_id,
     )
 
@@ -114,7 +114,7 @@ def _set_equal_allocations(seeded_db, order) -> None:
 
 
 def _pool1_user(seeded_db) -> CurrentUser:
-    """真实 User 行 + 仅授权池 1 的 CurrentUser（orders.owner_id 有 FK 约束）。"""
+    """真实 User 行 + 仅授权池 1 的 CurrentUser。"""
     from app.core.tokens import hash_password
     from app.domain.users import User
 
@@ -209,7 +209,7 @@ def test_order_profit_custom_columns_use_order_and_current_account_fields(seeded
     assert export.status_code == 200, export.text
     record = next(item for item in csv.DictReader(io.StringIO(export.text.lstrip("\ufeff"))) if item["订单号"] == order.order_no)
     assert (record["订单字段"], record["库存字段"]) == ("订单历史名称", "当前库存值")
-    unbound = create_order(seeded_db, order_type="DG", trade_date=D, actor="pytest", bind_inventory=False,
+    unbound = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="DG", trade_date=D, actor="pytest", bind_inventory=False,
                            imported_order_no="DG0997")
     post_event(seeded_db, unbound.id, pool_id=1, event_type="SELL", amount="30", occurred_on=D, actor="pytest", history=HistoricalEvent())
     unbound.account_snapshot = {"game_account": "历史账号", "extra_values": {"shared_tag": "账号快照值"}}
@@ -245,7 +245,7 @@ def test_visible_order_profit_is_complete_while_studio_amounts_follow_pool_scope
 
     user = _pool1_user(seeded_db)
     order = _order(seeded_db, trade_date=D)
-    order.owner_id = user.id
+    order.form_extra = {**(order.form_extra or {}), "business_responsible_ids": [user.id]}
     seeded_db.flush()
     post_event(seeded_db, order.id, event_type="BUY", amount="100", occurred_on=D, pool_id=1, actor="pytest")
     post_event(seeded_db, order.id, event_type="SELL", amount="300", occurred_on=D, pool_id=2, actor="pytest")

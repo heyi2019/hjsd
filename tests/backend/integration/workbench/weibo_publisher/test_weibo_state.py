@@ -243,3 +243,24 @@ def test_weibo_scheduled_review_requires_opt_in_and_preserves_manual_decisions(s
     assert saved["YYW001"]["decision"] == "需修改"
     assert saved["YYW002"]["goods"] == "700003" and saved["YYW002"]["current"] is False
     assert len(saved) == 2 and seeded_db.query(WeiboJob).filter_by(user_id=uid).count() == 0
+
+
+def test_weibo_summary_lazy_assets_and_settings(seeded_client, headers, viewer_headers):
+    """首屏不带原图，按商品取图，设置保存保留历史内容并拒绝旧版本。"""
+    client = seeded_client
+    assets = [{"storageKey": "shots:" + key, "images": ["data:image/jpeg;base64,AAA"]} for key in ("00123", "00456")]
+    saved = client.put(URL, headers=headers, json=state(jobs=[job()], assets=assets)).json()
+    summary = client.get(URL + "/summary", headers=headers).json()
+    assert summary["revision"] == saved["revision"]
+    assert len(summary["assets"]) == 2 and all(a["deferred"] and a["images"] == [] for a in summary["assets"])
+    query = {"revision": summary["revision"], "goods": ["00123"]}
+    assert client.post(URL + "/assets", headers=headers, json=query).json() == assets[:1]
+    body = {"revision": saved["revision"], "settings": {**saved["settings"], "daily": "12"}}
+    assert client.put(URL + "/settings", headers=viewer_headers, json=body).status_code == 403
+    updated = client.put(URL + "/settings", headers=headers, json=body)
+    assert updated.status_code == 200 and updated.json()["revision"] != saved["revision"]
+    assert client.put(URL + "/settings", headers=headers, json=body).status_code == 409
+    assert client.post(URL + "/assets", headers=headers, json=query).status_code == 409
+    full = client.get(URL, headers=headers).json()
+    assert full["settings"]["daily"] == "12" and full["jobs"] == saved["jobs"]
+    assert full["assets"] == saved["assets"]

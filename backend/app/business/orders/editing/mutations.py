@@ -9,7 +9,8 @@ from typing import Any
 from app.shared.audit import record_audit
 from app.shared.options.option_snapshots import update_option_label_snapshot
 from app.core.security import CurrentUser
-from app.shared.forms.form_field_rules import validate_form_extra
+from app.settings.auth.order_ownership import require_order_operator
+from app.shared.forms.form_field_rules import validate_business_responsible, validate_form_extra
 from app.shared.orders.order_access import get_order
 from sqlalchemy.orm import Session
 from app.core.errors import Validation
@@ -58,6 +59,10 @@ def update_order(
         raise Validation("订单日期不能清空", details={"field": "trade_date"})
     if form_extra is not _UNSET and form_extra:
         validate_system_offsale_metadata_edit(order, form_extra)
+        if "business_responsible_ids" in form_extra:
+            validate_business_responsible(session, order_type_code=order.order_type, values=form_extra)
+            for uid in sorted(set(form_extra["business_responsible_ids"]) - set(order.business_operator_ids)):
+                require_order_operator(session, uid, nowait=True)
     checked_extra = (
         validate_form_extra(
             session, order_type_code=order.order_type,

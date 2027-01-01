@@ -63,7 +63,7 @@ def test_concurrent_installment_termination_refunds_only_once(installment_sessio
         seed_foundation(session, actor="pytest", include_example_data=True)
         session.add(User(username="pytest", display_name="测试", password_hash="test", role="ADMIN", owner_scope="ALL", pool_ids=[], team_ids=[], is_active=True))
         session.flush()
-        order = create_order(session, order_type="TH", trade_date=date(2026, 11, 1), actor="pytest")
+        order = create_order(session, form_extra={"business_responsible_ids": [1]}, order_type="TH", trade_date=date(2026, 11, 1), actor="pytest")
         contract = create_installment(session, order_id=order.id, contract_type="PICKUP_SALE", principal="100", down_payment="0", periods=1, per_period="100", first_due_on=date(2026, 11, 1), actor="pytest")
         pay(session, contract.id, amount=Decimal("50"), paid_on=date(2026, 11, 1), period_no=1, actor="pytest", pool_id=1)
         contract_id, contract_no = contract.id, contract.inst_no
@@ -107,7 +107,7 @@ def test_concurrent_operator_edits_record_the_serialized_previous_value(installm
                  for name in ("pytest", "first", "second")]
         session.add_all(users)
         session.flush()
-        order = create_order(session, order_type="TH", trade_date=date(2026, 11, 1), actor="pytest")
+        order = create_order(session, form_extra={"business_responsible_ids": [1]}, order_type="TH", trade_date=date(2026, 11, 1), actor="pytest")
         contract = create_installment(session, order_id=order.id, contract_type="PICKUP_SALE",
                                       principal="100", down_payment="0", periods=1,
                                       per_period="100", first_due_on=date(2026, 11, 1), actor="pytest")
@@ -161,7 +161,7 @@ def test_delivery_waits_for_concurrent_final_payment(installment_sessions):
         seed_foundation(session, actor="pytest", include_example_data=True)
         session.add(User(username="pytest", display_name="pytest", password_hash="test", role="ADMIN", owner_scope="ALL", pool_ids=[], team_ids=[], is_active=True))
         session.flush()
-        order = create_order(session, order_type="TH", trade_date=date(2026, 11, 1), actor="pytest")
+        order = create_order(session, form_extra={"business_responsible_ids": [1]}, order_type="TH", trade_date=date(2026, 11, 1), actor="pytest")
         contract = create_installment(session, order_id=order.id, contract_type="PICKUP_SALE", principal="100", down_payment="0", periods=1, per_period="100", first_due_on=date(2026, 11, 1), actor="pytest")
         contract_id = contract.id
         session.commit()
@@ -197,7 +197,7 @@ def test_concurrent_deliveries_create_one_event(installment_sessions):
         seed_foundation(session, actor="pytest", include_example_data=True)
         session.add(User(username="pytest", display_name="pytest", password_hash="test", role="ADMIN", owner_scope="ALL", pool_ids=[], team_ids=[], is_active=True))
         session.flush()
-        order = create_order(session, order_type="TH", trade_date=date(2026, 11, 1), actor="pytest")
+        order = create_order(session, form_extra={"business_responsible_ids": [1]}, order_type="TH", trade_date=date(2026, 11, 1), actor="pytest")
         contract = create_installment(session, order_id=order.id, contract_type="PICKUP_SALE", principal="100", down_payment="0", periods=1, per_period="100", first_due_on=date(2026, 11, 1), actor="pytest")
         contract_id, order_id = contract.id, order.id
         pay(session, contract_id, pool_id=1, amount="100", paid_on=date(2026, 11, 2), period_no=1, actor="pytest")
@@ -240,7 +240,7 @@ def test_installment_payment_and_cancellation_are_serialized(installment_session
         seed_foundation(session, actor="pytest", include_example_data=True)
         session.add(User(username="pytest", display_name="pytest", password_hash="test", role="ADMIN", owner_scope="ALL", pool_ids=[], team_ids=[], is_active=True))
         session.flush()
-        order = create_order(session, order_type="TH", trade_date=date(2026, 11, 1), actor="pytest")
+        order = create_order(session, form_extra={"business_responsible_ids": [1]}, order_type="TH", trade_date=date(2026, 11, 1), actor="pytest")
         contract = create_installment(session, order_id=order.id, contract_type="PICKUP_SALE", principal="100", down_payment="0", periods=1, per_period="100", first_due_on=date(2026, 11, 1), actor="pytest")
         contract_id = contract.id
         session.commit()
@@ -278,7 +278,7 @@ def test_installment_payment_and_cancellation_are_serialized(installment_session
         assert len(flows) == 1 and contract.paid_amount == 100
 
     with factory() as session:
-        order = create_order(session, order_type="TH", trade_date=date(2026, 11, 1), actor="pytest")
+        order = create_order(session, form_extra={"business_responsible_ids": [1]}, order_type="TH", trade_date=date(2026, 11, 1), actor="pytest")
         contract = create_installment(session, order_id=order.id, contract_type="PICKUP_SALE", principal="100", down_payment="0", periods=1, per_period="100", first_due_on=date(2026, 11, 1), actor="pytest")
         contract_id = contract.id
         session.commit()
@@ -295,7 +295,7 @@ def test_installment_payment_and_cancellation_are_serialized(installment_session
         assert contract.status == "CANCELLED" and not flows
 
     with factory() as session:
-        order = create_order(session, order_type="TH", trade_date=date(2026, 11, 1), actor="pytest")
+        order = create_order(session, form_extra={"business_responsible_ids": [1]}, order_type="TH", trade_date=date(2026, 11, 1), actor="pytest")
         contract = create_installment(session, order_id=order.id, contract_type="PICKUP_SALE", principal="100", down_payment="0", periods=1, per_period="100", first_due_on=date(2026, 11, 1), actor="pytest")
         contract_id = contract.id
         session.commit()
@@ -322,7 +322,7 @@ def test_installment_payment_and_cancellation_are_serialized(installment_session
         assert future.result(timeout=10) == 50
 
     with factory() as session:
-        order = create_order(session, order_type="TH", trade_date=date(2026, 11, 1), actor="pytest")
+        order = create_order(session, form_extra={"business_responsible_ids": [1]}, order_type="TH", trade_date=date(2026, 11, 1), actor="pytest")
         contract = create_installment(session, order_id=order.id, contract_type="PICKUP_SALE", principal="100", down_payment="0", periods=1, per_period="100", first_due_on=date(2026, 11, 1), actor="pytest")
         contract_id = contract.id
         session.commit()
@@ -352,7 +352,7 @@ def test_installment_payment_and_cancellation_are_serialized(installment_session
         assert future.result(timeout=10) == "rejected"
 
     with factory() as session:
-        order = create_order(session, order_type="HS", trade_date=date(2026, 11, 1), actor="pytest", account_snapshot={"game_account": "concurrent-recovery", "game_type": "王者荣耀"})
+        order = create_order(session, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=date(2026, 11, 1), actor="pytest", account_snapshot={"game_account": "concurrent-recovery", "game_type": "王者荣耀"})
         post_event(session, order.id, pool_id=1, event_type="BUY", amount="100", occurred_on=date(2026, 11, 1), actor="pytest")
         contract = create_installment(session, order_id=order.id, contract_type="STOCK_SALE", principal="100", down_payment="0", periods=1, per_period="100", first_due_on=date(2026, 11, 1), actor="pytest")
         contract.status = "OVERDUE"
@@ -381,7 +381,7 @@ def test_installment_payment_and_cancellation_are_serialized(installment_session
         assert future.result(timeout=10) == 50
 
     with factory() as session:
-        order = create_order(session, order_type="HS", trade_date=date(2026, 11, 1), actor="pytest", account_snapshot={"game_account": "recovered-no-payment", "game_type": "王者荣耀"})
+        order = create_order(session, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=date(2026, 11, 1), actor="pytest", account_snapshot={"game_account": "recovered-no-payment", "game_type": "王者荣耀"})
         post_event(session, order.id, pool_id=1, event_type="BUY", amount="100", occurred_on=date(2026, 11, 1), actor="pytest")
         contract = create_installment(session, order_id=order.id, contract_type="STOCK_SALE", principal="100", down_payment="0", periods=1, per_period="100", first_due_on=date(2026, 11, 1), actor="pytest")
         contract.status = "OVERDUE"
@@ -401,7 +401,7 @@ def test_installment_payment_and_cancellation_are_serialized(installment_session
         assert contract.status == "CLOSED" and contract.paid_amount == 0 and contract.bad_debt_amount == 100
 
     with factory() as session:
-        order = create_order(session, order_type="TH", trade_date=date(2026, 11, 1), actor="pytest")
+        order = create_order(session, form_extra={"business_responsible_ids": [1]}, order_type="TH", trade_date=date(2026, 11, 1), actor="pytest")
         contract = create_installment(session, order_id=order.id, contract_type="PICKUP_SALE", principal="100", down_payment="0", periods=1, per_period="100", first_due_on=date(2026, 11, 1), actor="pytest")
         contract_id = contract.id
         session.commit()
@@ -429,7 +429,7 @@ def test_installment_payment_and_cancellation_are_serialized(installment_session
         assert contract.status == "SETTLED" and contract.paid_amount == 100
 
     with factory() as session:
-        order = create_order(session, order_type="TH", trade_date=date(2026, 11, 1), actor="pytest")
+        order = create_order(session, form_extra={"business_responsible_ids": [1]}, order_type="TH", trade_date=date(2026, 11, 1), actor="pytest")
         contract = create_installment(session, order_id=order.id, contract_type="PICKUP_SALE", principal="100", down_payment="0", periods=1, per_period="100", first_due_on=date(2026, 11, 1), actor="pytest")
         contract_id = contract.id
         session.commit()
@@ -452,7 +452,7 @@ def test_waiting_installment_action_rechecks_handover_after_order_lock(seeded_db
     from app.core.security import CurrentUser
 
     day = date(2026, 11, 1)
-    order = create_order(seeded_db, order_type="TH", trade_date=day, actor="pytest", owner_id=2)
+    order = create_order(seeded_db, order_type="TH", trade_date=day, actor="pytest", form_extra={"business_responsible_ids": [2]})
     contract = create_installment(seeded_db, order_id=order.id, contract_type="PICKUP_SALE", principal="100",
                                   down_payment="0", periods=1, per_period="100", first_due_on=day, actor="pytest")
     viewer = CurrentUser.build(id=2, username="seeduser2", roles=["OPERATOR"], owner_scope="SELF")
@@ -460,7 +460,7 @@ def test_waiting_installment_action_rechecks_handover_after_order_lock(seeded_db
 
     def handover(conn, _cursor, statement, _params, _ctx, _many):
         if _locks_order(statement):
-            conn.execute(text("UPDATE orders SET owner_id = 3 WHERE id = :id"), {"id": order.id})
+            conn.execute(text("UPDATE orders SET form_extra = jsonb_build_object('business_responsible_ids', jsonb_build_array(3)) WHERE id = :id"), {"id": order.id})
 
     event.listen(connection, "before_cursor_execute", handover)
     try:
@@ -492,7 +492,7 @@ def test_two_collectors_rescheduling_same_promise_only_transfer_once(installment
             db.flush()
             staff.append(CurrentUser(id=account.id, username=name, owner_scope="ALL",
                                      permissions=frozenset({"installment.read", "installment.pay"})))
-        order = create_order(db, order_type="TH", trade_date=today, actor="collector1")
+        order = create_order(db, form_extra={"business_responsible_ids": [1]}, order_type="TH", trade_date=today, actor="collector1")
         contract_id = create_installment(db, order_id=order.id, contract_type="PICKUP_SALE", principal="100", down_payment="0",
                                          periods=1, per_period="100", first_due_on=today, actor="collector1").id
         source_id = record_audit(db, action="INSTALLMENT_FOLLOWUP", entity_type="installment_followup",
@@ -533,7 +533,7 @@ def test_schedule_replay_after_handover(seeded_db):
     from app.core.security import CurrentUser
 
     day = date(2026, 11, 1)
-    order = create_order(seeded_db, order_type="TH", trade_date=day, actor="pytest", owner_id=2)
+    order = create_order(seeded_db, order_type="TH", trade_date=day, actor="pytest", form_extra={"business_responsible_ids": [2]})
     item = create_installment(seeded_db, order_id=order.id, contract_type="PICKUP_SALE", principal="100",
                               down_payment="0", periods=1, per_period="100", first_due_on=day, actor="pytest")
     viewer = CurrentUser.build(id=2, username="seeduser2", roles=["OPERATOR"], owner_scope="SELF")
@@ -544,7 +544,7 @@ def test_schedule_replay_after_handover(seeded_db):
 
     def handover(conn, _cursor, statement, _params, _ctx, _many):
         if "insert into idempotency" in statement.lower():
-            conn.execute(text("UPDATE orders SET owner_id = 3 WHERE id = :id"), {"id": order.id})
+            conn.execute(text("UPDATE orders SET form_extra = jsonb_build_object('business_responsible_ids', jsonb_build_array(3)) WHERE id = :id"), {"id": order.id})
 
     event.listen(connection, "before_cursor_execute", handover)
     try:

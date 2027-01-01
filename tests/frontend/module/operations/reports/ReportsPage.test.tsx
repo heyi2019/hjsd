@@ -133,7 +133,7 @@ beforeEach(() => {
   // 数据中心面板（同页挂载）：空池空单——本文件只关心报表 Tab，桩位兜底即可。
   vi.mocked(poolsApi.list).mockResolvedValue([]);
   // 空池 → 批量余额返回空 items 与零汇总（服务端聚合）。
-  resolveMock(vi.mocked(poolsApi.balances), poolBalancesResponse([], { pool_count: 0, cash_balance: "0.00", available: "0.00", deposit_held: "0.00" }));
+  resolveMock(vi.mocked(poolsApi.balances), poolBalancesResponse([], { available: "0.00", deposit_held: "0.00" }));
 });
 
 async function gotoTab(label: string) {
@@ -616,9 +616,9 @@ describe("ReportsPage：经营中心报表", () => {
     expect(details).toHaveTextContent("核算收入−核算支出");
     expect(details).toHaveTextContent("不含押金、内部划转和资本收支");
     expect(details).toHaveTextContent("点击日期，可查看当天的分润排行榜");
-    expect(details).not.toHaveTextContent("订单负责人当前所属团队");
+    expect(details).not.toHaveTextContent("入库操作人当前所属团队");
     rerender(daily(2));
-    expect(await screen.findByText(/按订单负责人当前所属团队统计/)).toBeVisible();
+    expect(await screen.findByText(/按入库操作人当前所属团队统计/)).toBeVisible();
   });
 
   it("手机每日经营本期首开合并查询，明细按期间截取且趋势截至今天", async ({ onTestFinished }) => {

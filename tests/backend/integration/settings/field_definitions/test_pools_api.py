@@ -128,7 +128,7 @@ def test_existing_database_constraint_repair_checks_data_and_is_idempotent(seede
     from scripts.maintenance.ensure_funds_constraints import ensure_funds_constraints
     from datetime import date
 
-    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest")
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest")
     deposit = create_deposit(seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount="10", paid_on=date(2026, 10, 1),
                              actor="pytest", source_order_id=order.id)
     connection = seeded_db.connection()
@@ -204,7 +204,7 @@ def test_unknown_dev_user_is_rejected(client, verb, path):
 
 
 def test_retired_pool_type_is_not_exposed_or_writable(client, db, headers):
-    legacy = Pool(code="legacy_type", name="历史账户", pool_type="INVEST", status="ACTIVE", created_by="pytest", updated_by="pytest")
+    legacy = Pool(code="legacy_type", name="历史账户", status="ACTIVE", created_by="pytest", updated_by="pytest")
     db.add(legacy)
     db.commit()
     visible = client.get(POOLS, headers=headers)
@@ -219,7 +219,7 @@ def test_retired_pool_type_is_not_exposed_or_writable(client, db, headers):
     changed = client.patch(f"{POOLS}/{legacy.id}", json={"expected": {"name": legacy.name, "note": None, "is_default": False}, "name": "历史账户改名"}, headers=headers)
     assert changed.status_code == 200, changed.text
     db.refresh(legacy)
-    assert legacy.pool_type == "INVEST"
+    assert legacy.name == "历史账户改名" and "pool_type" not in Pool.__table__.c
 
 
 def test_retired_pool_type_configuration_cannot_be_reopened(client, db, headers):

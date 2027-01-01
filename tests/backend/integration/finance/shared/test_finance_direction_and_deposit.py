@@ -8,7 +8,7 @@
 
 验证范围（2026-11-12 资金中心两方向 + 押金完整走业务口径 C）：
 - #10 押金占用进 expense、释放/取消进 income（原为从经营收支卡片剔除）；
-     cash_balance=income−expense；available=cash_balance（押金占用已在 expense 扣过，
+     available=income−expense（押金占用已在 expense 扣过，
      不再二次减 deposit_held；deposit_held 降为其中项信息列，2026-11-12 裁决）。
 - #5  外部注入并入 income、删除 external_in 独立列（原为单列）。
 - #9（已由 C 推翻）：押金挂单改为完整进业务口径——占用进 月度损益 直接成本、
@@ -71,10 +71,10 @@ def test_deposit_hold_in_expense_release_in_income(seeded_db):
     seeded_db.expire_all()
     after_hold = pool_balance(seeded_db, invest.id)
     # 现金头寸含押金流出；押金占用 +2000；押金占用进资金中心支出。
-    assert after_hold["cash_balance"] == before["cash_balance"] - Decimal("2000")
+    assert after_hold["available"] == before["available"] - Decimal("2000")
     assert after_hold["deposit_held"] == Decimal("2000.00")
-    # 支出口径：押金占用已在 expense/cash_balance 扣过一次，available 不再二次扣 held
-    assert after_hold["available"] == after_hold["cash_balance"]
+    # 支出口径：押金占用已在 expense/available 扣过一次，available 不再二次扣 held
+    assert "cash_balance" not in after_hold
     assert after_hold["expense"] == before["expense"] + Decimal("2000"), (
         f"[BUG] 押金占用未计入资金中心支出: {before['expense']}->{after_hold['expense']}"
     )
@@ -86,7 +86,7 @@ def test_deposit_hold_in_expense_release_in_income(seeded_db):
     )
     seeded_db.expire_all()
     after_release = pool_balance(seeded_db, invest.id)
-    assert after_release["cash_balance"] == after_hold["cash_balance"] + Decimal("1200")
+    assert after_release["available"] == after_hold["available"] + Decimal("1200")
     assert after_release["income"] == before["income"] + Decimal("1200"), (
         f"[BUG] 押金释放未计入资金中心收入: {before['income']}->{after_release['income']}"
     )
@@ -100,7 +100,7 @@ def test_deposit_linked_to_order_in_r2_direct_cost_same_source_as_profit(seeded_
     from app.shared.orders.order_amounts import order_cashflow_profit_by_order
 
     order = create_order(
-        seeded_db, order_type="TH", owner_id=1, trade_date=TODAY, actor="pytest"
+        seeded_db, order_type="TH", form_extra={"business_responsible_ids": [1]}, trade_date=TODAY, actor="pytest"
     )
     from app.business.orders.event_processing.events import post_event
     post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount=Decimal("0"), occurred_on=TODAY, actor="pytest")
@@ -171,7 +171,7 @@ def test_order_linked_normal_expense_still_in_r2_direct_cost(seeded_db):
     """守卫：挂订单的普通经营支出（非押金）仍进 月度损益 直接成本（NULL 属性不被误删）。"""
     from app.business.orders.creation.create import create_order
     order = create_order(
-        seeded_db, order_type="TH", owner_id=1, trade_date=TODAY, actor="pytest"
+        seeded_db, order_type="TH", form_extra={"business_responsible_ids": [1]}, trade_date=TODAY, actor="pytest"
     )
     from app.business.orders.event_processing.events import post_event
     post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount=Decimal("0"), occurred_on=TODAY, actor="pytest")
@@ -237,7 +237,7 @@ def test_deposit_loss_not_double_counted_in_funds_and_profit(seeded_db):
     from app.operations._shared import cashflow_totals_by_order
 
     order = create_order(
-        seeded_db, order_type="TH", owner_id=1, trade_date=TODAY, actor="pytest"
+        seeded_db, order_type="TH", form_extra={"business_responsible_ids": [1]}, trade_date=TODAY, actor="pytest"
     )
     invest = _pool(seeded_db, "pool_01")
     before = pool_balance(seeded_db, invest.id)
@@ -253,7 +253,7 @@ def test_deposit_loss_not_double_counted_in_funds_and_profit(seeded_db):
     assert after_hold["expense"] == before["expense"] + Decimal("1000")
     assert order_cashflow_profit_by_order(seeded_db, order_ids=[order.id])[order.id] == profit0 - Decimal("1000")
 
-    # 损失 300：不是第二次现金流出——资金中心 expense / cash_balance 不再变
+    # 损失 300：不是第二次现金流出——资金中心 expense / available 不再变
     lose_deposit(
         seeded_db, dep.id, amount=Decimal("300"), lost_on=TODAY,
         category="OPERATING_COST", reason="对方违约", actor="finance", operator_user_ids=[1],
@@ -263,8 +263,8 @@ def test_deposit_loss_not_double_counted_in_funds_and_profit(seeded_db):
     assert after_loss["expense"] == after_hold["expense"], (
         f"[BUG] 押金损失被当成第二次现金流出，虚增 expense: {after_hold['expense']}->{after_loss['expense']}"
     )
-    assert after_loss["cash_balance"] == after_hold["cash_balance"], (
-        f"[BUG] 押金损失虚减现金: {after_hold['cash_balance']}->{after_loss['cash_balance']}"
+    assert after_loss["available"] == after_hold["available"], (
+        f"[BUG] 押金损失虚减现金: {after_hold['available']}->{after_loss['available']}"
     )
     assert after_loss["deposit_held"] == Decimal("700.00")
     # 订单利润也不因损失再减 300（否则净损失翻倍 600）
@@ -279,7 +279,7 @@ def test_deposit_loss_not_double_counted_in_funds_and_profit(seeded_db):
     assert after_ret["income"] == before["income"] + Decimal("700")
     assert after_ret["expense"] == after_hold["expense"], "退回不改变支出侧"
     # 现金净流出 = 支出1000 − 收入700 = 300 = 押金线净损失
-    assert after_ret["cash_balance"] == before["cash_balance"] - Decimal("300")
+    assert after_ret["available"] == before["available"] - Decimal("300")
     assert after_ret["deposit_held"] == Decimal("0.00")
 
     # 订单利润 = 收入700 − 支出1000 = −300（等于损失，不重复）
@@ -300,7 +300,7 @@ def test_deposit_loss_null_attribute_other_flows_not_dropped(seeded_db):
     from app.business.orders.creation.create import create_order
     from app.shared.orders.order_amounts import order_cashflow_profit_by_order
     order = create_order(
-        seeded_db, order_type="TH", owner_id=1, trade_date=TODAY, actor="pytest"
+        seeded_db, order_type="TH", form_extra={"business_responsible_ids": [1]}, trade_date=TODAY, actor="pytest"
     )
     invest = _pool(seeded_db, "pool_01")
     before = pool_balance(seeded_db, invest.id)

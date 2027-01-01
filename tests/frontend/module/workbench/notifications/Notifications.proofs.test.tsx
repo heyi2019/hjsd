@@ -3,6 +3,7 @@ import { fireEvent, renderHook, screen, waitFor, within } from "@testing-library
 import { act } from "react";
 import { expect, it, vi } from "vitest";
 import { renderLightWithPeriod as renderLight } from "@fixtures/shared/render";
+import { clearApiCache } from "@/shared/api/client";
 import { proofChecksApi } from "@/shared/api/proofChecks.api";
 import { WorkbenchPage } from "@/workbench/WorkbenchPage";
 import { workbenchSummary } from "@fixtures/shared/api/api-responses";
@@ -298,4 +299,53 @@ it("等待汇总的时间不占用收件箱窗口，凭证从消息发出起最�
     vi.useRealTimers();
     window.history.replaceState(null, "", original);
   }
+});
+
+it("H5 回访保留同范围只读凭证，刷新失败、撤权和切换工作室清除预览", async () => {
+  for (const mode of ["failure", "owner", "permission", "write"]) {
+    let reject!: () => void;
+    vi.mocked(proofChecksApi.list).mockResolvedValueOnce(proofPage).mockReturnValueOnce(
+      new Promise((_, fail) => { reject = () => fail(new Error("不可用")); }),
+    );
+    const view = renderHook(({ active, owner, allowed }) => useProofReminders(allowed, owner, false, !active),
+      { initialProps: { active: true, owner: "A", allowed: true } });
+    await waitFor(() => expect(view.result.current?.items).toHaveLength(2));
+    view.rerender({ active: false, owner: "A", allowed: true });
+    expect(view.result.current).toBeUndefined();
+    view.rerender({ active: true, owner: "A", allowed: true });
+    const preview = view.result.current;
+    expect(preview?.isPending(proofPage.items[0])).toBe(true);
+    const navigate = vi.fn();
+    await preview?.open(proofPage.items[0], navigate);
+    expect(navigate).not.toHaveBeenCalled();
+    if (mode === "write") clearApiCache();
+    if (mode === "failure") await act(async () => { reject(); });
+    else view.rerender({ active: true, owner: mode === "owner" ? "B" : "A", allowed: mode !== "permission" });
+    expect(view.result.current).toBeUndefined();
+    view.unmount();
+  }
+});
+
+it("H5 工作台返回时凭证保持在普通消息前面，刷新后再允许点击", async () => {
+  let finish!: () => void;
+  vi.mocked(proofChecksApi.list).mockResolvedValueOnce(proofPage).mockReturnValueOnce(
+    new Promise(resolve => { finish = () => resolve(proofPage); }),
+  );
+  vi.mocked(notificationsApi.list).mockResolvedValue({ next_cursor: null, items: [1, 2, 3].map(id => ({
+    id, title: "提醒", message: "普通通知" + id, entity_type: "other", entity_id: String(id), read_at: null,
+  })) });
+  const navigate = vi.fn();
+  const page = (active: boolean) => <Notifications mobile active={active} onPartyNavigate={navigate} />;
+  const view = renderLight(page(true), { user: "admin" });
+  await screen.findByText(/HS0069 · ZC00438/);
+  await screen.findByText("普通通知1");
+  view.rerender(page(false));
+  view.rerender(page(true));
+  const preview = within(screen.getByRole("region", { name: "最新消息" }));
+  const proof = () => preview.getByRole("button", { name: /ZC00438/ });
+  expect(proof()).toBeDisabled();
+  expect(preview.queryByText("普通通知2")).toBeNull();
+  expect(proof().compareDocumentPosition(preview.getByText("普通通知1")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  await act(async () => { finish(); });
+  expect(proof()).toBeEnabled();
 });

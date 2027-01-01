@@ -47,7 +47,8 @@ def test_person_allocation_waits_for_pending_order_cashflow(v1_engine, concurren
             session.add(user)
             session.flush()
             account = create_account(session, game_account="allocation-race", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
-            order = create_order(session, order_type="HS", trade_date=day, actor="pytest", account_id=account.id)
+            session.flush()
+            order = create_order(session, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=day, actor="pytest", account_id=account.id)
             pool = session.scalar(select(Pool).where(Pool.code == "pool_01"))
             post_event(session, order.id, event_type="BUY", amount="1000", occurred_on=day, actor="pytest", pool_id=pool.id)
             post_event(session, order.id, event_type="SELL", amount="1500", occurred_on=day, actor="pytest", pool_id=pool.id)
@@ -107,7 +108,9 @@ def test_rule_backfill_skips_locked_order_and_sale_matches_afterwards(v1_engine,
             save_rule(session, rule_id=rule.id, rule_type="profit_allocation_rule_02", starts_on=date(2026, 10, 1),
                       ends_on=date(2026, 10, 31), profit_rate=Decimal("40"), loss_rate=Decimal("50"), actor="pytest")
             account = create_account(session, game_account="rule-gap-race", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
-            order = create_order(session, order_type="HS", trade_date=date(2026, 10, 17), account_id=account.id, actor="pytest")
+            session.add(User(username="pytest", display_name="测试", password_hash="unused", role="ADMIN"))
+            session.flush()
+            order = create_order(session, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=date(2026, 10, 17), account_id=account.id, actor="pytest")
             post_event(session, order.id, pool_id=1, event_type="BUY", amount="100", occurred_on=date(2026, 10, 17), actor="pytest")
             post_event(session, order.id, pool_id=1, event_type="SELL", amount="160", occurred_on=date(2026, 11, 2), actor="pytest")
             order_id = order.id
@@ -288,7 +291,9 @@ def test_pool_disable_and_order_cashflow_edit_do_not_deadlock(v1_engine, concurr
             seed_foundation(session, actor="pytest", include_example_data=True)
             account = create_account(session, game_account="pool-edit-race", business_mode="SELF",
                                      inventory_type="RECOVERY", actor="pytest")
-            order = create_order(session, order_type="HS", trade_date=day, actor="pytest", account_id=account.id)
+            session.add(User(username="pytest", display_name="测试", password_hash="unused", role="ADMIN"))
+            session.flush()
+            order = create_order(session, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=day, actor="pytest", account_id=account.id)
             pool = session.scalar(select(Pool).where(Pool.code == "pool_01"))
             flow = create_cashflow(session, pool_id=pool.id, occurred_on=day, direction="OUT", category="OTHER",
                                    amount="10", order_id=order.id, actor="pytest")
@@ -372,7 +377,8 @@ def test_order_write_and_pool_disable_keep_consistent_lock_order(v1_engine, conc
         with factory() as session:
             seed_foundation(session, actor="pytest", include_example_data=True)
             session.add(User(username="pytest", display_name="测试", password_hash="unused"))
-            order = create_order(session, order_type="HS", trade_date=day, actor="pytest")
+            session.flush()
+            order = create_order(session, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=day, actor="pytest")
             pool = session.scalar(select(Pool).where(Pool.code == "pool_01"))
             order_id, pool_id = order.id, pool.id
             session.commit()
@@ -483,7 +489,9 @@ def test_finance_overview_reads_one_snapshot_during_concurrent_update(v1_engine,
             pool = session.scalar(select(Pool).order_by(Pool.id))
             stock = create_account(session, game_account="overview-race", actor="pytest", business_mode="SELF", inventory_type="RECOVERY")
             day = date(2026, 10, 4)
-            order = create_order(session, order_type="HS", trade_date=day, account_id=stock.id, actor="pytest")
+            session.add(User(username="pytest", display_name="测试", password_hash="unused", role="ADMIN"))
+            session.flush()
+            order = create_order(session, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=day, account_id=stock.id, actor="pytest")
             create_cashflow(session, pool_id=pool.id, occurred_on=day, direction="IN", category="OTHER", amount="300", actor="pytest")
             post_event(session, order.id, event_type="BUY", amount="300", occurred_on=day, actor="pytest", pool_id=pool.id)
             stock_id, pool_id = stock.id, pool.id
@@ -512,7 +520,7 @@ def test_finance_overview_reads_one_snapshot_during_concurrent_update(v1_engine,
                     time.sleep(0.02)
             with factory() as writer:
                 from app.domain.trade_models.account import Account
-                writer.get(Account, stock_id).inventory_status = "OUT_OF_STOCK"
+                writer.get(Account, stock_id).status = "SOLD"
                 create_cashflow(writer, pool_id=pool_id, occurred_on=date(2026, 10, 4), direction="IN", category="OPERATING", amount=Decimal("100.00"), actor="pytest")
                 writer.commit()
             result = future.result(timeout=5)
@@ -568,8 +576,8 @@ def test_inventory_import_and_normal_order_cannot_create_duplicate_unsold_accoun
             session.add(User(username='pytest', display_name='测试', password_hash='unused'))
             session.commit()
         user = CurrentUser.build(id=1, username='pytest', roles=('ADMIN',), owner_scope='ALL')
-        tables = parse_order_import('订单.csv', ('库存编号,订单号,业务类型,游戏账号/产品,回收价\n'
-                                               'KU_00991,DG0991,代挂,race-account,\n').encode())
+        tables = parse_order_import('订单.csv', ('库存编号,订单号,业务类型,入库操作人,游戏账号/产品,回收价\n'
+                                               'KU_00991,DG0991,代挂,pytest,race-account,\n').encode())
 
         def do_import():
             with factory() as session:
@@ -592,7 +600,7 @@ def test_inventory_import_and_normal_order_cannot_create_duplicate_unsold_accoun
                         normal_attempted.set()
                 event.listen(session.connection(), 'before_cursor_execute', observe_lock)
                 try:
-                    create_order(session, order_type='DG', trade_date=date(2026, 10, 17), actor='pytest',
+                    create_order(session, form_extra={"business_responsible_ids": [1]}, order_type='DG', trade_date=date(2026, 10, 17), actor='pytest',
                                  account_snapshot={'game_account': 'race-account'})
                     session.commit()
                     return 'created'
@@ -618,10 +626,10 @@ def test_inventory_import_and_normal_order_cannot_create_duplicate_unsold_accoun
         # 反向顺序：普通建单先持锁，导入需等待提交并重新检查库存。
         monkeypatch.setattr(importer, 'reserve_stock_numbers', original_reserve)
         import_attempted.clear()
-        tables = parse_order_import('订单.csv', ('库存编号,订单号,业务类型,游戏账号/产品,回收价\n'
-                                               'KU_00999,DG0999,代挂,race-reverse,\n').encode())
+        tables = parse_order_import('订单.csv', ('库存编号,订单号,业务类型,入库操作人,游戏账号/产品,回收价\n'
+                                               'KU_00999,DG0999,代挂,pytest,race-reverse,\n').encode())
         with factory() as first, ThreadPoolExecutor(max_workers=1) as executor:
-            create_order(first, order_type='DG', trade_date=date(2026, 10, 17), actor='pytest',
+            create_order(first, form_extra={"business_responsible_ids": [1]}, order_type='DG', trade_date=date(2026, 10, 17), actor='pytest',
                          account_snapshot={'game_account': 'race-reverse'})
             imported = executor.submit(do_import)
             assert import_attempted.wait(10), '导入未尝试获取账号锁'

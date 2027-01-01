@@ -2175,6 +2175,27 @@ def test_failed(): pass
     assert migrate({unrelated: 'other2'}) == {one, two}
     assert migrate({seed: 'seed2'}) == set()
     assert migrate({source: 'route2'}) == {one}
+    added = 'backend/app/operations/unrelated_added.py'
+    (tmp_path / added).write_text('VALUE = 1')
+    assert migrate({added: '100644 blob added'}) == {one, two}
+    frontend_added = 'frontend/src/workbench/notifications/new.ts'
+    (tmp_path / frontend_added).parent.mkdir(parents=True, exist_ok=True)
+    (tmp_path / frontend_added).write_text('export const label = "new"')
+    assert migrate({frontend_added: '100644 blob added'}) == {one, two}
+    assert migrate({added: '100644 blob added', frontend_added: '100644 blob added'}) == {one, two}
+    fixture_added = 'backend/app/settings/field_definitions/new_seed.py'
+    (tmp_path / fixture_added).write_text('VALUE = 1')
+    assert migrate({fixture_added: '100644 blob added'}) == set()
+    pure_system = 'tests/backend/unit/system/test_money.py'
+    (tmp_path / pure_system).parent.mkdir(parents=True, exist_ok=True)
+    (tmp_path / pure_system).write_text('def test_money(): pass')
+    old_system_tree = {pure_system: '100644 blob old'}
+    system_migrations = {}
+    proofs(tmp_path, {**old_system_tree, frontend_added: '100644 blob added'},
+           {pure_system}, ['后端全量', today], calendar['neutral'],
+           parent=old_system_tree, migrations=system_migrations)
+    assert not any(row.get('跨目录契约输入') == digest(old_system_tree)
+                   for row in system_migrations.get(pure_system, []))
 
     # 从真实 Git 对象核对公共函数改动。覆盖别名、间接调用、装饰器和模块初始化。
     subprocess.run(['git', 'init', '-q'], cwd=tmp_path, check=True)
@@ -3007,6 +3028,126 @@ def test_web_warm_dependencies_and_case_identity(tmp_path, capsys):
     assert scope['consume'](receipt, before) == before
     receipt.write_text(json.dumps({'passed': before, 'digest': 'invalid'}))
     assert not scope['consume'](receipt, before)
+
+
+def test_web_runtime_cache_excludes_verified_types_and_development_audit(tmp_path):
+    """Type-only API declarations and the click audit cannot invalidate runtime suites."""
+    import runpy
+    import subprocess
+
+    web = runpy.run_path(str(_repo.REPO_ROOT / 'scripts/ops/release/web_evidence.py'))
+    (tmp_path / 'frontend/scripts/testing').mkdir(parents=True)
+    (tmp_path / 'scripts/ops').mkdir(parents=True)
+    (tmp_path / 'node_modules').symlink_to(_repo.REPO_ROOT / 'node_modules', target_is_directory=True)
+    for source in ('frontend/scripts/testing/performance-type-impact.mjs', 'scripts/ops/e2e_test_scope.py'):
+        (tmp_path / source).write_bytes((_repo.REPO_ROOT / source).read_bytes())
+    for spec in ('tests/e2e/system/smoke.spec.ts', 'tests/e2e/settings/order-import.spec.ts',
+                 'tests/e2e/finance/transfer-and-installment.spec.ts',
+                 'tests/e2e/settings/auth/auth-login.spec.ts', 'tests/e2e/settings/auth/role-switch.spec.ts',
+                 'tests/e2e/cross/business-write.spec.ts', 'tests/e2e/cross/orders-lifecycle.spec.ts',
+                 'tests/e2e/cross/finance-write-ui.spec.ts'):
+        (tmp_path / spec).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / spec).write_text('test("case", () => {});')
+    subprocess.run(['git', 'init', '-q'], cwd=tmp_path, check=True)
+    def blob(text):
+        return '100644 blob ' + subprocess.check_output(
+            ['git', 'hash-object', '-w', '--stdin'], cwd=tmp_path, input=text,
+            text=True).strip()
+    original = blob('export interface NotificationItem { id: number }')
+    updated = blob('export interface NotificationItem { id: number; hide_after_read?: boolean }')
+    runtime = blob('export const NotificationItem = 1')
+    path, gate = web['TYPE_ONLY_API'], web['PERFORMANCE_GATE']
+    a = 'tests/frontend/a.test.ts'
+    c = 'tests/frontend/unit/system/performance-startup.test.ts'
+    graph = dict(local=[a, c], deps={a: [a], c: [c]}, imports={a: [a]},
+                 externalTests=[c], _root=str(tmp_path))
+    base = {a: 'test', c: 'test', path: original, gate: 'old'}
+    def front(**changes):
+        return web['frontend_keys']({**base, **changes}, graph, 'same')[0]
+    assert front()[a] == front(**{path: updated})[a] == front(**{gate: 'new'})[a]
+    assert front()[c] != front(**{gate: 'new'})[c]
+    assert front()[a] != front(**{path: runtime})[a]
+    assert front()[a] != web['frontend_keys'](base, graph, 'same', legacy_common=True)[0][a]
+    unknown_reader = 'tests/frontend/unit/system/unknown-reader.test.ts'
+    unknown_graph = {**graph, 'local': [a, c, unknown_reader],
+                     'deps': {**graph['deps'], unknown_reader: [unknown_reader]},
+                     'externalTests': [c, unknown_reader]}
+    unknown_tree = {**base, unknown_reader: 'test'}
+    unknown_key = lambda gate_value: web['frontend_keys'](
+        {**unknown_tree, gate: gate_value}, unknown_graph, 'same')[0][unknown_reader]
+    assert unknown_key('old') != unknown_key('new')
+
+    specs = ('tests/e2e/system/smoke.spec.ts', 'tests/e2e/settings/order-import.spec.ts')
+    rows = {('chromium', spec): ((spec.removeprefix('tests/e2e/'), 1, 1, 'case'), {}) for spec in specs}
+    parts = {spec: {'common': 'hooks', 'lines': {'1': 'case'}} for spec in specs}
+    all_specs = runpy.run_path(str(tmp_path / 'scripts/ops/e2e_test_scope.py'))['CORE_SPECS']
+    tests = {**base, **dict.fromkeys(all_specs, 'spec'),
+             'frontend/src/shared/api/notifications.api.ts': 'old',
+             'backend/app/shared/notification_rules.py': 'old'}
+    def browser(**changes):
+        return web['browser_keys'](tmp_path, {**tests, **changes}, 'same', rows, parts=parts)
+    old = browser()
+    assert old == browser(**{path: updated}) == browser(**{gate: 'new'})
+    support = 'tests/e2e/support/read-gate.ts'
+    (tmp_path / support).parent.mkdir(parents=True, exist_ok=True)
+    (tmp_path / support).write_text("export const script = 'performance_gate.py'")
+    with_reader = {**tests, support: 'support'}
+    assert web['browser_keys'](tmp_path, with_reader, 'same', rows, parts=parts) != web['browser_keys'](
+        tmp_path, {**with_reader, gate: 'new'}, 'same', rows, parts=parts)
+    (tmp_path / support).unlink()
+    for source in ('frontend/src/shared/api/notifications.api.ts',
+                   'backend/app/shared/notification_rules.py'):
+        changed = browser(**{source: 'new'})
+        assert changed[web['digest'](('chromium', specs[0]))] != old[web['digest'](('chromium', specs[0]))]
+        assert changed[web['digest'](('chromium', specs[1]))] == old[web['digest'](('chromium', specs[1]))]
+    assert browser(**{path: runtime}) != old
+
+    # 旧版把这些输入放在全局键里。只迁移新映射确认未受影响的旧通过记录。
+    for name, content in tests.items():
+        target = tmp_path / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text('export interface NotificationItem { id: number }' if name == path else content)
+    (tmp_path / gate).parent.mkdir(parents=True, exist_ok=True)
+    (tmp_path / gate).write_text('old')
+    def git(*args):
+        return subprocess.check_output(['git', '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid',
+                                        *args], cwd=tmp_path, text=True).strip()
+    git('add', '--', *tests, 'scripts/ops/e2e_test_scope.py', gate,
+        'frontend/scripts/testing/performance-type-impact.mjs')
+    git('commit', '-qm', 'old inputs')
+    parent = git('rev-parse', 'HEAD')
+    (tmp_path / path).write_text('export interface NotificationItem { id: number; hide_after_read?: boolean }')
+    (tmp_path / gate).write_text('new')
+    for name in ('frontend/src/shared/api/notifications.api.ts',
+                 'backend/app/shared/notification_rules.py'):
+        (tmp_path / name).write_text('new')
+    git('add', '--', path, gate, 'frontend/src/shared/api/notifications.api.ts',
+        'backend/app/shared/notification_rules.py')
+    git('commit', '-qm', 'new inputs')
+    def tree(ref):
+        listing = subprocess.check_output(['git', 'ls-tree', '-rz', ref], cwd=tmp_path).decode()
+        return {name: meta for row in listing.split('\0') if row
+                for meta, name in [row.split('\t', 1)]}
+    prior, candidate = tree(parent), tree('HEAD')
+    current = web['browser_keys'](tmp_path, candidate, 'same', rows, parts=parts)
+    migrated = list(web['previous_notification_keys'](tmp_path, git('rev-parse', 'HEAD'),
+                                                      candidate, 'same', rows, parts, current))
+    assert len(migrated) == 1
+    assert set(migrated[0]) == {web['digest'](('chromium', specs[1]))}
+    old_keys = web['browser_keys'](tmp_path, prior, 'same', rows, parts=parts,
+                                   legacy_common=True, legacy_selection=True)
+    assert migrated[0][web['digest'](('chromium', specs[1]))] == old_keys[web['digest'](('chromium', specs[1]))]
+    unknown = tmp_path / 'frontend/src/finance/unknown.ts'
+    unknown.parent.mkdir(parents=True, exist_ok=True)
+    unknown.write_text('import { notificationsApi } from "../shared/api/notifications.api";')
+    scope = runpy.run_path(str(tmp_path / 'scripts/ops/e2e_test_scope.py'))['select']
+    assert scope(['frontend/src/shared/api/notifications.api.ts'], False) == ('all', [])
+    unknown.unlink()
+    unknown = tmp_path / 'backend/app/settings/unknown.py'
+    unknown.parent.mkdir(parents=True, exist_ok=True)
+    unknown.write_text('from app.shared.notification_rules import accepts')
+    scope = runpy.run_path(str(tmp_path / 'scripts/ops/e2e_test_scope.py'))['select']
+    assert scope(['backend/app/shared/notification_rules.py'], False) == ('all', [])
 
 
 def test_web_warm_browser_retries_only_failed_and_rejects_incomplete(tmp_path):

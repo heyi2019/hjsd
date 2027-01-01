@@ -86,7 +86,7 @@ def process_deactivation(
     orders, leads = Order.__table__.c, CustomerLead.__table__.c
     active = [OrderStatus.ACTIVE.value, OrderStatus.INSTALLMENT.value]
     teams = session.scalars(
-        select(orders.team_id).where(orders.owner_id == user.id, orders.status.in_(active)).union(
+        select(orders.team_id).where(orders.form_extra.contains({"business_responsible_ids": [user.id]}), orders.status.in_(active)).union(
             select(leads.team_id).where(leads.followup_user_id == user.id, leads.status == LeadStatus.OPEN.value)
         )
     ).all()
@@ -110,7 +110,7 @@ def process_deactivation(
         groups: dict[int | None, list[Order]] = {}
         for team_id, db in sessions.items():
             owned = list(db.scalars(
-                select(Order).where(Order.team_id == team_id, Order.owner_id == user.id, Order.status.in_(active))
+                select(Order).where(Order.team_id == team_id, Order.has_any_operator([user.id]), Order.status.in_(active))
                 .order_by(Order.id).with_for_update().execution_options(populate_existing=True)
             ))
             if owned:
@@ -135,12 +135,14 @@ def process_deactivation(
         for team_id, owned in groups.items():
             item = plans[team_id]
             for order in owned:
+                previous = order.business_operator_ids
                 if item.handover_user_id is not None:
-                    order.owner_id = item.handover_user_id
+                    updated = list(dict.fromkeys(item.handover_user_id if uid == user.id else uid for uid in previous))
+                    order.form_extra = {**(order.form_extra or {}), "business_responsible_ids": updated}
                     order.updated_by = actor
                 record_audit(
                     sessions[team_id], action=AuditAction.USER_HANDOVER, entity_type="order",
-                    entity_id=order.order_no, actor=actor, before={"owner_id": user.id},
-                    after={"owner_id": order.owner_id, "handover_user_id": item.handover_user_id},
+                    entity_id=order.order_no, actor=actor, before={"business_responsible_ids": previous},
+                    after={"business_responsible_ids": order.business_operator_ids, "handover_user_id": item.handover_user_id},
                     reason=item.handover_note,
                 )

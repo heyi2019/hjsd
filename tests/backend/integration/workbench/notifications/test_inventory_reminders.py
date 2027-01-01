@@ -59,10 +59,10 @@ def test_inventory_reminder_uses_default_for_noncanonical_or_out_of_range_days(s
 
 
 def test_inventory_reminder_omits_cost_without_amount_access(seeded_db):
-    """仅能查看库存的订单负责人仍收到超期消息，正文不保存未授权金额。"""
+    """仅能查看库存的入库操作人仍收到超期消息，正文不保存未授权金额。"""
     from app.workbench.notifications.inventory import sync_inventory_notifications_for_user
 
-    order = create_order(seeded_db, order_type="HS", trade_date=TODAY, actor="pytest", owner_id=2,
+    order = create_order(seeded_db, order_type="HS", trade_date=TODAY, actor="pytest", form_extra={"business_responsible_ids": [2]},
                          account_snapshot={"game_account": "aging-no-finance"})
     _buy(seeded_db, order)
     account = seeded_db.get(Account, order.account_id)
@@ -88,7 +88,7 @@ def test_inventory_reminder_rechecks_historical_amount_scope(seeded_db):
     from app.domain.foundation import Pool
     from app.finance.cashflow.writes.create import create_cashflow
 
-    order = create_order(seeded_db, order_type="HS", trade_date=TODAY, actor="pytest", owner_id=2,
+    order = create_order(seeded_db, order_type="HS", trade_date=TODAY, actor="pytest", form_extra={"business_responsible_ids": [2]},
                          account_snapshot={"game_account": "aging-revoke"})
     _buy(seeded_db, order)
     pool = Pool(code="AGING_SECOND", name="库存提醒第二账户")
@@ -181,7 +181,7 @@ def test_inventory_reminder_respects_calendar_threshold_and_changes(seeded_db, m
     setting.options = [{"value": "inventory_aging_days", "label": "7"}]
     entries = []
     for index, (age, hour) in enumerate(((8, 12), (7, 0), (7, 12), (6, 12))):
-        order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 4), actor="pytest", owner_id=1, account_snapshot={"game_account": f"aging-boundary-{index}"})
+        order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 4), actor="pytest", form_extra={"business_responsible_ids": [1]}, account_snapshot={"game_account": f"aging-boundary-{index}"})
         _buy(seeded_db, order)
         account = seeded_db.get(Account, order.account_id)
         account.inventory_entry_at = datetime(2026, 11, 22, hour) - timedelta(days=age)
@@ -212,7 +212,7 @@ def test_inventory_reminder_respects_calendar_threshold_and_changes(seeded_db, m
     assert "成本 425.75" in notice.message
     assert notified() == {entries[0], entries[1], entries[2]}
     assert inventory.sync_inventory_notifications_for_user(seeded_db, user) == (0, 0)
-    order.owner_id = 2
+    order.form_extra = {**(order.form_extra or {}), "business_responsible_ids": [2]}
     setting.options = [{"value": "inventory_aging_days", "label": "5"}, {"value": "inventory_owner_only", "label": "1"}]
     seeded_db.flush()
     assert inventory.sync_inventory_notifications_for_user(seeded_db, user) == (0, 2)
@@ -232,7 +232,7 @@ def test_unset_inventory_reminder_does_not_generate_alerts(seeded_db):
         setting = OptionSet(code=REMINDER_CODE, label="业务提醒", group="BUSINESS", editable=False, options=[])
         seeded_db.add(setting)
     setting.options = [{"value": "inventory_aging_days", "label": "UNSET"}]
-    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 4), actor="pytest", owner_id=1, account_snapshot={"game_account": "aging-unset"})
+    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 4), actor="pytest", form_extra={"business_responsible_ids": [1]}, account_snapshot={"game_account": "aging-unset"})
     account = seeded_db.get(Account, order.account_id)
     account.inventory_entry_at = datetime(2020, 1, 1)
     seeded_db.flush()
@@ -263,7 +263,7 @@ def test_inventory_type_days_and_repeat_after_read(seeded_db, monkeypatch):
     ids = {}
     for code, age in (("HS", 9), ("TH", 4), ("DG", 8)):
         order = create_order(seeded_db, order_type=code, trade_date=date(2026, 10, 4), actor="pytest",
-                             owner_id=1, account_snapshot={"game_account": f"repeat-{code}"})
+                             form_extra={"business_responsible_ids": [1]}, account_snapshot={"game_account": f"repeat-{code}"})
         if code != "DG":
             _buy(seeded_db, order)
         ids[code] = str(order.account_id)
@@ -302,7 +302,7 @@ def test_inventory_type_days_and_repeat_after_read(seeded_db, monkeypatch):
 def test_inventory_sync_batches_numbers_and_is_idempotent(seeded_db):
     from app.workbench.notifications.inventory import sync_inventory_notifications_for_user
     for i in range(4):
-        order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 4), actor="pytest", owner_id=1, account_snapshot={"game_account": f"aging-batch-{i}"})
+        order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 4), actor="pytest", form_extra={"business_responsible_ids": [1]}, account_snapshot={"game_account": f"aging-batch-{i}"})
         _buy(seeded_db, order)
         seeded_db.get(Account, order.account_id).inventory_entry_at = datetime(2020, 1, 1)
     seeded_db.flush()
@@ -353,7 +353,7 @@ def test_inventory_sync_and_profit_notice_do_not_deadlock(v1_engine):
             setup.add_all([User(id=1, username="admin", display_name="admin", password_hash="test", role="ADMIN", owner_scope="ALL"),
                            User(id=10, username="pytest", display_name="pytest", password_hash="test", role="ADMIN", owner_scope="ALL")])
             setup.flush()
-            order = create_order(setup, order_type="HS", trade_date=date(2026, 10, 4), actor="pytest", owner_id=1, account_snapshot={"game_account": "aging-concurrent"})
+            order = create_order(setup, order_type="HS", trade_date=date(2026, 10, 4), actor="pytest", form_extra={"business_responsible_ids": [1]}, account_snapshot={"game_account": "aging-concurrent"})
             _buy(setup, order)
             setup.get(Account, order.account_id).inventory_entry_at = datetime(2020, 1, 1)
             setup.commit()
@@ -399,7 +399,7 @@ def test_inventory_sync_and_profit_notice_do_not_deadlock(v1_engine):
             assert inventory.result(timeout=10) == (1, 0)
         with Session(engine) as session:
             assert sync_inventory_notifications_for_user(session, user) == (0, 0)
-            order = create_order(session, order_type="HS", trade_date=date(2026, 10, 4), actor="pytest", owner_id=1, account_snapshot={"game_account": "aging-second"})
+            order = create_order(session, order_type="HS", trade_date=date(2026, 10, 4), actor="pytest", form_extra={"business_responsible_ids": [1]}, account_snapshot={"game_account": "aging-second"})
             _buy(session, order)
             session.get(Account, order.account_id).inventory_entry_at = datetime(2020, 1, 1)
             session.commit()

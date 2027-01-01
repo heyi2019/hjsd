@@ -461,7 +461,7 @@ def test_order_list_and_exports_forward_the_same_filters(seeded_client, headers,
 def test_import_existing_order_rejects_changed_business_date(seeded_client, headers, seeded_db, business_date):
     from app.business.orders.creation.create import create_order
 
-    order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 1, 1), actor="pytest")
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="DG", trade_date=date(2026, 1, 1), actor="pytest")
     seeded_db.commit()
     content = f"订单号,业务日期,业务类型\n{order.order_no},{business_date},代挂\n".encode()
     response = seeded_client.post("/api/order-imports/preview", headers=headers, data={"existing": "update"},

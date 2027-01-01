@@ -46,7 +46,7 @@ function TeamDailyCenter({ range }: { range: ReportRange }) {
   const teamFocus = useRef<ElementRef<typeof ToolbarSelect>>(null);
   const teamFilter = (dailyView: boolean) => <><ToolbarSelect ref={(activeTab === "daily") === dailyView ? teamFocus : undefined} aria-label="团队筛选" value={selectedTeam ?? 0} loading={teams.loading}
     onChange={(value) => setTeamId(Number(value) || null)}
-    options={[{ value: 0, label: "全部团队" }, ...visibleTeams.map((team) => ({ value: team.id, label: `${team.name}${team.is_active ? "" : "（已停用）"}` }))]} />{selectedTeam != null && <span className="muted">{dailyView ? "按订单负责人筛选" : "按分润人员筛选"}</span>}</>;
+    options={[{ value: 0, label: "全部团队" }, ...visibleTeams.map((team) => ({ value: team.id, label: `${team.name}${team.is_active ? "" : "（已停用）"}` }))]} />{selectedTeam != null && <span className="muted">{dailyView ? "按入库操作人筛选" : "按分润人员筛选"}</span>}</>;
   const clearTeam = selectedTeam == null ? undefined : () => setTeamId(null);
   const daily = <DailyPnl range={dailyRange}
     teamId={selectedTeam} teamName={team?.name} teamFilter={teamFilter(true)} teamFocus={teamFocus} onClearTeam={clearTeam} onSelectDay={(value) => { setRankingDay(value); setActiveTab("ranking"); }} />;

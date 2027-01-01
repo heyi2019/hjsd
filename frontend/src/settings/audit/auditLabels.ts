@@ -2,7 +2,26 @@ import type { FormScope, ListScopeConfig } from "@/shared/api/types/forms";
 import { INSTALLMENT_OPERATION_LABEL, USER_ROLE_LABEL } from "@/shared/lib/labels";
 
 // 仅限制动作筛选。历史行仍用完整字典，不能因数据库存在旧记录而重新开放选项。
+export const HISTORICAL_ACTION_LABELS = new Map([
+  ["CONTACT_READ", "查看联系人"],
+  ["IMPORT_COMMIT", "确认导入批次"],
+  ["IMPORT_LAND", "导入落库"],
+  ["IMPORT_MAP", "映射导入行"],
+  ["IMPORT_MARK_UNLINKED", "标记单边划转"],
+  ["IMPORT_REJECT", "驳回导入批次"],
+  ["IMPORT_ROLLBACK", "回滚导入批次"],
+  ["IMPORT_SKIP", "跳过导入行"],
+  ["ORDER_LINK_CREATE", "新建订单关联"],
+  ["ORDER_LINK_DELETE", "删除订单关联"],
+  ["QUALITY_ISSUE_CLOSE", "关闭质量工单"],
+  ["QUALITY_ISSUE_CREATE", "新建质量工单"],
+  ["QUALITY_ISSUE_UPDATE", "更新质量工单"],
+  ["WECHAT_BIND", "绑定微信"],
+  ["WECHAT_UNBIND", "解绑微信"],
+]);
+
 const INACTIVE_AUDIT_ACTIONS = new Set([
+  ...HISTORICAL_ACTION_LABELS.keys(),
   "INSTALLMENT_PAYMENT_PENDING",
   "INSTALLMENT_PAYMENT_LINK",
   "INSTALLMENT_PAYMENT_PENDING_CANCEL",

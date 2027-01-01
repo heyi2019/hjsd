@@ -18,6 +18,8 @@ from datetime import (
     datetime,
 )
 from sqlalchemy import (
+    false,
+    or_,
     Boolean,
     CheckConstraint,
     Date,
@@ -42,8 +44,7 @@ class Order(Base, AuditMixin):
 
     __tablename__ = "orders"
     __table_args__ = (
-        Index("ix_orders_owner_id", "owner_id"),
-        Index("ix_orders_account_id", "account_id"),
+        Index("ix_orders_form_extra_gin", "form_extra", postgresql_using="gin", postgresql_ops={"form_extra": "jsonb_path_ops"}),
         # 订单号与库存编号是一一对应：一个库存账号只能作为一个订单的账号主档。
         # 多个 NULL 仍允许（不含账号资料的非库存类订单）。
         UniqueConstraint("account_id", name="uq_orders_account_id"),
@@ -119,10 +120,16 @@ class Order(Base, AuditMixin):
     status: Mapped[str] = mapped_column(
         String(16), nullable=False, default=OrderStatus.ACTIVE.value
     )
-    # BAS-06-04 规则快照：创建时固化当时生效的规则版本与参数。
-    owner_id: Mapped[int | None] = mapped_column(
-        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
-    )
+    @property
+    def business_operator_ids(self) -> list[int]:
+        ids = (self.form_extra or {}).get("business_responsible_ids")
+        return [uid for uid in ids if type(uid) is int and uid > 0] if isinstance(ids, list) else []
+
+    @classmethod
+    def has_any_operator(cls, ids):
+        """任一入库操作人匹配即可，不展开数组，避免多人重复计账。"""
+        return or_(false(), *(cls.form_extra.contains({"business_responsible_ids": [uid]}) for uid in ids))
+
     note: Mapped[str | None] = mapped_column(Text, nullable=True)
     # 建单表单「自定义字段」值存放处（与统一表单字段配置解耦，不违反治理约束）。
     # key 为 OrderFormField.field_key，value 为按 field_type 归一化后的值。

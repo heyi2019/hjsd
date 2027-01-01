@@ -198,7 +198,6 @@ export const ordersApi = {
     account_id?: number;
     /** 后端判重：同账号已有「已售出」记录时，用户确认复购回流后置 true 放行。 */
     confirm_repurchase?: boolean;
-    owner_id?: number;
     note?: string;
     form_extra?: Record<string, unknown>;
     customer_roles?: { customer_id: number; role: string }[];

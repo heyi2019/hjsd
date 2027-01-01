@@ -76,13 +76,3 @@ class PayrollPayment(Base, AuditMixin):
     deduction_cashflow_id: Mapped[int | None] = mapped_column(ForeignKey("cashflow.id", ondelete="RESTRICT"))
     amount: Mapped[object] = mapped_column(Amount, nullable=False)
     voided_at: Mapped[datetime | None] = mapped_column(DateTime)
-
-
-class PayrollAdjustment(Base, AuditMixin):
-    __tablename__ = "payroll_adjustments"
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    statement_id: Mapped[int] = mapped_column(ForeignKey("payroll_statements.id", ondelete="RESTRICT"), nullable=False)
-    order_lock_id: Mapped[int | None] = mapped_column(ForeignKey("payroll_order_locks.id", ondelete="RESTRICT"))
-    amount: Mapped[object] = mapped_column(Amount, nullable=False)
-    detail: Mapped[dict] = mapped_column(JSON, nullable=False)
-    deleted_at: Mapped[datetime | None] = mapped_column(DateTime)

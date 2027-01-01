@@ -120,8 +120,9 @@ def _derive_form_extra(
 ) -> dict[str, Any]:
     """责任人由本次分润选择派生，按三档 override_allowed 开关回写覆盖。"""
     submitted_extra = dict(form_extra or {})
+    submitted_extra.pop("business_responsible_ids", None)
     if typed and any(item.get("employee_ids") for item in typed):
-        # 入库/售出默认覆盖，运营默认不覆盖（未配置时回退默认值）。
+        # 仅售出默认覆盖，入库归属独立于分润（未配置时回退默认值）。
         override_flags = allocation_override_flags(session)
         for kind, key in ALLOCATION_OPERATOR_FIELDS.items():
             if not override_flags[kind]:

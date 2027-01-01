@@ -56,9 +56,9 @@ ADMIN = CurrentUser(
 
 def _order(seeded_db, owner_id=2):
     order = create_order(
-        seeded_db, order_type="HS", trade_date=D, actor="pytest"
+        seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=D, actor="pytest"
     )
-    order.owner_id = owner_id
+    order.form_extra = {**(order.form_extra or {}), "business_responsible_ids": [owner_id]}
     seeded_db.flush()
     return order
 

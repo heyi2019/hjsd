@@ -12,6 +12,7 @@ from app.core.security import PERM_CUSTOMER_READ, CurrentUser
 from app.domain.foundation import AuditLog
 from app.domain.parties import Customer, OrderCustomerRole
 from app.domain.trade_models.account import Account
+from app.domain.order_classification import BUSINESS_CLASSIFICATION
 from app.domain.trade_models.installment import Installment
 from app.domain.trade_models.order import Order
 from app.shared.orders.installment_customers import REPAYMENT_ROLES, installment_payers
@@ -54,7 +55,7 @@ def installment_order_context(
         accounts = {
             account.id: account
             for account in session.execute(
-                select(Account.id, Account.game_type, Account.game_account, Account.business_mode, Account.bound_phone)
+                select(Account.id, Account.game_type, Account.game_account, Account.bound_phone)
                 .where(Account.id == any_(cast(account_ids, ARRAY(Integer))))
             ).all()
         } if account_ids else {}
@@ -119,7 +120,7 @@ def installment_order_context(
             "trade_date": order.trade_date,
             "account_game_type": (account.game_type if account else None) or snapshot.get("game_type"),
             "account_game_account": (account.game_account if account else None) or snapshot.get("game_account"),
-            "account_business_mode": account.business_mode if account else None,
+            "account_business_mode": BUSINESS_CLASSIFICATION.get(order.order_type, {}).get("business_mode") if account else None,
             "party_name": "、".join(str(item["name"]) for item in parties[row.id]) if row.id in parties else None,
             "party_customers": parties.get(row.id, []),
             **binding_context(order, account.bound_phone if account else None),

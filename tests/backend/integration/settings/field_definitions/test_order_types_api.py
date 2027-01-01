@@ -59,8 +59,8 @@ def test_seeded_business_visible(client, seeded_db, headers):
     codes = {item["code"] for item in body}
     assert {"HS", "TH", "DG"} <= codes
     by_code = {item["code"]: item for item in body}
-    assert {key: by_code["HS"][key] for key in ("business_mode", "business_type", "value_added_service")} == {
-        "business_mode": "SELF", "business_type": "RECOVERY", "value_added_service": None,
+    assert {key: by_code["HS"][key] for key in ("business_mode", "business_type")} == {
+        "business_mode": "SELF", "business_type": "RECOVERY",
     }
     assert by_code["TH"]["business_mode"] == "DISTRIBUTION"
     assert by_code["DG"]["business_type"] == "CONSIGNMENT"

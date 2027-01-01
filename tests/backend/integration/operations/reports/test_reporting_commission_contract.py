@@ -72,7 +72,7 @@ def _order(seeded_db, *, trade_date: date = D, account_id: int | None = None):
             actor="pytest",
         ).id
     return create_order(
-        seeded_db, order_type="HS", trade_date=trade_date, actor="pytest",
+        seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=trade_date, actor="pytest",
         account_id=account_id,
     )
 
@@ -118,7 +118,7 @@ def _set_equal_allocations(seeded_db, order) -> None:
 
 
 def _pool1_user(seeded_db) -> CurrentUser:
-    """真实 User 行 + 仅授权池 1 的 CurrentUser（orders.owner_id 有 FK 约束）。"""
+    """真实 User 行 + 仅授权池 1 的 CurrentUser。"""
     from app.core.tokens import hash_password
     from app.domain.users import User
 
@@ -323,7 +323,7 @@ class TestCommission:
             order_type="HS",
             trade_date=date.today(),
             actor="seeduser7",
-            owner_id=8,
+            form_extra={"business_responsible_ids": [8]},
             account_snapshot={"game_account": "my-commission-account"},
         )
         post_event(

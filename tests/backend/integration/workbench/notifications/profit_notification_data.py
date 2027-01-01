@@ -28,8 +28,7 @@ def _uid(seeded_db, username: str) -> int:
 def _account(seeded_db, suffix: str) -> Account:
     acc = Account(
         game_account=f"b6n-{suffix}",
-        business_mode="SELF",
-        inventory_type="RECOVERY",
+        pending_order_type="HS",
         status="WAITING",
         stock_no=f"KU_B6N_{suffix}",
         created_by="pytest",
@@ -43,7 +42,7 @@ def _account(seeded_db, suffix: str) -> Account:
 def _order(seeded_db, suffix: str, *, trade_date: date = TODAY) -> Order:
     return create_order(
         seeded_db,
-        order_type="HS",
+        form_extra={"business_responsible_ids": [1]}, order_type="HS",
         trade_date=trade_date,
         actor="pytest",
         account_id=_account(seeded_db, suffix).id,

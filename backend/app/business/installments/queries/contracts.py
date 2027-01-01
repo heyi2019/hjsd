@@ -49,7 +49,7 @@ def installment_page(
         .options(
             load_only(Order.id, Order.order_no, Order.order_type, Order.trade_date, Order.account_id,
                       Order.account_snapshot, Order.form_extra),
-            load_only(Account.id, Account.game_type, Account.game_account, Account.business_mode, Account.bound_phone),
+            load_only(Account.id, Account.game_type, Account.game_account, Account.bound_phone),
         ).order_by(ordering)
     ).all()
     if rows:

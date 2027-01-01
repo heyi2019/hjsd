@@ -53,7 +53,6 @@ def list_orders(
     session: Session, *, order_type: str | None = None, status: str | None = None,
     trade_date_from: date | None = None,
     trade_date_to: date | None = None,
-    owner_id: int | None = None,
     pool_id: int | None = None,
     keyword: str | None = None,
     order_no: str | None = None,
@@ -74,7 +73,7 @@ def list_orders(
         # 同时读取卡片时先保留所有类型和状态，其余条件和权限在分润判定前生效。
         order_type=None if include_summary else order_type,
         status=None if include_summary else status, trade_date_from=trade_date_from,
-        trade_date_to=trade_date_to, owner_id=owner_id, pool_id=pool_id,
+        trade_date_to=trade_date_to, pool_id=pool_id,
         keyword=None if order_no and keyword and keyword.strip().upper() == order_no else keyword,
         order_no=order_no, inventory_operator_ids=inventory_operator_ids,
         sale_operator_ids=sale_operator_ids, business_mode=business_mode, game_type=game_type,
@@ -120,7 +119,7 @@ def list_orders(
 
     # 默认台账按整批售出事件排序。精确查询仍用索引点查，避免扫描无关订单。
     bulk = sort_desc is not None and not any((
-        order_type, status, trade_date_from, trade_date_to, owner_id, pool_id, keyword, order_no,
+        order_type, status, trade_date_from, trade_date_to, pool_id, keyword, order_no,
         inventory_operator_ids, sale_operator_ids, business_mode, game_type, account_status, mine,
     )) and (user is None or user.is_admin or user.owner_scope == "ALL")
     if bulk:

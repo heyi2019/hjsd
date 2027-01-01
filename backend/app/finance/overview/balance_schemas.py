@@ -12,7 +12,6 @@ class PoolBalanceOut(BaseModel):
     transfer_in: Decimal
     transfer_out: Decimal
     adjustment: Decimal
-    cash_balance: Decimal
     deposit_held: Decimal
     available: Decimal
 
@@ -20,8 +19,6 @@ class PoolBalanceOut(BaseModel):
 class PoolBalanceTotalsOut(BaseModel):
     """资金账户余额汇总：服务端按 Decimal 聚合，前端只展示不再自己累加。"""
 
-    pool_count: int
-    cash_balance: Decimal
     # 可用余额 = 现金余额；押金占用已在 expense 扣过一次，不再二次减 deposit_held。
     available: Decimal
     deposit_held: Decimal

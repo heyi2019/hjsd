@@ -72,7 +72,7 @@ export function activeStockDetail(account: Account): AccountExecutionDetail {
       trade_date: "2026-10-15", status: "ACTIVE", events: [], active_consignments: [], operator: "admin",
     }],
     finance_summary: { cashflow_income: "0", rebate_income: "0", total_income: "0", total_expense: "100", net_amount: "-100" },
-    detail_view: { execution_rows: [], finance_rows: [], operation_rows: [], lifecycle: {}, parties: [], extras: [], order_notes: "" },
+    detail_view: { execution_rows: [], finance_rows: [], operation_rows: [], lifecycle: {}, parties: [], extras: [] },
   };
 }
 

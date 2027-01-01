@@ -15,7 +15,7 @@ from app.domain.notifications import Notification
 from app.domain.options import OptionSet
 from app.shared.options.fixed_option_codes import REMINDER_CODE
 from app.domain.trade_models.order import Order
-from app.shared.scope import owner_scope_filter
+from app.shared.scope import order_scope_filter
 from app.shared.notification_rules import apply_template, show_read
 from app.shared.reminder_config import parse_reminder_config, read_reminder_config
 from .inventory import mask_inventory_costs
@@ -67,7 +67,7 @@ def _pending_numbers(session, recipient_user_id, user, config, allocation_by_num
     )
     candidates = select(Order).where(Order.order_no.in_(reminders))
     if user is not None:
-        scope = owner_scope_filter(Order.owner_id, user, session)
+        scope = order_scope_filter(user, session)
         if scope is not None:
             candidates = candidates.where(scope)
     # 台账判定已按有效归期应用分润起算日，不再嵌套一遍订单和归期查询。
@@ -87,6 +87,15 @@ def _latest_phases(session: Session, base, config: dict[str, Any], user=None, *,
         "due": (INSTALLMENT_DUE,), "followup": (INSTALLMENT_FOLLOWUP,),
         "deposit": (DEPOSIT_OUTSTANDING,),
     }
+    if todo:
+        if user is None:
+            raise Validation("待办查询需要当前用户")
+        # 只为本次可展示的待办类型构造权限和业务查询，办理历史仍在消息分类内。
+        categories = {
+            group: types for group, types in categories.items()
+            if group != "profit_removed" and not present.isdisjoint(types) and config[f"{group}_latest_visible"]
+        }
+        present = {kind for types in categories.values() for kind in types}
     ordinary_pins = []
     for group, types in categories.items():
         if not config[f"{group}_latest_visible"]:
@@ -99,9 +108,11 @@ def _latest_phases(session: Session, base, config: dict[str, Any], user=None, *,
         pending_numbers = _pending_numbers(session, recipient_user_id, user, config, allocation_by_number)
 
     if todo:
-        if user is None:
-            raise Validation("待办查询需要当前用户")
-        base = pending_tasks(session, user, base, pending_numbers, present)
+        if not pending_numbers:
+            present.discard(PROFIT_PENDING)
+        if not present:
+            return None, None
+        base = pending_tasks(session, user, base, pending_numbers, present, config=config)
         pending = Notification.notification_type == PROFIT_PENDING if config["profit_pending_latest_pinned"] else false()
         pinned = Notification.notification_type.in_(ordinary_pins)
         return base, case((or_(pending, pinned), 1), else_=2)
@@ -145,10 +156,7 @@ def inbox_page(session: Session, *, recipient_user_id: int, category: str, curso
     overview = category in OVERVIEW_CATEGORIES
     base = _notification_query(recipient_user_id, category=category)
     config, present = _overview_context(session, recipient_user_id) if overview else (read_reminder_config(session), None)
-    # 待办全部属于受限业务类型，普通系统通知不能出现在待办列表。
-    if category == "todo" and user is not None and not present:
-        return [], None
-    if user is not None:
+    if user is not None and category != "todo":
         base = base.where(visibility_filter(session, user, config=config, category=category, present=present))
     allocation_by_number = {}
     state = personal_state(recipient_user_id)
@@ -156,6 +164,8 @@ def inbox_page(session: Session, *, recipient_user_id: int, category: str, curso
     if overview:
         base, priority = _latest_phases(session, base, config, user, todo=category == "todo",
                                       recipient_user_id=recipient_user_id, allocation_by_number=allocation_by_number, present=present, manual=manual)
+        if base is None:
+            return [], None
         priority = case((state.c.action == UNPIN, 2), else_=priority)
     else:
         unread = or_(Notification.read_at.is_(None), Notification.read_at > position.snapshot)

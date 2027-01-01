@@ -26,7 +26,7 @@ async function imported(page: Page, request: APIRequestContext, info: TestInfo) 
   expect(response.ok(), await response.text()).toBeTruthy();
   const [list, histories] = await Promise.all([call("/orders?keyword=" + number), call("/order-imports/history")]);
   const order = list.items.find((r: { order_no: string }) => r.order_no === number);
-  expect(await call("/orders/" + order.id)).toMatchObject({ note: tag + "重检备注", owner_id: user.id });
+  expect(await call("/orders/" + order.id)).toMatchObject({ note: tag + "重检备注", form_extra: { business_responsible_ids: [user.id] } });
   const history = histories.find((r: { file_name: string }) => r.file_name === tag + ".xlsx");
   expect(history.created).toBe(1);
   await call("/order-imports/history/" + history.id + "/revert", {});

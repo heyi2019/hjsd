@@ -50,18 +50,18 @@ def test_recover_rejects_inactive_original_owner(seeded_db):
     from app.domain.trade_models.account import Account
 
     order, contract = _pickup_overdue(seeded_db, "inactive-owner")
-    order.owner_id = 2
+    order.form_extra = {**(order.form_extra or {}), "business_responsible_ids": [2]}
     seeded_db.get(User, 2).is_active = False
     seeded_db.flush()
     orders = set(seeded_db.scalars(select(Order.id)))
     accounts = set(seeded_db.scalars(select(Account.id)))
-    with pytest.raises(Validation, match="订单负责人"):
+    with pytest.raises(Validation, match="入库操作人"):
         inst_recovery.recover_account(
             seeded_db, contract.id, occurred_on=TODAY, actor="pytest", note="回收", recovery_cost=0,
         )
     assert set(seeded_db.scalars(select(Order.id))) == orders
     assert set(seeded_db.scalars(select(Account.id))) == accounts
-    assert contract.status == InstallmentStatus.OVERDUE.value and order.owner_id == 2
+    assert contract.status == InstallmentStatus.OVERDUE.value and order.business_operator_ids[0] == 2
 
 
 def test_recover_rejects_duplicate_recovery(seeded_db):

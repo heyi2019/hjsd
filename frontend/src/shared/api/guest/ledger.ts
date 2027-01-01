@@ -66,16 +66,16 @@ export function createLedger(seed: DemoOrder[]) {
     const stamp = e.date + "T09:00:00";
     return {
       id: e.id, order_no: e.no, order_type: code, business_mode, business_type,
-      trade_date: e.date, created_at: stamp, account_id: e.id, owner_id: 1, status: e.pending ? "INSTALLMENT" : e.soldOn ? "COMPLETED" : "ACTIVE",
+      trade_date: e.date, created_at: stamp, account_id: e.id, status: e.pending ? "INSTALLMENT" : e.soldOn ? "COMPLETED" : "ACTIVE",
       stock_no: "KU_" + String(e.id).padStart(5, "0"), account_game_account: e.login, account_game_type: e.game,
       account_status: e.soldOn ? "SOLD" : "WAITING", account_business_mode: business_mode, inventory_entry_at: stamp,
       customers: [{ name: e.name, role }, { name: e.buyer, role: "BUYER" }]
         .filter(c => c.name).map(c => ({ ...c, id: customers.get(c.name) })), counterparties: e.supplier
           ? [{ name: e.supplier, id: suppliers.get(e.supplier), role: "PEER" }] : [],
       supplier_name: e.supplier, supplier_linked: Boolean(e.supplier),
-      party_name: e.name || e.supplier, party_type: code === "TH" ? "counterparty" : "customer", party_role: code === "TH" ? "PEER" : role, business_operator: operator, inventory_operator: operator,
-      cost_amount: money(e.buy), profit_base: e.pending ? null : money(income(e) - e.buy), last_event_type: e.soldOn ? "SELL" : "BUY",
-      last_event_amount: money(e.soldOn ? saleEventAmount(e) : e.buy), last_event_on: e.soldOn || e.date, sale_amount: e.price === null ? null : money(e.price),
+      party_name: e.name || e.supplier, party_type: code === "TH" ? "counterparty" : "customer", business_operator: operator, inventory_operator: operator,
+      cost_amount: money(e.buy), profit_base: e.pending ? null : money(income(e) - e.buy),
+      sale_amount: e.price === null ? null : money(e.price),
       consignment_profit_recognition_date: code === "DG" && e.soldOn || null,
       sale_operator: e.soldOn ? operator : null, outbound_at: e.soldOn ? e.soldOn + "T15:00:00" : null,
       sale_at: e.soldOn ? e.soldOn + "T15:00:00" : null, extra_values: { business_responsible_ids: [1] }, option_label_snapshot: {},
@@ -157,7 +157,7 @@ export function execution(e: Entry, order: ReturnType<ReturnType<typeof createLe
     operator, operator_user_ids: [1], game_type_snapshot: e.game }], image_previews: {}, image_versions: {}, audit: [],
     finance_summary: { cashflow_income: money(income(e)), total_income: money(income(e)), total_expense: money(e.buy),
       net_amount: money(income(e) - e.buy), rebate_income: money(rebateTotal(e)), recovery_income: "0.00" },
-    detail_view: { execution_rows, finance_rows, operation_rows: [], lifecycle: {}, order_notes: [], extras: [],
+    detail_view: { execution_rows, finance_rows, operation_rows: [], lifecycle: {}, extras: [],
       parties: [...order.customers.map(c => ({ ...c, entity_type: "customer", display_name: c.name })),
         ...order.counterparties.map(c => ({ ...c, entity_type: "counterparty", display_name: c.name }))] } };
 }

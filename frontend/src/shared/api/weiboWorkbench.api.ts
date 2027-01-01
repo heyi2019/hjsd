@@ -27,6 +27,7 @@ export interface WeiboCapture {
 }
 
 export interface WeiboAsset {
+  deferred?: boolean;
   storageKey: string;
   images: string[];
 }
@@ -141,10 +142,13 @@ export const weiboWorkbenchApi = {
       { signal, timeout: 28000 })).data;
   },
   async load(signal?: AbortSignal): Promise<WeiboState> {
-    return checkState((await api.get<WeiboState>(STATE, { signal })).data);
+    return checkState((await api.get<WeiboState>(STATE + "/summary", { signal })).data);
   },
-  async save(state: WeiboState, signal?: AbortSignal): Promise<WeiboState> {
-    return checkState((await api.put<WeiboState>(STATE, state, { signal })).data);
+  async assets(revision: string, goods: string[]): Promise<WeiboAsset[]> {
+    return (await api.post<WeiboAsset[]>(STATE + "/assets", { revision, goods })).data;
+  },
+  async saveSettings(payload: Pick<WeiboState, "revision" | "settings">): Promise<{ revision: string }> {
+    return (await api.put<{ revision: string }>(STATE + "/settings", payload)).data;
   },
   async commands(signal?: AbortSignal, target?: number | "summary"): Promise<WeiboCommand[]> {
     const params = target === "summary" ? { summary: true } : { command_id: target };

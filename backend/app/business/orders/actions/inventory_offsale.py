@@ -10,7 +10,7 @@ from app.core.actor import actor_name as _actor
 from app.core.errors import Validation
 from app.core.security import CurrentUser
 from app.core.state_machine import ACCOUNT_TRANSITIONS, ORDER_TRANSITIONS, transition
-from app.domain.enums import AccountStatus, CONSIGNMENT_ORDER_TYPE, EventType, InventoryStatus, InventoryType, OrderStatus
+from app.domain.enums import AccountStatus, CONSIGNMENT_ORDER_TYPE, EventType, OrderStatus
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.order import Order, OrderEvent
 from app.shared.audit import record_audit
@@ -69,9 +69,7 @@ def execute_inventory_offsale(db: Session, order: Order, payload: InventoryOffsa
     cancelled_consignment = order.order_type == CONSIGNMENT_ORDER_TYPE and order.status == OrderStatus.CANCELLED.value
     if order.order_type == CONSIGNMENT_ORDER_TYPE:
         account = db.scalar(select(Account).where(Account.id == order.account_id).with_for_update())
-        if (account is None or account.status != AccountStatus.WAITING.value
-                or account.inventory_status != InventoryStatus.IN_STOCK.value
-                or account.inventory_type != InventoryType.CONSIGNMENT.value):
+        if account is None or account.status != AccountStatus.WAITING.value:
             raise Validation("只有仍在库的代挂账号才能办理系统出库")
         posted_events = [event for event in events if event.is_posted]
         if any(event.event_type in {EventType.BUY.value, EventType.SELL.value, EventType.CANCEL.value}

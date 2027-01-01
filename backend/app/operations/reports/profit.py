@@ -46,7 +46,7 @@ def _order_period(session, *, from_date, to_date, user, team_id, order_type, gam
     if order_type:
         stmt = stmt.where(Order.order_type == order_type)
     if team_id is not None:
-        stmt = stmt.where(Order.owner_id.in_(team_member_ids(session, team_id)))
+        stmt = stmt.where(Order.has_any_operator(team_member_ids(session, team_id)))
     return period_order_query(session, stmt, from_date=from_date, to_date=to_date, user=user)
 
 

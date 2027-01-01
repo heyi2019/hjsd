@@ -21,7 +21,7 @@ from app.domain.foundation import GameCatalogEntry
 from app.domain.trade_models.cashflow import Cashflow, Reconciliation
 from app.domain.trade_models.installment import Installment
 from app.domain.trade_models.order import Order, OrderEvent
-from app.shared.scope import owner_scope_filter
+from app.shared.scope import order_scope_filter
 from app.shared.games.game_knowledge import CATALOG_IMAGE
 
 ENTITY_TYPES = frozenset({"order", "order_event", "cashflow", "installment", "reconciliation", CATALOG_IMAGE})
@@ -178,7 +178,7 @@ def visible_proof_keys(session: Session, user: CurrentUser, kind: str, keys: set
     targets: list[AttachmentTarget] = []
     if kind == "cashflow":
         query = select(Cashflow).where(Cashflow.flow_no.in_(keys))
-        scope = owner_scope_filter(Order.owner_id, user, session) if not user.is_admin else None
+        scope = order_scope_filter(user, session) if not user.is_admin else None
         if scope is not None:
             query = query.where(Cashflow.order_id.is_(None) | Cashflow.order_id.in_(select(Order.id).where(scope)))
         targets = [AttachmentTarget(kind, flow.flow_no, pool_id=flow.pool_id, cashflow=flow)
@@ -207,7 +207,7 @@ def assert_visible(session: Session, user: CurrentUser, target: AttachmentTarget
     if user.is_admin:
         return
     if target.order is not None:
-        scope = owner_scope_filter(Order.owner_id, user, session)
+        scope = order_scope_filter(user, session)
         if scope is not None and session.scalar(
             select(Order.id).where(Order.id == target.order.id, scope)
         ) is None:

@@ -25,7 +25,7 @@ from app.business.profit_allocation.rules.matching import rules_for_orders
 from app.shared.orders.profit_allocation import allocation_block_reason, allocation_date_expression
 from app.shared.orders.amount_scope import complete_amount_scope
 from app.shared.orders.order_sale import sale_period_candidates, with_latest_posted_sale
-from app.shared.scope import owner_scope_filter, team_member_ids
+from app.shared.scope import order_scope_filter, team_member_ids
 from .._shared import (
     ZERO,
     _month_key,
@@ -64,7 +64,7 @@ def _commission_query(
     if order_scope is not None:
         if require_complete_amounts:
             stmt = stmt.where(complete_amount_scope(order_scope))
-        scope = owner_scope_filter(Order.owner_id, order_scope, session)
+        scope = order_scope_filter(order_scope, session)
         if scope is not None:
             stmt = stmt.where(scope)
     # 在候选订单内选定最终售出，避免全员对账再次关联订单表。单笔仍走点查。

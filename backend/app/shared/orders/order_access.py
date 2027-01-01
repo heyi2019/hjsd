@@ -59,7 +59,7 @@ def assert_orders_visible(session: Session, orders: Sequence[Order], user: Curre
         return
     visible_ids = owner_scope_ids(session, user) or set()
     for order in orders:
-        if order.owner_id not in visible_ids:
+        if visible_ids.isdisjoint(order.business_operator_ids):
             raise NotFound(f"订单 {order.id} 不存在", details={"order_id": order.id})
 
 

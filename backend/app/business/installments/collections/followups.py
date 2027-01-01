@@ -6,7 +6,7 @@ from app.domain.trade_models.installment import Installment, InstallmentSchedule
 from app.domain.trade_models.order import Order
 from app.shared.orders.installment_amounts import period_unpaid
 from app.shared.orders.installment_overdue import FOLLOWUP_STATUSES
-from app.shared.scope import owner_scope_filter
+from app.shared.scope import order_scope_filter
 
 ACTION = "INSTALLMENT_FOLLOWUP"
 ENTITY = "installment_followup"
@@ -21,7 +21,7 @@ def visible_followups(db, user):
     stmt = (records().join(Installment, cast(Installment.id, String) == AuditLog.entity_id)
             .join(Order, Order.id == Installment.order_id)
             .where(AuditLog.after_json["user_id"].as_integer() == user.id))
-    scope = owner_scope_filter(Order.owner_id, user, db)
+    scope = order_scope_filter(user, db)
     return stmt.where(scope) if scope is not None else stmt
 
 

@@ -35,7 +35,7 @@ def _invest_pool(seeded_db) -> Pool:
 
 def _buy(seeded_db, account, amount="500"):
     order = create_order(
-        seeded_db, order_type="HS", trade_date=TODAY, actor="pytest",
+        seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=TODAY, actor="pytest",
         account_id=account.id,
     )
     post_event(
@@ -100,7 +100,7 @@ class TestAccountsApi:
         seller = create_customer(seeded_db, display_name="卖家B", actor="pytest")
         order = create_order(
             seeded_db,
-            order_type="HS",
+            form_extra={"business_responsible_ids": [1]}, order_type="HS",
             trade_date=TODAY,
             actor="pytest",
             account_id=account.id,
@@ -153,7 +153,7 @@ class TestAccountsApi:
         )
         order = create_order(
             seeded_db,
-            order_type="DG",
+            form_extra={"business_responsible_ids": [1]}, order_type="DG",
             trade_date=TODAY,
             actor="pytest",
             account_id=account.id,

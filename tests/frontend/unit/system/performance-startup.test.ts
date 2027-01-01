@@ -113,3 +113,44 @@ it("双端空白门禁拦截单帧、持续空白和采样缺失，覆盖冷启�
   const expected = ["通过", "短暂空白", "短暂空白", "持续空白", "空白缺测", "空白缺测", "通过"];
   expect(result.trim().split("\n").map(line => JSON.parse(line))).toEqual([expected, expected]);
 });
+
+it("双端文档指标分开校验冷启动与交互，缺测和脚本异常阻断，错误率按受影响样本去重", () => {
+  const result = execFileSync(process.execPath, ["--input-type=module", "-e", `
+    import { experienceChecks, phaseTasks } from "./experience.mjs";
+    import { report } from "./report.mjs";
+    const config = { version:4, rounds:1, targets:["workbench"], lag:0 };
+    const samples = ["PC","H5"].flatMap(device => {
+      const base = {device, round:1, CLS:0.1, tasks:[], errors:0};
+      return [{...base, phase:"冷启动", LCP:2500}, {...base, phase:"巡检", INP:200, interactions:1,
+        tasks:[{startTime:1,duration:50},{startTime:100,duration:80}],
+        heap:[{center:"起点",bytes:2097152},{center:"workbench",bytes:1048576}]}];
+    });
+    const checks = () => experienceChecks(samples, config);
+    const cold = {...samples[0], timeOrigin:1, tasks:[{startTime:1,duration:80}]};
+    const next = {...samples[1], timeOrigin:1, tasks:[...cold.tasks,{startTime:100,duration:80}]};
+    console.log(phaseTasks(next,[cold]).length, phaseTasks({...next,timeOrigin:2},[cold]).length);
+    console.log(JSON.stringify(checks().map(x => x.warnings)));
+    samples[0].LCP++;
+    samples[1].INP++;
+    samples[1].CLS = 0.11;
+    samples[2].tasks = null;
+    samples[3].errors = 2;
+    samples[3].heap.pop();
+    console.log(JSON.stringify(checks().map(x => x.failed)));
+    const base = {round:1,device:"H5",center:"工作台",phase:"进入",data:40,shell:10,blankMs:0,blankFrames:0};
+    const rows = [{...base,errors:["脚本异常","脚本异常"],requests:[{path:"/api/a",failed:true,status:500}]},
+      {...base,errors:[],requests:[{path:"/api/b",status:200,serverMs:2}]}];
+    console.log(report(rows,null,config,samples));
+  `], {
+    cwd: fileURLToPath(new URL("../../../../frontend/scripts/testing/performance/", import.meta.url)),
+    encoding: "utf8",
+  });
+  expect(result).toContain("1 2\n[[],[],[],[]]\n[false,false,true,true]");
+  expect(result).toContain("LCP 超标");
+  expect(result).toContain("CLS 超标、INP 超标");
+  expect(result).toContain("长任务 缺测");
+  expect(result).toContain("JS 堆 缺测、脚本异常");
+  expect(result).toContain("| 1 | 80 | 80 |");
+  expect(result).toContain("| 2.00 | 1.00 | 2.00 | -1.00 |");
+  expect(result).toContain("| 50.00% (1/2) | 50.00% (1/2) |");
+});

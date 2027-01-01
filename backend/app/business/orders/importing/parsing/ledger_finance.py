@@ -8,7 +8,7 @@ from decimal import Decimal, InvalidOperation
 from app.core.errors import Validation
 from app.core.money import to_money
 from app.domain.enums import CONSIGNMENT_ORDER_TYPE, IN_STOCK_ORDER_TYPES, OrderType
-from app.settings.field_definitions.classification import classification_for_order_type
+from app.domain.order_classification import classification_for_order_type
 
 from app.business.orders.importing.field_definitions import POSTING_FIELDS, PRICE_COLUMNS, PostingField
 from .date_values import parse_import_timestamp

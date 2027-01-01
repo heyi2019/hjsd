@@ -88,7 +88,6 @@ DETAIL_KEY_LABELS: dict[str, str] = {
     "due_amount": "应收金额",
     "received_amount": "已收金额",
     # 附件
-    "attachment_no": "附件编号",
     "file_name": "文件名",
     "created_by": "上传人",
     # 表单扩展字段（订单扩展字段 / 分期扩展）

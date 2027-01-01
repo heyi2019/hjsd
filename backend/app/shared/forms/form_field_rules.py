@@ -299,6 +299,8 @@ def validate_form_extra(
     """
     scope = normalize_form_scope(order_type_code)
     normalized = dict(values or {})
+    if scope in {"ORDERCANC", "INVOID", "INVREFUND"} and BUSINESS_RESPONSIBLE_FIELD_KEY in normalized:
+        raise Validation("请在订单资料中修改入库操作人")
     if scope in {"HS", "TH", "DG", "SALEREC", "SALETH", "SALEDG"}:
         validate_delivery_options(session, values=normalized, existing=existing)
     effective_values = {**(existing or {}), **normalized}
@@ -368,7 +370,7 @@ def validate_business_responsible(
     )
     raw = (values or {}).get(field_key)
     label = definition.label if definition is not None else fallback_label
-    if raw in (None, []) and (definition is None or not field_is_required(definition, {**(context or {}), **(values or {})})):
+    if field_key != BUSINESS_RESPONSIBLE_FIELD_KEY and raw in (None, []) and (definition is None or not field_is_required(definition, {**(context or {}), **(values or {})})):
         return
     if not isinstance(raw, list) or not raw or any(
         isinstance(item, bool) or not isinstance(item, int) or item <= 0 for item in raw

@@ -66,7 +66,6 @@ beforeEach(() => {
       order_count: 1,
       active_order_count: 1,
       completed_order_count: 0,
-      cancelled_order_count: 0,
       last_trade_date: "2026-10-18",
       cumulative_profit: "250.00",
       installment_paid_total: "100.00",

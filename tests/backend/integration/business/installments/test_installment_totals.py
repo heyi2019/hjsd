@@ -38,7 +38,7 @@ def _contract(seeded_db, *, trade_date: date, paid: str = "0", down: str = "200.
             actor="pytest",
         )
         order = create_order(
-            seeded_db, order_type="HS", trade_date=trade_date, actor="pytest",
+            seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=trade_date, actor="pytest",
             account_id=account.id,
         )
         post_event(
@@ -47,7 +47,7 @@ def _contract(seeded_db, *, trade_date: date, paid: str = "0", down: str = "200.
         )
     else:
         order = create_order(
-            seeded_db, order_type="TH", trade_date=trade_date, actor="pytest"
+            seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="TH", trade_date=trade_date, actor="pytest"
         )
     contract = inst_create.create_installment(
         seeded_db,

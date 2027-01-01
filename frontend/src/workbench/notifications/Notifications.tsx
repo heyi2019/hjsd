@@ -43,12 +43,15 @@ export function Notifications(props: Parameters<typeof useNotifications>[0] & { 
       ? item.message.replace(stockGamePattern, (_match, prefix: string, game: string, suffix: string) => `${prefix}${gameLabel(game)}${suffix}`)
       : item.message;
   const { actionLabel, openRow, dialogs } = useNotificationActions(props, inboxState, displayMessage);
-  const { dataOwnerKey } = useSession();
+  const { dataOwnerKey, role, permissions, teamIds, ownerScope } = useSession();
   const scope = JSON.stringify([inboxState.access, category, props.active]);
   const controls = useInboxManagement(scope, props.active !== false, notificationLoading || refreshing, inboxState.reloadInbox);
   const selection = useInboxSelection(scope, ordered, controls);
   const reviewed = useProofReminders(props.active !== false && !!props.onPartyNavigate && canCheckProof && category === "funds", dataOwnerKey, true);
-  const proofs = useProofReminders(props.active !== false && !!props.onPartyNavigate && canCheckProof, dataOwnerKey);
+  const proofOwner = props.mobile ? JSON.stringify([dataOwnerKey, role, teamIds, ownerScope, Array.from(permissions ?? []).sort()]) : dataOwnerKey;
+  const pausePreview = !expanded && props.active === false;
+  const proofs = useProofReminders((props.active !== false || pausePreview) && !!props.onPartyNavigate && canCheckProof,
+    proofOwner, false, pausePreview);
   const showProofs = isCombinedInbox(category) || category === "funds";
   const proofRows = showProofs ? [...(proofs?.items.slice(0, expanded ? undefined : LATEST_PREVIEW_SIZE) ?? []), ...(reviewed?.items ?? [])] : [];
   const moreReviews = reviewed && reviewed.total > reviewed.items.length;

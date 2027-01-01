@@ -173,6 +173,7 @@ GROUPS = {
     # 单元档：不碰数据库与 HTTP，实测 106 passed（空闲机约 2.3s，负载下会延长）。
     # 准入标准（后补须先实测）：单文件 < 1s、不依赖 seeded_db/seeded_client/TestClient。
     "unit": [
+        "tests/backend/unit/system/contracts/test_database_governance.py",
         "tests/backend/unit/system/test_money.py",
         "tests/backend/integration/system/test_numbering.py",
         "tests/backend/unit/system/test_state_machine.py",
@@ -461,6 +462,7 @@ GROUPS = {
         "tests/backend/integration/business/profit_allocation/test_profit_allocation.py",
     ],
     "governance": [
+        "tests/backend/unit/system/contracts/test_database_governance.py",
         "tests/backend/unit/system/contracts/test_document_contract.py",
         "tests/backend/integration/settings/attachments/test_attachments_contract.py",
         "tests/backend/integration/settings/audit/test_audit_contract.py",
@@ -680,41 +682,47 @@ def _is_document(path: str) -> bool:
     return path.startswith("docs/") or path in {"AGENTS.md", "README.md", "tests/README.md", PR_TEMPLATE}
 
 
-def is_structural_change(paths: list[str]) -> bool:
-    """逐个检查影响范围，任何高风险或无法归组的路径都触发全量。"""
+def structural_change_reason(paths: list[str]) -> str | None:
+    """给出首个导致全量的路径和判定，便于补齐关联证据。"""
     for path in paths:
-        if ".." in Path(path).parts or path.startswith(STRUCTURAL_PREFIXES):
-            return True
+        if ".." in Path(path).parts:
+            return f'{path} 路径越界'
+        if path.startswith(STRUCTURAL_PREFIXES):
+            return f'{path} 命中结构性路径规则'
         if path.startswith(("frontend/src/", "frontend/H5/", "backend/app/")) and re.search(
             r"/(?:auth|permissions?|roles?|security|migrations?)(?:[./_]|$)", path, re.I
         ):
-            return True
+            return f'{path} 命中权限或迁移规则'
         if path.startswith(("frontend/src/", "frontend/H5/")) and path != "frontend/H5/VERSION":
             if path.split("/")[2] not in {"business", "customers", "finance", "operations", "settings", "workbench"}:
-                return True
+                return f'{path} 前端业务域未登记'
         if path.startswith("tests/fixtures/") and not path.endswith((".ts", ".tsx", ".js", ".jsx")):
-            return True
+            return f'{path} 测试夹具类型未登记'
         if path.startswith(FRONTEND_PATHS):
             continue
         if path.startswith("tests/backend/"):
             # 夹具和辅助模块可能被多组引用，不能当作可单独执行的测试。
             if not (REPO / path).is_file() or not Path(path).match("test_*.py"):
-                return True
+                return f'{path} 后端测试不是可独立执行的文件'
             continue
         if path == "VERSION" or _is_document(path):
             continue
         # 发布计划可传入依赖目录。实际资金写入源码始终按高风险处理。
         if path.startswith("backend/app/finance/cashflow/writes/") and not path.endswith("/"):
-            return True
+            return f'{path} 命中资金写入规则'
         if path.startswith("backend/app/") and path.split("/")[2] not in {
             "business", "customers", "finance", "operations", "settings", "workbench", "trade",
         }:
-            return True
+            return f'{path} 后端业务域未登记'
         if not path.startswith(("backend/app/", "desktop/")) or not _groups_for_source_path(path):
-            return True
+            return f'{path} 没有业务分组或路径未登记'
         if not ((REPO / path).is_dir() if path.endswith("/") else (REPO / path).is_file()):
-            return True
-    return False
+            return f'{path} 文件不存在或目录不匹配'
+    return None
+
+
+def is_structural_change(paths: list[str]) -> bool:
+    return structural_change_reason(paths) is not None
 
 
 def groups_for_changes(paths: list[str]) -> list[str]:
@@ -924,11 +932,12 @@ def main() -> int:
             paths_changed = changed_paths()
             source = "git status --short"
         frontend_changed = any(x.startswith("frontend/") for x in paths_changed)
-        if (ci and not paths_changed) or is_structural_change(paths_changed):
+        structural_reason = structural_change_reason(paths_changed)
+        if (ci and not paths_changed) or structural_reason:
             # 启发式选测看不懂的改动一律全量，绝不靠猜压缩范围。
             selected: list[str] = []
             paths = all_paths()
-            label = f"ci（结构性变更降级全量；来源={source}）"
+            label = f"ci（结构性变更降级全量；来源={source}；原因={structural_reason or 'CI 无变更清单'}）"
         else:
             direct = [path for path in paths_changed if path.startswith("tests/backend/")]
             # 按文件选测不经过 smoke，混改文档时需补回契约检查。单改 PR 模板也只查该契约。

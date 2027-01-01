@@ -36,7 +36,7 @@ def _account_with_order(seeded_db, name: str = "delete-target") -> tuple[int, in
         actor="pytest",
     )
     order = create_order(
-        seeded_db, order_type="HS", trade_date=D, actor="pytest", account_id=account.id
+        seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=D, actor="pytest", account_id=account.id
     )
     post_event(
         seeded_db, order.id, pool_id=1, event_type="BUY", amount=Decimal("100"),

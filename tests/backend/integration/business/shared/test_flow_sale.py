@@ -35,7 +35,7 @@ def _first_active_pool(session) -> Pool:
 def _post_hs_sell_order(seeded_client, headers, *, game_account: str):
     resp = seeded_client.post(
         "/api/orders",
-        json={
+        json={"form_extra": {"business_responsible_ids": [1]},
             "order_type": "HS",
             "trade_date": TODAY.isoformat(),
             "account_snapshot": {"game_account": game_account, "game_type": "王者荣耀"},
@@ -49,7 +49,7 @@ def _post_hs_sell_order(seeded_client, headers, *, game_account: str):
 
 def _pool_balance(client, headers, pool_id) -> Decimal:
     return Decimal(
-        str(client.get(f"/api/pools/{pool_id}/balance", headers=headers).json()["cash_balance"])
+        str(client.get(f"/api/pools/{pool_id}/balance", headers=headers).json()["available"])
     )
 
 

@@ -5,7 +5,7 @@ from datetime import date
 from sqlalchemy import and_, case, exists, func, or_, select
 from sqlalchemy.orm import Session
 
-from app.domain.enums import AccountStatus, InstallmentStatus, InventoryStatus, OrderStatus
+from app.domain.enums import AccountStatus, InstallmentStatus, OrderStatus
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.installment import Installment
 from app.domain.trade_models.order import Order
@@ -19,7 +19,6 @@ def allocation_date_expression(*, sale_date=None):
     """最终取消按取消日归期。回库、代挂系统下架均不作为取消分润。"""
     retired = exists(select(Account.id).where(
         Account.id == Order.account_id, Account.status == AccountStatus.VOID.value,
-        Account.inventory_status == InventoryStatus.OUT_OF_STOCK.value,
     ).correlate(Order))
     final = and_(
         Order.status == OrderStatus.CANCELLED.value,

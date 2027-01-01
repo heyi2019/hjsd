@@ -41,7 +41,7 @@ def test_flow_c_th_distribution_fund_settlement(seeded_db):
         actor="pytest",
     )
     order = create_order(
-        seeded_db, order_type="TH", trade_date=TODAY, actor="pytest", account_id=account.id,
+        seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="TH", trade_date=TODAY, actor="pytest", account_id=account.id,
     )
 
     _buy_evt, buy_flow = events.post_event(
@@ -82,7 +82,7 @@ def test_zero_principal_rejects_buy_with_or_without_selected_pool(seeded_db, exp
         seeded_db, game_account="zero-principal-buy", business_mode="DISTRIBUTION",
         inventory_type="PICKUP", actor="pytest",
     )
-    order = create_order(seeded_db, order_type="TH", trade_date=TODAY, actor="pytest", account_id=account.id)
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="TH", trade_date=TODAY, actor="pytest", account_id=account.id)
     default_pool = seeded_db.scalar(select(Pool).where(Pool.is_default.is_(True), Pool.status == "ACTIVE"))
     assert default_pool is not None
 
@@ -97,7 +97,7 @@ def test_zero_principal_rejects_buy_with_or_without_selected_pool(seeded_db, exp
 def test_flow_c_dg_consignment_sell_and_buy_rejected(seeded_db):
     """BIZ-FLOW-DIST-002：DG 代挂拒绝 BUY，售出收入进入指定账户。"""
     dg = create_order(
-        seeded_db, order_type="DG", trade_date=TODAY, actor="pytest",
+        seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="DG", trade_date=TODAY, actor="pytest",
         account_snapshot={"game_account": "flow-c-dg-001", "game_type": "王者荣耀"},
     )
     assert dg.account_id is not None

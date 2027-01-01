@@ -33,7 +33,7 @@ TODAY = date(2026, 10, 12)
 def _contract(seeded_db, *, principal="1200.00", down_payment="200.00", periods=2, per_period="500.00"):
     order = create_order(
         seeded_db,
-        order_type="TH",
+        form_extra={"business_responsible_ids": [1]}, order_type="TH",
         trade_date=TODAY,
         actor="pytest",
     )
@@ -93,7 +93,7 @@ def _assert_invalid_field(response, field: str) -> None:
 
 def test_installment_creation_rejects_removed_extra_values(seeded_client, seeded_db, headers):
     """分期建档和售出接口拒绝未声明字段，返回 422 并仅指出对应的非法字段。"""
-    order = create_order(seeded_db, order_type="TH", trade_date=TODAY, actor="pytest")
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="TH", trade_date=TODAY, actor="pytest")
     payload = {"order_id": order.id, "contract_type": "PICKUP_SALE", "principal": "100",
                "periods": 1, "per_period": "100", "first_due_on": TODAY.isoformat()}
     invalid = seeded_client.post("/api/installments", headers=headers, json={**payload, "extra_values": {}})

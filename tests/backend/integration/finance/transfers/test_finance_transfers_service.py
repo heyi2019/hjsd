@@ -93,8 +93,8 @@ def test_create_transfer_allows_negative_source_balance(seeded_db):
     assert outgoing.source_id == incoming.source_id == result["transfer_id"]
     assert (outgoing.direction, incoming.direction) == (Direction.OUT.value, Direction.IN.value)
     assert outgoing.amount == incoming.amount == Decimal("150.00")
-    assert pool_balance(seeded_db, invest.id)["cash_balance"] == Decimal("-50.00")
-    assert pool_balance(seeded_db, profit.id)["cash_balance"] == Decimal("150.00")
+    assert pool_balance(seeded_db, invest.id)["available"] == Decimal("-50.00")
+    assert pool_balance(seeded_db, profit.id)["available"] == Decimal("150.00")
 
 
 def test_repair_transfer_rejects_unknown(seeded_db):
@@ -352,14 +352,14 @@ class TestTransferApi:
         assert all(Decimal(row["amount"]) == Decimal("125.50") for row in payload["cashflows"])
         source_balance = pool_balance(seeded_db, invest.id)
         target_balance = pool_balance(seeded_db, profit.id)
-        assert source_balance["cash_balance"] == source_before["cash_balance"] - Decimal("125.50")
-        assert target_balance["cash_balance"] == target_before["cash_balance"] + Decimal("125.50")
+        assert source_balance["available"] == source_before["available"] - Decimal("125.50")
+        assert target_balance["available"] == target_before["available"] + Decimal("125.50")
         assert source_balance["transfer_in"] == Decimal("0.00")
         assert source_balance["transfer_out"] == Decimal("125.50")
         assert target_balance["transfer_in"] == Decimal("125.50")
         assert target_balance["transfer_out"] == Decimal("0.00")
-        assert source_balance["cash_balance"] + target_balance["cash_balance"] == (
-            source_before["cash_balance"] + target_before["cash_balance"]
+        assert source_balance["available"] + target_balance["available"] == (
+            source_before["available"] + target_before["available"]
         )
 
     def test_transfer_service_respects_pool_scope(self, seeded_db):
@@ -456,7 +456,7 @@ def test_transfer_rollback_after_audit_allows_same_key_retry(seeded_client, seed
     payload = {"source_pool_id": 1, "target_pool_id": 2, "amount": "10", "occurred_on": "2026-11-17"}
 
     def snapshot(db):
-        balances = tuple(pool_balance(db, pool)["cash_balance"] for pool in (1, 2))
+        balances = tuple(pool_balance(db, pool)["available"] for pool in (1, 2))
         flows = set(db.execute(select(Cashflow.source_id, Cashflow.pool_id, Cashflow.direction,
                                       Cashflow.amount, Cashflow.id).where(Cashflow.source_type == "TRANSFER")))
         audits = set(db.execute(select(AuditLog.entity_id, AuditLog.id).where(AuditLog.action == "TRANSFER_CREATE")))

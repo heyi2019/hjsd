@@ -38,7 +38,11 @@ def set_action_allocations(
     if not items:
         raise Validation("利润分配不能为空", details={"field": "items"})
 
-    action_actor_ids = resolve_action_actor_ids(session, order)
+    buy_recipients = [
+        uid for item in items if str(item.get("allocation_type")).upper() == "BUY"
+        for uid in (item.get("employee_ids") or [])
+    ]
+    action_actor_ids = resolve_action_actor_ids(session, order, buy_recipients=buy_recipients or None)
     normalized_items = prepare_action_items(
         action_actor_ids, items, order_profit=profit, configured_rate=company_rate,
         remainder_recipient=remainder_recipient,

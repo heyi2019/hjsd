@@ -1,5 +1,6 @@
 """仅提交预热使用的 Vitest 文件和 Playwright 用例凭据。"""
 import json
+from functools import lru_cache
 from pathlib import Path
 import re
 import runpy
@@ -97,6 +98,29 @@ def save(module, receipt, passed, fingerprints=None):
 
 
 AUXILIARY_DOCS = {'docs/发布流程.md', 'tests/config/case_priority_reviews.csv'}
+PERFORMANCE_GATE = 'scripts/ops/performance_gate.py'
+TYPE_ONLY_API = 'frontend/src/shared/api/types/common.ts'
+
+
+@lru_cache(maxsize=64)
+def type_only_blob(root, oid):
+    """Only erase a TypeScript module when its Git blob has no runtime statements."""
+    if not re.fullmatch('[a-f0-9]{40}', oid):
+        return False
+    try:
+        source = subprocess.check_output(['git', 'cat-file', 'blob', oid], cwd=root, timeout=10, text=True)
+        script = Path(root) / 'frontend/scripts/testing/performance-type-impact.mjs'
+        result = subprocess.check_output(['node', str(script)], cwd=root, timeout=10,
+                                         input=json.dumps([[source, source]]), text=True)
+        return json.loads(result) == [True]
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return False
+
+
+def type_only_api(root, tree):
+    meta = tree.get(TYPE_ONLY_API, '')
+    return bool(root and meta.startswith('100644 blob ') and
+                type_only_blob(str(root), meta.rsplit(' ', 1)[-1]))
 
 
 def non_runtime(path):
@@ -128,7 +152,7 @@ READER_INPUTS = {
     SYSTEM_TESTS + 'vite.config.test.ts': ('docs/版本管理.md',),
     SYSTEM_TESTS + 'playwright.config.test.ts': ('docs/版本管理.md',),
     SYSTEM_TESTS + 'release-workflow.test.ts': (),
-    SYSTEM_TESTS + 'performance-startup.test.ts': ('frontend/scripts/testing/performance/',),
+    SYSTEM_TESTS + 'performance-startup.test.ts': ('frontend/scripts/testing/performance/', PERFORMANCE_GATE),
     SYSTEM_TESTS + 'test-full-sharded-scheduling.test.ts': (),
     SYSTEM_TESTS + 'test-changed.test.ts': ('frontend/scripts/testing/shared-ui-impact.mjs',),
     SYSTEM_TESTS + 'ui-guards.test.ts': ('backend/app/domain/enums.py', 'docs/UI设计'),
@@ -162,7 +186,7 @@ PREVIEW = runpy.run_path(str(Path(__file__).resolve().parents[1] / 'e2e_test_sco
 LAYERS = 'frontend/scripts/testing/test-layers.mjs'
 
 
-def frontend_keys(tree, graph, identity, *, legacy=False, case_keys=None):
+def frontend_keys(tree, graph, identity, *, legacy=False, case_keys=None, legacy_common=False):
     """依赖图确定静态引用，额外核验读盘和子进程调用。"""
     if not isinstance(graph['externalTests'], list):
         raise ValueError('缺少可校验的读盘清单')
@@ -183,8 +207,14 @@ def frontend_keys(tree, graph, identity, *, legacy=False, case_keys=None):
     api = set(graph.get('api', ()))
     if 'api' in graph:
         styles.update(graph.get('styles', ()))
+    if not legacy_common and type_only_api(graph.get('_root'), tree):
+        auxiliary.add(TYPE_ONLY_API)
+    if not legacy_common and PERFORMANCE_GATE in tree:
+        auxiliary.add(PERFORMANCE_GATE)
     excluded = local | auxiliary | preview | styles | scoped | api
     shared = digest([identity, None, {p: oid for p, oid in tree.items() if p not in excluded}])
+    # Unknown external readers still depend on every auxiliary input. Registered
+    # readers narrow their own scope through reader_digest below.
     tools = digest({p: tree[p] for p in auxiliary})
     if external:
         # 目录扫描依赖文件集合。读盘范围不明时，依赖图已把全部本地文件列入 deps。
@@ -437,6 +467,37 @@ def shared_browser_keys(root, commit, tree, identity, expected, parts=None):
         return {}
 
 
+def previous_notification_keys(root, commit, tree, identity, expected, parts, current):
+    """Rebuild old browser keys only for cases unchanged under today's dependency mapping."""
+    try:
+        ancestors = subprocess.check_output(['git', 'rev-list', '--first-parent', '-5', commit],
+                                            cwd=root, text=True, timeout=10).splitlines()[1:]
+        for ancestor in ancestors:
+            listing = subprocess.check_output(['git', 'ls-tree', '-rz', ancestor], cwd=root, timeout=15)
+            prior = {p: meta for row in listing.decode().split('\0') if row
+                     for meta, p in [row.split('\t', 1)]}
+            if not prior.keys() <= tree.keys():
+                continue
+            if any(prior.get(path) != tree.get(path) for path in
+                   ('tests/config/catalog.py', 'scripts/ops/e2e_test_scope.py',
+                    'frontend/scripts/testing/e2e-case-impact.mjs')):
+                continue
+            stable = browser_keys(root, prior, identity, expected, parts=parts)
+            old = browser_keys(root, prior, identity, expected, parts=parts,
+                               legacy_common=True, legacy_selection=True)
+            unchanged = {}
+            for key, (location, _) in expected.items():
+                index = digest(key)
+                spec = 'tests/e2e/' + location[0]
+                if (tree.get(spec) == prior.get(spec) and index in stable
+                        and stable[index] == current.get(index)):
+                    unchanged[index] = old[index]
+            if unchanged:
+                yield unchanged
+    except (OSError, UnicodeError, KeyError, ValueError, subprocess.SubprocessError):
+        return
+
+
 def added_audit_labels(before, after):
     """只允许给审计字典增加字面量，已有项、其他导出和初始化顺序必须完全相同。"""
     start = 'export const AUDIT_ACTION_LABEL: Record<string, string> = {'
@@ -461,7 +522,7 @@ def ancillary_trees(root, commit, tree):
     """仅回查文档、独立性能入口和审计字典。测试执行脚本和业务依赖仍用当前树。"""
     package, labels = 'frontend/package.json', 'frontend/src/shared/lib/labels.ts'
     paths = ['AGENTS.md', '.agents/skills/erp-performance-audit/SKILL.md',
-             'scripts/ops/performance_gate.py', package, labels]
+             PERFORMANCE_GATE, TYPE_ONLY_API, package, labels]
 
     def git(*args):
         return subprocess.check_output(['git', *args], cwd=root, text=True, timeout=10,
@@ -481,6 +542,9 @@ def ancillary_trees(root, commit, tree):
             if manifest(rev + '^') != manifest(commit):
                 continue
         if labels in changed and not added_audit_labels(git('show', rev + '^:' + labels), git('show', commit + ':' + labels)):
+            continue
+        if TYPE_ONLY_API in changed and not all(type_only_api(root, snapshot)
+                                                for snapshot in (tree, {**tree, **old})):
             continue
         yield {**tree, **old}, labels in changed
 
@@ -575,6 +639,7 @@ def run_web(cache, module, title, cwd, args, env, runner, check):
                                              str(root), '--warm-dependencies'], cwd=root, env=env,
                                             input=json.dumps(sorted(files)), text=True, timeout=60)
             data = json.loads(graph)
+            data['_root'] = str(root)
             if data['deps'].keys() != files:
                 raise ValueError('依赖图缺少测试')
             catalog = Path(__file__).resolve().parents[3] / 'tests/config/catalog.py'
@@ -595,6 +660,9 @@ def run_web(cache, module, title, cwd, args, env, runner, check):
         if browser:
             yield browser_keys(root, tree, identity, expected, parts=parts, training=False)
             yield browser_keys(root, tree, identity, expected, parts=parts, legacy=True)
+            for prior, audit in ancillary_trees(root, ctx['commit'], tree):
+                yield browser_keys(root, prior, identity, expected, parts=parts,
+                                   legacy_common=True, legacy_selection=True)
             # 旧版将 Vitest 引用图脚本计入 Playwright 公共键。仅回查该脚本上个对象。
             try:
                 last = subprocess.check_output(['git', 'log', '--first-parent', '-1', '--format=%H',
@@ -607,10 +675,14 @@ def run_web(cache, module, title, cwd, args, env, runner, check):
             except (OSError, subprocess.SubprocessError):
                 pass
             yield shared_browser_keys(root, ctx['commit'], tree, identity, expected, parts)
+            yield from previous_notification_keys(root, ctx['commit'], tree, identity,
+                                                  expected, parts, keys)
         else:
             yield from scoped_keys(root, ctx['commit'], tree, identity, data)
             yield boot_keys(root, ctx['commit'], tree, identity, data)
             yield frontend_keys(tree, data, identity, legacy=True)[0]
+            for prior, audit in ancillary_trees(root, ctx['commit'], tree):
+                yield frontend_keys(prior, data, identity, legacy_common=True)[0]
             # 分批选测后每个文件的最后一次通过可能来自不同提交。始终与当前树比较累计差异。
             styles = data.get('styles', [])
             if styles:
@@ -746,12 +818,36 @@ def browser_parts(root, tree):
         input=json.dumps(sorted(specs)), text=True, timeout=30))
 
 
-def browser_keys(root, tree, identity, expected, *, fingerprints=None, parts=None, legacy=False, training=True):
+@lru_cache(maxsize=4096)
+def e2e_source_reads_performance_gate(root, path, meta):
+    try:
+        if re.fullmatch(r'100644 blob [a-f0-9]{40}', meta):
+            source = subprocess.check_output(['git', 'cat-file', 'blob', meta.rsplit(' ', 1)[-1]],
+                                             cwd=root, timeout=10, text=True)
+        else:
+            source = (Path(root) / path).read_text()
+    except (OSError, UnicodeError, subprocess.SubprocessError):
+        return True
+    return 'performance_gate' in source
+
+
+def browser_reads_performance_gate(root, tree):
+    sources = (p for p in tree if p.startswith('tests/e2e/') or p == 'frontend/playwright.config.ts')
+    return any(e2e_source_reads_performance_gate(str(root), p, tree[p]) for p in sources
+               if p.endswith(('.ts', '.tsx', '.js', '.jsx', '.mjs', '.py')))
+
+
+def browser_keys(root, tree, identity, expected, *, fingerprints=None, parts=None,
+                 legacy=False, training=True, legacy_common=False, legacy_selection=False):
     specs = {p for p in tree if p.startswith('tests/e2e/') and p.endswith('.spec.ts')}
     scope = runpy.run_path(str(root / 'scripts/ops/e2e_test_scope.py'))
     select = scope['select']
     shared, scoped = {}, {p: {} for p in specs}
+    uses_performance_gate = browser_reads_performance_gate(root, tree) if not legacy_common else True
     for path, oid in tree.items():
+        if not legacy_common and ((path == PERFORMANCE_GATE and not uses_performance_gate) or
+                                  path == TYPE_ONLY_API and type_only_api(root, tree)):
+            continue
         # 按当前选择器重算业务映射。执行器、配置、规格正文和回调仍独立核验。
         if not legacy and path in {DAILY_BROWSER, GRAPH_TOOL}:
             continue
@@ -760,7 +856,8 @@ def browser_keys(root, tree, identity, expected, *, fingerprints=None, parts=Non
                 or path in BROWSER_TOOLS):
             continue
         if path.startswith(('backend/app/', 'frontend/src/', 'frontend/H5/')):
-            mode, consumers = select([path], False, legacy=legacy, training=training)
+            mode, consumers = select([path], False, legacy=legacy, training=training,
+                                     legacy_notifications=legacy_selection)
             if mode == 'selected' and set(consumers) <= specs:
                 for spec_path in consumers:
                     scoped[spec_path][path] = oid

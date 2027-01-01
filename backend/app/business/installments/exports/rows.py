@@ -8,7 +8,7 @@ from app.domain.trade_models.order import Order
 from app.settings.lists.export_values import extra_field_value_labels, translate_details
 from app.shared.games.game_references import game_reference_labels
 from app.shared.orders.installment_amounts import display_period
-from app.shared.scope import owner_scope_filter
+from app.shared.scope import order_scope_filter
 from ..queries.operation_access import without_mirrored_fields
 
 
@@ -17,7 +17,7 @@ def related_orders(db, outputs, user):
     if not ids:
         return {}
     stmt = select(Order.id, Order.order_no).where(Order.id == any_(cast(list(ids), ARRAY(Integer))))
-    scope = owner_scope_filter(Order.owner_id, user, db)
+    scope = order_scope_filter(user, db)
     if scope is not None:
         stmt = stmt.where(scope)
     return dict(db.execute(stmt).all())

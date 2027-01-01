@@ -91,7 +91,7 @@ export function AllocationFields({
                         ? operationOperator : "姓名待核对";
                     } : undefined}
                     options={kind === "BUY" || kind === "SELL"
-                      ? (overrideFlags[kind] ? optionGroups.other : optionGroups[kind])
+                      ? (kind === "BUY" || overrideFlags[kind] ? optionGroups.other : optionGroups[kind])
                       : optionGroups.other}
                     onChange={(value) => onPeopleChanged(field.name, Array.isArray(value) ? value : [])}
                   />

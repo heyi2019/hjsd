@@ -12,7 +12,7 @@ from app.core.security import CurrentUser
 from app.domain.enums import SALE_RETURN_ORDER_TYPES
 from app.domain.parties import OrderCustomerRole
 from app.domain.trade_models.order import Order, OrderEvent
-from app.shared.scope import owner_scope_filter
+from app.shared.scope import order_scope_filter
 
 
 def order_id_target(order_ids: Iterable[int]):
@@ -57,14 +57,14 @@ def latest_sale_operator_matches(operator_ids: list[int], *, sale_operators=None
 
 def mine_order_condition(user_id: int, *, sale_operators=None):
     return or_(
-        cast(Order.form_extra, JSONB).contains({"business_responsible_ids": [user_id]}),
+        Order.has_any_operator([user_id]),
         latest_sale_operator_matches([user_id], sale_operators=sale_operators),
     )
 
 
 def scope_orders(stmt, session: Session, *, user: CurrentUser | None, mine: bool,
                  trade_date_from: date | None, trade_date_to: date | None):
-    """订单日期及本人操作/负责人范围，列表与客户筛选共用。"""
+    """订单日期及本人操作及入库操作人范围，列表与客户筛选共用。"""
     if trade_date_from is not None:
         stmt = stmt.where(Order.trade_date >= trade_date_from)
     if trade_date_to is not None:
@@ -72,7 +72,7 @@ def scope_orders(stmt, session: Session, *, user: CurrentUser | None, mine: bool
     if mine and user is not None:
         stmt = stmt.where(mine_order_condition(user.id))
     if user is not None:
-        scope = owner_scope_filter(Order.owner_id, user, session)
+        scope = order_scope_filter(user, session)
         if scope is not None:
             stmt = stmt.where(scope)
     return stmt

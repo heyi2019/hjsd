@@ -171,7 +171,7 @@ it("游客分期拒绝超期数、非正尾款和冲突首期且不改变库存"
   expect(await count("PENDING")).toBe(0);
   await expect(pay("1")).rejects.toThrow("刷新合约");
   expect((await pay("2")).data.installment.status).toBe("SETTLED");
-  expect((await api.get("/orders/1")).data).toMatchObject({ last_event_type: "SELL", last_event_amount: "120.00" });
+  expect((await api.get("/orders/1")).data).not.toHaveProperty("last_event_type");
   expect((await detail()).finance_rows).toMatchObject([
     { direction: "支出" }, { event_type: "PAYMENT", amount: "65.00" }, { event_type: "PAYMENT", amount: "65.00" },
   ]);
@@ -266,7 +266,7 @@ it("游客按合约编号精确筛选，逾期提醒和下一期随收款更新"
     { period_no: 2, due_amount: "75.00" },
   ]);
   expect(sale.data).toMatchObject({ paid_amount: "50.00", remaining_receivable: "150.00", first_due_on: "2001-01-01" });
-  expect((await api.get("/orders/1")).data.last_event_amount).toBe("200.00");
+  expect((await api.get("/orders/1")).data).not.toHaveProperty("last_event_amount");
   expect((await api.get("/orders/1/execution-detail")).data.detail_view).toMatchObject({
     execution_rows: [{ event_type: "BUY" }, { event_type: "SELL", amount: "200.00" }, { event_type: "PAYMENT", amount: "50.00" }],
     finance_rows: [{ direction: "支出" }, { direction: "收入", amount: "50.00" }],

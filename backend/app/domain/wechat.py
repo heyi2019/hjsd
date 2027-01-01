@@ -35,7 +35,7 @@ class WechatConversationCustomer(Base, TeamOwnershipMixin):
     __tablename__ = "wechat_conversation_customers"
     __table_args__ = (UniqueConstraint("conversation_id", "customer_id", name="uq_wechat_conversation_customer"),)
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    conversation_id: Mapped[int] = mapped_column(ForeignKey("wechat_conversations.id", ondelete="CASCADE"), nullable=False, index=True)
+    conversation_id: Mapped[int] = mapped_column(ForeignKey("wechat_conversations.id", ondelete="CASCADE"), nullable=False)
     customer_id: Mapped[int] = mapped_column(ForeignKey("customers.id", ondelete="RESTRICT"), nullable=False)
 
 

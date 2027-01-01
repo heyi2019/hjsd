@@ -1,6 +1,6 @@
 /** 审计面板的静态选项与纯函数（拆分自 AuditPanel，保持展示与跳转口径单一来源）。 */
 import {
-  auditConfigName, isActiveAuditEntityType,
+  auditConfigName, HISTORICAL_ACTION_LABELS, isActiveAuditEntityType,
 } from "./auditLabels";
 import { AUDIT_ACTION_LABEL, ENTITY_TYPE_LABEL } from "../../shared/lib/labels";
 import { configurableLabel } from "@/shared/lib/options/optionSets";
@@ -35,7 +35,7 @@ export function actionFilterLabel(value: string): string {
   if (STATUS_ACTION_FILTER_LABEL[code]) return STATUS_ACTION_FILTER_LABEL[code];
   const configured = configurableLabel("AUDIT_ACTION", value, AUDIT_ACTION_LABEL);
   // 历史词典里有把编码原样当作名称的条目。
-  const label = configured === value ? AUDIT_ACTION_LABEL[code] ?? value : configured;
+  const label = configured === value ? HISTORICAL_ACTION_LABELS.get(code) ?? AUDIT_ACTION_LABEL[code] ?? value : configured;
   if (label === "删除" && code === "ACCOUNT_DELETE") return "删除账号";
   if (label === "删除" && code === "ORDER_DELETE") return "删除订单";
   if (label === "取消" && code === "ORDER_CANCEL") return "取消订单";

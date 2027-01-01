@@ -67,7 +67,7 @@ def _scoped_user(user: User) -> CurrentUser:
 
 def _order(session):
     return create_order(
-        session, order_type="HS", trade_date=date.today(), actor="pytest"
+        session, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=date.today(), actor="pytest"
     )
 
 
@@ -188,8 +188,8 @@ class TestPartiesActivitySummary:
         customer = _customer(seeded_db)
         user = _non_admin_user(seeded_db)
         visible, hidden = _order(seeded_db), _order(seeded_db)
-        visible.owner_id = user.id
-        hidden.owner_id = None
+        visible.form_extra = {"business_responsible_ids": [user.id]}
+        hidden.form_extra = None
         visible.created_at = hidden.created_at = datetime(2026, 1, 1)
         for order, day in ((visible, 2), (hidden, 4)):
             seeded_db.add(OrderCustomerRole(order_id=order.id, customer_id=customer.id, role="BUYER"))
@@ -427,7 +427,7 @@ class TestPartiesLeadGuards:
             target="x", actor="pytest", owner_id=user.id,
         )
         from app.customers.leads.leads_queries import list_lead_order_options
-        order = create_order(seeded_db, order_type="HS", trade_date=date.today(), actor="pytest",
+        order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=date.today(), actor="pytest",
                              customer_roles=[(cust.id, "BUYER")])
         seeded_db.commit()
         assert list_lead_order_options(seeded_db, lead.id, scoped, "") == []
@@ -437,8 +437,9 @@ class TestPartiesLeadGuards:
 
 class TestPolicyAllocationGuards:
     def test_buy_actor_not_found(self, seeded_db):
-        # 入库人为空时不能绑定登记人。
+        # 历史单缺失入库人时不能绑定登记人。
         order = _sold_order(seeded_db)
+        order.form_extra = None
         _add_buy_event(seeded_db, order, created_by="seeduser1", operators=[])
         seeded_db.commit()
         items = _compliant_items()

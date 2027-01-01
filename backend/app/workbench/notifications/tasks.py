@@ -15,11 +15,11 @@ from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.deposit_rebate import Deposit
 from app.domain.trade_models.installment import Installment, InstallmentSchedule
 from app.domain.trade_models.order import Order
-from app.shared.orders.installment_amounts import period_unpaid
 from app.shared.orders.installment_overdue import FOLLOWUP_STATUSES
 from app.shared.orders.amount_scope import complete_amount_scope
-from app.shared.scope import owner_scope_filter
+from app.shared.scope import order_scope_filter
 from .inventory import mask_inventory_costs
+from .visibility import visibility_filter
 from .service import DEPOSIT_OUTSTANDING, FOLLOWUPS, INSTALLMENT_FOLLOWUP, INSTALLMENT_MISSED, INVENTORY_AGING, PERIODS, PROFIT_TYPES
 
 
@@ -28,7 +28,7 @@ def inventory_source():
                 func.starts_with(Notification.message, "订单 " + Order.order_no + " · "))
 
 
-def pending_tasks(db, user, base, pending_numbers, present):
+def pending_tasks(db, user, base, pending_numbers, present, *, config=None):
     """先限定可见记录，再按业务对象去重，最后才使用消息游标。"""
     kind, key = Notification.notification_type, Notification.entity_id
     # present 来自同一接收人的类型查询。不存在的类型无需构造对应业务子查询。
@@ -40,22 +40,21 @@ def pending_tasks(db, user, base, pending_numbers, present):
     if INVENTORY_AGING in present and user.has("inventory.read"):
         conditions.append(and_(kind == INVENTORY_AGING, select(Account.id).join(
             Order, Order.account_id == Account.id).where(inventory_source(), open_inventory_order()).exists()))
+    # 押金、期次和跟进在可见范围子查询内同时判断未办状态，避免重复关联业务表。
     if DEPOSIT_OUTSTANDING in present:
-        conditions.append(and_(kind == DEPOSIT_OUTSTANDING, key.in_(select(cast(Deposit.id, String)).where(
-            Deposit.status != "CANCELLED", Deposit.paid_amount > Deposit.returned_amount + Deposit.lost_amount))))
-    if user.has("installment.read") and present.intersection(PERIODS):
-        conditions.append(and_(kind.in_(PERIODS), key.in_(select(cast(InstallmentSchedule.id, String)).join(
-            Installment, Installment.id == InstallmentSchedule.installment_id).where(
-            Installment.status.in_(FOLLOWUP_STATUSES), period_unpaid(InstallmentSchedule)))))
+        conditions.append(kind == DEPOSIT_OUTSTANDING)
+    periods = present.intersection(PERIODS)
+    if periods and user.has("installment.read"):
+        conditions.append(kind.in_(periods))
     if user.has("installment.read") and INSTALLMENT_FOLLOWUP in present:
-        conditions.append(and_(kind == INSTALLMENT_FOLLOWUP, key.in_(
-            active_followups(db, user).with_only_columns(cast(AuditLog.id, String)))))
+        conditions.append(kind == INSTALLMENT_FOLLOWUP)
     if user.has("installment.read") and INSTALLMENT_MISSED in present:
         missed = [str(log.id) for log, _, _ in missed_promises(db, user, date.today())]
         conditions.append(and_(kind == INSTALLMENT_MISSED, key.in_(missed)))
     if not conditions:
         return select(Notification).where(false())
-    latest = base.where(or_(*conditions)).with_only_columns(func.max(Notification.id)).group_by(
+    visible = visibility_filter(db, user, config=config, category="todo", present=present, pending_only=True)
+    latest = base.where(visible, or_(*conditions)).with_only_columns(func.max(Notification.id)).group_by(
         Notification.entity_type, key).correlate(None)
     # latest 已包含收件人、权限和待办条件，按主键取回时无需重复展开。
     return select(Notification).where(Notification.id.in_(latest))
@@ -67,7 +66,7 @@ def _describe_inventory(db, user, by_id):
     stmt = select(Notification.id, Order.id, Order.status, Account.status, complete_amount_scope(user)).select_from(Notification).join(
         Account, cast(Account.id, String) == Notification.entity_id).join(Order, Order.account_id == Account.id).where(
         Notification.id.in_(list(by_id)), Notification.notification_type == INVENTORY_AGING, inventory_source())
-    scope = owner_scope_filter(Order.owner_id, user, db)
+    scope = order_scope_filter(user, db)
     if scope is not None:
         stmt = stmt.where(scope)
     for notice, order_id, status, stock, can_show_cost in db.execute(stmt):
@@ -168,7 +167,7 @@ def _describe_proofs(session, user, items):
         orders = select(Cashflow.flow_no, Order.id, Order.account_id).join(Order, Order.id == Cashflow.order_id).where(
             Cashflow.flow_no.in_([item.entity_id for item in proofs]), Order.account_id.is_not(None),
         )
-        scope = owner_scope_filter(Order.owner_id, user, session)
+        scope = order_scope_filter(user, session)
         if scope is not None:
             orders = orders.where(scope)
         order_ids = {number: (order, account) for number, order, account in session.execute(orders)}

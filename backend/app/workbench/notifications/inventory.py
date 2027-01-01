@@ -17,7 +17,7 @@ from app.domain.trade_models.order import Order
 from app.shared.notification_rules import accepts, audience_filter, rule_for
 from app.shared.orders.amount_scope import complete_amount_scope
 from app.shared.orders.order_filters import mine_order_condition
-from app.shared.scope import owner_scope_filter
+from app.shared.scope import order_scope_filter
 from app.workbench.notifications import service
 from .schemas import NotificationOut
 from ._writes import ReminderSync, add_numbered_notifications
@@ -25,7 +25,7 @@ from ._writes import ReminderSync, add_numbered_notifications
 
 def _cost_scope(db: Session, user: CurrentUser):
     """与库存台账一致，须能查看来源订单及其全部有效流水。"""
-    owner = owner_scope_filter(Order.owner_id, user, db)
+    owner = order_scope_filter(user, db)
     amounts = complete_amount_scope(user)
     return amounts if owner is None else owner & amounts
 
@@ -67,8 +67,8 @@ def sync_inventory_notifications_for_user(db: Session, user: CurrentUser, *, syn
         ))
     stmt = inventory_ledger_query(db, user).add_columns(_cost_scope(db, user))
     if config["inventory_owner_only"]:
-        stmt = stmt.where(Order.owner_id == user.id)
-    stmt = stmt.where(audience_filter(rule, user, Order.owner_id == user.id, lambda ids: mine_order_condition(ids[0])))
+        stmt = stmt.where(Order.has_any_operator([user.id]))
+    stmt = stmt.where(audience_filter(rule, user, Order.has_any_operator([user.id]), lambda ids: mine_order_condition(ids[0])))
     pairs = db.execute(stmt.add_columns(Notification).outerjoin_from(Account, Notification, previous).where(
         inventory_aging_filter(date.today(), days, overrides), Notification.read_at.is_(None),
     ).order_by(Account.id, Order.id))

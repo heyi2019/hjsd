@@ -258,7 +258,7 @@ describe("OrderDetail", () => {
     let reads = 0;
     const operation = { key: "consignment", action: "上架平台", get content() { reads += 1; return "平台甲"; }, occurred_at: null, operator: "-", event_id: null };
     const detail = { account, orders: [{ active_consignments: [], order_id: 1, order_no: "HS1", order_type: "HS", events: [] }],
-      detail_view: { operation_rows: [operation], execution_rows: [], finance_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] },
+      detail_view: { operation_rows: [operation], execution_rows: [], finance_rows: [], lifecycle: {}, parties: [], extras: [] },
       finance_summary: { total_expense: "0", total_income: "0" } } as unknown as AccountExecutionDetail;
     const { rerender } = renderLight(<OrderDetail row={account} detail={detail} contextOrderId={1} loading={false} editing={account} orderDrafts={{}} />);
     await settleFieldConfig();
@@ -332,7 +332,7 @@ describe("OrderDetail", () => {
     vi.spyOn(ordersApi, "executionDetail").mockResolvedValue({
       account, orders: [{ order_id: 1, order_no: "HS0001", order_type: "HS", trade_date: "2026-10-15",
         status: "ACTIVE", events: [], active_consignments: [], operator: "何一" }],
-      detail_view: { execution_rows: [], operation_rows: [], finance_rows: [], lifecycle: {}, order_notes: "", parties: [], extras: [] },
+      detail_view: { execution_rows: [], operation_rows: [], finance_rows: [], lifecycle: {}, parties: [], extras: [] },
       finance_summary: { cashflow_income: "0", rebate_income: "0", total_income: "0", total_expense: "0", net_amount: "0" },
     });
     function Launcher() {
@@ -367,7 +367,7 @@ describe("OrderDetail", () => {
       account: row,
       orders: [{ order_id: id, order_no: `HS000${id}`, order_type: "HS", trade_date: "2026-10-15",
         status: "ACTIVE", events: [], active_consignments: [], operator: "何一" }],
-      detail_view: { execution_rows: [], operation_rows: [], finance_rows: [], lifecycle: {}, order_notes: "", parties: [], extras: [] },
+      detail_view: { execution_rows: [], operation_rows: [], finance_rows: [], lifecycle: {}, parties: [], extras: [] },
       finance_summary: { cashflow_income: "0", rebate_income: "0", total_income: "0", total_expense: "0", net_amount: "0" },
     }} />;
     const allocations = vi.spyOn(profitAllocationApi, "allocations").mockResolvedValue({
@@ -470,7 +470,6 @@ describe("OrderDetail", () => {
         execution_rows: [],
         finance_rows: [],
         lifecycle: {},
-        order_notes: "-",
         parties: [
           { id: 7, display_name: "买家A", role: "BUYER", entity_type: "customer" },
           { id: 8, display_name: "卖家B", role: "SELLER", entity_type: "customer" },
@@ -539,7 +538,7 @@ describe("OrderDetail", () => {
           events: [{ id: 1, event_type: "SELL", operator: "售出人员" }],
         },
       ],
-      detail_view: { operation_rows: [], execution_rows: [], finance_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] },
+      detail_view: { operation_rows: [], execution_rows: [], finance_rows: [], lifecycle: {}, parties: [], extras: [] },
       finance_summary: { total_expense: "0.00", total_income: "0.00" },
     } as unknown as AccountExecutionDetail;
 
@@ -590,7 +589,6 @@ describe("OrderDetail", () => {
         execution_rows: [{ key: "buy", order_id: 1, category: "INBOUND", action: "回收入库", occurred_at: "2026-10-15T10:20:00", amount: "100.00", operator: "-", operator_user_ids: [], note: "回收登记", platform: "-", event_id: 1 }],
         finance_rows: [{ key: "CF0001", flow_no: "CF0001", type: "回收成本", direction: "支出", amount: "100.00", occurred_at: "2026-10-15T10:20:00", pool_name: "经营荷包", note: "回收登记", operator: "-", operator_user_ids: [] }],
         lifecycle: {},
-        order_notes: "-",
         parties: [],
         extras: [],
       },
@@ -633,7 +631,6 @@ describe("OrderDetail", () => {
         }],
         finance_rows: [],
         lifecycle: {},
-        order_notes: "-",
         parties: [],
         extras: [],
       },
@@ -677,7 +674,7 @@ describe("OrderDetail", () => {
       detail_view: {
         operation_rows: [],
         execution_rows: [{ key: "buy", order_id: 1, category: "INBOUND", action: "回收入库", operator: "张三", operator_user_ids: [7], event_id: 1 }],
-        finance_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [],
+        finance_rows: [], lifecycle: {}, parties: [], extras: [],
       },
       finance_summary: { total_expense: "0.00", total_income: "0.00" },
     } as unknown as AccountExecutionDetail;
@@ -700,7 +697,7 @@ describe("OrderDetail", () => {
   it("编辑入库操作人时账号资料同步展示未保存的人员", async () => {
     const detail = {
       orders: [{ active_consignments: [], order_id: 1, order_no: "HS0001", order_type: "HS", operator: "张三", operator_user_ids: [7], events: [] }],
-      detail_view: { operation_rows: [], execution_rows: [], finance_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] },
+      detail_view: { operation_rows: [], execution_rows: [], finance_rows: [], lifecycle: {}, parties: [], extras: [] },
       finance_summary: { total_expense: "0.00", total_income: "0.00" },
     } as unknown as AccountExecutionDetail;
     renderApp(<OrderDetail row={account} detail={detail} contextOrderId={1} loading={false} editing={account}
@@ -758,7 +755,6 @@ describe("OrderDetail", () => {
         finance_rows: [],
         execution_rows: [],
         lifecycle: { sold_at: null, removed_at: null },
-        order_notes: "-",
         parties: [],
         extras: [],
       },
@@ -808,7 +804,7 @@ describe("OrderDetail", () => {
           { key: "description", action: "描述", content: "-", occurred_at: null, operator: "-", event_id: null },
           { key: "images", action: "作图", content: "-", occurred_at: null, operator: "-", event_id: null },
         ],
-        finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [],
+        finance_rows: [], execution_rows: [], lifecycle: {}, parties: [], extras: [],
       },
       finance_summary: { total_expense: "0.00", total_income: "0.00" },
     } as unknown as AccountExecutionDetail;
@@ -849,7 +845,7 @@ describe("OrderDetail", () => {
     const detail = {
       account: { ...account, extra_values: { account_tag: "旧标签" } },
       orders: [{ active_consignments: [], order_id: 31, order_no: "DG0031", order_type: "DG", created_at: "2026-10-15T10:19:00", extra_values: { delivery_note: "旧交付备注" }, events: [] }],
-      detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [{ key: "delivery_note", label: "交付备注", value: "旧交付备注", section: "DELIVER" }] },
+      detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, parties: [], extras: [{ key: "delivery_note", label: "交付备注", value: "旧交付备注", section: "DELIVER" }] },
       finance_summary: { total_expense: "0.00", total_income: "0.00" },
     } as unknown as AccountExecutionDetail;
     const onProfileChange = vi.fn();
@@ -876,7 +872,7 @@ describe("OrderDetail", () => {
         extra_values: { bound_phone: "旧手机号", bound_phone_owner: "旧绑定人" },
         events: [],
       }],
-      detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] },
+      detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, parties: [], extras: [] },
       finance_summary: { total_expense: "0.00", total_income: "0.00" },
     } as unknown as AccountExecutionDetail;
 
@@ -908,7 +904,7 @@ describe("OrderDetail", () => {
     const event = { id: 7, event_type: "BUY", amount: buy.amount, is_posted: true, cashflows: [buy], can_edit_funding: true };
     const restrictedEvent = { ...event, id: 8, cashflows: [restricted], can_edit_funding: false };
     const detail = { orders: [{ active_consignments: [], order_id: 36, order_no: "HS0036", order_type: "HS", status: "INSTALLMENT", rebates: [{ amount: "5" }], events: [event, restrictedEvent] }],
-      detail_view: { operation_rows: [], execution_rows: [], finance_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] } } as unknown as AccountExecutionDetail;
+      detail_view: { operation_rows: [], execution_rows: [], finance_rows: [], lifecycle: {}, parties: [], extras: [] } } as unknown as AccountExecutionDetail;
     const onOrderEdit = vi.fn();
     const onEventEdit = vi.fn();
     renderLight(<OrderDetail row={account} detail={detail} contextOrderId={36} loading={false} editing={account}
@@ -945,7 +941,7 @@ describe("OrderDetail", () => {
     vi.mocked(orderCashflowsApi.listDetails).mockResolvedValue(orderCashflowDetails([row], { count_out: 1, total_out: "100.00" }));
     const update = vi.spyOn(orderCashflowsApi, "updateDetail").mockResolvedValue({ ...row, amount: "88.50" });
     const changed = vi.fn();
-    const detail = { orders: [{ active_consignments: [], order_id: 36, order_no: "HS0036", order_type: "HS", events: [] }], detail_view: { operation_rows: [], execution_rows: [], finance_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] } } as unknown as AccountExecutionDetail;
+    const detail = { orders: [{ active_consignments: [], order_id: 36, order_no: "HS0036", order_type: "HS", events: [] }], detail_view: { operation_rows: [], execution_rows: [], finance_rows: [], lifecycle: {}, parties: [], extras: [] } } as unknown as AccountExecutionDetail;
     renderLight(<OrderDetail row={account} detail={detail} contextOrderId={36} loading={false} editing={account} onCashflowChanged={changed} employees={[{ id: 1, username: "admin", display_name: "管理员", is_active: true }]} />, { user: "admin" });
     const financeRow = (await screen.findByText("旧备注")).closest("tr")!;
     await userEvent.click(within(financeRow).getByRole("button", { name: "编辑" }));
@@ -972,7 +968,6 @@ describe("OrderDetail", () => {
           { key: "34-inventory-entry", order_id: 34, category: "INBOUND", action: "代挂入库", occurred_at: "2026-10-15T10:19:00", amount: "-", operator: "admin", note: "-", platform: "-" }],
         finance_rows: [],
         lifecycle: {},
-        order_notes: "-",
         parties: [],
         extras: [],
       },
@@ -1005,7 +1000,6 @@ describe("OrderDetail", () => {
         execution_rows: [],
         finance_rows: [],
         lifecycle: {},
-        order_notes: "-",
         parties: [],
         extras: [],
       },
@@ -1036,7 +1030,7 @@ describe("OrderDetail", () => {
           { id: 3202, event_type: "SELL", amount: "200.00", occurred_at: "2026-10-15T11:20:00" },
         ],
       }],
-      detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] },
+      detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, parties: [], extras: [] },
       finance_summary: { total_expense: "100.00", total_income: "200.00" },
     } as unknown as AccountExecutionDetail;
 
@@ -1162,7 +1156,6 @@ describe("OrderDetail", () => {
         execution_rows: [],
         finance_rows: [],
         lifecycle: {},
-        order_notes: "-",
         parties: [],
         extras: [],
       },

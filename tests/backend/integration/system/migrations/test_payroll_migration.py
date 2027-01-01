@@ -10,13 +10,14 @@ def test_payroll_migration_creates_tables_without_reseeding(migration_db):
     engine, _, env = migration_db
     with engine.begin() as connection:
         original_count = connection.scalar(text("SELECT count(*) FROM option_sets"))
-        for name in ("payroll_adjustments", "payroll_payments", "payroll_order_locks", "payroll_items",
+        for name in ("payroll_payments", "payroll_order_locks", "payroll_items",
                      "payroll_statements", "payroll_projects", "payroll_settings"):
             connection.execute(text(f"DROP TABLE {name}"))
         connection.execute(text("UPDATE alembic_version SET version_num='0010'"))
     upgraded = _alembic(env, "upgrade", "head")
     assert upgraded.returncode == 0, upgraded.stdout + upgraded.stderr
-    assert {"payroll_statements", "payroll_items", "payroll_order_locks", "payroll_payments", "payroll_adjustments"} <= set(inspect(engine).get_table_names())
+    assert not inspect(engine).has_table("payroll_adjustments")
+    assert {"payroll_statements", "payroll_items", "payroll_order_locks", "payroll_payments"} <= set(inspect(engine).get_table_names())
     with engine.connect() as connection:
         assert connection.scalar(text("SELECT count(*) FROM option_sets")) == original_count
 

@@ -309,7 +309,7 @@ def test_partial_waiver_retry_does_not_reduce_receivable_twice(seeded_client, se
     from app.core.security import DEV_USERS
     admin = DEV_USERS["admin"]
     seeded_db.refresh(order)
-    order.owner_id = None
+    order.form_extra = {**(order.form_extra or {}), "business_responsible_ids": []}
     seeded_db.flush()
     revoked = CurrentUser(id=admin.id, username=admin.username, roles=(), permissions=admin.permissions, owner_scope="SELF")
     import pytest
@@ -343,7 +343,7 @@ def test_extension_retry_returns_original_without_duplicate_audit(seeded_client,
     from app.core.security import DEV_USERS
     admin = DEV_USERS["admin"]
     seeded_db.refresh(order)
-    order.owner_id = None
+    order.form_extra = {**(order.form_extra or {}), "business_responsible_ids": []}
     seeded_db.flush()
     revoked = CurrentUser(id=admin.id, username=admin.username, roles=(), permissions=admin.permissions, owner_scope="SELF")
     import pytest

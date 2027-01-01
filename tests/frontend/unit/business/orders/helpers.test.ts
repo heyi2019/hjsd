@@ -47,7 +47,7 @@ describe("OrdersPage helpers", () => {
     } as Order);
     expect(getLedgerProfit(dg(null, { status: "COMPLETED", account_id: 1, account_status: "SOLD" }))).toBeNull();
     expect(getLedgerProfit(dg("2026-10-17", { status: "COMPLETED", account_id: 1, account_status: "SOLD" }))).toBe("1600.00");
-    expect(getLedgerProfit(dg("2026-12-03", { status: "CANCELLED", account_id: 1, account_status: "VOID", system_offsale_profit_date: "2026-12-03" }))).toBe("1600.00");
+    expect(getLedgerProfit(dg("2026-12-03", { status: "CANCELLED", account_id: 1, account_status: "VOID" }))).toBe("1600.00");
     expect(getLedgerProfit(dg(null, { status: "CANCELLED", account_id: 1, account_status: "SOLD" }))).toBeNull();
     expect(getLedgerProfit(dg("2026-10-17", { status: "COMPLETED", account_id: null, account_status: null }))).toBe("1600.00");
   });

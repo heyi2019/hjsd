@@ -76,7 +76,6 @@ class OrderTypeOut(BaseModel):
     is_zero_principal: bool
     business_mode: str | None = None
     business_type: str | None = None
-    value_added_service: str | None = None
     sequence_prefix: str
     sequence_key: str
     is_active: bool

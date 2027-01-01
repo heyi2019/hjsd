@@ -10,13 +10,13 @@ depends_on = None
 _COMMON_FIELDS = frozenset({
     "amount", "bound_phone", "bound_phone_owner", "cashflow_note", "compensation_type",
     "customer_contact_name", "customer_nickname", "customer_phone", "customer_qq",
-    "customer_source", "customer_source_other", "customer_wechat", "delivery_responsible_ids",
-    "intermediary_fee", "intermediary_platform", "intermediary_platform_other",
-    "intermediary_pool_id", "intermediary_type", "note", "pool_id",
+    "customer_source", "customer_wechat", "delivery_responsible_ids",
+    "intermediary_platform", "intermediary_platform_other",
+    "intermediary_type", "note", "pool_id",
 })
 _INSTALLMENT_FIELDS = frozenset({
-    "amount2", "down_payment", "payment_method", "per_period", "per_period_service_fee",
-    "periods", "pool_id2", "service_fee",
+    "down_payment", "payment_method", "per_period", "per_period_service_fee",
+    "periods", "service_fee",
 })
 REQUIRED_FIELDS = {
     "SALEREC": _COMMON_FIELDS | _INSTALLMENT_FIELDS,

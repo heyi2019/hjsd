@@ -46,7 +46,7 @@ def _order_with_buy_event(seeded_db):
         business_mode="SELF", inventory_type="RECOVERY", actor="pytest",
     )
     order = create_order(
-        seeded_db, order_type="HS", trade_date=TODAY, actor="pytest",
+        seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=TODAY, actor="pytest",
         account_id=account.id,
     )
     event, _ = post_event(

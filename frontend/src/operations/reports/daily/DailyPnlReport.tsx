@@ -75,7 +75,7 @@ export function DailyPnl({ range, teamId, teamName, teamFilter, teamFocus, onCle
   ];
   const arrangedColumns = arrange(columns);
   const detailTitle = teamName ? `每日经营明细 · ${teamName}` : "每日经营明细";
-  const teamRule = teamId != null ? "按订单负责人当前所属团队统计；未关联订单的独立收支不计入。" : "";
+  const teamRule = teamId != null ? "按入库操作人当前所属团队统计；未关联订单的独立收支不计入。" : "";
   const child = detailDay && canInspect && <OrderProfit onChanged={() => { reload(); trend.reload(); }} title={`已核算订单 · ${detailDay}`} teamId={teamId} teamName={teamName} range={{
     params: { from: detailDay, to: detailDay }, picker: null, toolbarAction: <PermissionButton permission="report.read" type="link" onClick={() => {
       setDetailDay(null);

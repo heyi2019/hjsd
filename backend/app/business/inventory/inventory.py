@@ -6,7 +6,7 @@ from functools import lru_cache
 from typing import Any
 from sqlalchemy import Date, Integer, String, any_, bindparam, case, cast, exists, func, or_, select
 from sqlalchemy.dialects.postgresql import ARRAY
-from sqlalchemy.orm import Session, defer
+from sqlalchemy.orm import Session, defer, with_expression
 from app.core.money import to_money
 from app.core.like_pattern import like_contains
 from app.core.security import CurrentUser
@@ -17,7 +17,7 @@ from app.domain.trade_models.account import Account
 from app.domain.trade_models.order import Order, OrderEvent
 from app.shared.amount_search import amount_keyword
 from app.shared.games.game_references import matching_game_references
-from app.settings.field_definitions.classification import BUSINESS_CLASSIFICATION
+from app.domain.order_classification import BUSINESS_CLASSIFICATION
 from .visibility import account_visibility_filter
 from .stock_scope import all_in_stock_orders, in_stock_orders, open_inventory_order
 from .transit_cost import cost_pool_ids, in_transit_cost_by_order_query
@@ -32,7 +32,12 @@ def list_accounts(
     if status:
         stmt = stmt.where(Account.status == status)
     if inventory_status:
-        stmt = stmt.where(Account.inventory_status == inventory_status)
+        if inventory_status == "IN_STOCK":
+            stmt = stmt.where(Account.status == "WAITING")
+        elif inventory_status == "OUT_OF_STOCK":
+            stmt = stmt.where(Account.status != "WAITING")
+        else:
+            return []
     scope = account_visibility_filter(session, user)
     if scope is not None:
         stmt = stmt.where(scope)
@@ -71,7 +76,6 @@ def inventory_ledger(
             business_mode_expr = func.coalesce(
                 case({code: item["business_mode"] for code, item in BUSINESS_CLASSIFICATION.items()},
                      value=Order.order_type, else_=None),
-                Account.business_mode,
                 Order.account_snapshot["business_mode"].as_string(),
             )
             query = query.where(business_mode_expr == business_mode)
@@ -180,13 +184,13 @@ def _page_query(matching_stock, sort_desc, include_images, limit, offset):
         item_query = item_query.options(
             defer(Account.secondary_images), defer(Account.wallet_realname_images), defer(Account.account_images),
         )
-    return item_query
+    return item_query.options(with_expression(Account.linked_order_type, Order.order_type))
 
 
 @lru_cache(maxsize=1)
 def _classification_columns(types):
     return (
-        func.coalesce(Account.inventory_type, case(dict(types), value=Order.order_type)),
+        case(dict(types), value=Order.order_type),
         func.coalesce(Account.game_type, Order.account_snapshot["game_type"].as_string()),
     )
 

@@ -91,7 +91,7 @@ def test_single_payroll_period_skips_unrelated_earlier_drafts(seeded_db):
     from app.finance.payroll.commission_orders import shares_by_period
 
     day = date(2026, 11, 17)
-    order = create_order(seeded_db, order_type="TH", owner_id=1, trade_date=day, actor="pytest")
+    order = create_order(seeded_db, order_type="TH", form_extra={"business_responsible_ids": [1]}, trade_date=day, actor="pytest")
     for kind, amount in [("BUY", "100"), ("SELL", "150")]:
         post_event(seeded_db, order.id, event_type=kind, amount=Decimal(amount), occurred_on=day,
                    actor="pytest", pool_id=1)
@@ -131,7 +131,7 @@ def test_period_commissions_batches_eligibility_and_pending_people(seeded_db):
     for i in range(4):
         account = create_account(seeded_db, game_account=f"payroll-batch-{i}", business_mode="SELF",
                                  inventory_type="RECOVERY", actor="pytest")
-        order = create_order(seeded_db, order_type="HS", owner_id=1, trade_date=day,
+        order = create_order(seeded_db, order_type="HS", form_extra={"business_responsible_ids": [i + 2]}, trade_date=day,
                              actor="pytest", account_id=account.id)
         for kind, amount in [("BUY", "100"), ("SELL", "150")]:
             post_event(seeded_db, order.id, event_type=kind, amount=Decimal(amount), occurred_on=day,
@@ -162,7 +162,7 @@ def test_payroll_reads_sale_and_lock_once_for_mixed_commissions(seeded_db):
     start = date(2026, 11, 16)
     ids = []
     for i in range(2):
-        order = create_order(seeded_db, order_type="TH", owner_id=1, trade_date=start, actor="pytest")
+        order = create_order(seeded_db, order_type="TH", form_extra={"business_responsible_ids": [1]}, trade_date=start, actor="pytest")
         for kind, amount in [("BUY", "100"), ("SELL", "150")]:
             post_event(seeded_db, order.id, pool_id=1, event_type=kind, amount=Decimal(amount), occurred_on=start, actor="pytest")
         set_allocations(seeded_db, order.id, items=[{"user_id": 1, "role": "OWNER", "allocation_rate": "60"}], actor="pytest")
@@ -203,7 +203,7 @@ def test_lock_orders_skips_settled_orders_before_recalculating_shares(seeded_db)
     from app.finance.payroll.order_locks import lock_orders
 
     start = date(2026, 11, 16)
-    order = create_order(seeded_db, order_type="TH", owner_id=1, trade_date=start, actor="pytest")
+    order = create_order(seeded_db, order_type="TH", form_extra={"business_responsible_ids": [1]}, trade_date=start, actor="pytest")
     post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount=Decimal("50"), occurred_on=start, actor="pytest")
     post_event(seeded_db, order.id, pool_id=1, event_type="SELL", amount=Decimal("150"), occurred_on=start, actor="pytest")
     set_allocations(seeded_db, order.id, items=[
@@ -308,7 +308,7 @@ def test_payroll_period_uses_configured_dates_not_calendar_month(seeded_client, 
                       (date(2026, 12, 16), "next")]:
         account = create_account(seeded_db, game_account=f"payroll-period-{name}", business_mode="SELF",
                                  inventory_type="RECOVERY", actor="pytest")
-        order = create_order(seeded_db, order_type="HS", owner_id=1, trade_date=day,
+        order = create_order(seeded_db, order_type="HS", form_extra={"business_responsible_ids": [1]}, trade_date=day,
                              actor="pytest", account_id=account.id)
         order_ids.append(order.id)
         for kind, amount in [("BUY", "1000"), ("SELL", "1500")]:
@@ -384,7 +384,7 @@ def test_rule_one_uses_per_order_company_rate(seeded_client, seeded_db, headers)
     day = date(2026, 11, 17)
     account = create_account(seeded_db, game_account="payroll-rule-one", business_mode="SELF",
                              inventory_type="RECOVERY", actor="pytest")
-    order = create_order(seeded_db, order_type="HS", owner_id=1, trade_date=day,
+    order = create_order(seeded_db, order_type="HS", form_extra={"business_responsible_ids": [1]}, trade_date=day,
                          actor="pytest", account_id=account.id)
     for kind, amount in [("BUY", "1000"), ("SELL", "1500")]:
         post_event(seeded_db, order.id, event_type=kind, amount=Decimal(amount), occurred_on=day,
@@ -416,7 +416,7 @@ def test_historical_period_salary_is_manual_and_posts_account_expense(seeded_cli
     day = date(2026, 9, 20)
     account = create_account(seeded_db, game_account="payroll-historical-period", business_mode="SELF",
                              inventory_type="RECOVERY", actor="pytest")
-    order = create_order(seeded_db, order_type="HS", owner_id=1, trade_date=day,
+    order = create_order(seeded_db, order_type="HS", form_extra={"business_responsible_ids": [1]}, trade_date=day,
                          actor="pytest", account_id=account.id)
     for kind, amount in [("BUY", "1000"), ("SELL", "1500")]:
         post_event(seeded_db, order.id, event_type=kind, amount=Decimal(amount), occurred_on=day,
@@ -562,7 +562,7 @@ def test_locked_salary_payment_batches_deductions_and_reuses_order_snapshot(seed
     day = date(2026, 11, 17)
     month = "2026-11-16"
     user = CurrentUser.build(id=1, username="admin", roles=["ADMIN"])
-    order = create_order(seeded_db, order_type="TH", owner_id=1, trade_date=day, actor="pytest")
+    order = create_order(seeded_db, order_type="TH", form_extra={"business_responsible_ids": [1]}, trade_date=day, actor="pytest")
     for kind, amount in [("BUY", "100"), ("SELL", "200")]:
         post_event(seeded_db, order.id, pool_id=1, event_type=kind, amount=Decimal(amount), occurred_on=day, actor="pytest")
     set_allocations(seeded_db, order.id, items=[{"user_id": 1, "role": "OWNER", "allocation_rate": "60"}], actor="pytest")
@@ -723,7 +723,7 @@ def test_repay_with_historical_voids_does_not_create_deduction_refund(seeded_cli
     prior = monthly_pnl_report(seeded_db, from_date=date(2026, 11, 15), to_date=date(2026, 11, 15))["total"]
     assert prior["operating_profit"] == Decimal("-0.05")
     assert prior["net_profit"] == 0
-    assert pool_balance(seeded_db, 1)["cash_balance"] == Decimal("-0.05")
+    assert pool_balance(seeded_db, 1)["available"] == Decimal("-0.05")
 
 
 
@@ -815,7 +815,7 @@ def test_unconfigured_order_blocks_payment(seeded_client, seeded_db, headers):
     day = date(2026, 11, 17)
     account = create_account(seeded_db, game_account="payroll-unconfigured", business_mode="SELF",
                              inventory_type="RECOVERY", actor="pytest")
-    order = create_order(seeded_db, order_type="HS", owner_id=1, trade_date=day,
+    order = create_order(seeded_db, order_type="HS", form_extra={"business_responsible_ids": [1]}, trade_date=day,
                          actor="pytest", account_id=account.id)
     for kind, amount in [("BUY", "1000"), ("SELL", "1500")]:
         post_event(seeded_db, order.id, event_type=kind, amount=Decimal(amount), occurred_on=day,
@@ -839,7 +839,7 @@ def test_profit_start_date_keeps_old_unconfigured_order_from_blocking_payroll(se
 
     day = date(2026, 11, 17)
     account = create_account(seeded_db, game_account="payroll-start-date", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
-    order = create_order(seeded_db, order_type="HS", owner_id=1, trade_date=day, actor="pytest", account_id=account.id)
+    order = create_order(seeded_db, order_type="HS", form_extra={"business_responsible_ids": [1]}, trade_date=day, actor="pytest", account_id=account.id)
     for kind, amount in [("BUY", "1000"), ("SELL", "1500")]:
         post_event(seeded_db, order.id, event_type=kind, amount=Decimal(amount), occurred_on=day, actor="pytest", pool_id=1)
     setting = seeded_db.scalar(select(OptionSet).where(OptionSet.code == "BUSINESS_OVERVIEW_REMINDERS"))
@@ -874,8 +874,6 @@ def test_salary_payment_does_not_require_studio_manual_form_fields(seeded_client
     from app.business.shared.form_config.form_field_admin_ops.writes import create_order_form_field
     create_order_form_field(seeded_db, order_type_code="STUDIOEXP", field_key="receipt",
                             label="支出凭据", required=True, actor="pytest")
-    create_order_form_field(seeded_db, order_type_code="STUDIOREV", field_key="reverse_receipt",
-                            label="冲销凭据", required=True, actor="pytest")
     project = seeded_client.post("/api/payroll/projects", headers=headers,
                                  json={"name": "奖金", "kind": "BONUS"}).json()
     seeded_client.post("/api/payroll/periods/2026-11-16/employees/1/items", headers={**headers, "Idempotency-Key": str(uuid4())},
@@ -910,7 +908,7 @@ def test_salary_may_be_paid_in_parts_from_different_accounts(seeded_client, seed
     assert Decimal(results[-1]["remaining"]) == 0
     from app.finance.overview.balances import pool_balance
     from app.operations.reports.monthly_pnl import monthly_pnl_report
-    assert [pool_balance(seeded_db, p.id)["cash_balance"] for p in pools] == [Decimal("-70"), Decimal("-30")]
+    assert [pool_balance(seeded_db, p.id)["available"] for p in pools] == [Decimal("-70"), Decimal("-30")]
     total = monthly_pnl_report(seeded_db, from_date=date(2026, 12, 1), to_date=date(2026, 12, 1))["total"]
     assert total["net_profit"] == total["operating_profit"] == Decimal("-100")
     for metric in ("recognized_expense", "studio_expense"):
@@ -985,7 +983,7 @@ def test_locked_salary_remainder_is_not_blocked_by_new_prior_period_order(seeded
     day = date(2026, 12, 10)
     account = create_account(seeded_db, game_account="late-prior-order", business_mode="SELF",
                              inventory_type="RECOVERY", actor="pytest")
-    order = create_order(seeded_db, order_type="HS", owner_id=1, trade_date=day,
+    order = create_order(seeded_db, order_type="HS", form_extra={"business_responsible_ids": [1]}, trade_date=day,
                          actor="pytest", account_id=account.id)
     for kind, amount in [("BUY", "1000"), ("SELL", "1500")]:
         post_event(seeded_db, order.id, event_type=kind, amount=Decimal(amount), occurred_on=day,
@@ -998,7 +996,7 @@ def test_later_month_cannot_lock_before_unmaterialized_previous_salary(seeded_cl
     day = date(2026, 11, 17)
     account = create_account(seeded_db, game_account="payroll-prior-month", business_mode="SELF",
                              inventory_type="RECOVERY", actor="pytest")
-    order = create_order(seeded_db, order_type="HS", owner_id=1, trade_date=day,
+    order = create_order(seeded_db, order_type="HS", form_extra={"business_responsible_ids": [1]}, trade_date=day,
                          actor="pytest", account_id=account.id)
     for kind, amount in [("BUY", "1000"), ("SELL", "1500")]:
         post_event(seeded_db, order.id, event_type=kind, amount=Decimal(amount), occurred_on=day,
@@ -1026,7 +1024,7 @@ def test_zero_profit_settlement_locks_order_without_payment(seeded_client, seede
     day = date(2026, 11, 17)
     account = create_account(seeded_db, game_account="payroll-zero-profit", business_mode="SELF",
                              inventory_type="RECOVERY", actor="pytest")
-    order = create_order(seeded_db, order_type="HS", owner_id=1, trade_date=day,
+    order = create_order(seeded_db, order_type="HS", form_extra={"business_responsible_ids": [1]}, trade_date=day,
                          actor="pytest", account_id=account.id)
     for kind in ("BUY", "SELL"):
         post_event(seeded_db, order.id, event_type=kind, amount=Decimal("1000"), occurred_on=day,
@@ -1076,7 +1074,7 @@ def test_payment_posts_studio_expense_and_locks_entire_order(seeded_client, seed
     day = date(2026, 11, 17)
     account = create_account(seeded_db, game_account="payroll-shared-order", business_mode="SELF",
                              inventory_type="RECOVERY", actor="pytest")
-    order = create_order(seeded_db, order_type="HS", owner_id=1, trade_date=day,
+    order = create_order(seeded_db, order_type="HS", form_extra={"business_responsible_ids": [1]}, trade_date=day,
                          actor="pytest", account_id=account.id)
     post_event(seeded_db, order.id, event_type="BUY", amount=Decimal("1000"), occurred_on=day,
                actor="pytest", pool_id=1)
@@ -1161,7 +1159,7 @@ def test_system_offsale_profit_excluded_from_payroll_and_order_locks(seeded_clie
     from app.operations.reports.profit import order_profit_detail
 
     day = date(2026, 11, 17)
-    retired = create_order(seeded_db, order_type="DG", owner_id=1, trade_date=day, actor="pytest",
+    retired = create_order(seeded_db, order_type="DG", form_extra={"business_responsible_ids": [1]}, trade_date=day, actor="pytest",
                            account_snapshot={"game_account": "payroll-retired"})
     create_rebate(seeded_db, pool_id=1, source_order_id=retired.id, rebate_type="SELL", amount="100",
                   collected_on=day, actor="pytest")
@@ -1172,7 +1170,7 @@ def test_system_offsale_profit_excluded_from_payroll_and_order_locks(seeded_clie
     assert [(row["order_id"], row["net_profit"]) for row in report["items"]] == [(retired.id, Decimal("100"))]
 
     # 同一员工、同一期次，只有正常售出单参与分润和工资锁定。
-    sold = create_order(seeded_db, order_type="HS", owner_id=1, trade_date=day, actor="pytest",
+    sold = create_order(seeded_db, order_type="HS", form_extra={"business_responsible_ids": [1]}, trade_date=day, actor="pytest",
                         account_snapshot={"game_account": "payroll-sold"})
     for kind, amount in (("BUY", "1000"), ("SELL", "1500")):
         post_event(seeded_db, sold.id, event_type=kind, amount=Decimal(amount), occurred_on=day,
@@ -1228,7 +1226,7 @@ def test_late_confirmed_order_appears_once_after_employee_lock(seeded_client, se
     for index, day in enumerate([date(2026, 11, 19), date(2026, 12, 17)]):
         stock = create_account(seeded_db, game_account=f"late-{index}", business_mode="SELF",
                                inventory_type="RECOVERY", actor="pytest")
-        order = create_order(seeded_db, order_type="HS", owner_id=1, trade_date=day,
+        order = create_order(seeded_db, order_type="HS", form_extra={"business_responsible_ids": [1]}, trade_date=day,
                              actor="pytest", account_id=stock.id)
         for kind, amount in [("BUY", "100"), ("SELL", "150")]:
             post_event(seeded_db, order.id, event_type=kind, amount=Decimal(amount), occurred_on=day,

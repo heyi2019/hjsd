@@ -56,6 +56,26 @@ def get_state(db: DB, user: CurrentUser = require_permissions(PERM_WEIBO_USE)) -
     return service.load_state(db, user)
 
 
+@state_router.get("/summary", response_model_exclude_none=True)
+def get_summary(db: DB, user: CurrentUser = require_permissions(PERM_WEIBO_USE)) -> schemas.StateOut:
+    return service.load_state(db, user, summary=True)
+
+
+@state_router.post("/assets")
+def get_assets(payload: schemas.AssetRequest, db: DB, user: CurrentUser = require_permissions(PERM_WEIBO_USE)) -> list[dict]:
+    return service.load_assets(db, user, payload)
+
+
+@state_router.put("/settings")
+def put_settings(payload: schemas.SettingsUpdate, db: DB, tasks: BackgroundTasks,
+                 user: CurrentUser = require_permissions(PERM_WEIBO_USE, "weibo.settings")) -> dict:
+    revision, changed = service.save_settings(db, user, payload)
+    db.commit()
+    if changed:
+        tasks.add_task(schedule.update, user.id, payload.settings.collection_plan, user.active_team_id)
+    return {"revision": revision}
+
+
 @state_router.get("/reviews")
 def load_reviews(db: DB, user: CurrentUser = require_permissions(PERM_WEIBO_USE)) -> dict:
     return reviews.load(db, user)

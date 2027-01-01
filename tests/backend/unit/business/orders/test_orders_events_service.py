@@ -58,7 +58,7 @@ def test_active_listings_normalizes_platforms_and_ignores_unposted_events():
 def test_operate_event_records_business_action_without_cashflow(seeded_db):
     order = create_order(
         seeded_db,
-        order_type="TH",
+        form_extra={"business_responsible_ids": [1]}, order_type="TH",
         trade_date=TODAY,
         actor="pytest",
     )

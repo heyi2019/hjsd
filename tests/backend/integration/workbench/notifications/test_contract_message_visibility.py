@@ -18,7 +18,7 @@ def test_contract_inbox_honors_scope_and_read_order(seeded_db, seeded_client):
     seeded_db.flush()  # 建单会加锁重读负责人，先保存测试账号的范围。
 
     def schedule(owner: int, suffix: str):
-        order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 4), actor="pytest", owner_id=owner,
+        order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 4), actor="pytest", form_extra={"business_responsible_ids": [owner]},
                              account_snapshot={"game_account": f"contract-notif-{suffix}"})
         contract = Installment(inst_no=f"FC-TEST-{suffix}", order_id=order.id, contract_type="STOCK_SALE", principal=100,
                                down_payment=0, periods=1, per_period=100, status="ACTIVE", created_by="pytest", updated_by="pytest")
@@ -70,7 +70,7 @@ def test_contract_inbox_honors_scope_and_read_order(seeded_db, seeded_client):
     ordered = seeded_client.get("/api/notifications/inbox", params={"category": "contract"}, headers=auth).json()["items"]
     assert [item["id"] for item in ordered] == [newer.id, older.id]
 
-    visible_order.owner_id = 1
+    visible_order.form_extra = {**(visible_order.form_extra or {}), "business_responsible_ids": [1]}
     seeded_db.flush()
     assert seeded_client.get("/api/notifications/inbox", params={"category": "contract"}, headers=auth).json()["items"] == []
     restricted = CurrentUser(id=2, username="seeduser2", permissions=frozenset(), owner_scope="ALL")

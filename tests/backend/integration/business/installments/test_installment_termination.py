@@ -225,16 +225,16 @@ def test_cancel_installment_then_resell_in_installments(seeded_client, seeded_db
     finally:
         event.remove(connection, "after_cursor_execute", record_rows)
     assert contract_rows == [1]
-    assert ledger["installment_principal"] == Decimal("250")
+    assert "installment_principal" not in ledger
     assert ledger["installment_paid"] == Decimal("50")
-    assert ledger["installment_periods"] == 1
+    assert "installment_periods" not in ledger
     assert ledger["installment_status"] == second.status
     assert ledger["profit_base"] == Decimal("-50")
     other_order = _order(seeded_db)
     other_contract = _contract(seeded_db, other_order.id, principal="700", down_payment="100", periods=2, per_period="300")
     both = {item["id"]: item for item in order_list_payload(seeded_db, [order, other_order])}
-    assert both[order.id]["installment_principal"] == Decimal("250")
-    assert both[other_order.id]["installment_principal"] == Decimal("700")
+    assert both[order.id]["installment_paid"] == Decimal("50")
+    assert "installment_principal" not in both[other_order.id]
     assert both[other_order.id]["installment_status"] == other_contract.status
     response = seeded_client.get(f"/api/orders/{order.id}", headers=headers)
     assert response.status_code == 200, response.text

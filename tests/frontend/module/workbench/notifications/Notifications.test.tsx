@@ -222,8 +222,8 @@ it("停留工作台时定时刷新，滚动查看期间不打断", async () => {
 
 it("消息和待办共用版本检查，收起待办后主列表仍可刷新", async () => {
   const inbox = vi.fn(), todo = vi.fn();
-  function Lists({ open }: { open: boolean }) {
-    useInboxManagement("inbox", true, false, inbox);
+  function Lists({ open, active = true }: { open: boolean; active?: boolean }) {
+    useInboxManagement("inbox", active, false, inbox);
     useInboxManagement("todo", open, false, todo);
     return null;
   }
@@ -240,6 +240,10 @@ it("消息和待办共用版本检查，收起待办后主列表仍可刷新", a
     await act(() => vi.advanceTimersByTimeAsync(5000));
     expect(inbox).toHaveBeenCalledTimes(2);
     expect(todo).toHaveBeenCalledTimes(1);
+    view.rerender(<Lists open={false} active={false} />);
+    view.rerender(<Lists open />);
+    await act(() => vi.advanceTimersByTimeAsync(600));
+    expect(revision).toHaveBeenCalledTimes(3);
     view.unmount();
     await vi.advanceTimersByTimeAsync(5000);
     expect(revision).toHaveBeenCalledTimes(3);

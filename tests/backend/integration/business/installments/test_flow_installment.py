@@ -38,7 +38,7 @@ def _first_active_pool(session) -> Pool:
 def test_flow_d_installment_full_lifecycle(seeded_db):
     """BIZ-FLOW-INSTALLMENT-001：分期全链路，状态机 + 资金同源一致。"""
     order = create_order(
-        seeded_db, order_type="HS", trade_date=TODAY, actor="pytest",
+        seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=TODAY, actor="pytest",
         account_snapshot={"game_account": "flow-d-001", "game_type": "王者荣耀"},
     )
     pool = _first_active_pool(seeded_db)
@@ -95,7 +95,7 @@ def test_flow_d_installment_full_lifecycle(seeded_db):
 def test_flow_d_dg_not_allowed_installment(seeded_db, seeded_client, headers):
     """BIZ-FLOW-INSTALLMENT-002 代挂分期售出返回 422 和合约类型错误，指出对应订单且未创建合约。"""
     dg = create_order(
-        seeded_db, order_type="DG", trade_date=TODAY, actor="pytest",
+        seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="DG", trade_date=TODAY, actor="pytest",
         account_snapshot={"game_account": "flow-d-dg-001", "game_type": "王者荣耀"},
     )
     response = seeded_client.post(
@@ -125,7 +125,7 @@ def test_api_installment_cross_month_stock_balance_and_reports(seeded_client, he
         return response.json()
 
     period = {"from": "2026-10-01", "to": "2026-10-31"}
-    order = post("/api/orders", {"order_type": "HS", "trade_date": "2026-09-20",
+    order = post("/api/orders", {"form_extra": {"business_responsible_ids": [1]}, "order_type": "HS", "trade_date": "2026-09-20",
         "account_snapshot": {"game_account": "cross-api-installment"}})
     order_id = order["id"]
     post(f"/api/orders/{order_id}/events", {"event_type": "BUY", "amount": "100.00",
@@ -134,14 +134,14 @@ def test_api_installment_cross_month_stock_balance_and_reports(seeded_client, he
     assert inventory["total"] == 1
     assert inventory["items"][0]["account"]["inventory_status"] == "IN_STOCK"
     assert Decimal(get("/api/finance/overview")["in_transit_cost"]) == Decimal("100.00")
-    assert Decimal(get("/api/pools/1/balance")["cash_balance"]) == Decimal("-100.00")
+    assert Decimal(get("/api/pools/1/balance")["available"]) == Decimal("-100.00")
 
     contract = post("/api/installments/stock-sale", {"order_id": order_id, "principal": "160.00",
         "down_payment": "60.00", "periods": 1, "per_period": "100.00", "first_due_on": "2026-11-02",
         "paid_on": "2026-10-02", "pool_id": 1, "operator_user_ids": [1]})
     assert get("/api/stocks/inventory/ledger", {"keyword": order["order_no"]})["total"] == 0
     assert Decimal(get("/api/finance/overview")["in_transit_cost"]) == Decimal("0.00")
-    assert Decimal(get("/api/pools/1/balance")["cash_balance"]) == Decimal("-40.00")
+    assert Decimal(get("/api/pools/1/balance")["available"]) == Decimal("-40.00")
     # 首付款已进入资金账户，但分期未结束前不核算订单利润。
     assert Decimal(get("/api/reports/order-profit", period)["total"]["net_profit"]) == Decimal("0.00")
     assert Decimal(get("/api/reports/data-center", period)["account_sale_profit"]) == Decimal("0.00")
@@ -151,7 +151,7 @@ def test_api_installment_cross_month_stock_balance_and_reports(seeded_client, he
     ledger = get("/api/orders", {"keyword": order["order_no"]})["items"][0]
     assert ledger["installment_status"] == "SETTLED"
     assert Decimal(ledger["profit_base"]) == Decimal("60.00")
-    assert Decimal(get("/api/pools/1/balance")["cash_balance"]) == Decimal("60.00")
+    assert Decimal(get("/api/pools/1/balance")["available"]) == Decimal("60.00")
     flows = get(f"/api/orders/{order_id}/cashflow-details", {"scope": "all"})
     assert sorted((flow["direction"], Decimal(flow["amount"])) for flow in flows) == [
         ("IN", Decimal("60.00")), ("IN", Decimal("100.00")), ("OUT", Decimal("100.00"))]

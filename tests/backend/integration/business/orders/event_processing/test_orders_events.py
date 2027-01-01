@@ -41,7 +41,7 @@ class TestEventRules:
                       options=[{"value": "cover", "label": "保障", "behavior": "COMPENSATION"}]),
         ])
         account = _new_account(seeded_db, game_account="sell-stale-delivery")
-        order = create_order(seeded_db, order_type="HS", trade_date=TODAY, actor="pytest", account_id=account.id)
+        order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=TODAY, actor="pytest", account_id=account.id)
         post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount=Decimal("100"),
                    occurred_on=TODAY, actor="pytest")
         with pytest.raises(Validation, match=message):
@@ -53,7 +53,7 @@ class TestEventRules:
         )) is None
 
     def test_sale_rejects_explicit_empty_mode_without_posting(self, seeded_db):
-        order = create_order(seeded_db, order_type="TH", trade_date=TODAY, actor="pytest")
+        order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="TH", trade_date=TODAY, actor="pytest")
         with pytest.raises(Validation, match="sale_mode 必须为"):
             post_event(seeded_db, order.id, pool_id=1, event_type="SELL", sale_mode="", amount="100",
                        occurred_on=TODAY, actor="pytest")
@@ -65,14 +65,14 @@ class TestEventRules:
         ("REBATE", "IMAGE", "BUY"),
     ])
     def test_event_rejects_attributes_from_another_action(self, seeded_db, event_type, operation_type, rebate_type):
-        order = create_order(seeded_db, order_type="TH", trade_date=TODAY, actor="pytest")
+        order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="TH", trade_date=TODAY, actor="pytest")
         with pytest.raises(Validation, match="运营、返点属性只能用于对应"):
             post_event(seeded_db, order.id, event_type=event_type, operation_type=operation_type,
                        rebate_type=rebate_type, occurred_on=TODAY, actor="pytest")
         assert seeded_db.scalar(select(OrderEvent.id).where(OrderEvent.order_id == order.id)) is None
 
     def test_pickup_buy_normalizes_amount_and_links_cashflow(self, seeded_db):
-        order = create_order(seeded_db, order_type="TH", trade_date=TODAY, actor="pytest")
+        order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="TH", trade_date=TODAY, actor="pytest")
         event, flow = post_event(
             seeded_db, order.id, pool_id=1, event_type="BUY", amount=0.1 + 0.2,
             occurred_on=TODAY, actor="pytest",
@@ -86,7 +86,7 @@ class TestEventRules:
         assert flow.amount == event.amount
 
     def test_negative_event_amount_is_rejected(self, seeded_db):
-        order = create_order(seeded_db, order_type="TH", trade_date=TODAY, actor="pytest")
+        order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="TH", trade_date=TODAY, actor="pytest")
         with pytest.raises(Validation):
             post_event(
                 seeded_db, order.id, pool_id=1, event_type="BUY", amount="-100.00",
@@ -94,7 +94,7 @@ class TestEventRules:
             )
 
     def test_zero_buy_amount_is_allowed(self, seeded_db):
-        order = create_order(seeded_db, order_type="TH", trade_date=TODAY, actor="pytest")
+        order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="TH", trade_date=TODAY, actor="pytest")
         event, _ = post_event(
             seeded_db, order.id, pool_id=1, event_type="BUY", amount="0",
             occurred_on=TODAY, actor="pytest",
@@ -104,7 +104,7 @@ class TestEventRules:
     def test_cancelled_order_rejects_new_event(self, seeded_db):
         from app.business.shared.cancellation.cancellation_model import cancel_order
 
-        order = create_order(seeded_db, order_type="TH", trade_date=TODAY, actor="pytest")
+        order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="TH", trade_date=TODAY, actor="pytest")
         cancel_order(seeded_db, order.id, actor="pytest", reason="撤销空订单")
         with pytest.raises(Conflict):
             post_event(
@@ -118,7 +118,7 @@ class TestEventRules:
             business_mode="DISTRIBUTION", inventory_type="PICKUP", actor="pytest",
         )
         order = create_order(
-            seeded_db, order_type="TH", trade_date=TODAY, actor="pytest", account_id=account.id,
+            seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="TH", trade_date=TODAY, actor="pytest", account_id=account.id,
         )
         with pytest.raises(Validation, match="BUY"):
             post_event(
@@ -130,7 +130,7 @@ class TestEventRules:
         from app.settings.field_definitions.pools import set_pool_status
 
         set_pool_status(seeded_db, 1, "DISABLED", actor="pytest")
-        order = create_order(seeded_db, order_type="TH", trade_date=TODAY, actor="pytest")
+        order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="TH", trade_date=TODAY, actor="pytest")
         with pytest.raises(Validation):
             post_event(
                 seeded_db, order.id, event_type="BUY", amount="100",
@@ -142,7 +142,7 @@ class TestEventRules:
         """2026-10-28 口径：建单成功即内联建库存账号（编号已发放），BUY 只累计成本。"""
         order = create_order(
             seeded_db,
-            order_type=order_type,
+            form_extra={"business_responsible_ids": [1]}, order_type=order_type,
             trade_date=TODAY,
             actor="pytest",
             account_snapshot={"game_account": "inline-recovery-account"},
@@ -172,7 +172,7 @@ class TestEventRules:
 
     def test_inline_consignment_creates_zero_cost_stock_and_rejects_purchase(self, seeded_db):
         order = create_order(
-            seeded_db, order_type="DG", trade_date=TODAY, actor="pytest",
+            seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="DG", trade_date=TODAY, actor="pytest",
             account_snapshot={"game_account": "inline-consignment-account"},
         )
         account = seeded_db.get(Account, order.account_id)
@@ -196,7 +196,7 @@ class TestEventRules:
     def test_th_order_accepts_only_one_sell_event(self, seeded_db):
         account = _new_account(seeded_db, game_account="th-stock-acc")
         order = create_order(
-            seeded_db, order_type="TH", trade_date=TODAY, actor="pytest", account_id=account.id
+            seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="TH", trade_date=TODAY, actor="pytest", account_id=account.id
         )
         buy, _ = post_event(
             seeded_db,
@@ -230,7 +230,7 @@ class TestEventRules:
         with pytest.raises(NotFound) as exc:
             create_order(
                 seeded_db,
-                order_type="HS",
+                form_extra={"business_responsible_ids": [1]}, order_type="HS",
                 trade_date=TODAY,
                 actor="pytest",
                 account_id=999999,
@@ -243,7 +243,7 @@ class TestEventRules:
         with pytest.raises(Validation) as exc:
             create_order(
                 seeded_db,
-                order_type="HS",
+                form_extra={"business_responsible_ids": [1]}, order_type="HS",
                 trade_date=TODAY,
                 actor="pytest",
                 customer_roles=[(customer.id, "INVALID")],
@@ -305,7 +305,7 @@ class TestEventRules:
         account = _new_account(seeded_db, game_account="full-sale-delivery")
         order = create_order(
             seeded_db, order_type="HS", trade_date=TODAY, actor="pytest", account_id=account.id,
-            form_extra={"bound_phone": "13700000000", "bound_phone_owner": "原买号绑定人", "intermediary_platform": "买号平台"},
+            form_extra={"business_responsible_ids": [1], "bound_phone": "13700000000", "bound_phone_owner": "原买号绑定人", "intermediary_platform": "买号平台"},
         )
         post_event(
             seeded_db, order.id, pool_id=1, event_type="BUY", amount=Decimal("100"),
@@ -354,7 +354,7 @@ class TestEventRules:
 
     def test_dg_sale_can_record_sell_delivery_without_buy(self, seeded_db):
         order = create_order(
-            seeded_db, order_type="DG", trade_date=TODAY, actor="pytest"
+            seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="DG", trade_date=TODAY, actor="pytest"
         )
         post_event(
             seeded_db, order.id, pool_id=1, event_type="SELL", amount=Decimal("200"),
@@ -378,7 +378,7 @@ class TestEventRules:
     @pytest.mark.parametrize("note", [None, 123, " "])
     def test_delivery_requires_voucher_note(self, seeded_db, note):
         order = create_order(
-            seeded_db, order_type="HS", trade_date=TODAY, actor="pytest"
+            seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=TODAY, actor="pytest"
         )
         seeded_db.commit()
         with pytest.raises(Validation, match="凭证") as exc:
@@ -391,7 +391,7 @@ class TestEventRules:
 
 def _delivery_trade(db, direction):
     account = _new_account(db, game_account="delivery-cycle")
-    order = create_order(db, order_type="HS", trade_date=TODAY, actor="pytest", account_id=account.id)
+    order = create_order(db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=TODAY, actor="pytest", account_id=account.id)
     trade, _ = post_event(db, order.id, pool_id=1, event_type="BUY", amount="100", occurred_on=TODAY, actor="pytest")
     if direction == "SELL":
         trade, _ = post_event(db, order.id, pool_id=1, event_type="SELL", amount="150", occurred_on=TODAY2, actor="pytest")

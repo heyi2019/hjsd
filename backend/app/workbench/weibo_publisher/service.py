@@ -4,7 +4,7 @@ from __future__ import annotations
 from time import time_ns
 from uuid import uuid4
 
-from sqlalchemy import and_, delete, select
+from sqlalchemy import and_, delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 from app.workbench.weibo_publisher.scoped_store import get_scoped
@@ -245,16 +245,22 @@ def mark_read(db: Session, user: CurrentUser, goods: str, alert_id: str) -> sche
 # ── 工作台状态后端化 ──────────────────────────────────────────────────────
 
 
-def _state_rows(db: Session, user_id: int) -> dict[str, list[dict]]:
+def _state_rows(db: Session, user_id: int, *, summary: bool = False) -> dict[str, list[dict]]:
     jobs = db.scalars(select(WeiboJob).where(WeiboJob.user_id == user_id)).all()
     archives = db.scalars(select(WeiboProductArchive).where(WeiboProductArchive.user_id == user_id)).all()
     captures = db.scalars(select(WeiboCapture).where(WeiboCapture.user_id == user_id)).all()
-    assets = db.scalars(select(WeiboAsset).where(WeiboAsset.user_id == user_id)).all()
+    if summary:
+        keys = db.scalars(select(WeiboAsset.storage_key).where(
+            WeiboAsset.user_id == user_id, func.jsonb_array_length(WeiboAsset.images) > 0))
+        assets = [{"storageKey": key, "images": [], "deferred": True} for key in keys]
+    else:
+        assets = [{"storageKey": row.storage_key, "images": row.images}
+                  for row in db.scalars(select(WeiboAsset).where(WeiboAsset.user_id == user_id))]
     return {
         "jobs": [_job_out(row) for row in jobs],
         "archives": [_archive_out(row) for row in archives],
         "captures": [_capture_out(row) for row in captures],
-        "assets": [{"storageKey": row.storage_key, "images": row.images} for row in assets],
+        "assets": assets,
     }
 
 
@@ -286,11 +292,65 @@ def _settings_out(row: WeiboSetting | None) -> dict:
     }
 
 
-def load_state(db: Session, user: CurrentUser) -> schemas.StateOut:
-    rows = _state_rows(db, user.id)
+def _revision(db, uid):
+    row = get_scoped(db, WeiboStateRevision, user_id=uid, refresh=True)
+    return row.revision if row else "00000000-0000-0000-0000-000000000000"
+
+
+def _check_revision(expected, actual):
+    if expected != actual:
+        raise Conflict("工作台状态已在其他窗口更新，请刷新后重试", code=ErrorCode.VERSION_CONFLICT)
+
+
+def load_assets(db: Session, user: CurrentUser, request: schemas.AssetRequest) -> list[dict]:
+    keys = [prefix + goods for goods in set(request.goods) for prefix in ("shots:", "productImages:")]
+    rows = db.scalars(select(WeiboAsset).where(WeiboAsset.user_id == user.id, WeiboAsset.storage_key.in_(keys))).all()
+    _check_revision(request.revision, _revision(db, user.id))
+    return [{"storageKey": row.storage_key, "images": row.images} for row in rows]
+
+
+def _write_settings(db, user, settings, version):
+    uid = user.id
+    row = get_scoped(db, WeiboSetting, user_id=uid)
+    if row is None:
+        row = WeiboSetting(user_id=uid, created_by=user.username)
+        db.add(row)
+    row.interval = settings.interval
+    row.daily = settings.daily
+    row.topics = settings.topics
+    row.next_code = settings.next_code
+    row.markup = settings.markup
+    row.collection_plan = settings.collection_plan
+    row.collection_report = settings.collection_report
+    row.updated_by = user.username
+
+    new_rev = str(uuid4())
+    if version is None:
+        db.add(WeiboStateRevision(user_id=uid, revision=new_rev))
+    else:
+        version.revision = new_rev
+
+    return new_rev
+
+
+def save_settings(db: Session, user: CurrentUser, payload: schemas.SettingsUpdate):
+    version = get_scoped(db, WeiboStateRevision, user_id=user.id, lock=True)
+    _check_revision(payload.revision, version.revision if version else "00000000-0000-0000-0000-000000000000")
+    before = _settings_out(get_scoped(db, WeiboSetting, user_id=user.id))
+    revision = _write_settings(db, user, payload.settings, version)
+    record_audit(db, actor=user.username, action="WEIBO_STATE_SYNC", entity_type="weibo_workbench_state",
+                 entity_id=str(user.id), before={"settings": before}, after={"revision": revision})
+    return revision, before["collectionPlan"] != payload.settings.collection_plan
+
+
+def load_state(db: Session, user: CurrentUser, *, summary: bool = False) -> schemas.StateOut:
+    initial = _revision(db, user.id) if summary else None
+    rows = _state_rows(db, user.id, summary=summary)
     setting = get_scoped(db, WeiboSetting, user_id=user.id)
-    version = get_scoped(db, WeiboStateRevision, user_id=user.id)
-    return schemas.StateOut(revision=version.revision if version else "00000000-0000-0000-0000-000000000000",
+    revision = _revision(db, user.id)
+    if summary:
+        _check_revision(initial, revision)
+    return schemas.StateOut(revision=revision,
                             settings=_settings_out(setting), **rows)
 
 
@@ -334,25 +394,7 @@ def save_state(db: Session, user: CurrentUser, state: schemas.StateIn) -> schema
                           created_by=user.username, updated_by=user.username))
 
     settings = state.settings
-    row = get_scoped(db, WeiboSetting, user_id=uid)
-    if row is None:
-        row = WeiboSetting(user_id=uid, created_by=user.username)
-        db.add(row)
-    row.interval = settings.interval
-    row.daily = settings.daily
-    row.topics = settings.topics
-    row.next_code = settings.next_code
-    row.markup = settings.markup
-    row.collection_plan = settings.collection_plan
-    row.collection_report = settings.collection_report
-    row.updated_by = user.username
-
-    new_rev = str(uuid4())
-    if version is None:
-        db.add(WeiboStateRevision(user_id=uid, revision=new_rev))
-    else:
-        version.revision = new_rev
-
+    new_rev = _write_settings(db, user, settings, version)
     record_audit(db, actor=user.username, action="WEIBO_STATE_SYNC", entity_type="weibo_workbench_state",
                  entity_id=str(uid), before=before,
                  after={"jobs": len(state.jobs), "archives": len(state.archives),

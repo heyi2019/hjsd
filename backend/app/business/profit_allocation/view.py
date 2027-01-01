@@ -52,11 +52,7 @@ def build_allocations_view(
     # 一个类型一行，比例天然是类型级汇总）。仅利润为 0 时金额无法反推，明细行才回退展示真实比例。
     items = [{"id": row.id, "order_id": order.id, "user_id": row.user_id, "role": row.role,
               "allocation_type": row.allocation_type, "allocation_rate": str(rates[row.id] if zero_profit else 0),
-              "effective_rate": str(rates[row.id]), "allocation_amount": str(amounts[row.id]), "total_rate": "0", "total_amount": "0"} for row in rows]
-    total_rate = sum((rates[row.id] for row in rows), 0) if zero_profit else 0
-    total_amount = sum(amounts.values(), 0)
-    for item in items:
-        item.update(total_rate=str(total_rate), total_amount=str(total_amount))
+              "effective_rate": str(rates[row.id]), "allocation_amount": str(amounts[row.id])} for row in rows]
     totals_by_type = summarize_allocations_by_type(items)
     # 汇总层比例二次回填（明细行 rate 恒 0，此处才写入真实比例）：
     # 有规则走余数口径——按各档真实比例累加；无规则按金额反推（金额 × 100 / 利润）。

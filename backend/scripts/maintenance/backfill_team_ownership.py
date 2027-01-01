@@ -38,8 +38,11 @@ def assign_history(db: Session, *, apply: bool, approved_0020: bool = False) -> 
     tables = sorted(t.name for t in Base.metadata.tables.values() if "team_id" in t.c)
     actual = db.scalars(text("SELECT table_name FROM information_schema.columns "
                              "WHERE table_schema=current_schema() AND column_name='team_id' ORDER BY table_name")).all()
-    if tables != actual or len(tables) != 72:
+    # 旧库在 0024 前仍可能包含退役表，存在时同样检查归属，不能放过未知表。
+    legacy = {"pending_installment_payments", "pending_installment_cancellations", "payroll_adjustments"}
+    if len(tables) != 69 or set(tables) | (legacy & set(actual)) != set(actual):
         raise RuntimeError("业务归属表清单不一致")
+    tables = actual
     if apply:
         db.execute(text("SET LOCAL lock_timeout='5s'"))
         db.execute(text("LOCK TABLE teams, users, " + ", ".join(tables) + " IN SHARE ROW EXCLUSIVE MODE"))

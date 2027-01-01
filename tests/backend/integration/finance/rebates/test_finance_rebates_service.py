@@ -59,7 +59,7 @@ def _order_with_buy(seeded_db, order_type: str = "HS") -> int:
     )
     order = create_order(
         seeded_db,
-        order_type=order_type,
+        form_extra={"business_responsible_ids": [1]}, order_type=order_type,
         trade_date=TODAY,
         actor="pytest",
         account_id=account.id,
@@ -87,7 +87,7 @@ def _order_with_sell(seeded_db, order_type: str = "DG") -> int:
     )
     order = create_order(
         seeded_db,
-        order_type=order_type,
+        form_extra={"business_responsible_ids": [1]}, order_type=order_type,
         trade_date=TODAY,
         actor="pytest",
         account_id=account.id,

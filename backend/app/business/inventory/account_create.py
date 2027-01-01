@@ -7,8 +7,9 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from app.core.errors import Validation
-from app.domain.enums import AccountStatus, AuditAction, InstallmentContractType, SequenceKey
+from app.domain.enums import AccountStatus, AuditAction, SequenceKey
 from app.domain.trade_models.account import Account
+from app.domain.order_classification import BUSINESS_CLASSIFICATION
 from app.shared.audit import record_audit
 from app.shared.forms.form_values import set_extra_values
 from app.shared.numbering import STOCK_NUMBER_PATTERN, allocate_number, match_sequence_number
@@ -27,7 +28,6 @@ def create_account(
     game_type: str | None = None,
     business_mode: str | None = None,
     inventory_type: str | None = None,
-    value_added_service: str | None = None,
     game_password: str | None = None,
     camp_account: str | None = None,
     channel_region: str | None = None,
@@ -54,11 +54,6 @@ def create_account(
     # 2026-10-28 口径：game_account 不唯一——同一游戏账号可反复回购，
     # 每次收购都是独立库存实体（各自成本与生命周期），不做查重限制。
     validate_inventory_context(business_mode, inventory_type)
-    if value_added_service is not None and value_added_service != InstallmentContractType.STOCK_SALE.value:
-        raise Validation(
-            "增值服务无效",
-            details={"field": "value_added_service", "value": value_added_service},
-        )
     stock_no = imported_stock_no or allocate_number(session, SequenceKey.STOCK_NO)
     has_secondary = validate_optional_bool(has_secondary, field="has_secondary")
     camp_account = validate_camp_account(camp_account)
@@ -69,9 +64,8 @@ def create_account(
     validate_account_profile_scope(inventory_type, account_description, validated_images)
     account = Account(
         game_type=game_type,
-        business_mode=business_mode,
-        inventory_type=inventory_type,
-        value_added_service=value_added_service,
+        pending_order_type=next((code for code, item in BUSINESS_CLASSIFICATION.items()
+                                 if item["business_type"] == inventory_type), None),
         stock_no=stock_no,
         game_account=identifier or None,
         camp_account=camp_account,
@@ -112,7 +106,6 @@ def create_account(
             "game_type": account.game_type,
             "business_mode": account.business_mode,
             "inventory_type": account.inventory_type,
-            "value_added_service": account.value_added_service,
             "wallet_realname": account.wallet_realname,
             "wallet_realname_images": account.wallet_realname_images or [],
             "status": account.status,

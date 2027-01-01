@@ -17,7 +17,6 @@ class FinanceOverviewPoolOut(BaseModel):
     transfer_in: Decimal
     transfer_out: Decimal
     adjustment: Decimal
-    cash_balance: Decimal
     deposit_held: Decimal
     available: Decimal
 

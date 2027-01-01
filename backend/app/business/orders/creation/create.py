@@ -13,7 +13,7 @@ from app.shared.audit import record_audit
 from app.shared.games.game_references import game_reference_labels
 from app.shared.options.option_snapshots import option_label_maps, update_option_label_snapshot
 from app.core.security import CurrentUser
-from app.settings.auth.order_ownership import require_order_owner
+from app.settings.auth.order_ownership import require_order_operator
 from app.settings.field_definitions.order_types import get_order_type_by_code
 from app.settings.field_definitions.sequences import next_order_no
 from app.customers.counterparty.counterparties import assert_counterparty_usable
@@ -91,20 +91,6 @@ def _validate_participants(
         for counterparty_id, role in counterparty_roles
     ]
     return customer_participants, counterparty_participants
-
-
-def _resolve_owner_id(session: Session, owner_id: int | None, user: CurrentUser | None) -> int | None:
-    """按数据范围与操作人确定并校验订单负责人。"""
-    if user is not None and not user.is_admin and user.owner_scope != "ALL":
-        owner_id = user.id
-    # 管理员或 ALL 范围建单未指定负责人时，负责人明确归属为操作人本人，
-    # 这样订单不会因 owner_id 为空而脱离 SELF 用户的数据范围。
-    if owner_id is None and user is not None:
-        owner_id = user.id
-    if owner_id is None:
-        return None
-    require_order_owner(session, owner_id)
-    return owner_id
 
 
 def _bind_or_create_inventory(
@@ -227,7 +213,6 @@ def create_order(
     actor: str,
     account_id: int | None = None,
     confirm_repurchase: bool = False,
-    owner_id: int | None = None,
     note: str | None = None,
     customer_roles: Sequence[tuple[int, str]] = (),
     counterparty_roles: Sequence[tuple[int, str]] = (),
@@ -258,7 +243,8 @@ def create_order(
     customer_participants, counterparty_participants = _validate_participants(
         session, definition.code, customer_roles, counterparty_roles, user,
     )
-    owner_id = _resolve_owner_id(session, owner_id, user)
+    for uid in sorted(form_extra["business_responsible_ids"]):
+        require_order_operator(session, uid)
 
     # 快照是建单和内联建库的单一事实源；订单行只落快照，不再写平铺列。
     snap = account_snapshot or {}
@@ -278,7 +264,6 @@ def create_order(
         account_snapshot=order_account_snapshot,
         account_id=account_id,
         status=OrderStatus.ACTIVE.value,
-        owner_id=owner_id,
         note=note,
         form_extra=dict(form_extra) if form_extra else None,
         option_label_snapshot=option_snapshots or None,
@@ -292,6 +277,7 @@ def create_order(
     if order.account_id is not None:
         account = session.get(Account, order.account_id)
         if account is not None:
+            account.bind_order_type(order.order_type)
             account.inventory_entry_at = order.created_at.replace(microsecond=0)
 
     _write_roles_and_audit(

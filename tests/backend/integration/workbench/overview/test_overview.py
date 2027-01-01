@@ -164,7 +164,7 @@ def test_inventory_cost_alert_only_above_limit(seeded_db, seeded_client, headers
     from app.business.orders.creation.create import create_order
     from app.business.orders.event_processing.events import post_event
 
-    order = create_order(seeded_db, order_type="HS", trade_date=date.today(), actor="pytest", owner_id=1,
+    order = create_order(seeded_db, order_type="HS", trade_date=date.today(), actor="pytest", form_extra={"business_responsible_ids": [1]},
                          account_snapshot={"game_account": "inventory-cost-alert"})
     post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount=Decimal("500"), occurred_on=date.today(), actor="pytest")
     setting = seeded_db.scalar(select(OptionSet).where(OptionSet.code == REMINDER_CODE))
@@ -194,12 +194,12 @@ def test_workbench_order_counts_preserve_scope_in_one_aggregate(seeded_db):
 
     user = CurrentUser.build(id=2, username="operator", roles=["OPERATOR"], owner_scope="SELF")
     orders = [
-        Order(order_no="HS-SCOPE-1", order_type="HS", trade_date=date(2026, 11, 20), owner_id=2, form_extra={"business_responsible_ids": [2]}),
-        Order(order_no="HS-SCOPE-2", order_type="HS", trade_date=date(2026, 11, 20), owner_id=2, form_extra={"business_responsible_ids": [1]}),
-        Order(order_no="HS-SCOPE-3", order_type="HS", trade_date=date(2026, 11, 20), owner_id=1, form_extra={"business_responsible_ids": [2]}),
-        Order(order_no="HS-SCOPE-4", order_type="HS", trade_date=date(2026, 11, 20), owner_id=1, form_extra={"business_responsible_ids": [1]}),
-        Order(order_no="HS-SCOPE-5", order_type="HS", trade_date=date(2026, 11, 20), owner_id=1),
-        Order(order_no="HS-SCOPE-6", order_type="HS", trade_date=date(2026, 10, 20), owner_id=2, form_extra={"business_responsible_ids": [2]}),
+        Order(order_no="HS-SCOPE-1", order_type="HS", trade_date=date(2026, 11, 20),  form_extra={"business_responsible_ids": [2]}),
+        Order(order_no="HS-SCOPE-2", order_type="HS", trade_date=date(2026, 11, 20),  form_extra={"business_responsible_ids": [1]}),
+        Order(order_no="HS-SCOPE-3", order_type="HS", trade_date=date(2026, 11, 20),  form_extra={"business_responsible_ids": [2]}),
+        Order(order_no="HS-SCOPE-4", order_type="HS", trade_date=date(2026, 11, 20),  form_extra={"business_responsible_ids": [1]}),
+        Order(order_no="HS-SCOPE-5", order_type="HS", trade_date=date(2026, 11, 20), form_extra={"business_responsible_ids": [1]}),
+        Order(order_no="HS-SCOPE-6", order_type="HS", trade_date=date(2026, 10, 20),  form_extra={"business_responsible_ids": [2]}),
     ]
     orders[1].status = "COMPLETED"
     orders[3].status = "CANCELLED"
@@ -223,7 +223,7 @@ def test_workbench_order_counts_preserve_scope_in_one_aggregate(seeded_db):
         event.remove(connection, "before_cursor_execute", record)
 
     assert result["orders"]["total_count"] == 2
-    assert result["personal_orders"] == 1
+    assert result["personal_orders"] == 2
     count_queries = [sql for sql in statements if "visible_orders as" in sql or "order_customer_roles" in sql
                      or sql.startswith(("select orders.status, count(orders.id)", "select count(orders.id)"))]
     assert len(count_queries) == 1
@@ -248,8 +248,8 @@ def test_workbench_order_counts_preserve_scope_in_one_aggregate(seeded_db):
     assert personal_ids == {orders[0].id, orders[2].id, orders[4].id}
     from app.business.orders.querying.queries import list_orders
     page = list_orders(seeded_db, user=user, mine=True, **period)
-    assert {order.id for order in page.orders} == {orders[0].id}
-    assert result["personal_orders"] == page.total == 1
+    assert {order.id for order in page.orders} == {orders[0].id, orders[2].id}
+    assert result["personal_orders"] == page.total == 2
     admin = CurrentUser.build(id=2, username="admin", roles=["ADMIN"], owner_scope="ALL")
     assert workbench_order_counts(seeded_db, user=admin, **period) == (5, 3, 0)
     orders_only = CurrentUser.build(
@@ -268,7 +268,7 @@ def test_workbench_order_counts_preserve_scope_in_one_aggregate(seeded_db):
     seeded_db.get(User, 2).team_ids = [42]
     seeded_db.flush()
     team = CurrentUser.build(id=2, username="operator", roles=["OPERATOR"], owner_scope="TEAM", team_ids=[42])
-    assert workbench_order_counts(seeded_db, user=team, **period) == (2, 1, 0)
+    assert workbench_order_counts(seeded_db, user=team, **period) == (2, 2, 0)
     seeded_db.add(Team(id=42, code="OVERVIEW", name="工作台团队", is_active=True))
     seeded_db.flush()
     assert workbench_order_counts(seeded_db, user=team, **period) == (5, 3, 0)

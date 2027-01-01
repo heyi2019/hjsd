@@ -73,7 +73,7 @@ const dictionaries = [
   ["BUSINESS_PERIOD", "start_day", "16"], ["INTERMEDIARY_PLATFORM", "demo", "模拟平台"],
   ["INTERMEDIARY_TYPE", "demo", "普通"], ["COMPENSATION_TYPE", "demo", "模拟包赔"],
   ["CUSTOMER_SOURCE", "demo", "模拟渠道"], ["CUSTOMER_STATUS", "ACTIVE", "正常"],
-  ["DELIVERY_MODE", "CUSTOMER_SELF", "客户自行换绑"], ["LEAD_STATUS", "OPEN", "待跟进"],
+  ["LEAD_STATUS", "OPEN", "待跟进"],
   ["LEAD_TYPE", "FIND_ACCOUNT", "找号"], ["INVENTORY_TYPE", "RECOVERY", "回收"],
 ].map(([code, value, label]) => ({ code, label, group: "BUSINESS", options: [{ value, label, is_default: code.startsWith("STUDIO_") }] }));
 dictionaries.find(item => item.code === "INVENTORY_TYPE")!.options = types.map(t => ({ is_default: false, value: t.business_type, label: t.name }));

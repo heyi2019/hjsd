@@ -1,4 +1,4 @@
-"""建单、导入、分期回收和停用交接共用的订单负责人资格。"""
+"""建单、导入、分期回收和停用交接共用的入库操作人资格。"""
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
@@ -23,20 +23,20 @@ def can_receive_order(session: Session, recipient: User, team_id: int | None, *,
         return False
 
 
-def require_order_owner(session: Session, owner_id: int, *, lock: bool = True, nowait: bool = False) -> None:
-    if isinstance(owner_id, bool) or not isinstance(owner_id, int) or owner_id <= 0:
-        raise Validation("订单负责人 ID 必须为正整数", details={"field": "owner_id", "value": owner_id})
-    details = {"field": "owner_id", "owner_id": owner_id}
+def require_order_operator(session: Session, operator_id: int, *, lock: bool = True, nowait: bool = False) -> None:
+    if isinstance(operator_id, bool) or not isinstance(operator_id, int) or operator_id <= 0:
+        raise Validation("入库操作人 ID 必须为正整数", details={"field": "business_responsible_ids", "value": operator_id})
+    details = {"field": "business_responsible_ids", "operator_id": operator_id}
     try:
-        owner = session.get(User, owner_id, with_for_update={"read": True, "nowait": nowait} if lock else None,
+        owner = session.get(User, operator_id, with_for_update={"read": True, "nowait": nowait} if lock else None,
                             populate_existing=True)
     except OperationalError as exc:
         if getattr(exc.orig, "sqlstate", None) == "55P03":
-            raise Conflict("订单负责人资料正在变更，请刷新后重试") from exc
+            raise Conflict("入库操作人资料正在变更，请刷新后重试") from exc
         raise
     if owner is None:
-        raise Validation("订单负责人不存在", details=details)
+        raise Validation("入库操作人不存在", details=details)
     if not owner.is_active:
-        raise Validation("订单负责人必须是启用用户", details=details)
+        raise Validation("入库操作人必须是启用用户", details=details)
     if not can_receive_order(session, owner, current_team(session), lock=lock):
-        raise Validation("订单负责人须能进入当前工作室并具有订单查看权限", details=details)
+        raise Validation("入库操作人须能进入当前工作室并具有订单查看权限", details=details)

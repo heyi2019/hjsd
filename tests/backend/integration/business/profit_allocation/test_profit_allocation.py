@@ -68,7 +68,7 @@ class TestProfitAllocation:
         assert {item["user_id"] for item in buy_rows} == {1, 7}
         assert [to_money(item["allocation_rate"]) for item in buy_rows] == [to_money("15"), to_money("15")]
         # 四项合计仍是 100%，没有被 5 行撑大
-        assert to_money(listed[0]["total_rate"]) == to_money("100")
+        assert sum(to_money(row["allocation_rate"]) for row in listed) == to_money("100")
 
     def test_allocation_rejects_same_person_twice_in_one_action(self, seeded_db):
         """同一动作下同一人不能占两行，否则等于自己和自己均分。"""
@@ -133,7 +133,7 @@ class TestProfitAllocation:
     @staticmethod
     def _order(seeded_db):
         return create_order(
-            seeded_db, order_type="HS", trade_date=date(2026, 6, 1), actor="pytest"
+            seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=date(2026, 6, 1), actor="pytest"
         )
 
     @staticmethod
@@ -216,7 +216,7 @@ class TestProfitAllocation:
             actor="pytest",
         )
         assert {item["allocation_type"] for item in items} == {"BUY", "SELL", "OPERATION", "COMPANY"}
-        assert to_money(items[0]["total_rate"]) == to_money("100")
+        assert sum(to_money(row["allocation_rate"]) for row in items) == to_money("100")
 
     def test_buy_sell_recipient_is_bound_to_action_actor(self, seeded_db):
         order = self._sold_order(seeded_db)
@@ -295,7 +295,7 @@ class TestProfitAllocation:
         assert by_type["SELL"]["user_id"] == 3
 
     def test_sale_completion_binds_seller_for_allocation(self, seeded_db):
-        order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 6, 1), actor="seeduser1")
+        order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="DG", trade_date=date(2026, 6, 1), actor="seeduser1")
         order.form_extra = {"business_responsible_ids": [1]}
         items = [{"allocation_type": kind, "user_id": 1 if kind == "OPERATION" else None, "role": "OWNER", "allocation_rate": 25} for kind in ("BUY", "SELL", "OPERATION", "COMPANY")]
         with pytest.raises(Exception, match="订单售出完成后才能配置分润"):
@@ -373,7 +373,7 @@ class TestProfitAllocation:
             actor="pytest",
         )
         assert len(first) == 4
-        assert to_money(first[0]["total_rate"]) == to_money("100")
+        assert sum(to_money(row["allocation_rate"]) for row in first) == to_money("100")
         policy_allocations.set_allocations(
             seeded_db,
             order.id,

@@ -1,0 +1,23 @@
+name: database-governance
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 1 * * 1'
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check catalog and record findings
+        shell: bash
+        run: |
+          set -o pipefail
+          python scripts/ops/database_governance.py --all | tee -a "$GITHUB_STEP_SUMMARY"

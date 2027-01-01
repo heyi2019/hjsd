@@ -655,7 +655,7 @@ describe("OrdersPage：操作与筛选分支", () => {
     await act(async () => finish({
       account: { id: 5, source_order_id: 1, inventory_type: "RECOVERY", status: "WAITING" },
       orders: [{ active_consignments: [], order_id: 1, order_no: order1.order_no, order_type: "HS", events: [] }],
-      detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] },
+      detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, parties: [], extras: [] },
     } as never));
     expect(modal).toBeVisible();
     expect(screen.queryByText("保存修改")).toBeNull();

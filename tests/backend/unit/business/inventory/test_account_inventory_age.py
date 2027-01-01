@@ -34,10 +34,8 @@ def _out(
     row = Account(
         id=1,
         game_account="age-probe",
-        business_mode="SELF",
-        inventory_type="RECOVERY",
-        status="WAITING",
-        inventory_status=inventory_status,
+        pending_order_type="HS",
+        status="WAITING" if inventory_status == "IN_STOCK" else "SOLD",
         cost_amount=Decimal("0.00"),
         inventory_entry_at=entry or datetime.combine(date.today(), time(9, 0)),
         buy_date=buy_date,
@@ -94,8 +92,7 @@ def _account(seeded_db, game_account: str, *, days_ago: int):
         seeded_db,
         game_account=game_account,
         actor="pytest",
-        business_mode="SELF",
-        inventory_type="RECOVERY",
+        business_mode="SELF", inventory_type="RECOVERY",
     )
     account.inventory_entry_at = datetime.combine(date.today() - timedelta(days=days_ago), time(0, 0))
     seeded_db.flush()
@@ -107,7 +104,7 @@ def test_dashboard_summary_aggregates_inventory_age_without_loading_rows(seeded_
     today = date.today()
     for name, days in (("dashboard-fresh", 7), ("dashboard-aging", 8), ("dashboard-overdue", 31)):
         account = _account(seeded_db, name, days_ago=days)
-        create_order(seeded_db, order_type="HS", trade_date=today, actor="pytest", account_id=account.id)
+        create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=today, actor="pytest", account_id=account.id)
         account.inventory_entry_at = datetime.combine(today - timedelta(days=days), time.min)
     _account(seeded_db, "dashboard-unlinked", days_ago=31)
 

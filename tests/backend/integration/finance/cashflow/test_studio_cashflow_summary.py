@@ -418,7 +418,7 @@ def test_studio_deletion_removes_amount_from_original_period(seeded_client, seed
     assert (page["total"], Decimal(page["total_in"]), Decimal(page["total_out"])) == (1, 0, 2000)
 
     balance = pool_balance(seeded_db, kept.pool_id)
-    assert (balance["income"], balance["expense"], balance["cash_balance"]) == (0, 2000, -2000)
+    assert (balance["income"], balance["expense"], balance["available"]) == (0, 2000, -2000)
     pnl = monthly_pnl_report(seeded_db, from_date=TODAY, to_date=date(2026, 11, 30))
     assert [(row["month"], row["operating_expense"]) for row in pnl["items"]] == [("2026-10", 2000)]
 
@@ -493,7 +493,7 @@ def test_summary_excludes_order_event_flows(seeded_client, seeded_db, headers):
         inventory_type="RECOVERY",
     )
     order = create_order(
-        seeded_db, order_type="HS", trade_date=TODAY, actor="pytest", account_id=account.id
+        seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=TODAY, actor="pytest", account_id=account.id
     )
     # 订单事件派生的 BUY 流水挂在 order_event_id 上，source 是 ORDER_EVENT。
     post_event(
@@ -525,7 +525,7 @@ def test_summary_excludes_order_plain_cashflows(seeded_client, seeded_db, header
         inventory_type="RECOVERY",
     )
     order = create_order(
-        seeded_db, order_type="HS", trade_date=TODAY, actor="pytest", account_id=account.id
+        seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=TODAY, actor="pytest", account_id=account.id
     )
     create_cashflow(
         seeded_db,
@@ -556,7 +556,6 @@ def test_pool_ids_filter(seeded_client, seeded_db, headers):
     other = Pool(
         code="STUDIO-OTHER",
         name="另一工作室",
-        pool_type="OPERATING",
         status="ACTIVE",
         created_by="pytest",
         updated_by="pytest",
@@ -798,7 +797,7 @@ def test_studio_investment_increases_cash_without_operating_income(seeded_db):
                     category="投资款", amount="100000", ledger_type="STUDIO", note="投资款",
                     actor=user.username, user=user)
     seeded_db.flush()
-    assert pool_balance(seeded_db, pool.id)["cash_balance"] == Decimal("100000")
+    assert pool_balance(seeded_db, pool.id)["available"] == Decimal("100000")
     _prior_profit(seeded_db, "1200")
     create_cashflow(seeded_db, pool_id=pool.id, occurred_on=TODAY, direction="OUT",
                     category="利润提取", amount="1200", ledger_type="STUDIO", actor=user.username, user=user)
@@ -806,7 +805,7 @@ def test_studio_investment_increases_cash_without_operating_income(seeded_db):
         summary = studio_summary(seeded_db, category=category, occurred_from=TODAY)
         assert summary["items"] == []
         assert all(Decimal(summary[key]) == 0 for key in ("income", "expense", "net", "count", "count_in", "count_out"))
-    assert pool_balance(seeded_db, pool.id)["cash_balance"] == Decimal("100000")
+    assert pool_balance(seeded_db, pool.id)["available"] == Decimal("100000")
     from app.operations.reports.investment import investment_report
     report = investment_report(seeded_db, from_date=TODAY, to_date=TODAY, user=user)
     assert report["total"] == {"investment": Decimal("100000"), "withdrawal": Decimal("1200"), "operating_profit": 0, "net_profit": 0}
@@ -860,7 +859,7 @@ def test_profit_withdrawal_debits_selected_account_only_without_profit_change(se
     create_cashflow(seeded_db, pool_id=pools[1].id, occurred_on=TODAY, direction="OUT",
                     category="利润提取", amount="123.45", ledger_type="STUDIO", actor=user.username, user=user)
     seeded_db.flush()
-    assert [pool_balance(seeded_db, p.id)["cash_balance"] for p in pools] == [Decimal("200"), 0]
+    assert [pool_balance(seeded_db, p.id)["available"] for p in pools] == [Decimal("200"), 0]
     assert monthly_pnl_report(seeded_db, from_date=TODAY, to_date=TODAY) == before
 
 

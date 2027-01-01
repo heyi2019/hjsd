@@ -201,7 +201,6 @@ def merge_customers(
     before = {"status": source.status, "merged_into_id": source.merged_into_id}
     source.status = CustomerStatus.MERGED.value
     source.merged_into_id = target.id
-    source.merged_reason = normalized_reason
     source.updated_by = actor
     session.flush()
 

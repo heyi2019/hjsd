@@ -330,7 +330,7 @@ describe("InventoryPanel：写入与长路径", () => {
     vi.mocked(ordersApi.executionDetail).mockResolvedValue({
       account: accounts[0],
       orders: [{ active_consignments: [], order_id: 21, order_no: "HS0001", order_type: "HS", status: "ACTIVE", events: [] }],
-      detail_view: { operation_rows: [], finance_rows: [{ key: "CF1", flow_no: "CF1", type: "成本", direction: "支出", amount: "100.00", occurred_at: "2026-10-15T10:20:00", pool_id: 1, pool_name: "原账户", note: "", operator: "admin" }], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] },
+      detail_view: { operation_rows: [], finance_rows: [{ key: "CF1", flow_no: "CF1", type: "成本", direction: "支出", amount: "100.00", occurred_at: "2026-10-15T10:20:00", pool_id: 1, pool_name: "原账户", note: "", operator: "admin" }], execution_rows: [], lifecycle: {}, parties: [], extras: [] },
     } as never);
     renderLight(<InventoryPanel />, { user: "admin" });
     await screen.findByText("acc-1");
@@ -357,7 +357,7 @@ describe("InventoryPanel：写入与长路径", () => {
     const account = { ...accounts[0], extra_values: { check_note: "原凭据" } };
     vi.mocked(ordersApi.executionDetail).mockResolvedValue({
       account, orders: [{ active_consignments: [], order_id: 21, order_no: "HS-2026-0001", order_type: "HS", status: "ACTIVE", note: "原订单备注", extra_values: { bound_phone_owner: "原绑定人" }, events: [] }],
-      detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] },
+      detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, parties: [], extras: [] },
     } as never);
     vi.mocked(ordersApi.updateExecution).mockResolvedValue({ ok: true });
     renderLight(<InventoryPanel />, { user: "admin" });

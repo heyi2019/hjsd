@@ -36,7 +36,7 @@ def merge_form_extra(
 ) -> dict[str, Any]:
     checked = validate_form_extra(
         session, order_type_code=scope, values=values, context=context, form_definitions=form_definitions,
-        required_preset_keys=("bound_phone", "bound_phone_owner") if scope == "INSTDELIVER" else (),
+        required_preset_keys=("bound_phone", "bound_phone_owner", "note") if scope == "INSTDELIVER" else (),
     )
     if checked:
         installment.form_extra = {**(installment.form_extra or {}), **checked}

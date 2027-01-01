@@ -3,7 +3,6 @@
   {"order_type_code": "SYSREMIND", "field_key": "profitNotificationsEnabled", "label": "分润提醒", "field_type": "BOOLEAN", "section": "EXTRA"},
   {"order_type_code": "SYSREMIND", "field_key": "overdueInstallmentsEnabled", "label": "逾期提醒", "field_type": "BOOLEAN", "section": "EXTRA"},
   {"order_type_code": "SYSGAME", "field_key": "game_type_name", "label": "游戏类型", "field_type": "TEXT", "required": true, "section": "EXTRA"},
-  {"order_type_code": "SYSGAME", "field_key": "sort_order", "label": "排序", "field_type": "NUMBER", "section": "EXTRA"},
   {"order_type_code": "SYSGAME", "field_key": "channel_regions", "label": "渠道／区服", "field_type": "MULTI_SELECT", "section": "EXTRA"},
   {"order_type_code": "SYSGAME", "field_key": "is_default", "label": "默认类型", "field_type": "BOOLEAN", "section": "EXTRA"},
   {"order_type_code": "SYSDICT", "field_key": "option", "label": "字典项", "field_type": "TEXT", "required": true, "section": "EXTRA"},
@@ -20,7 +19,6 @@
   {"order_type_code": "SYSFIELD", "field_key": "sort_order", "label": "排序", "field_type": "NUMBER", "section": "EXTRA"},
   {"order_type_code": "SYSORDER", "field_key": "name", "label": "名称", "field_type": "TEXT", "required": true, "section": "EXTRA"},
   {"order_type_code": "SYSORDER", "field_key": "is_zero_principal", "label": "零本金", "field_type": "BOOLEAN", "section": "EXTRA"},
-  {"order_type_code": "SYSORDER", "field_key": "sort_order", "label": "排序", "field_type": "NUMBER", "section": "EXTRA"},
   {"order_type_code": "SYSORDER", "field_key": "description", "label": "说明", "field_type": "TEXT", "section": "EXTRA"},
   {"order_type_code": "SYSPOOL", "field_key": "name", "label": "名称", "field_type": "TEXT", "required": true, "section": "EXTRA"},
   {"order_type_code": "SYSPOOL", "field_key": "is_default", "label": "默认账户", "field_type": "BOOLEAN", "section": "EXTRA"},
@@ -65,7 +63,6 @@
     "field_key": "intermediary_platform",
     "label": "交易平台",
     "field_type": "SELECT",
-    "required_when": {"field": "intermediary_fee", "op": "filled", "values": null},
     "section": "DELIVER"
   },
   {
@@ -73,7 +70,6 @@
     "field_key": "intermediary_type",
     "label": "中介类型",
     "field_type": "SELECT",
-    "required_when": {"field": "intermediary_fee", "op": "filled", "values": null},
     "section": "DELIVER"
   },
   {"order_type_code": "HS", "field_key": "compensation_type", "label": "包赔类型", "field_type": "SELECT", "section": "DELIVER"},
@@ -86,7 +82,6 @@
     "required": true,
     "section": "FINANCE"
   },
-  {"order_type_code": "HS", "field_key": "intermediary_fee", "label": "中介费", "field_type": "NUMBER", "flow_direction": "OUT", "section": "FINANCE"},
   {
     "order_type_code": "HS",
     "field_key": "payment_pool_id",
@@ -96,7 +91,6 @@
     "required": true,
     "section": "FINANCE"
   },
-  {"order_type_code": "HS", "field_key": "payment_note", "label": "资金流水备注", "field_type": "TEXT", "flow_direction": "BASE", "section": "FINANCE"},
   {"order_type_code": "HS", "field_key": "customer_nickname", "label": "客户昵称", "field_type": "TEXT", "section": "PARTICIPANT"},
   {
     "order_type_code": "HS",
@@ -154,7 +148,6 @@
     "field_key": "intermediary_platform",
     "label": "交易平台",
     "field_type": "SELECT",
-    "required_when": {"field": "intermediary_fee", "op": "filled", "values": null},
     "section": "DELIVER"
   },
   {
@@ -162,7 +155,6 @@
     "field_key": "intermediary_type",
     "label": "中介类型",
     "field_type": "SELECT",
-    "required_when": {"field": "intermediary_fee", "op": "filled", "values": null},
     "section": "DELIVER"
   },
   {"order_type_code": "TH", "field_key": "compensation_type", "label": "包赔类型", "field_type": "SELECT", "section": "DELIVER"},
@@ -177,16 +169,6 @@
   },
   {
     "order_type_code": "TH",
-    "field_key": "th_receive_amount",
-    "label": "预计收买家",
-    "field_type": "NUMBER",
-    "flow_direction": "IN",
-    "required": true,
-    "section": "FINANCE"
-  },
-  {"order_type_code": "TH", "field_key": "intermediary_fee", "label": "中介费", "field_type": "NUMBER", "flow_direction": "OUT", "section": "FINANCE"},
-  {
-    "order_type_code": "TH",
     "field_key": "payment_pool_id",
     "label": "资金账户",
     "field_type": "SELECT",
@@ -194,7 +176,6 @@
     "required": true,
     "section": "FINANCE"
   },
-  {"order_type_code": "TH", "field_key": "payment_note", "label": "资金流水备注", "field_type": "TEXT", "flow_direction": "BASE", "section": "FINANCE"},
   {"order_type_code": "TH", "field_key": "supplier_nickname", "label": "供货方昵称", "field_type": "TEXT", "required": true, "section": "PARTICIPANT"},
   {
     "order_type_code": "TH",
@@ -210,14 +191,6 @@
       {"value": "supplier_source_06", "label": "其他"}
     ],
     "required": true,
-    "section": "PARTICIPANT"
-  },
-  {
-    "order_type_code": "TH",
-    "field_key": "supplier_source_other",
-    "label": "其他来源",
-    "field_type": "TEXT",
-    "required_when": {"field": "supplier_source", "op": "eq", "values": ["其他"]},
     "section": "PARTICIPANT"
   },
   {"order_type_code": "TH", "field_key": "supplier_contact_name", "label": "公司名", "field_type": "TEXT", "section": "PARTICIPANT"},
@@ -257,7 +230,6 @@
     "section": "ACCOUNT_PRODUCT"
   },
   {"order_type_code": "DG", "field_key": "bound_phone", "label": "换绑手机号", "field_type": "TEXT", "section": "DELIVER"},
-  {"order_type_code": "DG", "field_key": "dg_customer_nickname", "label": "客户昵称", "field_type": "TEXT", "required": true, "section": "PARTICIPANT"},
   {
     "order_type_code": "DG",
     "field_key": "dg_customer_source",
@@ -340,21 +312,9 @@
   {"order_type_code": "SALEREC", "field_key": "periods", "label": "分期期数", "field_type": "NUMBER", "section": "FINANCE"},
   {"order_type_code": "SALEREC", "field_key": "per_period_service_fee", "label": "每期服务费", "field_type": "NUMBER", "section": "FINANCE"},
   {"order_type_code": "SALEREC", "field_key": "per_period", "label": "每期金额", "field_type": "NUMBER", "required": true, "section": "FINANCE"},
-  {"order_type_code": "SALEREC", "field_key": "amount2", "label": "售出金额2", "field_type": "NUMBER", "section": "FINANCE"},
-  {
-    "order_type_code": "SALEREC",
-    "field_key": "pool_id2",
-    "label": "资金账户2",
-    "field_type": "SELECT",
-    "required_when": {"field": "amount2", "op": "ne", "values": ["", "0"]},
-    "section": "FINANCE"
-  },
   {"order_type_code": "SALEREC", "field_key": "cashflow_note", "label": "资金流水备注", "field_type": "TEXT", "section": "FINANCE"},
-  {"order_type_code": "SALEREC", "field_key": "intermediary_fee", "label": "中介费", "field_type": "NUMBER", "section": "FINANCE"},
-  {"order_type_code": "SALEREC", "field_key": "intermediary_pool_id", "label": "资金账户", "field_type": "SELECT", "section": "FINANCE"},
   {"order_type_code": "SALEREC", "field_key": "customer_nickname", "label": "客户昵称", "field_type": "TEXT", "required": true, "section": "PARTICIPANT"},
   {"order_type_code": "SALEREC", "field_key": "customer_source", "label": "客户来源", "field_type": "SELECT", "section": "PARTICIPANT"},
-  {"order_type_code": "SALEREC", "field_key": "customer_source_other", "label": "其他来源", "field_type": "TEXT", "section": "PARTICIPANT"},
   {"order_type_code": "SALEREC", "field_key": "customer_contact_name", "label": "姓名", "field_type": "TEXT", "section": "PARTICIPANT"},
   {"order_type_code": "SALEREC", "field_key": "customer_phone", "label": "手机号", "field_type": "TEXT", "section": "PARTICIPANT"},
   {"order_type_code": "SALEREC", "field_key": "customer_wechat", "label": "微信号", "field_type": "TEXT", "section": "PARTICIPANT"},
@@ -382,21 +342,9 @@
   {"order_type_code": "SALETH", "field_key": "periods", "label": "分期期数", "field_type": "NUMBER", "section": "FINANCE"},
   {"order_type_code": "SALETH", "field_key": "per_period_service_fee", "label": "每期服务费", "field_type": "NUMBER", "section": "FINANCE"},
   {"order_type_code": "SALETH", "field_key": "per_period", "label": "每期金额", "field_type": "NUMBER", "required": true, "section": "FINANCE"},
-  {"order_type_code": "SALETH", "field_key": "amount2", "label": "售出金额2", "field_type": "NUMBER", "section": "FINANCE"},
-  {
-    "order_type_code": "SALETH",
-    "field_key": "pool_id2",
-    "label": "资金账户2",
-    "field_type": "SELECT",
-    "required_when": {"field": "amount2", "op": "ne", "values": ["", "0"]},
-    "section": "FINANCE"
-  },
   {"order_type_code": "SALETH", "field_key": "cashflow_note", "label": "资金流水备注", "field_type": "TEXT", "section": "FINANCE"},
-  {"order_type_code": "SALETH", "field_key": "intermediary_fee", "label": "中介费", "field_type": "NUMBER", "section": "FINANCE"},
-  {"order_type_code": "SALETH", "field_key": "intermediary_pool_id", "label": "资金账户", "field_type": "SELECT", "section": "FINANCE"},
   {"order_type_code": "SALETH", "field_key": "customer_nickname", "label": "客户昵称", "field_type": "TEXT", "required": true, "section": "PARTICIPANT"},
   {"order_type_code": "SALETH", "field_key": "customer_source", "label": "客户来源", "field_type": "SELECT", "section": "PARTICIPANT"},
-  {"order_type_code": "SALETH", "field_key": "customer_source_other", "label": "其他来源", "field_type": "TEXT", "section": "PARTICIPANT"},
   {"order_type_code": "SALETH", "field_key": "customer_contact_name", "label": "姓名", "field_type": "TEXT", "section": "PARTICIPANT"},
   {"order_type_code": "SALETH", "field_key": "customer_phone", "label": "手机号", "field_type": "TEXT", "section": "PARTICIPANT"},
   {"order_type_code": "SALETH", "field_key": "customer_wechat", "label": "微信号", "field_type": "TEXT", "section": "PARTICIPANT"},
@@ -413,11 +361,8 @@
   {"order_type_code": "SALEDG", "field_key": "sale_amount", "label": "售出金额（仅记录）", "field_type": "NUMBER", "section": "FINANCE"},
   {"order_type_code": "SALEDG", "field_key": "pool_id", "label": "资金账户", "field_type": "SELECT", "required": true, "section": "FINANCE"},
   {"order_type_code": "SALEDG", "field_key": "cashflow_note", "label": "资金流水备注", "field_type": "TEXT", "section": "FINANCE"},
-  {"order_type_code": "SALEDG", "field_key": "intermediary_fee", "label": "中介费", "field_type": "NUMBER", "section": "FINANCE"},
-  {"order_type_code": "SALEDG", "field_key": "intermediary_pool_id", "label": "资金账户", "field_type": "SELECT", "section": "FINANCE"},
   {"order_type_code": "SALEDG", "field_key": "customer_nickname", "label": "委托方昵称", "field_type": "TEXT", "required": true, "section": "PARTICIPANT"},
   {"order_type_code": "SALEDG", "field_key": "customer_source", "label": "客户来源", "field_type": "SELECT", "section": "PARTICIPANT"},
-  {"order_type_code": "SALEDG", "field_key": "customer_source_other", "label": "其他来源", "field_type": "TEXT", "section": "PARTICIPANT"},
   {"order_type_code": "SALEDG", "field_key": "customer_contact_name", "label": "姓名", "field_type": "TEXT", "section": "PARTICIPANT"},
   {"order_type_code": "SALEDG", "field_key": "customer_phone", "label": "手机号", "field_type": "TEXT", "section": "PARTICIPANT"},
   {"order_type_code": "SALEDG", "field_key": "customer_wechat", "label": "微信号", "field_type": "TEXT", "section": "PARTICIPANT"},
@@ -442,8 +387,7 @@
     "required": true,
     "section": "FINANCE"
   },
-  {"order_type_code": "INVREBATE", "field_key": "base_amount", "label": "返点金额", "field_type": "NUMBER", "required": true, "section": "FINANCE"},
-  {"order_type_code": "INVREBATE", "field_key": "rate", "label": "返点比例", "field_type": "TEXT", "section": "FINANCE"},
+  {"order_type_code": "INVREBATE", "field_key": "amount", "label": "返点金额", "field_type": "NUMBER", "required": true, "section": "FINANCE"},
   {"order_type_code": "INVREBATE", "field_key": "collected_on", "label": "返点日期", "field_type": "DATE", "required": true, "section": "FINANCE"},
   {"order_type_code": "INVREFUND", "field_key": "refund_amount", "label": "退款金额", "field_type": "NUMBER", "required": true, "section": "FINANCE"},
   {"order_type_code": "INVREFUND", "field_key": "reason", "label": "退款原因", "field_type": "TEXT", "required": true, "section": "FINANCE"},
@@ -567,17 +511,8 @@
   {"order_type_code": "INSTPAY", "field_key": "paid_on", "label": "收款日期", "field_type": "DATE", "required": true, "section": "FINANCE"},
   {"order_type_code": "INSTRECOVER", "field_key": "occurred_on", "label": "回收日期", "field_type": "DATE", "required": true, "section": "FINANCE"},
   {"order_type_code": "INSTRECOVER", "field_key": "note", "label": "回收说明", "field_type": "TEXT", "required": true, "section": "EXTRA"},
-  {
-    "order_type_code": "INSTDELIVER",
-    "field_key": "delivery_mode",
-    "label": "交付方式",
-    "field_type": "SELECT",
-    "options": [{"value": "PLATFORM_OPERATOR", "label": "平台/本方操作换绑"}, {"value": "CUSTOMER_SELF", "label": "客户自行换绑"}],
-    "required": true,
-    "section": "DELIVER"
-  },
   {"order_type_code": "INSTDELIVER", "field_key": "delivered_on", "label": "换绑日期", "field_type": "DATE", "required": true, "section": "DELIVER"},
-  {"order_type_code": "INSTDELIVER", "field_key": "note", "label": "换绑凭证", "field_type": "TEXT", "required": true, "section": "DELIVER"},
+  {"order_type_code": "INSTDELIVER", "field_key": "note", "label": "换绑说明", "field_type": "TEXT", "required": false, "section": "DELIVER"},
   {"order_type_code": "INVCANCEL", "field_key": "reason", "label": "取消原因", "field_type": "TEXT", "required": true, "section": "EXTRA"},
   {"order_type_code": "INVCANCEL", "field_key": "refund_amount", "label": "实际退款金额", "field_type": "NUMBER", "required": true, "section": "FINANCE"},
   {"order_type_code": "INVCANCEL", "field_key": "refund_pool_id", "label": "退款账户", "field_type": "SELECT", "section": "FINANCE"},
@@ -625,7 +560,5 @@
   {"order_type_code": "STUDIOEXP", "field_key": "direction", "label": "收支", "field_type": "SELECT", "required": true, "section": "FINANCE"},
   {"order_type_code": "STUDIOEXP", "field_key": "category", "label": "科目", "field_type": "SELECT", "required": true, "section": "FINANCE"},
   {"order_type_code": "STUDIOEXP", "field_key": "amount", "label": "金额", "field_type": "NUMBER", "required": true, "section": "FINANCE"},
-  {"order_type_code": "STUDIOEXP", "field_key": "note", "label": "备注", "field_type": "TEXT", "section": "FINANCE"},
-  {"order_type_code": "STUDIOREV", "field_key": "reversed_on", "label": "冲销日期", "field_type": "DATE", "required": true, "section": "EXTRA"},
-  {"order_type_code": "STUDIOREV", "field_key": "reason", "label": "冲销原因", "field_type": "TEXT", "required": true, "section": "EXTRA"}
+  {"order_type_code": "STUDIOEXP", "field_key": "note", "label": "备注", "field_type": "TEXT", "section": "FINANCE"}
 ]

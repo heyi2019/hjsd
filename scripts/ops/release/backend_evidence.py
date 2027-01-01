@@ -120,7 +120,7 @@ def ci_contract(source):
     body = []
     for node in tree.body:
         if isinstance(node, ast.FunctionDef):
-            if node.name in {'_is_document', 'is_structural_change'} and not node.decorator_list:
+            if node.name in {'_is_document', 'is_structural_change', 'structural_change_reason'} and not node.decorator_list:
                 continue
             if node.name == 'main':
                 node.body = [stmt for stmt in node.body if not (
@@ -133,7 +133,8 @@ def ci_contract(source):
         body.append(node)
     tree.body = body
     # 专用声明若进入其他执行路径，就不能再按仅选测改动处理。
-    reserved = {'_is_document', 'is_structural_change', 'PR_TEMPLATE', 'DOCUMENT_CONTRACT', 'NON_STRUCTURAL_FILES'}
+    reserved = {'_is_document', 'is_structural_change', 'structural_change_reason',
+                'PR_TEMPLATE', 'DOCUMENT_CONTRACT', 'NON_STRUCTURAL_FILES'}
     if any(isinstance(node, ast.Name) and node.id in reserved for node in ast.walk(tree)):
         return ast.dump(ast.parse(source))
     return ast.dump(tree)
@@ -783,12 +784,18 @@ def proofs(root, tree, files, identity, neutral=None, reasons=None, *, parent=No
     server.discard(PERFORMANCE_SERVER)
     legacy_groups = {}
     server_key = digest({p: tree[p] for p in server})
-    # 旧证据仅在文件集合稳定时回查父提交，避免新增模块改变导入解析。
+    # 新增普通业务模块或前端源码可回查父树，但只有当前依赖图证明未触达新增文件的用例才迁移。
+    # 删除文件及新增配置、夹具或包初始化仍保持原有保守边界。
     ancestors = [tree]
-    if parent and tree.keys() == parent.keys():
+    added = tree.keys() - parent.keys() if parent else set()
+    if (parent and parent.keys() <= tree.keys()
+            and all(((p.startswith('backend/app/') and p.endswith('.py') and not p.endswith('/__init__.py'))
+                     or (p.startswith(('frontend/src/', 'frontend/H5/'))
+                         and p.endswith(('.ts', '.tsx', '.css'))))
+                    and tree[p].startswith('100644 blob ') for p in added)):
         ancestors.append(parent)
-    snapshots = [(snapshot, digest(snapshot), digest({p: snapshot[p] for p in server}),
-                  {p for p in tree if tree[p] != snapshot[p]}) for snapshot in ancestors] if migrations is not None else []
+    snapshots = [(snapshot, digest(snapshot), digest({p: snapshot[p] for p in server if p in snapshot}),
+                  {p for p in tree if tree[p] != snapshot.get(p)}) for snapshot in ancestors] if migrations is not None else []
     fixture_files = {p for p in server if not p.startswith('backend/app/') or p.startswith((
         'backend/app/core/', 'backend/app/domain/', 'backend/app/settings/field_definitions/',
         'backend/app/settings/auth/', 'backend/app/api.py', 'backend/app/main.py'))}
@@ -1074,6 +1081,8 @@ def proofs(root, tree, files, identity, neutral=None, reasons=None, *, parent=No
             # 单条请求无法还原时只阻止该入口复用。旧证据仍必须完整匹配父树服务端和导入集合。
             if unresolved_requests and case_migrations is not None and not (system or was_dynamic):
                 for snapshot, _, old_server, changed in snapshots:
+                    if snapshot is not tree and added:
+                        continue
                     affected = changed & (static | server)
                     if (not affected or affected & (fixture_files | selected)
                             or not all(delta(item) for item in affected)):
@@ -1085,7 +1094,9 @@ def proofs(root, tree, files, identity, neutral=None, reasons=None, *, parent=No
                         case_migrations.setdefault(path, []).append((previous, allowed, observed_changes(affected)))
             # 请求无法定位时仍保留完整服务端和已登记的非 Python 输入。
             if migrations is not None and (was_dynamic or seen & resolved_dynamic):
-                for _, whole, _, changed in snapshots:
+                for snapshot, whole, _, changed in snapshots:
+                    if snapshot is not tree and added:
+                        continue
                     if not changed.intersection(static | extra_inputs | server | {path}):
                         migrations.setdefault(path, []).append({'动态依赖范围': whole})
             if not was_dynamic:
@@ -1115,6 +1126,11 @@ def proofs(root, tree, files, identity, neutral=None, reasons=None, *, parent=No
         if migrations is not None:
             for snapshot, whole, old_server, changed in snapshots:
                 affected = changed.intersection(static) | changed.intersection(extra_inputs)
+                # System contracts may scan the repository outside their static import graph.
+                # A newly added file must never inherit their old whole-tree proof.
+                if snapshot is not tree and (was_dynamic or (system and added)
+                                             or affected - snapshot.keys()):
+                    continue
                 if path in changed and (case_migrations is None or not affected):
                     continue
                 partial = None

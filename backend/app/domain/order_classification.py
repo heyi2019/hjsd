@@ -1,4 +1,4 @@
-"""固定业务分类口径：业务模式、业务类型与增值服务分层。"""
+"""固定业务分类口径：业务模式与业务类型。"""
 from __future__ import annotations
 
 from typing import TypedDict
@@ -7,13 +7,12 @@ from typing import TypedDict
 class BusinessClassification(TypedDict):
     business_mode: str
     business_type: str
-    value_added_service: str | None
 
 
 BUSINESS_CLASSIFICATION: dict[str, BusinessClassification] = {
-    "HS": {"business_mode": "SELF", "business_type": "RECOVERY", "value_added_service": None},
-    "TH": {"business_mode": "DISTRIBUTION", "business_type": "PICKUP", "value_added_service": None},
-    "DG": {"business_mode": "DISTRIBUTION", "business_type": "CONSIGNMENT", "value_added_service": None},
+    "HS": {"business_mode": "SELF", "business_type": "RECOVERY"},
+    "TH": {"business_mode": "DISTRIBUTION", "business_type": "PICKUP"},
+    "DG": {"business_mode": "DISTRIBUTION", "business_type": "CONSIGNMENT"},
 }
 
 

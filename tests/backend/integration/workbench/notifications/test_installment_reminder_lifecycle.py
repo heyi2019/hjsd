@@ -191,7 +191,7 @@ def test_overdue_operator_and_read_interval(seeded_db):
     order, _ = _schedule(db, 1)
     user = _user()
     assert _sync(db, user) == 0
-    order.form_extra = {"sell_responsible_ids": [user.id]}
+    order.form_extra = {**(order.form_extra or {}), "sell_responsible_ids": [user.id]}
     db.flush()
     assert _sync(db, user) == 1
     notice, = _notifications(db)
@@ -214,7 +214,7 @@ def test_overdue_combined_recipients_union_and_scope(seeded_db):
     db.add(setting)
     _schedule(db, 1)
     other, _ = _schedule(db, 2, owner=2)
-    other.form_extra = {"sell_responsible_ids": [1]}
+    other.form_extra = {**(other.form_extra or {}), "sell_responsible_ids": [1]}
     db.flush()
     assert _sync(db, _user()) == 1
     assert _sync(db, _user()) == 0

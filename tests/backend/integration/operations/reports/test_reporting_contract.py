@@ -99,7 +99,7 @@ def _order(seeded_db, *, trade_date: date = D, account_id: int | None = None):
             actor="pytest",
         ).id
     return create_order(
-        seeded_db, order_type="HS", trade_date=trade_date, actor="pytest",
+        seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=trade_date, actor="pytest",
         account_id=account_id,
     )
 
@@ -231,9 +231,9 @@ class TestReportsApiDateParams:
 
     def test_reports_follow_owner_and_pool_scope(self, seeded_client, seeded_db):
         mine = _order(seeded_db)
-        mine.owner_id = 9
+        mine.form_extra = {"business_responsible_ids": [9]}
         other = _order(seeded_db)
-        other.owner_id = 8
+        other.form_extra = {"business_responsible_ids": [8]}
         seeded_db.flush()
         for order, amount in ((mine, "100"), (other, "200")):
             post_event(
@@ -263,7 +263,7 @@ class TestReportsApiDateParams:
 
     def test_analysis_page_matches_the_full_ranking_order(self, seeded_client, seeded_db, headers):
         for uid, amount in ((1, "150"), (2, "100")):
-            order = create_order(seeded_db, order_type="HS", owner_id=uid, trade_date=D, actor="pytest")
+            order = create_order(seeded_db, order_type="HS", form_extra={"business_responsible_ids": [uid]}, trade_date=D, actor="pytest")
             post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount=Decimal("20"), occurred_on=D, actor="pytest")
             post_event(seeded_db, order.id, pool_id=1, event_type="SELL", amount=Decimal(amount), occurred_on=D, actor="pytest")
             _set_equal_allocations(seeded_db, order)
@@ -308,7 +308,7 @@ class TestReportsApiDateParams:
 
     def test_scoped_business_pnl_hides_foreign_rebates(self, seeded_db):
         foreign_order = _order(seeded_db)
-        foreign_order.owner_id = 8
+        foreign_order.form_extra = {**(foreign_order.form_extra or {}), "business_responsible_ids": [8]}
         seeded_db.flush()
         seeded_db.add(
             RebateRecord(
@@ -334,7 +334,7 @@ class TestReportsApiDateParams:
 
 
 def _pool1_user(seeded_db) -> CurrentUser:
-    """真实 User 行 + 仅授权池 1 的 CurrentUser（orders.owner_id 有 FK 约束）。"""
+    """真实 User 行 + 仅授权池 1 的 CurrentUser。"""
     from app.core.tokens import hash_password
     from app.domain.users import User
 

@@ -89,7 +89,7 @@ class Deposit(Base, AuditMixin):
     released_on: Mapped[date | None] = mapped_column(Date, nullable=True)
     lost_on: Mapped[date | None] = mapped_column(Date, nullable=True)
     note: Mapped[str | None] = mapped_column(Text, nullable=True)
-    # FUNDDEPOSIT/FUNDRELEASE/FUNDLOSS/FUNDCANCEL 作用域自定义字段值。
+    # FUNDDEPOSIT/FUNDRELEASE/FUNDLOSS 作用域自定义字段值。
     form_extra: Mapped[dict | None] = mapped_column(JSON, nullable=True)
 
 

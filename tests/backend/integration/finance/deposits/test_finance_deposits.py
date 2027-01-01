@@ -985,10 +985,10 @@ class TestDepositLedgerType:
         invest = finance_pool(seeded_db, "pool_01")
         deposit = create_deposit(seeded_db, counterparty_id=deposit_counterparty(seeded_db),
                                  pool_id=invest.id, amount=Decimal("1000"), paid_on=TODAY, actor="pytest")
-        before = pool_balance(seeded_db, invest.id)["cash_balance"]
+        before = pool_balance(seeded_db, invest.id)["available"]
         with pytest.raises(Validation):
             cancel_deposit(seeded_db, deposit.id, cancelled_on=TODAY, reason="登记有误", actor="pytest")
-        assert pool_balance(seeded_db, invest.id)["cash_balance"] == before
+        assert pool_balance(seeded_db, invest.id)["available"] == before
         assert not self._flows(seeded_db, deposit.id, "DEPOSIT_CANCEL")
 
     def test_cancel_blocks_further_return_and_loss(self, seeded_db):
@@ -1000,12 +1000,12 @@ class TestDepositLedgerType:
         deposit.status = "CANCELLED"
         deposit.returned_amount = deposit.paid_amount
         seeded_db.flush()
-        before_balance = pool_balance(seeded_db, invest.id)["cash_balance"]
+        before_balance = pool_balance(seeded_db, invest.id)["available"]
         with pytest.raises(Validation, match="未结清"):
             return_deposit(
                 seeded_db, deposit.id, amount=Decimal("1000"), released_on=TODAY, actor="pytest"
             )
-        assert pool_balance(seeded_db, invest.id)["cash_balance"] == before_balance
+        assert pool_balance(seeded_db, invest.id)["available"] == before_balance
         assert len(self._flows(seeded_db, deposit.id, "DEPOSIT_RELEASE")) == 0
         with pytest.raises(Validation, match="未结清"):
             lose_deposit(
@@ -1264,7 +1264,7 @@ def test_deposit_receipts_and_duplicate_prompt_recheck_order_owner(seeded_db, se
     from app.core.security import CurrentUser
     from app.settings.auth.session import get_current_user
 
-    order = create_order(seeded_db, order_type="HS", trade_date=TODAY, actor="pytest", owner_id=1)
+    order = create_order(seeded_db, order_type="HS", trade_date=TODAY, actor="pytest", form_extra={"business_responsible_ids": [1]})
     user = CurrentUser.build(id=1, username="finance", roles=["FINANCE"], owner_scope="SELF", pool_ids=frozenset({1}))
     seeded_client.app.dependency_overrides[get_current_user] = lambda: user
     payload = {"source_order_id": order.id, "pool_id": 1, "amount": "10", "paid_on": TODAY.isoformat(),
@@ -1273,7 +1273,7 @@ def test_deposit_receipts_and_duplicate_prompt_recheck_order_owner(seeded_db, se
     url = "/api/deposits"
     posted = seeded_client.post(url, headers=key, json=payload)
     assert posted.status_code == 201, posted.text
-    order.owner_id = 2
+    order.form_extra = {**(order.form_extra or {}), "business_responsible_ids": [2]}
     seeded_db.flush()
     for path, headers in [(url + "/confirmation", key), (url, key), (url, {"Idempotency-Key": uuid4().hex})]:
         response = seeded_client.post(path, headers=headers, json=payload)

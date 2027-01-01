@@ -14,7 +14,7 @@ from app.domain.trade_models.order import Order
 from app.domain.users import User
 from app.domain.parties import Customer, CustomerLead
 from app.shared.operation_operators import list_operation_operators_bulk
-from app.shared.scope import owner_scope_filter
+from app.shared.scope import order_scope_filter
 from app.shared.user_identity import actor_display_names
 
 
@@ -33,7 +33,7 @@ def _visible_orders(db: Session, items: Sequence[CustomerLead], user: CurrentUse
     if not order_ids or user is None or not user.has_any((PERM_ORDER_READ, PERM_LEAD_CONVERT)):
         return {}
     stmt = select(Order.id, Order.order_no, Order.status == OrderStatus.CANCELLED.value).where(Order.id.in_(order_ids))
-    scope = owner_scope_filter(Order.owner_id, user, db)
+    scope = order_scope_filter(user, db)
     if scope is not None:
         stmt = stmt.where(scope)
     return {key: (number, cancelled) for key, number, cancelled in db.execute(stmt)}

@@ -19,7 +19,7 @@ def test_batch_update_reuses_locked_orders_and_resolved_operators(seeded_db):
     from app.core.security import CurrentUser
     from app.domain.users import User
 
-    orders = [create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest") for _ in range(3)]
+    orders = [create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest") for _ in range(3)]
     seeded_db.commit()
     admin = seeded_db.scalar(select(User).where(User.username == "admin"))
     user = CurrentUser.build(id=admin.id, username="admin", roles=["ADMIN"], owner_scope="ALL")
@@ -47,7 +47,7 @@ def test_batch_update_reuses_locked_orders_and_resolved_operators(seeded_db):
 
 
 def test_new_import_requires_current_owner_access_after_preview(seeded_db):
-    """导入人预检后失去订单查看权限，复检和写入均拒绝新增，不能将操作人当作负责人。"""
+    """入库操作人预检后失去订单查看权限，复检和写入均拒绝新增。"""
     from sqlalchemy import select
     from app.business.orders.importing.execute import execute_order_import
     from app.business.orders.importing.preview.orders import preview_order_import
@@ -57,7 +57,7 @@ def test_new_import_requires_current_owner_access_after_preview(seeded_db):
     from app.domain.users import CustomRole, User
 
     user = CurrentUser.build(id=2, username="seeduser2", roles=["OPERATOR"])
-    tables = parse_order_import("订单.csv", "订单号,业务类型,入库操作人\nDG0952,代挂,admin\n".encode())
+    tables = parse_order_import("订单.csv", "订单号,业务类型,入库操作人\nDG0952,代挂,seeduser2\n".encode())
     def preview():
         return preview_order_import(seeded_db, tables, existing="skip", sections=set(), user=user)["rows"][0]
 
@@ -67,7 +67,7 @@ def test_new_import_requires_current_owner_access_after_preview(seeded_db):
     seeded_db.get(User, 2).role = role.code
     seeded_db.flush()
     row = preview()
-    assert row["action"] == "error" and "订单负责人" in str(row["errors"])
+    assert row["action"] == "error" and "入库操作人" in str(row["errors"])
     with pytest.raises(Validation, match="预检未通过"):
         execute_order_import(seeded_db, tables, existing="skip", sections=set(), user=user)
     assert seeded_db.scalar(select(Order.id).where(Order.order_no == "DG0952")) is None
@@ -124,7 +124,7 @@ def test_import_without_inventory_entry_uses_order_creation_date(seeded_client, 
 
     content = (
         "库存编号,订单号,业务类型,入库操作人,入库时间,回收价,提号价\n"
-        "KU_00952,DG0952,代挂,admin,,,\n"
+        "KU_00952,DG0952,代挂,seeduser2,,,\n"
     ).encode()
     files = {"file": ("订单.csv", content, "text/csv")}
     preview = seeded_client.post("/api/order-imports/preview", headers=headers, data={"existing": "skip"}, files=files)
@@ -165,11 +165,11 @@ def test_import_rejects_time_suffix_in_custom_date(seeded_client, seeded_db, hea
     workbook = Workbook()
     sheet = workbook.active
     sheet.title = "主订单信息"
-    sheet.append(["订单号", "业务类型", "交接日期"])
-    sheet.append(["DG0951", "代挂", date(2026, 10, 17)])
-    sheet.append(["DG0952", "代挂", datetime(2026, 10, 17, 12, 30)])
-    sheet.append(["DG0953", "代挂", datetime(2026, 10, 17, 0, 0)])
-    sheet.append(["DG0954", "代挂", datetime(2026, 10, 17, 12, 30)])
+    sheet.append(["订单号", "业务类型", "交接日期", "入库操作人"])
+    sheet.append(["DG0951", "代挂", date(2026, 10, 17), "admin"])
+    sheet.append(["DG0952", "代挂", datetime(2026, 10, 17, 12, 30), "admin"])
+    sheet.append(["DG0953", "代挂", datetime(2026, 10, 17, 0, 0), "admin"])
+    sheet.append(["DG0954", "代挂", datetime(2026, 10, 17, 12, 30), "admin"])
     sheet["C5"].number_format = "yyyy-mm-dd"
     output = BytesIO()
     workbook.save(output)
@@ -202,7 +202,7 @@ def test_imports_and_updates_configured_order_columns_with_typed_values(seeded_c
     seeded_db.commit()
 
     def submit(choice, note, level):
-        content = f"订单号,入库时间,业务类型,游戏账号/产品,备注级别,优先等级,账号标签\nDG0950,2026-10-17,代挂,历史账号,{note},{level},账号历史标签\n".encode()
+        content = f"订单号,入库时间,业务类型,入库操作人,游戏账号/产品,备注级别,优先等级,账号标签\nDG0950,2026-10-17,代挂,admin,历史账号,{note},{level},账号历史标签\n".encode()
         return seeded_client.post("/api/order-imports/execute", headers=headers, data={"existing": choice},
                                   files={"file": ("订单.csv", content, "text/csv")})
 
@@ -254,7 +254,7 @@ def test_ledger_custom_account_field_uses_current_inventory_value(seeded_client,
     seeded_db.add(ListCustomColumn(scope="LEDGER", column_key="extra:account_tag", source_key="account_tag",
                                   label="账号标签", field_type="TEXT"))
     seeded_db.flush()
-    order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest",
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest",
                          account_snapshot={"game_account": "库存自定义字段", "extra_values": {"account_tag": "旧标签"}})
     account = seeded_db.get(Account, order.account_id)
     account.form_extra = {"account_tag": "库存当前标签"}
@@ -540,7 +540,7 @@ def test_inventory_import_rejects_changed_action_after_lock(seeded_client, seede
     from app.business.orders.importing import execute
     from app.business.orders.importing.inventory import create_order_inventory
 
-    order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest", imported_order_no="DG9999", bind_inventory=False)
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest", imported_order_no="DG9999", bind_inventory=False)
     seeded_db.commit()
     original_preview = execute.preview_order_import
     calls = 0
@@ -662,7 +662,7 @@ def test_existing_order_import_checks_current_account_instead_of_old_snapshot(se
     from app.settings.field_definitions.games.game_types import create_game_type
 
     game = create_game_type(seeded_db, name="历史游戏", actor="pytest")
-    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 17), actor="pytest",
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=date(2026, 10, 17), actor="pytest",
                          account_snapshot={"game_account": "快照账号", "game_type": game.value})
     seeded_db.get(Account, order.account_id).game_type = None
     seeded_db.commit()
@@ -685,8 +685,8 @@ def test_new_order_import_resolves_game_and_channel_labels_to_codes(seeded_clien
     from app.settings.field_definitions.games.game_types import create_game_type
 
     game = create_game_type(seeded_db, name="导入游戏", channel_regions=[{"label": "安卓一区"}], actor="pytest")
-    content = ("订单号,入库时间,业务类型,游戏账号/产品,游戏/产品类型,渠道 / 区服\n"
-               "DG0955,2026-10-17,代挂,导入账号,导入游戏,安卓一区\n").encode()
+    content = ("订单号,入库时间,业务类型,入库操作人,游戏账号/产品,游戏/产品类型,渠道 / 区服\n"
+               "DG0955,2026-10-17,代挂,admin,导入账号,导入游戏,安卓一区\n").encode()
     result = seeded_client.post("/api/order-imports/execute", headers=headers,
                                 data={"existing": "skip", "sections": "details"},
                                 files={"file": ("订单.csv", content, "text/csv")})
@@ -707,8 +707,8 @@ def test_execute_creates_unbound_orders_reserves_numbers_and_is_idempotent_on_sk
     from app.settings.field_definitions.games.game_types import create_game_type
 
     game = create_game_type(seeded_db, name="手游", actor="pytest")
-    content = ("订单号,入库时间,业务类型,游戏账号/产品,游戏/产品类型,订单备注\n"
-               "HS0998,2026-10-17,回收,导入账号,手游,历史备注\n").encode()
+    content = ("订单号,入库时间,业务类型,入库操作人,游戏账号/产品,游戏/产品类型,订单备注\n"
+               "HS0998,2026-10-17,回收,admin,导入账号,手游,历史备注\n").encode()
     def submit(choice):
         return seeded_client.post("/api/order-imports/execute", headers=headers,
                                   data={"existing": choice}, files={"file": ("订单.csv", content, "text/csv")})
@@ -724,7 +724,7 @@ def test_execute_creates_unbound_orders_reserves_numbers_and_is_idempotent_on_sk
     repeated = submit("skip")
     assert repeated.status_code == 200, repeated.text
     assert repeated.json()["created"] == 0 and repeated.json()["skipped"] == 1
-    next_order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 18), actor="pytest")
+    next_order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=date(2026, 10, 18), actor="pytest")
     assert next_order.order_no == "HS0999"
 
 
@@ -772,7 +772,7 @@ def test_execute_updates_only_supplied_fields_and_rolls_back_whole_invalid_file(
     from app.business.orders.creation.create import create_order
     from app.domain.trade_models.order import Order
 
-    existing = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 1), actor="pytest", note="旧备注")
+    existing = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="DG", trade_date=date(2026, 10, 1), actor="pytest", note="旧备注")
     seeded_db.commit()
     content = f"订单号,业务类型,订单备注\n{existing.order_no},代挂,新备注\n".encode()
     updated = seeded_client.post("/api/order-imports/execute", headers=headers, data={"existing": "update"},
@@ -790,7 +790,7 @@ def test_execute_updates_only_supplied_fields_and_rolls_back_whole_invalid_file(
 def test_order_creation_keeps_account_description_on_inventory_and_enforces_scope(seeded_client, seeded_db, headers):
     from app.domain.trade_models.account import Account
 
-    payload = {"order_type": "DG", "trade_date": "2026-10-17",
+    payload = {"form_extra": {"business_responsible_ids": [1]}, "order_type": "DG", "trade_date": "2026-10-17",
                "account_snapshot": {"game_account": "普通建单-描述", "account_description": "代挂介绍"}}
     created = seeded_client.post("/api/orders", headers={**headers, "Idempotency-Key": uuid4().hex}, json=payload)
     assert created.status_code == 201, created.text
@@ -809,7 +809,7 @@ def test_unbound_historical_sale_cancellation_retains_order_lifecycle(seeded_cli
     from app.business.orders.creation.create import create_order
     from app.business.orders.event_processing.events import post_event
     from app.domain.trade_models.order import Order, OrderEvent
-    original = create_order(seeded_db, order_type=order_type, trade_date=date(2026, 10, 17), actor="pytest",
+    original = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type=order_type, trade_date=date(2026, 10, 17), actor="pytest",
                             account_snapshot={"game_account": f"cancel-{order_type}-{resell}"})
     post_event(seeded_db, original.id, pool_id=1, event_type="BUY", amount="30" if order_type != "HS" or resell else "0",
                occurred_on=date(2026, 10, 17), actor="pytest")
@@ -834,8 +834,8 @@ def test_unbound_historical_sale_cancellation_retains_order_lifecycle(seeded_cli
     target = f"{order_type}0984"
     book = Workbook()
     book.active.title = "主订单信息"
-    book.active.append(["订单号", "入库时间", "业务类型", "游戏账号/产品"])
-    book.active.append([target, "2026-10-17", order_type, "未绑定历史账号"])
+    book.active.append(["订单号", "入库时间", "业务类型", "游戏账号/产品", "入库操作人"])
+    book.active.append([target, "2026-10-17", order_type, "未绑定历史账号", "admin"])
     events = book.create_sheet("操作明细")
     for cells in source["操作明细"].values:
         events.append([cell.replace(original.order_no, target) if isinstance(cell, str) else cell for cell in cells])

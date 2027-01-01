@@ -101,7 +101,7 @@ def _order_with_buy(seeded_db) -> int:
     )
     order = create_order(
         seeded_db,
-        order_type="HS",
+        form_extra={"business_responsible_ids": [1]}, order_type="HS",
         trade_date=TODAY,
         actor="pytest",
         account_id=account.id,

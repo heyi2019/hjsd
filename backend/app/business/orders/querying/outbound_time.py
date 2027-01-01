@@ -32,7 +32,7 @@ def ledger_sale():
 
 def sold_outbound_time(sale_time):
     """已售出或分期订单仅在账号已离库时显示出库时间，兼容未关联账号的订单。"""
-    left_stock = Order.account_id.is_(None) | ((Account.status == "SOLD") & (Account.inventory_status == "OUT_OF_STOCK"))
+    left_stock = Order.account_id.is_(None) | (Account.status == "SOLD")
     return case((left_stock, sale_time))
 
 
@@ -42,7 +42,6 @@ def outbound_time_expression(*, sale_time=None):
     offsale = Order.form_extra["platform_unlisted_at"].as_string()
     valid_offsale = and_(
         Order.order_type == "DG", Order.status == "CANCELLED", Account.status == "VOID",
-        Account.inventory_type == "CONSIGNMENT", Account.inventory_status == "OUT_OF_STOCK",
         Order.form_extra["platform_unlist_scope"].as_string() == "SYSTEM",
         offsale.op("~")(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}([ T][0-9]{2}:[0-9]{2}(:[0-9]{2}(\.[0-9]+)?)?)?$"),
         func.pg_input_is_valid(offsale, "timestamp without time zone"),

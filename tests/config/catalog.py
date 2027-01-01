@@ -84,6 +84,7 @@ BACKEND_FILE_TO_FUNC: dict[str, str] = {
     "test_account_execution_contract.py": "B04",
     "test_api_contract.py": "SYS07",
     "test_document_contract.py": "SYS11",
+    "test_database_governance.py": "SYS11",
     "test_attachments_contract.py": "SYS08",
     "test_attachments_service.py": "SYS08",
     "test_attachments_ocr.py": "SYS08",
@@ -581,6 +582,21 @@ def backend_file_modules(fname: str) -> tuple[str, set[str]]:
     return primary, related
 
 
+def validate_backend_test_names(root: Path) -> None:
+    """文件名是后端功能映射的键，重名或未登记会让选测归属失真。"""
+    files = list((root / 'tests/backend').rglob('test_*.py'))
+    names: dict[str, Path] = {}
+    guards = {'test_db_channel.py', 'test_group_coverage.py',
+              'test_manifest_parity.py', 'test_promise_declaration.py'}
+    for path in files:
+        previous = names.setdefault(path.name, path)
+        if previous != path:
+            raise ValueError(f'后端测试文件名重复：{previous}、{path}')
+    for path in files:
+        if path.name not in BACKEND_FILE_TO_FUNC and path.name not in guards:
+            raise ValueError(f'后端测试缺少功能归属：{path}')
+
+
 def frontend_file_modules(relpath: str) -> tuple[str, set[str]]:
     func = frontend_func_for(relpath)
     primary = module_of_func(func)
@@ -613,6 +629,7 @@ class AssociationIndex:
         self.by_feature = defaultdict(set)
         self.by_name = defaultdict(set)
         root = Path(root)
+        validate_backend_test_names(root)
         tables = {'backend': BACKEND_FILE_TO_FUNC, 'frontend': FRONTEND_FILE_TO_FUNC, 'e2e': E2E_FILE_TO_FUNC}
         with (root / 'docs/testing/测试元数据台账.csv').open(encoding='utf-8-sig', newline='') as stream:
             for row in csv.DictReader(stream):

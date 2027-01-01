@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from app.core.security import CurrentUser
 from app.shared.reminder_config import inventory_age_limits, inventory_age_options_query
 from app.shared.orders.amount_scope import restricted_order_ids
-from app.shared.scope import owner_scope_filter, owner_scope_ids
+from app.shared.scope import order_scope_filter, owner_scope_ids
 from app.core.errors import Validation
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.order import Order
@@ -29,7 +29,7 @@ def _source_orders(
     if not account_ids:
         return {}
     stmt = select(Order).where(Order.account_id.in_(account_ids))
-    scope = owner_scope_filter(Order.owner_id, user, db)
+    scope = order_scope_filter(user, db)
     if scope is not None:
         stmt = stmt.where(scope)
     orders = list(db.scalars(stmt.order_by(Order.trade_date.desc(), Order.id.desc())).all())
@@ -57,13 +57,15 @@ def _account_output(
     age_limits: tuple[int, int] | None = None,
     include_images: bool = True,
 ) -> AccountOut:
-    """统一补齐库存来源订单；业务与类型以标准导入的账号字段为准。"""
+    """统一补齐库存来源订单；业务模式、货源类型和库存状态均由模型推导。"""
     if include_images:
         output = AccountOut.model_validate(account)
     else:
         image_fields = {"secondary_images", "wallet_realname_images", "account_images"}
         values = {column.key: getattr(account, column.key) for column in Account.__table__.columns
                   if column.key in AccountOut.model_fields and column.key not in image_fields}
+        values.update(inventory_status=account.inventory_status, inventory_type=account.inventory_type,
+                      business_mode=account.business_mode)
         output = AccountOut.model_validate(values)
     output._age_limits = age_limits
     output.extra_values = dict(account.form_extra or {})
@@ -93,7 +95,7 @@ def _account_outputs(
         visible_owner_ids = owner_scope_ids(db, user)
         source_orders = {}
         for order in loaded_orders:
-            if order.account_id not in account_ids or (visible_owner_ids is not None and order.owner_id not in visible_owner_ids):
+            if order.account_id not in account_ids or (visible_owner_ids is not None and visible_owner_ids.isdisjoint(order.business_operator_ids)):
                 continue
             if order.account_id in source_orders:
                 raise Validation("库存账号存在多个来源订单", details={"account_id": order.account_id})

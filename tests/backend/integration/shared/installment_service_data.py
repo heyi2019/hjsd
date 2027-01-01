@@ -38,7 +38,7 @@ def _order(seeded_db, *, order_type="TH", account_id=None, owner_id=None, trade_
         trade_date=trade_date,
         actor="pytest",
         account_id=account_id,
-        owner_id=owner_id,
+        form_extra={"business_responsible_ids": [owner_id or 1]},
     )
 
 def _buy(seeded_db, order_id: int, amount="800"):

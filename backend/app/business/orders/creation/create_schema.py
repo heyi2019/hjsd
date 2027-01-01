@@ -40,7 +40,6 @@ class OrderCreate(BaseModel):
     confirm_repurchase: bool = Field(
         default=False, strict=True, description="确认复购回流：仅对已售出的历史同账号生效"
     )
-    owner_id: DatabaseId | None = None
     note: str | None = None
     # 建单表单自定义字段值（由 OrderFormField 配置驱动），独立存储于订单 form_extra。
     form_extra: dict[str, object] | None = None

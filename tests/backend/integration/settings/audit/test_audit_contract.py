@@ -119,7 +119,7 @@ class TestAuditLogApi:
         from app.core.tokens import build_access_token
 
         from app.business.orders.creation.create import create_order
-        order = create_order(seeded_db, order_type="HS", trade_date=TODAY, actor="admin")
+        order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=TODAY, actor="admin")
         _audit(seeded_db, action=AuditAction.ORDER_CREATE, actor="visible-actor", entity_id=order.order_no)
         _audit(seeded_db, action=AuditAction.ORDER_CREATE, actor="payroll-only-actor", entity_id="2", entity_type="payroll_payment")
         finance = CurrentUser.build(id=3, username="finance", roles=["FINANCE"], owner_scope="ALL")
@@ -336,6 +336,7 @@ class TestAuditLogApi:
 
 
     def test_actions_include_historical_records_and_can_filter_original_case(self, seeded_client, seeded_db, headers):
+        _audit(seeded_db, action="IMPORT_MAP", actor="historical-auditor", entity_id="old-map")
         _audit(seeded_db, action="ROUTE_UPDATE", actor="historical-auditor", entity_id="old-route")
         _audit(seeded_db, action="legacy_custom_action", actor="historical-auditor", entity_id="old-custom")
         _audit(seeded_db, action="LEGACY_CUSTOM_ACTION", actor="historical-auditor", entity_id="upper-custom")
@@ -344,7 +345,9 @@ class TestAuditLogApi:
         assert actions.status_code == 200, actions.text
         assert AuditAction.PROFIT_ALLOCATION_SET.value in actions.json()["items"]
         assert AuditAction.ORDER_PROFIT_CHANGE.value in actions.json()["items"]
-        assert "ROUTE_UPDATE" not in actions.json()["items"]
+        assert {"ROUTE_UPDATE", "IMPORT_MAP"}.isdisjoint(actions.json()["items"])
+        mapped = seeded_client.get("/api/audit-logs", headers=headers, params={"action": "IMPORT_MAP"})
+        assert any(row["entity_id"] == "old-map" for row in mapped.json()["items"])
         assert "CASHFLOW_REVERSE" not in actions.json()["items"]
         old = seeded_client.get("/api/audit-logs", headers=headers, params={"action": "ROUTE_UPDATE"})
         assert any(row["entity_id"] == "old-route" for row in old.json()["items"])

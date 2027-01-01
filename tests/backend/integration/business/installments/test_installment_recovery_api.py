@@ -72,7 +72,7 @@ class TestInstallmentsApi:
         from app.core.security import CurrentUser, DEV_USERS
         admin = DEV_USERS["admin"]
         seeded_db.refresh(order)
-        order.owner_id = None
+        order.form_extra = {**(order.form_extra or {}), "business_responsible_ids": []}
         seeded_db.flush()
         revoked = CurrentUser(id=admin.id, username=admin.username, roles=(), permissions=admin.permissions, owner_scope="SELF")
         with pytest.raises(NotFound):

@@ -26,7 +26,7 @@ from app.core.database import get_db
 def test_order_detail_shows_cancellation_refund_by_actual_direction(seeded_client, seeded_db, headers, source, expected_type, expected_direction):
     day = date(2026, 10, 1)
     account = create_account(seeded_db, game_account=f"refund-display-{source}", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
-    order = create_order(seeded_db, order_type="HS", trade_date=day, actor="pytest", account_id=account.id)
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=day, actor="pytest", account_id=account.id)
     buy, _ = post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount=Decimal("100"), occurred_on=day, actor="pytest")
     original = buy
     if source == "SELL":
@@ -40,6 +40,7 @@ def test_order_detail_shows_cancellation_refund_by_actual_direction(seeded_clien
     seeded_db.commit()
     response = seeded_client.get(f"/api/orders/{order.id}/execution-detail", headers=headers)
     assert response.status_code == 200, response.text
+    assert "order_notes" not in response.json()["detail_view"]
     rows = response.json()["detail_view"]["finance_rows"]
     for flow_no in (refund.flow_no, manual.flow_no):
         row = next(row for row in rows if row["flow_no"] == flow_no)
@@ -60,7 +61,7 @@ def _cashflow_original(flow, *fields):
 
 def test_edit_event_operator_updates_linked_cashflow_operators(seeded_client, seeded_db, headers):
     account = create_account(seeded_db, game_account="sale-operator-flow-sync", business_mode="DISTRIBUTION", inventory_type="PICKUP", actor="pytest")
-    order = create_order(seeded_db, order_type="TH", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="TH", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
     post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount=Decimal("100"), occurred_on=date(2026, 10, 1), actor="pytest")
     post_event(seeded_db, order.id, pool_id=1, event_type="SELL", amount=Decimal("200"), occurred_on=date(2026, 10, 1), actor="pytest")
     seeded_db.commit()
@@ -88,7 +89,7 @@ def test_edit_event_operator_updates_linked_cashflow_operators(seeded_client, se
 
 def test_cashflow_edit_rejects_legacy_operator_and_preserves_creator(seeded_client, seeded_db, headers):
     account = create_account(seeded_db, game_account="legacy-flow-operator", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
-    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
     _event, flow = post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount=Decimal("100"), occurred_on=date(2026, 10, 1), actor="pytest")
     seeded_db.commit()
     response = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={
@@ -101,7 +102,7 @@ def test_cashflow_edit_rejects_legacy_operator_and_preserves_creator(seeded_clie
 
 def test_cashflow_edit_requires_original_values(seeded_client, seeded_db, headers):
     account = create_account(seeded_db, game_account="cashflow-requires-original", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
-    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
     _event, flow = post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount=Decimal("100"), occurred_on=date(2026, 10, 1), actor="pytest")
     seeded_db.commit()
     response = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={
@@ -120,7 +121,7 @@ def test_order_detail_edit_updates_cashflow_and_operators(seeded_client, seeded_
     seeded_db.get(User, 1).display_name = "三三"
     seeded_db.get(User, 2).display_name = "小轩"
     account = create_account(seeded_db, game_account="cashflow-amount-pool-edit", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
-    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
     post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount=Decimal("100"), occurred_on=date(2026, 10, 1), actor="pytest")
     seeded_db.commit()
     flow = seeded_db.scalar(select(Cashflow).where(Cashflow.order_id == order.id))
@@ -177,7 +178,7 @@ def test_consignment_sale_pool_edit_is_used_by_later_refund(seeded_client, seede
     from app.operations.reports.profit import order_profit_detail
 
     day = date(2026, 10, 1)
-    order = create_order(seeded_db, order_type="DG", trade_date=day, actor="pytest",
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="DG", trade_date=day, actor="pytest",
                          account_snapshot={"game_account": "consignment-sale-pool-edit"})
     sale, flow = post_event(seeded_db, order.id, pool_id=1, event_type="SELL", amount="1000", occurred_on=day, actor="pytest")
     target = seeded_db.scalar(select(Pool).where(Pool.id != flow.pool_id, Pool.status == "ACTIVE").order_by(Pool.id))
@@ -217,7 +218,7 @@ def test_consignment_sale_pool_edit_rejects_ambiguous_cashflow_links(seeded_clie
     from app.finance.cashflow.writes.create import create_cashflow
 
     day = date(2026, 10, 1)
-    order = create_order(seeded_db, order_type="DG", trade_date=day, actor="pytest",
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="DG", trade_date=day, actor="pytest",
                          account_snapshot={"game_account": f"consignment-pool-{case}"})
     sale, flow = post_event(seeded_db, order.id, pool_id=1, event_type="SELL", amount="1000", occurred_on=day, actor="pytest")
     target = seeded_db.scalar(select(Pool).where(Pool.id != flow.pool_id, Pool.status == "ACTIVE").order_by(Pool.id))
@@ -246,7 +247,7 @@ def test_consignment_offsale_rejects_moving_only_one_refunded_transaction_pool(s
     from app.operations.reports.profit import order_profit_detail
 
     day = date(2026, 10, 1)
-    order = create_order(seeded_db, order_type="DG", trade_date=day, actor="pytest",
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="DG", trade_date=day, actor="pytest",
                          account_snapshot={"game_account": f"consignment-refund-pool-{kind}"})
     sale, sale_flow = post_event(seeded_db, order.id, pool_id=1, event_type="SELL", amount="1000", occurred_on=day, actor="pytest")
     target = seeded_db.scalar(select(Pool).where(Pool.id != sale_flow.pool_id, Pool.status == "ACTIVE").order_by(Pool.id))
@@ -280,7 +281,7 @@ def test_consignment_refund_cashflow_can_be_corrected_back_to_original_pool(seed
     from app.operations.reports.profit import order_profit_detail
 
     day = date(2026, 10, 1)
-    order = create_order(seeded_db, order_type="DG", trade_date=day, actor="pytest",
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="DG", trade_date=day, actor="pytest",
                          account_snapshot={"game_account": "consignment-refund-pool-repair"})
     sale, sale_flow = post_event(seeded_db, order.id, pool_id=1, event_type="SELL", amount="1000", occurred_on=day, actor="pytest")
     other = seeded_db.scalar(select(Pool).where(Pool.id != sale_flow.pool_id, Pool.status == "ACTIVE").order_by(Pool.id))
@@ -314,7 +315,7 @@ def test_consignment_refund_rejects_inconsistent_original_account(seeded_client,
     from uuid import uuid4
 
     day = date(2026, 10, 1)
-    order = create_order(seeded_db, order_type="DG", trade_date=day, actor="pytest",
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="DG", trade_date=day, actor="pytest",
                          account_snapshot={"game_account": f"consignment-inconsistent-{action}"})
     sale, sale_flow = post_event(seeded_db, order.id, pool_id=1, event_type="SELL", amount="1000", occurred_on=day, actor="pytest")
     other = seeded_db.scalar(select(Pool).where(Pool.id != sale.pool_id, Pool.status == "ACTIVE").order_by(Pool.id))
@@ -359,7 +360,7 @@ def test_order_detail_rejects_editing_protected_rebate_amount(seeded_client, see
 
     day = date(2026, 10, 1)
     account = create_account(seeded_db, game_account="edit-reversed-rebate", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
-    order = create_order(seeded_db, order_type="HS", trade_date=day, actor="pytest", account_id=account.id)
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=day, actor="pytest", account_id=account.id)
     rebate = create_rebate(seeded_db, pool_id=1, source_order_id=order.id, rebate_type="BUY", amount="100", collected_on=day, actor="pytest")
     action = seeded_db.scalar(select(OrderEvent).where(OrderEvent.source_type == "REBATE", OrderEvent.source_id == rebate.rebate_no))
     flow = seeded_db.scalar(select(Cashflow).where(Cashflow.source_type == "ORDER_EVENT", Cashflow.source_id == action.event_no))
@@ -395,7 +396,7 @@ def test_order_detail_rebate_amount_edit_synchronizes_all_records(seeded_client,
 
     day = date(2026, 10, 1)
     account = create_account(seeded_db, game_account=f"edit-rebate-amount-{entry}", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
-    order = create_order(seeded_db, order_type="HS", trade_date=day, actor="pytest", account_id=account.id)
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=day, actor="pytest", account_id=account.id)
     rebate = create_rebate(seeded_db, pool_id=1, source_order_id=order.id, rebate_type="BUY", amount="100", collected_on=day, actor="pytest")
     event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.source_type == "REBATE", OrderEvent.source_id == rebate.rebate_no))
     flow = seeded_db.scalar(select(Cashflow).where(Cashflow.source_type == "ORDER_EVENT", Cashflow.source_id == event.event_no))
@@ -426,7 +427,7 @@ def test_order_detail_rebate_amount_edit_rejects_invalid_or_conflicting_changes(
 
     day = date(2026, 10, 1)
     account = create_account(seeded_db, game_account=f"edit-rebate-guard-{scenario}", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
-    order = create_order(seeded_db, order_type="HS", trade_date=day, actor="pytest", account_id=account.id)
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=day, actor="pytest", account_id=account.id)
     rebate = create_rebate(seeded_db, pool_id=1, source_order_id=order.id, rebate_type="BUY", amount="100", collected_on=day, actor="pytest")
     event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.source_type == "REBATE", OrderEvent.source_id == rebate.rebate_no))
     flow = seeded_db.scalar(select(Cashflow).where(Cashflow.source_type == "ORDER_EVENT", Cashflow.source_id == event.event_no))
@@ -447,7 +448,7 @@ def test_order_detail_cashflow_amount_can_change_without_rewriting_reconciliatio
 
     day = date(2026, 10, 1)
     account = create_account(seeded_db, game_account="edit-reconciled-flow", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
-    order = create_order(seeded_db, order_type="HS", trade_date=day, actor="pytest", account_id=account.id)
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=day, actor="pytest", account_id=account.id)
     action, _ = post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount="100", occurred_on=day, actor="pytest")
     flow = seeded_db.scalar(select(Cashflow).where(Cashflow.source_type == "ORDER_EVENT", Cashflow.source_id == action.event_no))
     recon = create_reconciliation(seeded_db, pool_id=flow.pool_id, reconciled_on=day,
@@ -471,7 +472,7 @@ def test_order_detail_manual_cashflow_edit_keeps_reconciliation_snapshot(seeded_
 
     day = date(2026, 10, 1)
     account = create_account(seeded_db, game_account=f"edit-manual-flow-{reconciled}", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
-    order = create_order(seeded_db, order_type="HS", trade_date=day, actor="pytest", account_id=account.id)
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=day, actor="pytest", account_id=account.id)
     pool = seeded_db.scalar(select(Pool).where(Pool.code == "pool_01"))
     flow = create_cashflow(seeded_db, pool_id=pool.id, occurred_on=day, direction="IN", category="OTHER", amount="100", order_id=order.id, actor="pytest")
     recon = None
@@ -498,7 +499,7 @@ def test_order_detail_rebate_date_edit_syncs_all_records(seeded_client, seeded_d
 
     day = date(2026, 10, 1)
     account = create_account(seeded_db, game_account=f"edit-rebate-date-{entry}", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
-    order = create_order(seeded_db, order_type="HS", trade_date=day, actor="pytest", account_id=account.id)
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=day, actor="pytest", account_id=account.id)
     rebate = create_rebate(seeded_db, pool_id=1, source_order_id=order.id, rebate_type="BUY", amount="100", collected_on=day, actor="pytest")
     action = seeded_db.scalar(select(OrderEvent).where(OrderEvent.source_type == "REBATE", OrderEvent.source_id == rebate.rebate_no))
     flow = seeded_db.scalar(select(Cashflow).where(Cashflow.source_type == "ORDER_EVENT", Cashflow.source_id == action.event_no))
@@ -521,7 +522,7 @@ def test_order_detail_rebate_note_and_operators_sync_all_records(seeded_client, 
     from app.domain.trade_models.deposit_rebate import RebateRecord
     day = date(2026, 10, 1)
     account = create_account(seeded_db, game_account=f"edit-rebate-operator-{entry}", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
-    order = create_order(seeded_db, order_type="HS", trade_date=day, actor="pytest", account_id=account.id)
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=day, actor="pytest", account_id=account.id)
     rebate = create_rebate(seeded_db, pool_id=1, source_order_id=order.id, rebate_type="BUY", amount="100", collected_on=day, actor="pytest")
     event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.source_type == "REBATE", OrderEvent.source_id == rebate.rebate_no))
     flow = seeded_db.scalar(select(Cashflow).where(Cashflow.source_type == "ORDER_EVENT", Cashflow.source_id == event.event_no))
@@ -547,7 +548,7 @@ def test_order_detail_rebate_note_and_operators_sync_all_records(seeded_client, 
 def test_order_detail_rebate_cashflow_with_missing_link_cannot_be_edited(seeded_client, seeded_db, headers):
     from app.finance.rebates.rebate_create import create_rebate
     account = create_account(seeded_db, game_account="rebate-broken-flow-edit", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
-    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
     rebate = create_rebate(seeded_db, pool_id=1, source_order_id=order.id, rebate_type="BUY", amount="100", collected_on=date(2026, 10, 1), actor="pytest")
     event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.source_id == rebate.rebate_no, OrderEvent.source_type == "REBATE"))
     flow = seeded_db.scalar(select(Cashflow).where(Cashflow.source_id == event.event_no, Cashflow.source_type == "ORDER_EVENT"))
@@ -559,7 +560,7 @@ def test_order_detail_rebate_cashflow_with_missing_link_cannot_be_edited(seeded_
 
 def test_batch_cashflow_edits_reuse_locked_order(seeded_client, seeded_db, headers):
     account = create_account(seeded_db, game_account="cashflow-batch-query", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
-    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
     buy, _ = post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount=Decimal("100"), occurred_on=date(2026, 10, 1), actor="pytest")
     sell, _ = post_event(seeded_db, order.id, pool_id=1, event_type="SELL", amount=Decimal("200"), occurred_on=date(2026, 10, 1), actor="pytest")
     flows = [seeded_db.scalar(select(Cashflow).where(Cashflow.source_id == event.event_no, Cashflow.source_type == "ORDER_EVENT")) for event in (buy, sell)]
@@ -587,7 +588,7 @@ def test_batch_cashflow_edits_reuse_locked_order(seeded_client, seeded_db, heade
 
 def test_cashflow_edit_rejects_missing_order_link(seeded_client, seeded_db, headers):
     account = create_account(seeded_db, game_account="cashflow-missing-order", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
-    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
     event, _ = post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount=Decimal("100"), occurred_on=date(2026, 10, 1), actor="pytest")
     flow = seeded_db.scalar(select(Cashflow).where(Cashflow.source_type == "ORDER_EVENT", Cashflow.source_id == event.event_no))
     flow.order_id = None
@@ -607,7 +608,7 @@ def test_event_cashflow_order_link_migration_backfills_and_rejects_orphans(seede
     migration = module_from_spec(spec)
     spec.loader.exec_module(migration)
     account = create_account(seeded_db, game_account="cashflow-migration", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
-    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
     event, _ = post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount=Decimal("100"), occurred_on=date(2026, 10, 1), actor="pytest")
     flow = seeded_db.scalar(select(Cashflow).where(Cashflow.source_type == "ORDER_EVENT", Cashflow.source_id == event.event_no))
     flow.order_id = None
@@ -616,7 +617,7 @@ def test_event_cashflow_order_link_migration_backfills_and_rejects_orphans(seede
     seeded_db.refresh(flow)
     assert flow.order_id == order.id
     other_account = create_account(seeded_db, game_account="cashflow-migration-orphan", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
-    other_order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=other_account.id)
+    other_order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=other_account.id)
     other_event, _ = post_event(seeded_db, other_order.id, pool_id=1, event_type="BUY", amount=Decimal("200"), occurred_on=date(2026, 10, 1), actor="pytest")
     orphan = seeded_db.scalar(select(Cashflow).where(Cashflow.source_type == "ORDER_EVENT", Cashflow.source_id == other_event.event_no))
     flow.order_id = None
@@ -633,8 +634,8 @@ def test_event_cashflow_order_link_migration_backfills_and_rejects_orphans(seede
 def test_cashflow_batch_cross_order_rejects_and_rolls_back_prior_edit(seeded_client, seeded_db, headers):
     first = create_account(seeded_db, game_account="cashflow-batch-first", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
     other = create_account(seeded_db, game_account="cashflow-batch-other", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
-    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=first.id)
-    other_order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=other.id)
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=first.id)
+    other_order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=other.id)
     post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount=Decimal("100"), occurred_on=date(2026, 10, 1), actor="pytest")
     post_event(seeded_db, other_order.id, pool_id=1, event_type="BUY", amount=Decimal("200"), occurred_on=date(2026, 10, 1), actor="pytest")
     flows = [seeded_db.scalar(select(Cashflow).where(Cashflow.order_id == item.id)) for item in (order, other_order)]
@@ -669,7 +670,7 @@ def test_cashflow_edit_rejects_invisible_pool(seeded_client, seeded_db):
     from app.core.security import CurrentUser, PERM_ORDER_UPDATE
 
     account = create_account(seeded_db, game_account="cashflow-hidden-pool", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
-    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id, owner_id=1)
+    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id, form_extra={"business_responsible_ids": [1]})
     post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount=Decimal("100"), occurred_on=date(2026, 10, 1), actor="pytest")
     flow = seeded_db.scalar(select(Cashflow).where(Cashflow.order_id == order.id))
     seeded_db.commit()
@@ -686,7 +687,7 @@ def test_cashflow_edit_rejects_invisible_pool(seeded_client, seeded_db):
 
 def test_zero_amount_execution_can_change_operators_without_cashflow(seeded_client, seeded_db, headers):
     account = create_account(seeded_db, game_account="zero-event", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
-    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
     event = OrderEvent(order_id=order.id, event_no="ZERO-OP-001", event_type="DELIVER", amount=Decimal("0"), portion="GROSS", occurred_on=date(2026, 10, 1), is_posted=True, created_by="pytest", updated_by="pytest")
     seeded_db.add(event)
     seeded_db.commit()
@@ -698,7 +699,7 @@ def test_zero_amount_execution_can_change_operators_without_cashflow(seeded_clie
 
 def test_operator_edit_does_not_change_existing_cashflow_amount(seeded_client, seeded_db, headers):
     account = create_account(seeded_db, game_account="operator-flow", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
-    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
     post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount=Decimal("100"), occurred_on=date(2026, 10, 1), actor="pytest")
     event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.order_id == order.id))
     flow = seeded_db.scalar(select(Cashflow).where(
@@ -717,7 +718,7 @@ def test_reversed_rebate_event_rejects_note_edit(seeded_client, seeded_db, heade
 
     day = date(2026, 10, 1)
     account = create_account(seeded_db, game_account="reversed-rebate-note", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
-    order = create_order(seeded_db, order_type="HS", trade_date=day, actor="pytest", account_id=account.id)
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=day, actor="pytest", account_id=account.id)
     rebate = create_rebate(seeded_db, pool_id=1, source_order_id=order.id, rebate_type="BUY", amount="100", collected_on=day, actor="pytest")
     action = seeded_db.scalar(select(OrderEvent).where(OrderEvent.source_type == "REBATE", OrderEvent.source_id == rebate.rebate_no))
     flow = seeded_db.scalar(select(Cashflow).where(Cashflow.source_type == "ORDER_EVENT", Cashflow.source_id == action.event_no))
@@ -740,7 +741,7 @@ def test_rebate_event_validation_checks_reversal_once(seeded_db):
 
     day = date(2026, 10, 1)
     account = create_account(seeded_db, game_account="rebate-reversal-query", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
-    order = create_order(seeded_db, order_type="HS", trade_date=day, actor="pytest", account_id=account.id)
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=day, actor="pytest", account_id=account.id)
     rebate = create_rebate(seeded_db, pool_id=1, source_order_id=order.id, rebate_type="BUY", amount="100", collected_on=day, actor="pytest")
     action = seeded_db.scalar(select(OrderEvent).where(OrderEvent.source_type == "REBATE", OrderEvent.source_id == rebate.rebate_no))
     payload = ExecutionEditRequest(events=[{"id": action.id, "expected_amount": "100", "amount": "125"}])
@@ -763,7 +764,7 @@ def test_edit_buy_and_initial_cost_recalculates_balance_and_profit(seeded_client
 
     day = date(2026, 10, 1)
     account = create_account(seeded_db, game_account="edit-initial-fee", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
-    order = create_order(seeded_db, order_type="HS", trade_date=day, actor="pytest", account_id=account.id)
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=day, actor="pytest", account_id=account.id)
     buy, flow = post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount=Decimal("360"), occurred_on=day, actor="pytest")
     fee = Cashflow(flow_no="ZC00428", pool_id=flow.pool_id, order_id=order.id, occurred_on=day, category="OTHER",
                    accounting_attribute="SELF_DIRECT_COST", direction="OUT", amount=Decimal("15"),
@@ -771,7 +772,7 @@ def test_edit_buy_and_initial_cost_recalculates_balance_and_profit(seeded_client
     seeded_db.add(fee)
     account.cost_amount += fee.amount
     seeded_db.commit()
-    before = pool_balance(seeded_db, flow.pool_id)["cash_balance"]
+    before = pool_balance(seeded_db, flow.pool_id)["available"]
     url = f"/api/orders/{order.id}"
     rows = seeded_client.get(url + "/cashflow-details?scope=all&include_summary=true", headers=headers).json()["items"]
     assert [r["flow_no"] for r in rows if r["amount_only"]] == [fee.flow_no]
@@ -787,7 +788,7 @@ def test_edit_buy_and_initial_cost_recalculates_balance_and_profit(seeded_client
     assert buy.amount == flow.amount == Decimal("350")
     assert fee.amount == Decimal("18.50")
     assert account.cost_amount == Decimal("368.50")
-    assert pool_balance(seeded_db, flow.pool_id)["cash_balance"] == before + Decimal("6.50")
+    assert pool_balance(seeded_db, flow.pool_id)["available"] == before + Decimal("6.50")
     assert order_cashflow_profit(seeded_db, order.id) == Decimal("-368.50")
     changes["events"] = [{"id": buy.id, "expected_amount": "350", "amount": "340"}]
     assert seeded_client.patch(url + "/execution-edit", headers=headers, json=changes).status_code == 409
@@ -799,7 +800,7 @@ def test_edit_buy_and_initial_cost_recalculates_balance_and_profit(seeded_client
 def linked_order(seeded_client, seeded_db, monkeypatch):
     day = date(2026, 10, 1)
     account = create_account(seeded_db, game_account="linked-correction", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
-    order = create_order(seeded_db, order_type="HS", trade_date=day, actor="pytest", account_id=account.id)
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=day, actor="pytest", account_id=account.id)
     buy, _ = post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount=Decimal("100"), occurred_on=day, actor="pytest")
     monkeypatch.setattr("app.core.database.get_session_factory", lambda: lambda: seeded_db)
     monkeypatch.setattr(seeded_db, "close", lambda: None)
@@ -832,7 +833,7 @@ def test_correct_refund_syncs_inventory_profit_and_balance(linked_order, seeded_
     event, refund = post_event(seeded_db, order.id, event_type="CANCEL", amount=Decimal("20"), occurred_on=order.trade_date,
                                offset_event_id=original.id, pool_id=original.pool_id, actor="pytest", reason="退款")
     seeded_db.commit()
-    before = pool_balance(seeded_db, refund.pool_id)["cash_balance"]
+    before = pool_balance(seeded_db, refund.pool_id)["available"]
     from datetime import timedelta
     from uuid import uuid4
     invalid_day = original.occurred_on - timedelta(days=1)
@@ -858,7 +859,7 @@ def test_correct_refund_syncs_inventory_profit_and_balance(linked_order, seeded_
     assert account.cost_amount == (100 if source == "SELL" else 70)
     assert order.status == ("COMPLETED" if source == "SELL" else "ACTIVE")
     assert account.inventory_status == ("OUT_OF_STOCK" if source == "SELL" else "IN_STOCK")
-    assert pool_balance(seeded_db, refund.pool_id)["cash_balance"] == before + (-10 if source == "SELL" else 10)
+    assert pool_balance(seeded_db, refund.pool_id)["available"] == before + (-10 if source == "SELL" else 10)
     assert order_cashflow_profit(seeded_db, order.id) == (70 if source == "SELL" else -70)
     _correct_amounts(seeded_client, headers, order, [(refund, "201")], "累计退款")
     seeded_db.expire_all()
@@ -901,11 +902,11 @@ def test_correct_deposit_hold_and_release_with_loss(linked_order, seeded_db, see
     seeded_db.commit()
     hold, release = seeded_db.scalars(select(Cashflow).where(Cashflow.order_id == order.id,
         Cashflow.category.in_(("DEPOSIT_HOLD", "DEPOSIT_RELEASE"))).order_by(Cashflow.id)).all()
-    before = pool_balance(seeded_db, buy.pool_id)["cash_balance"]
+    before = pool_balance(seeded_db, buy.pool_id)["available"]
     _correct_amounts(seeded_client, headers, order, [(hold, "60"), (release, "50")])
     seeded_db.expire_all()
     assert (deposit.paid_amount, deposit.returned_amount, deposit.lost_amount, deposit.status) == (60, 50, 10, "LOST")
-    assert pool_balance(seeded_db, buy.pool_id)["cash_balance"] == before + 10
+    assert pool_balance(seeded_db, buy.pool_id)["available"] == before + 10
     assert order_cashflow_profit(seeded_db, order.id) == -110
     _correct_amounts(seeded_client, headers, order, [(hold, "50"), (release, "41")], "已退与已损失")
     seeded_db.expire_all()
@@ -935,7 +936,7 @@ def test_correct_installment_payment_period_settlement_and_refund(linked_order, 
     seeded_db.commit()
     payments = seeded_db.scalars(select(Cashflow).where(Cashflow.source_id == contract.inst_no,
         Cashflow.category == "INSTALLMENT_PAYMENT").order_by(Cashflow.id)).all()
-    before = pool_balance(seeded_db, buy.pool_id)["cash_balance"]
+    before = pool_balance(seeded_db, buy.pool_id)["available"]
     flow = payments[1]
     edited_day = date(2026, 10, 2)
     response = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={
@@ -952,7 +953,7 @@ def test_correct_installment_payment_period_settlement_and_refund(linked_order, 
     seeded_db.expire_all()
     assert (contract.paid_amount, contract.status, second.received_amount, second.status) == (200, "SETTLED", 100, "PAID")
     assert first.received_amount == 100
-    assert pool_balance(seeded_db, buy.pool_id)["cash_balance"] == before + 50
+    assert pool_balance(seeded_db, buy.pool_id)["available"] == before + 50
     assert order_cashflow_profit(seeded_db, order.id) == 100
     _correct_amounts(seeded_client, headers, order, [(payments[1], "71")], "本期可收")
     _correct_amounts(seeded_client, headers, order, [(payments[1], "40")])
@@ -968,7 +969,7 @@ def test_correct_installment_payment_period_settlement_and_refund(linked_order, 
     seeded_db.expire_all()
     assert contract.status == "CANCELLED" and account.inventory_status == "IN_STOCK"
     assert order_cashflow_profit(seeded_db, order.id) == -80
-    assert pool_balance(seeded_db, buy.pool_id)["cash_balance"] == before - 130
+    assert pool_balance(seeded_db, buy.pool_id)["available"] == before - 130
 
 
 def test_refund_corrections_check_combined_amount_and_preserve_finalized_return(linked_order, seeded_db, seeded_client, headers):
@@ -1014,7 +1015,7 @@ def test_installment_correction_without_receipt_link_rolls_back(linked_order, se
 
 def test_consignment_income_edit_preserves_sale_amount(seeded_db, seeded_client, headers):
     day = date(2026, 10, 1)
-    order = create_order(seeded_db, order_type="DG", trade_date=day, actor="pytest",
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="DG", trade_date=day, actor="pytest",
                          account_snapshot={"game_account": "dg-independent-income"})
     sale, flow = post_event(seeded_db, order.id, pool_id=1, event_type="SELL", amount="1000", occurred_on=day, actor="pytest")
     flow.amount = Decimal("100")

@@ -141,7 +141,6 @@ export interface OrderDetailView {
     sold_at?: string | null;
     removed_at?: string | null;
   };
-  order_notes: string;
   parties: Array<{ id: number; display_name: string; role: string; entity_type: string }>;
   extras: Array<{ key: string; label: string; value: string; section: string }>;
 }

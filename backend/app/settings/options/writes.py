@@ -54,7 +54,7 @@ def _audit_snapshot(row: OptionSet) -> dict:
 
 def _locked_option_set(db: Session, code: str) -> OptionSet:
     if code in RETIRED_OPTION_CODES:
-        raise Validation("资金账户用途类型已下线")
+        raise Validation("该字典已下线")
     if code in PRIVATE_CODES:
         raise Validation("该配置请通过专用入口维护")
     db.flush()
@@ -72,7 +72,7 @@ def create_option_set(
 ) -> schemas.OptionSetOut:
     _check_option_write(payload.code, user)
     if payload.code in RETIRED_OPTION_CODES:
-        raise Validation("资金账户用途类型已下线")
+        raise Validation("该字典已下线")
     if payload.code in PRIVATE_CODES or payload.code == BUSINESS_DICTIONARY_TEXT:
         raise Validation("该配置请通过专用入口维护")
     if payload.code == COMPANY_PROFIT_CODE:

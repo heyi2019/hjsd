@@ -44,7 +44,7 @@ def test_list_notifications_unread_only_filters(seeded_db, seeded_client):
     assert [n.id for n in unread] == [b.id, a.id]
     assert unread[0].read_at is None and unread[1].read_at is not None
     assert cursor is None
-    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 4), actor="pytest", owner_id=1)
+    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 4), actor="pytest", form_extra={"business_responsible_ids": [1]})
     profit = {"recipient_user_id": 1, "entity_type": "order", "entity_id": order.order_no}
     first = _make_unread(seeded_db, notification_type="PROFIT_PENDING", **profit)
     second = _make_unread(seeded_db, notification_type="PROFIT_ALLOCATED", **profit)
@@ -215,7 +215,7 @@ def test_personal_pins_paging_hidden_read_and_batch_delete(seeded_db, seeded_cli
     assert change("pin", first.id).status_code == 422
     assert seeded_client.get("/api/notifications/revision", headers=headers).json()["revision"]
 
-    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 4), actor="pytest", owner_id=1)
+    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 4), actor="pytest", form_extra={"business_responsible_ids": [1]})
     profit = _make_unread(seeded_db, recipient_user_id=1, notification_type=PROFIT_ALLOCATED,
                           entity_type="order", entity_id=order.order_no)
     assert change("read", profit.id).status_code == 200

@@ -14,7 +14,7 @@ from app.domain.enums import IN_STOCK_ORDER_TYPES
 from app.core.errors import Validation
 from app.domain.trade_models.form_config import OrderFormField
 from app.domain.trade_models.account import Account
-from app.settings.field_definitions.classification import BUSINESS_CLASSIFICATION
+from app.domain.order_classification import BUSINESS_CLASSIFICATION
 from app.shared.forms.form_field_rules import validate_business_responsible, validate_form_extra
 from app.shared.games.game_references import game_reference_labels
 from app.shared.forms.form_field_value import field_is_required, has_field_value

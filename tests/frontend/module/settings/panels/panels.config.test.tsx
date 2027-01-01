@@ -74,7 +74,7 @@ describe("BusinessReminderSettingsPanel", () => {
     fireEvent.click(edit);
     fireEvent.click(screen.getByLabelText("待配置规则与模板"));
     fireEvent.change(screen.getByLabelText("待配置消息正文"), { target: { value: "分润 {编号}" } });
-    fireEvent.click(screen.getByRole("checkbox", { name: "订单负责人" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "入库操作人" }));
     expect(screen.getByRole("checkbox", { name: "售出操作人" })).toBeChecked();
     fireEvent.click(screen.getByRole("switch", { name: "分润完成后自动已读" }));
     fireEvent.click(screen.getByRole("switch", { name: "待配置已读后展示" }));

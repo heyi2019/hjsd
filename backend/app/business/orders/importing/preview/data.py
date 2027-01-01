@@ -13,7 +13,7 @@ from app.domain.trade_models.cashflow import Cashflow
 from app.shared.games.game_references import game_reference_labels
 from app.shared.orders.amount_scope import restricted_order_ids
 from app.shared.orders.order_amounts import business_cashflow_filter
-from app.shared.scope import owner_scope_filter
+from app.shared.scope import order_scope_filter
 from app.business.orders.importing.references.ledger_reference import ledger_reference_values
 
 
@@ -37,7 +37,7 @@ def load_preview_data(
 ) -> PreviewData:
     query = select(Order.order_no).where(Order.order_no.in_(set(numbers)))
     all_existing = set(session.scalars(query).all())
-    scope = owner_scope_filter(Order.owner_id, user, session)
+    scope = order_scope_filter(user, session)
     visible_existing = set(session.scalars(query.where(scope)).all()) if scope is not None else all_existing
     references = {}
     visible_orders = {}

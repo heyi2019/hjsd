@@ -294,7 +294,7 @@ def test_keyword_matches_note_and_flow_no_and_totals_follow(seeded_client, heade
 
 
 def test_cashflow_keyword_matches_visible_order_parties(seeded_db, seeded_client, headers):
-    order = create_order(seeded_db, order_type="TH", trade_date=TODAY, actor="pytest", owner_id=9)
+    order = create_order(seeded_db, order_type="TH", trade_date=TODAY, actor="pytest", form_extra={"business_responsible_ids": [9]})
     customer = Customer(customer_no="KH-SEARCH-81", display_name="搜索客户甲", owner_id=9, created_by="pytest", updated_by="pytest")
     partner = Counterparty(counterparty_no="CP-SEARCH-29", display_name="搜索合作方乙", type="PEER", created_by="pytest", updated_by="pytest")
     customer.source = "客户渠道_甲"
@@ -564,7 +564,7 @@ def test_cashflow_idempotency_conflict_distinct_keys_and_missing_key(committed_f
     replay = client.post("/api/cashflows", json=payload, headers=one)
     assert replay.status_code == 201 and replay.json() == first.json()
     balance = client.get("/api/pools/1/balance", headers=headers)
-    assert balance.status_code == 200 and balance.json()["cash_balance"] == "17.25"
+    assert balance.status_code == 200 and balance.json()["available"] == "17.25"
     confirmed = client.post("/api/cashflows/confirmation", json=payload, headers=one)
     assert confirmed.status_code == 200 and confirmed.json() == first.json()
     unmatched = client.post("/api/cashflows/confirmation", json={**payload, "amount": "99"}, headers=one)
@@ -628,7 +628,7 @@ def test_cashflow_concurrent_retries_commit_once(committed_finance_client, heade
         assert len(session.scalars(select(Cashflow).where(Cashflow.note == "并发重试")).all()) == 1
     balance = client.get("/api/pools/1/balance", headers=headers)
     assert balance.status_code == 200, balance.text
-    assert balance.json()["cash_balance"] == "25.00"
+    assert balance.json()["available"] == "25.00"
 
 
 def test_cashflow_idempotency_scopes_user_and_rechecks_current_pool_access(seeded_client, seeded_db):
@@ -780,14 +780,14 @@ class TestCashflowListScope:
             order_type="HS",
             trade_date=TODAY,
             actor="scoped-finance",
-            owner_id=9,
+            form_extra={"business_responsible_ids": [9]},
         )
         foreign_order = create_order(
             seeded_db,
             order_type="HS",
             trade_date=TODAY,
             actor="other",
-            owner_id=8,
+            form_extra={"business_responsible_ids": [8]},
         )
         seeded_db.add_all(
             [

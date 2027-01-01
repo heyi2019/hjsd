@@ -31,7 +31,7 @@ def _order_with_buy(seeded_db, *, amount: str):
     assert pool is not None
     order = create_order(
         seeded_db,
-        order_type="HS",
+        form_extra={"business_responsible_ids": [1]}, order_type="HS",
         trade_date=TODAY,
         actor="pytest",
         # HS 买入必须能定位到游戏账号：快照带 game_account 才会自动建库存账号。

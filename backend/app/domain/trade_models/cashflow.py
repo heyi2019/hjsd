@@ -111,7 +111,7 @@ class Cashflow(Base, AuditMixin):
     entry_source: Mapped[str | None] = mapped_column(String(32), nullable=True)
     # 工作室手工收支误登记时保留原凭证，从有效流水中移除。
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
-    # 表单字段配置体系：工作室（STUDIOEXP/STUDIOREJ/STUDIOREV）等自定义字段值。
+    # 表单字段配置体系：工作室（STUDIOEXP）等自定义字段值。
     form_extra: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     # 与订单业务事件一致：资金登记可指定一个或多个实际操作人。
     operator_user_ids: Mapped[list[int] | None] = mapped_column(JSON, nullable=True)
@@ -191,7 +191,6 @@ class BalanceSnapshot(Base, AuditMixin):
     __tablename__ = "balance_snapshots"
     __table_args__ = (
         UniqueConstraint("pool_id", "snapshot_on", name="uq_balance_snapshots_scope"),
-        Index("ix_balance_snapshots_pool_date", "pool_id", "snapshot_on"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)

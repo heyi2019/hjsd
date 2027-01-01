@@ -117,7 +117,7 @@ def create_installment(
     session.flush()
     if account is not None and account.status == AccountStatus.WAITING.value:
         # 分期状态归 installments.status；账号一旦签约即视为已售，库存归属由
-        # stock.inventory_status 独立标记为出库。
+        # 库存状态随账号售出派生为出库。
         account.status = transition(
             ACCOUNT_TRANSITIONS, account.status, "SELL", entity="账号"
         )

@@ -68,23 +68,27 @@ function Publisher() {
 
   useEffect(() => { void load(); }, [load]);
 
-  // 保存整份状态（发布频率等），带 revision 乐观锁。
+  const settingsWrite = useLatestRequest();
+  async function persist(snapshot: WeiboState, settings: WeiboState["settings"]) {
+    const token = settingsWrite.start();
+    const saved = await weiboWorkbenchApi.saveSettings({ revision: snapshot.revision, settings });
+    if (!settingsWrite.isCurrent(token)) return false;
+    applySavedState({ ...snapshot, settings, revision: saved.revision });
+    return true;
+  }
+
   async function saveSettings(interval: string, daily: string) {
     if (!state) return;
     if (!/^[1-9]\d{0,4}$/.test(interval) || Number(interval) > 86400) throw new Error("发布间隔请填 1 至 86400 秒的整数。");
     if (!/^[1-9]\d{0,3}$/.test(daily)) throw new Error("每日上限请填 1 至 9999 的整数。");
-    const saved = await weiboWorkbenchApi.save({ ...state,
-      settings: { ...state.settings, interval, daily } });
-    applySavedState(saved);
+    await persist(state, { ...state.settings, interval, daily });
   }
 
   // 保存采集计划与定价规则到 state（下次采集时读取）。
   async function saveCollection(plan: ReturnType<typeof collectionPlan>, markup: string, topics: string) {
     if (!state) return;
-    const saved = await weiboWorkbenchApi.save({ ...state,
-      settings: { ...state.settings, collectionPlan: plan, topics,
-        markup: { ...plan.pricing, markup } } });
-    applySavedState(saved);
+    if (!await persist(state, { ...state.settings, collectionPlan: plan, topics,
+      markup: { ...plan.pricing, markup } })) return;
     setNotice("采集设置已保存，下次采集时生效。");
   }
 

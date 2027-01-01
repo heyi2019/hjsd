@@ -80,7 +80,7 @@ export function DeliverModal({ controller }: { controller: ContractModalControll
         rules={[{ required: true }]}
       />
       {!mobile && <EvidenceImagesField {...proof} compactUpload />}
-      <CfgItem name="delivery_note" label="换绑说明">
+      <CfgItem name="note" label="换绑说明">
         <Input.TextArea rows={2} />
       </CfgItem>
     </InstallmentActionModal>

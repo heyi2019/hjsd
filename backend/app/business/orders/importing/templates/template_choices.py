@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from app.core.errors import Validation
 from app.domain.foundation import GameTypeOption
 from app.domain.users import User
-from app.settings.field_definitions.classification import BUSINESS_CLASSIFICATION
+from app.domain.order_classification import BUSINESS_CLASSIFICATION
 from app.settings.lists.export_labels import COLUMN_VALUE_LABELS
 
 from app.business.orders.importing.parsing.parser import ImportTable

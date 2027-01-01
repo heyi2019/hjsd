@@ -330,14 +330,14 @@ def test_order_cashflow_scopes_honor_order_and_pool_permissions(seeded_client, s
     from app.settings.auth.session import get_current_user
 
     order_id = create_active_order(seeded_db, TODAY)
-    seeded_db.get(Order, order_id).owner_id = 3
+    seeded_db.get(Order, order_id).form_extra = {**(seeded_db.get(Order, order_id).form_extra or {}), "business_responsible_ids": [3]}
     visible = create_cashflow(seeded_db, pool_id=1, order_id=order_id, occurred_on=TODAY,
                               direction="IN", category="OTHER", amount="5", actor="pytest")
     hidden = create_cashflow(seeded_db, pool_id=2, order_id=order_id, occurred_on=TODAY,
                              direction="OUT", category="OTHER", amount="7", actor="pytest")
     visible.entry_source = hidden.entry_source = "ORDER_CASHFLOW"
     other_order_id = create_active_order(seeded_db, TODAY)
-    seeded_db.get(Order, other_order_id).owner_id = 4
+    seeded_db.get(Order, other_order_id).form_extra = {**(seeded_db.get(Order, other_order_id).form_extra or {}), "business_responsible_ids": [4]}
     seeded_db.commit()
     user = CurrentUser.build(id=3, username="scoped-finance", roles=["FINANCE"], pool_ids=frozenset({1}))
     seeded_client.app.dependency_overrides[get_current_user] = lambda: user

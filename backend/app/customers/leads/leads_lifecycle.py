@@ -14,7 +14,7 @@ from app.domain.trade_models.form_config import OrderFormField
 from app.shared.audit import record_audit
 from app.shared.forms.form_values import set_extra_values
 from app.shared.operation_operators import upsert_operation_operators
-from app.shared.scope import owner_scope_filter
+from app.shared.scope import order_scope_filter
 from app.shared.forms.form_field_value import field_is_required, has_field_value
 
 from ..profiles.customer_ops.queries import get_customer
@@ -33,7 +33,7 @@ def _conversion_order(session: Session, order_no: str, user: CurrentUser | None,
     if expected_order_id is not None:
         match = match | (Order.id == expected_order_id)
     stmt = select(Order).where(match)
-    scope = owner_scope_filter(Order.owner_id, user, session) if user is not None else None
+    scope = order_scope_filter(user, session) if user is not None else None
     if scope is not None:
         stmt = stmt.where(scope)
     # 交接和导入撤回不能在核对与提交之间改变订单归属或删除订单。
@@ -207,7 +207,7 @@ def close_lead(
             raise PermissionDenied("关闭待关联需求前需要核对原订单")
         stmt = select(Order.id).where(Order.id == lead.converted_order_id)
         if user is not None:
-            scope = owner_scope_filter(Order.owner_id, user, session)
+            scope = order_scope_filter(user, session)
             if scope is not None:
                 stmt = stmt.where(scope)
         if session.scalar(stmt.with_for_update(read=True)) is None:

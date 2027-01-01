@@ -9,8 +9,6 @@ export interface ProfitAllocation {
   allocation_rate: string;
   effective_rate?: string;
   allocation_amount?: string;
-  total_rate?: string;
-  total_amount?: string;
 }
 
 export type ProfitAllocationType = "BUY" | "SELL" | "OPERATION" | "COMPANY";

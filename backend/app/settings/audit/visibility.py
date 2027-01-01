@@ -29,7 +29,7 @@ def visible_audit(db: Session, stmt, user: CurrentUser):
     pools = user.pool_ids if finance else frozenset()
     orders = select(Order.id)
     if owners is not None:
-        orders = orders.where(Order.owner_id.in_(owners))
+        orders = orders.where(Order.has_any_operator(owners))
     if not user.has(PERM_ORDER_READ):
         orders = orders.where(false())
 

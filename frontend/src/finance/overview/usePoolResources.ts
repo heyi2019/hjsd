@@ -22,7 +22,7 @@ function validOverview(result: FinanceOverview | undefined): result is FinanceOv
       && typeof item.pool_name === "string" && item.pool_name.trim() !== ""
       && (item.status === "ACTIVE" || item.status === "DISABLED") && typeof item.is_default === "boolean"
       && (item.note === null || typeof item.note === "string")
-      && [item.income, item.expense, item.transfer_in, item.transfer_out, item.cash_balance, item.available, item.deposit_held].every(isDecimalString))) {
+      && [item.income, item.expense, item.transfer_in, item.transfer_out, item.available, item.deposit_held].every(isDecimalString))) {
     return false;
   }
   return true;

@@ -213,7 +213,7 @@ export function read(ledger: ReturnType<typeof createLedger> & { book: ReturnTyp
         opening: money(opening), inflow: money(periodIn), outflow: money(periodOut), net: money(periodIn - periodOut),
         transfer_in: "0.00", transfer_out: "0.00", adjustment: money(adjustment) },
       items: [{ pool_id: 1, pool_code: pool.code, pool_name: pool.name, status: "ACTIVE", is_default: true, note: null,
-        income: money(incoming), expense: money(outgoing), cash_balance: available, available, deposit_held: money(deposit),
+        income: money(incoming), expense: money(outgoing), available, deposit_held: money(deposit),
         transfer_in: "0.00", transfer_out: "0.00", adjustment: money(adjustment) }] };
   }
   const operatingMovements = () => book.movements.filter(m => m.source_type === "MANUAL"
@@ -328,7 +328,7 @@ export function read(ledger: ReturnType<typeof createLedger> & { book: ReturnTyp
       }));
       return { customer, business, installments, audit: [], overview: {
         order_count: related.length, completed_order_count: completed, active_order_count: related.length - completed,
-        cancelled_order_count: 0, cumulative_profit: customer.cumulative_profit, last_trade_date: related[0]?.date,
+        cumulative_profit: customer.cumulative_profit, last_trade_date: related[0]?.date,
         installment_paid_total: sumMoney(installments.map(i => i.paid_amount)),
         installment_receivable_total: sumMoney(installments.map(i => i.total_receivable)),
         installment_remaining_total: sumMoney(installments.map(i => i.remaining_amount)),

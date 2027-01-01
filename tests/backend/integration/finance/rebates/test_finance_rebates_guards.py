@@ -41,7 +41,7 @@ class TestRebateGuards:
     def test_rebate_type_uses_created_source_order(self, seeded_db):
         order = create_order(
             seeded_db,
-            order_type="DG",
+            form_extra={"business_responsible_ids": [1]}, order_type="DG",
             trade_date=TODAY,
             actor="pytest",
         )
@@ -100,7 +100,7 @@ class TestCashflowLifecycle:
         assert flow.amount == Decimal("120.00")
         after = pool_balance(seeded_db, invest.id)
         assert after["expense"] == before["expense"] + Decimal("120.00")
-        assert after["cash_balance"] == before["cash_balance"] - Decimal("120.00")
+        assert after["available"] == before["available"] - Decimal("120.00")
 
 
 def test_rebate_receipt_cannot_be_voided_through_generic_cashflow_reversal(seeded_client, seeded_db, headers):
@@ -127,7 +127,7 @@ class TestRebateApi:
         )
         headers = {"Authorization": f"Bearer {build_access_token(scoped)}"}
         other_order = create_order(
-            seeded_db, order_type="HS", trade_date=TODAY, actor="other", owner_id=8
+            seeded_db, order_type="HS", trade_date=TODAY, actor="other", form_extra={"business_responsible_ids": [8]}
         )
 
         response = seeded_client.post(

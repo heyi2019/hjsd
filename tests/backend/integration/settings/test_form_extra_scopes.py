@@ -1,11 +1,6 @@
 """FORM-01 表单作用域注册表 + 操作类表单 form_extra 落库（迁移 f7a8b9c0d1e2）。
 
-覆盖：
-- GET /order-form-fields/scopes 返回注册表 FORM_SCOPES 的全部作用域（当前 49 个，
-  断言直接对齐注册表，避免每次新增作用域都要改数字——曾因写死 47 而腐化）；
-- 12 个新作用域种子已由迁移落库（GET /order-form-fields 可读）；
-- 订单事件 / 取消 / 订单关联 / 编辑订单 / 分润 / 分期取消 / 账号资料 /
-  工作室流水的 form_extra 通道。
+覆盖注册表、种子、退役配置隔离与业务表单扩展字段落库。
 """
 from __future__ import annotations
 
@@ -165,13 +160,15 @@ def test_all_registered_long_scopes_can_configure_fields_and_labels(seeded_clien
 
 def test_retired_scopes_are_not_exposed_but_saved_fields_remain(seeded_client, seeded_db, headers):
     from datetime import date
-    retired = {"ORDDELETE", "INVDELETE", "ORDERLINK", "FUNDREJECT", "STUDIOREJ", "ORDEREDIT", "FUNDFLOW", "FUNDREVERSE", "FUNDREPAIR"}
+    retired = {"FUNDLOCK", "INSTRESALE", "REBATE", "FUNDCANCEL", "STUDIOREV", "ORDDELETE", "INVDELETE", "ORDERLINK", "FUNDREJECT", "STUDIOREJ", "ORDEREDIT", "FUNDFLOW", "FUNDREVERSE", "FUNDREPAIR"}
     historic = OrderFormField(order_type_code="ORDERLINK", field_key="old_extra", label="旧字段", field_type="TEXT",
                               options=[], is_custom=True, is_active=True, created_by="pytest", updated_by="pytest")
     seeded_db.add(historic)
     seeded_db.commit()
     scopes = seeded_client.get("/api/order-form-fields/scopes", headers=headers).json()
     assert not retired.intersection(item["code"] for item in scopes)
+    for code in ("FUNDLOCK", "INSTRESALE", "REBATE", "FUNDCANCEL", "STUDIOREV"):
+        assert seeded_client.get("/api/order-form-fields", params={"order_type_code": code}, headers=headers).status_code == 422
     assert seeded_client.get("/api/order-form-fields", params={"order_type_code": "ORDERLINK"}, headers=headers).status_code == 422
     candidates = seeded_client.get("/api/list-columns/custom-fields", headers=headers).json()
     assert not any(item["field_key"] == "old_extra" for item in candidates)
@@ -198,7 +195,7 @@ def test_order_account_custom_fields_do_not_mix_order_types(seeded_client, seede
     create_order_form_field(seeded_db, order_type_code=other_type, field_key="other_required", label="其他业务字段",
                             section="ACCOUNT_PRODUCT", required=True, actor="pytest")
     seeded_db.commit()
-    payload = {"order_type": order_type, "trade_date": D, "account_snapshot": {
+    payload = {"form_extra": {"business_responsible_ids": [1]}, "order_type": order_type, "trade_date": D, "account_snapshot": {
         "game_account": f"scope-test-{order_type}", "extra_values": {"shared_value": value},
     }}
     created = seeded_client.post("/api/orders", json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
@@ -223,10 +220,10 @@ def test_operation_scope_seeds_match_registry(seeded_db):
     operation_codes = {
         "ORDERCANC", "REFUND",
         "INVREFUND", "INVOID", "INVCANCEL",
-        "STUDIOEXP", "STUDIOREV",
+        "STUDIOEXP",
     }
     assert operation_codes <= seeded_codes
-    assert "ORDEREDIT" not in seeded_codes
+    assert not {"ORDEREDIT", "FUNDCANCEL", "STUDIOREV"} & seeded_codes
     assert not {"FUNDFLOW", "FUNDREVERSE", "FUNDREPAIR"} & seeded_codes
     assert operation_codes | {"ALLOCATION", "INVEDIT"} <= registry_codes
     for code in ("SYSREMIND", "SYSGAME", "SYSDICT", "SYSFIELD", "SYSORDER", "SYSPOOL"):
@@ -309,7 +306,7 @@ def test_business_responsible_is_required_by_backend(seeded_db, order_type_code,
 def _create_order(seeded_client, headers) -> dict:
     response = seeded_client.post(
         "/api/orders",
-        json={
+        json={"form_extra": {"business_responsible_ids": [1]},
             "order_type": "HS",
             "trade_date": D,
             "account_snapshot": {"game_account": f"form-extra-{D}"},
@@ -346,7 +343,7 @@ def test_post_event_persists_form_extra(seeded_client, seeded_db, headers):
 def test_cancel_order_merges_form_extra_into_order(seeded_client, seeded_db, headers):
     response = seeded_client.post(
         "/api/orders",
-        json={"order_type": "HS", "trade_date": D, "account_snapshot": {"game_account": f"cancel-extra-{D}"}},
+        json={"form_extra": {"business_responsible_ids": [1]}, "order_type": "HS", "trade_date": D, "account_snapshot": {"game_account": f"cancel-extra-{D}"}},
         headers={**headers, "Idempotency-Key": uuid4().hex},
     )
     assert response.status_code == 201, response.text
@@ -358,7 +355,7 @@ def test_cancel_order_merges_form_extra_into_order(seeded_client, seeded_db, hea
     )
     assert cancel.status_code == 200, cancel.text
     order = seeded_db.get(Order, order_id)
-    assert order.form_extra == {"approved_by": "何一"}
+    assert order.form_extra == {"business_responsible_ids": [1], "approved_by": "何一"}
 
 
 def test_profit_allocations_merge_form_extra(seeded_client, seeded_db, headers):
@@ -487,8 +484,8 @@ def test_sale_scopes_have_independent_field_sets(seeded_db):
             )
         )
 
-    # 三份字段集按各自界面差异化：回收/提号含分期与分笔，代挂只有佣金口径。
-    assert [count(code) for code in codes] == [30, 30, 23]
+    # 三份字段集按各自界面差异化：回收/提号含分期，代挂只有佣金口径。
+    assert [count(code) for code in codes] == [25, 25, 20]
     for code in codes:
         proofs = seeded_db.scalars(select(OrderFormField).where(
             OrderFormField.order_type_code == code, OrderFormField.field_key.in_(["proof_images", "business_proof_images"])
@@ -545,10 +542,10 @@ def test_sale_scopes_have_independent_field_sets(seeded_db):
 def test_business_type_settings_seed_excludes_removed_creation_fields(seeded_db):
     seed_catalog(seeded_db, actor="pytest")
     fields = seeded_db.scalars(select(OrderFormField).where(OrderFormField.order_type_code == "SYSORDER")).all()
-    assert {field.field_key for field in fields} == {"name", "is_zero_principal", "sort_order", "description"}
+    assert {field.field_key for field in fields} == {"name", "is_zero_principal", "description"}
     seed_catalog(seeded_db, actor="pytest")
     fields_after = seeded_db.scalars(select(OrderFormField).where(OrderFormField.order_type_code == "SYSORDER")).all()
-    assert {field.field_key for field in fields_after} == {"name", "is_zero_principal", "sort_order", "description"}
+    assert {field.field_key for field in fields_after} == {"name", "is_zero_principal", "description"}
 
 
 def test_finance_proof_presets_are_optional_last_and_switchable(seeded_db):

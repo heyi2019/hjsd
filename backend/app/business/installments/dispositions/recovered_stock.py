@@ -40,6 +40,7 @@ def create_recovered_stock(
         note=account.note,
         extra_values=account.form_extra,
     )
+    new_account.bind_order_type(order.order_type)
     new_account.cost_amount = cost
     posted_at = now_second()
     new_account.inventory_entry_at = business_timestamp(occurred_on, posted_at)
@@ -60,7 +61,7 @@ def create_recovered_stock(
     new_order = Order(
         order_no=next_order_no(session, order_type), order_type=order.order_type,
         trade_date=occurred_on, account_snapshot=account_snapshot,
-        account_id=new_account.id, status="ACTIVE", owner_id=order.owner_id,
+        account_id=new_account.id, status="ACTIVE", form_extra={"business_responsible_ids": order.business_operator_ids},
         created_by=actor, updated_by=actor,
     )
     session.add(new_order)

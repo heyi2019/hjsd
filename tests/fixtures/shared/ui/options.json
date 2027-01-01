@@ -110,17 +110,6 @@
     ]
   },
   {
-    "code": "CASHFLOW_NATURE",
-    "label": "资金流向",
-    "group": "FUND",
-    "options": [
-      {"value": "EXTERNAL_IN", "label": "外部流入"},
-      {"value": "BUSINESS_IN", "label": "本方流入"},
-      {"value": "BUSINESS_OUT", "label": "本方流出"},
-      {"value": "INTERNAL", "label": "内部调拨"}
-    ]
-  },
-  {
     "code": "FUND_FLOW_ACCOUNTING_ATTRIBUTE",
     "label": "流水核算属性",
     "group": "FUND",
@@ -141,24 +130,6 @@
     ]
   },
   {"code": "FUND_FLOW_DIRECTION", "label": "流水方向", "group": "FUND", "options": [{"value": "IN", "label": "收入"}, {"value": "OUT", "label": "支出"}]},
-  {
-    "code": "FUND_FLOW_FUND_NATURE",
-    "label": "流水资金性质",
-    "group": "FUND",
-    "options": [{"value": "BUSINESS", "label": "本方经营"}, {"value": "EXTERNAL", "label": "外部/受托"}, {"value": "INTERNAL", "label": "内部调拨"}]
-  },
-  {
-    "code": "FUND_FLOW_STATUS",
-    "label": "流水状态",
-    "group": "FUND",
-    "options": [{"value": "PENDING", "label": "待审核"}, {"value": "APPROVED", "label": "已审核"}, {"value": "REJECTED", "label": "已拒绝"}]
-  },
-  {
-    "code": "POOL_OWNERSHIP",
-    "label": "资金池归属",
-    "group": "FUND",
-    "options": [{"value": "OWNED", "label": "自有"}, {"value": "CUSTODY", "label": "代管"}, {"value": "THIRD_PART", "label": "第三方"}]
-  },
   {"code": "POOL_STATUS", "label": "资金池状态", "group": "FUND", "options": [{"value": "ACTIVE", "label": "启用"}, {"value": "DISABLED", "label": "停用"}]},
   {
     "code": "REBATE_TYPE",
@@ -186,44 +157,6 @@
   },
   {"code": "STUDIO_INCOME_ITEM", "label": "收入科目", "group": "FUND", "options": []},
   {
-    "code": "IMPORT_BATCH_STATUS",
-    "label": "导入批次状态",
-    "group": "IMPORT",
-    "options": [
-      {"value": "DRAFT", "label": "草稿"},
-      {"value": "MAPPED", "label": "已映射"},
-      {"value": "COMMITTED", "label": "已确认"},
-      {"value": "REJECTED", "label": "已拒绝"},
-      {"value": "ROLLED_BACK", "label": "已回滚"},
-      {"value": "CORRECTED", "label": "已更正"}
-    ]
-  },
-  {
-    "code": "IMPORT_ROW_STATUS",
-    "label": "导入行状态",
-    "group": "IMPORT",
-    "options": [
-      {"value": "PENDING", "label": "待映射"},
-      {"value": "MAPPED", "label": "已映射"},
-      {"value": "UNMAPPED", "label": "未映射"},
-      {"value": "IMPORTED", "label": "已导入"},
-      {"value": "SKIPPED", "label": "已跳过"},
-      {"value": "ROLLED_BACK", "label": "已回滚"}
-    ]
-  },
-  {
-    "code": "IMPORT_SOURCE_KIND",
-    "label": "导入数据类型",
-    "group": "IMPORT",
-    "options": [
-      {"value": "STANDARD_ORDER", "label": "订单"},
-      {"value": "STANDARD_ACCOUNT", "label": "账号"},
-      {"value": "STANDARD_CASHFLOW", "label": "资金流水"},
-      {"value": "STANDARD_INSTALLMENT", "label": "分期"},
-      {"value": "STANDARD_LEAD", "label": "需求"}
-    ]
-  },
-  {
     "code": "DEPOSIT_STATUS",
     "label": "押金状态",
     "group": "INSTALLMENT",
@@ -234,12 +167,6 @@
       {"value": "LOST", "label": "已损失"},
       {"value": "CANCELLED", "label": "已取消"}
     ]
-  },
-  {
-    "code": "INSTALLMENT_CONTRACT_TYPE",
-    "label": "分期合约类型",
-    "group": "INSTALLMENT",
-    "options": [{"value": "STOCK_SALE", "label": "分期出售"}, {"value": "PICKUP_SALE", "label": "提号分期"}, {"value": "CONSIGNMENT_SALE", "label": "代挂分期"}]
   },
   {
     "code": "INSTALLMENT_DISPOSITION",
@@ -291,32 +218,6 @@
     "group": "INVENTORY",
     "options": [{"value": "RECOVERY", "label": "回收"}, {"value": "PICKUP", "label": "提号"}, {"value": "CONSIGNMENT", "label": "代挂"}]
   },
-  {"code": "VALUE_ADDED_SERVICE", "label": "增值服务", "group": "INVENTORY", "options": [{"value": "STOCK_SALE", "label": "分期"}]},
-  {
-    "code": "ALLOCATION_TYPE",
-    "label": "归属动作",
-    "group": "ORDER",
-    "options": [{"value": "BUY", "label": "买号"}, {"value": "SELL", "label": "售出"}, {"value": "OPERATION", "label": "运营"}, {"value": "COMPANY", "label": "公司归属"}]
-  },
-  {"code": "CAPITAL_TYPE", "label": "资金性质", "group": "ORDER", "options": [{"value": "STOCK", "label": "库存型"}, {"value": "ZERO", "label": "零本金型"}]},
-  {
-    "code": "COMMISSION_MODE",
-    "label": "佣金支付方式",
-    "group": "ORDER",
-    "options": [{"value": "DEDUCT_FROM_SETTLEMENT", "label": "结算扣减"}, {"value": "SEPARATE_PAYMENT", "label": "单独支付"}]
-  },
-  {
-    "code": "COMMISSION_PAYER",
-    "label": "佣金承担方",
-    "group": "ORDER",
-    "options": [{"value": "BUYER", "label": "买方"}, {"value": "CONSIGNOR", "label": "寄售方"}, {"value": "PLATFORM", "label": "平台"}]
-  },
-  {
-    "code": "DELIVERY_MODE",
-    "label": "交付方式",
-    "group": "ORDER",
-    "options": [{"value": "PLATFORM_OPERATOR", "label": "平台/本方操作换绑"}, {"value": "CUSTOMER_SELF", "label": "客户自行换绑"}]
-  },
   {
     "code": "ORDER_BUSINESS",
     "label": "订单业务类型",
@@ -354,23 +255,6 @@
     ]
   },
   {
-    "code": "ORDER_LINK_STATUS",
-    "label": "订单关联状态",
-    "group": "ORDER",
-    "options": [
-      {"value": "LINKED", "label": "已关联"},
-      {"value": "UNLINKED", "label": "未关联"},
-      {"value": "ORPHAN", "label": "孤儿单"},
-      {"value": "UNLINKED_TRANSFER", "label": "单边划转未关联"}
-    ]
-  },
-  {
-    "code": "ORDER_RELATION_TYPE",
-    "label": "订单关联关系",
-    "group": "ORDER",
-    "options": [{"value": "SOURCE", "label": "本单为其来源单（拆分出去的下游单）"}, {"value": "FOLLOW_UP", "label": "本单为其后续单（承接来源单）"}]
-  },
-  {
     "code": "ORDER_STATUS",
     "label": "订单状态",
     "group": "ORDER",
@@ -379,79 +263,6 @@
       {"value": "INSTALLMENT", "label": "分期中"},
       {"value": "COMPLETED", "label": "已完成"},
       {"value": "CANCELLED", "label": "已取消"}
-    ]
-  },
-  {
-    "code": "PROFIT_ROLE",
-    "label": "利润分配角色",
-    "group": "ORDER",
-    "options": [{"value": "OWNER", "label": "业绩归属人"}, {"value": "BUYER", "label": "买方"}, {"value": "SALES", "label": "销售"}, {"value": "SERVICE", "label": "服务"}]
-  },
-  {
-    "code": "ROUTE_FUND_NATURE",
-    "label": "路由资金性质",
-    "group": "ORDER",
-    "options": [{"value": "BUSINESS", "label": "本方经营"}, {"value": "EXTERNAL", "label": "外部/受托"}, {"value": "INTERNAL", "label": "内部调拨"}]
-  },
-  {
-    "code": "ROUTE_PORTION",
-    "label": "资金份额",
-    "group": "ORDER",
-    "options": [{"value": "PRINCIPAL", "label": "本金"}, {"value": "PROFIT", "label": "利润"}, {"value": "GROSS", "label": "总额"}]
-  },
-  {
-    "code": "POLICY_SCOPE_TYPE",
-    "label": "规则适用范围",
-    "group": "POLICY",
-    "options": [
-      {"value": "GLOBAL", "label": "全局"},
-      {"value": "ORDER_TYPE", "label": "按业务类型"},
-      {"value": "USER", "label": "按人员"},
-      {"value": "POOL", "label": "按资金池"}
-    ]
-  },
-  {
-    "code": "POLICY_STATUS",
-    "label": "规则版本状态",
-    "group": "POLICY",
-    "options": [
-      {"value": "DRAFT", "label": "草稿"},
-      {"value": "ACTIVE", "label": "已发布"},
-      {"value": "EXPIRED", "label": "已失效"},
-      {"value": "SUPERSEDED", "label": "已被取代"}
-    ]
-  },
-  {
-    "code": "POLICY_TYPE",
-    "label": "规则编码",
-    "group": "POLICY",
-    "options": [
-      {"value": "REBATE", "label": "REBATE 返点"},
-      {"value": "COMMISSION", "label": "COMMISSION 提成"},
-      {"value": "INSTALLMENT", "label": "INSTALLMENT 分期"},
-      {"value": "WRITE_DOWN", "label": "WRITE_DOWN 跌价"},
-      {"value": "REFUND", "label": "REFUND 退款"},
-      {"value": "DG_MIXED", "label": "DG_MIXED DG 混合单默认策略"}
-    ]
-  },
-  {
-    "code": "QUALITY_STATUS",
-    "label": "质量问题状态",
-    "group": "QUALITY",
-    "options": [{"value": "OPEN", "label": "待处理"}, {"value": "IN_PROGRESS", "label": "处理中"}, {"value": "CLOSED", "label": "已关闭"}]
-  },
-  {
-    "code": "REPORT_NAME",
-    "label": "报表名称",
-    "group": "REPORT",
-    "options": [
-      {"value": "inventory-health", "label": "库存健康"},
-      {"value": "monthly-pnl", "label": "月度损益"},
-      {"value": "commission", "label": "提成对账"},
-      {"value": "daily-funds", "label": "资金日报"},
-      {"value": "business-pnl", "label": "业务损益"},
-      {"value": "finance-dimensions", "label": "资金属性"},
-      {"value": "order-profit", "label": "订单利润"}
     ]
   },
   {

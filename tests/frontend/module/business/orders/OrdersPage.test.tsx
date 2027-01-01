@@ -939,9 +939,9 @@ describe("OrdersPage：四类订单台账", () => {
   it("已结束代挂的利润在台账显示，仍在库的订单不提前显示利润", async () => {
     setupLedgerApi([
       { ...orders[1], id: 31, order_no: "DG-2026-0031", order_type: "DG", status: "CANCELLED",
-        account_status: "VOID", profit_base: "80.00", system_offsale_profit_date: "2026-12-03", consignment_profit_recognition_date: "2026-12-03" },
+        account_status: "VOID", profit_base: "80.00", consignment_profit_recognition_date: "2026-12-03" },
       { ...orders[1], id: 32, order_no: "DG-2026-0032", order_type: "DG", status: "ACTIVE",
-        account_status: "WAITING", profit_base: "30.00", system_offsale_profit_date: null, consignment_profit_recognition_date: null },
+        account_status: "WAITING", profit_base: "30.00", consignment_profit_recognition_date: null },
       { ...orders[1], id: 33, order_no: "DG-2026-0033", order_type: "DG", status: "COMPLETED",
         account_status: "SOLD", profit_base: "60.00", consignment_profit_recognition_date: null },
       { ...orders[1], id: 34, order_no: "DG-2026-0034", order_type: "DG", status: "COMPLETED",

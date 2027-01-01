@@ -61,14 +61,14 @@ def _party_rows():
     # 客户优先，同类按关系登记顺序展示。两类关联纵向合并，避免多对多相乘。
     customers = (
         select(OrderCustomerRole.order_id, OrderCustomerRole.role, Customer.display_name,
-               Customer.source, Customer.created_by, Customer.created_at, Customer.id,
+               Customer.source, Customer.id,
                literal(0).label("kind"), OrderCustomerRole.id.label("link_id"))
         .join(Customer, Customer.id == OrderCustomerRole.customer_id)
         .where(OrderCustomerRole.order_id.in_(bindparam("page_ids", expanding=True)))
     )
     counterparties = (
         select(OrderCounterpartyRole.order_id, OrderCounterpartyRole.role, Counterparty.display_name,
-               Counterparty.source, Counterparty.created_by, Counterparty.created_at, Counterparty.id,
+               Counterparty.source, Counterparty.id,
                literal(1), OrderCounterpartyRole.id)
         .join(Counterparty, Counterparty.id == OrderCounterpartyRole.counterparty_id)
         .where(OrderCounterpartyRole.order_id.in_(bindparam("page_ids", expanding=True)))
@@ -79,7 +79,7 @@ def _party_rows():
 def _contract_rows():
     """每单取一份分期合约：优先未取消，仅剩取消时取最近一次。"""
     return (
-        select(Installment.order_id, Installment.principal, Installment.paid_amount,
+        select(Installment.order_id, Installment.paid_amount,
                Installment.down_payment, Installment.per_period, Installment.final_period_adjustment,
                Installment.waived_amount,
                Installment.periods, Installment.status, Installment.created_at, Installment.inst_no,
@@ -110,10 +110,10 @@ def _load_relations(db: Session, order_ids: list[int], batch: ListBatch) -> None
             batch.installments.setdefault(contract.order_id, contract)
         if party.order_id is None:
             continue
-        order_id, role, name, source, created_by, created_at, participant_id, kind, _ = party
+        order_id, role, name, source, participant_id, kind, _ = party
         party_type = "counterparty" if kind else "customer"
         relations = batch.counterparties_by_order if kind else batch.customers_by_order
-        batch.parties.setdefault(order_id, (name, role, source, created_by, created_at, party_type, participant_id))
+        batch.parties.setdefault(order_id, (name, source, party_type, participant_id))
         relations.setdefault(order_id, []).append({"id": participant_id, "name": name, "role": role})
         if kind and role == "PEER":
             batch.supplier_names.setdefault(order_id, name)
@@ -124,9 +124,9 @@ def _load_page_options(db: Session, orders: list[Order], batch: ListBatch, *, ne
     missing = {}
     for order in orders:
         party = batch.parties.get(order.id)
-        if not party or not party[2]:
+        if not party or not party[1]:
             continue
-        source, kind, participant_id = party[2], party[5], party[6]
+        source, kind, participant_id = party[1], party[2], party[3]
         label = (order.option_label_snapshot or {}).get(f"party_source:{kind}:{participant_id}")
         if label:
             batch.source_labels[order.id] = label
@@ -158,7 +158,7 @@ def _page_metadata_query(with_accounts: bool, with_outbound: bool, with_recognit
     if with_accounts:
         query = query.add_columns(Bundle(
             "account", Account.id, Account.stock_no, Account.game_type, Account.game_account,
-            Account.channel_region, Account.business_mode, Account.status, Account.inventory_entry_at,
+            Account.channel_region, Account.status, Account.inventory_entry_at,
             Account.form_extra,
         ))
     if with_outbound:

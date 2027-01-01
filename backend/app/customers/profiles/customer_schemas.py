@@ -135,7 +135,6 @@ class CustomerOverviewOut(BaseModel):
     order_count: int
     active_order_count: int
     completed_order_count: int
-    cancelled_order_count: int
     last_trade_date: date | None = None
     cumulative_profit: Decimal | None
     installment_paid_total: Decimal | None
@@ -150,7 +149,6 @@ class CustomerBusinessOut(BaseModel):
     order_type: str
     status: str
     trade_date: date
-    owner_id: int | None = None
     roles: list[str]
     profit: Decimal | None = None
 

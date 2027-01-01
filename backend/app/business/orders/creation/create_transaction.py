@@ -28,11 +28,6 @@ def create_order_transaction(db: Session, payload: OrderCreate, *, user: Current
             raise PermissionDenied("无权登记买入事件")
         if payload.initial_costs and not user.has(PERM_ORDER_EVENT_POST):
             raise PermissionDenied("无权登记费用事件")
-    owner_id = (
-        payload.owner_id
-        if user.is_admin or user.owner_scope == "ALL"
-        else user.id
-    )
     parties = resolve_order_parties(db, payload, user)
     payment_proofs = payload.proof_images or []
     if payment_proofs and payload.initial_buy is None:
@@ -65,7 +60,6 @@ def create_order_transaction(db: Session, payload: OrderCreate, *, user: Current
         actor=actor_name(user),
         account_id=payload.account_id,
         confirm_repurchase=payload.confirm_repurchase,
-        owner_id=owner_id,
         note=payload.note,
         customer_roles=parties.customers,
         counterparty_roles=parties.counterparties,

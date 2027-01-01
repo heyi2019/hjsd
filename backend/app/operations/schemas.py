@@ -206,7 +206,6 @@ class BusinessPnlItemOut(ReportModel):
     order_count: int
     business_mode: str | None = None
     business_type: str | None = None
-    value_added_service: str | None = None
     main_income: Decimal
     cost: Decimal
     main_profit: Decimal

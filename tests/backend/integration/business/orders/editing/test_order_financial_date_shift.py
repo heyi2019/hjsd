@@ -60,7 +60,7 @@ def _recovery_order(seeded_db, *, trade_date: date = D1) -> tuple[Order, Account
         actor="pytest",
     )
     order = create_order(
-        seeded_db, order_type="HS", owner_id=1, trade_date=trade_date,
+        seeded_db, order_type="HS", form_extra={"business_responsible_ids": [1]}, trade_date=trade_date,
         actor="pytest", account_id=account.id,
     )
     return order, account
@@ -319,7 +319,7 @@ def test_execution_detail_order_date_edit_shifts_related_financial_dates(seeded_
 def test_consignment_entry_time_edit_updates_inventory(seeded_client, seeded_db, headers):
     account = create_account(seeded_db, game_account=f"dg-entry-{uuid4().hex[:8]}",
                              business_mode="DISTRIBUTION", inventory_type="CONSIGNMENT", actor="pytest")
-    order = create_order(seeded_db, order_type="DG", owner_id=1, trade_date=D1,
+    order = create_order(seeded_db, order_type="DG", form_extra={"business_responsible_ids": [1]}, trade_date=D1,
                          actor="pytest", account_id=account.id)
     account_id, order_id = account.id, order.id
     seeded_db.commit()

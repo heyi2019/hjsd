@@ -16,7 +16,7 @@ from app.core.like_pattern import like_contains
 from app.core.security import (
     PERM_ORDER_READ, PERM_PAYROLL_READ, PERM_PAYROLL_READ_ALL, CurrentUser,
 )
-from app.shared.scope import owner_scope_filter, visible_pool_ids
+from app.shared.scope import order_scope_filter, visible_pool_ids
 from app.domain.enums import CashflowLedgerType, CashflowSourceType
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order
@@ -79,7 +79,7 @@ def _apply_cashflow_filters(
     """把资金流水的整套筛选条件套到任意 select 上。
 
     要求传入的 `stmt` 已 `outerjoin(Order, Order.id == Cashflow.order_id)`：订单归属
-    范围（`owner_scope_filter`）与关键字里的订单号都依赖这个 join。
+    范围（`order_scope_filter`）与关键字里的订单号都依赖这个 join。
 
     抽成公共函数的原因：明细查询与合计查询必须用**同一份**条件，否则合计会和列表
     口径漂移（这正是原先由前端各算一遍导致的隐患）。
@@ -101,7 +101,7 @@ def _apply_cashflow_filters(
     if order_id is not None:
         stmt = stmt.where(Cashflow.order_id == order_id)
     if user is not None:
-        scope = owner_scope_filter(Order.owner_id, user, session)
+        scope = order_scope_filter(user, session)
         if scope is not None:
             stmt = stmt.where(Cashflow.order_id.is_(None) | scope)
     if direction is not None:

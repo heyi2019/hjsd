@@ -44,8 +44,7 @@ def _new_account(
 ) -> Account:
     account = Account(
         game_account=game_account,
-        business_mode=business_mode,
-        inventory_type=inventory_type,
+        pending_order_type={"RECOVERY": "HS", "PICKUP": "TH", "CONSIGNMENT": "DG"}[inventory_type],
         status=AccountStatus.WAITING.value,
         created_by="pytest",
         updated_by="pytest",
@@ -115,7 +114,7 @@ def test_initial_cost_permission_checked_before_creating_customer(seeded_db, buy
 def test_order_write_response_excludes_game_password(seeded_db):
     order = create_order(
         seeded_db,
-        order_type="HS",
+        form_extra={"business_responsible_ids": [1]}, order_type="HS",
         trade_date=TODAY,
         actor="pytest",
         account_snapshot={"game_account": "x", "game_password": "secret"},
@@ -137,7 +136,7 @@ def test_order_list_batches_customer_and_counterparty_roles_without_secrets(seed
     seller = create_customer(seeded_db, display_name="乙", actor="pytest")
     order = create_order(
         seeded_db,
-        order_type="HS",
+        form_extra={"business_responsible_ids": [1]}, order_type="HS",
         trade_date=TODAY,
         actor="pytest",
         account_id=account.id,
@@ -155,7 +154,7 @@ def test_order_list_batches_customer_and_counterparty_roles_without_secrets(seed
     )
     pickup = create_order(
         seeded_db,
-        order_type="TH",
+        form_extra={"business_responsible_ids": [1]}, order_type="TH",
         trade_date=TODAY,
         actor="pytest",
         account_id=pickup_account.id,
@@ -182,11 +181,12 @@ def test_order_list_batches_customer_and_counterparty_roles_without_secrets(seed
         event.remove(connection, "after_cursor_execute", record_sql)
     assert payloads[1]["party_name"] == "同行乙"
     assert payloads[1]["party_type"] == "counterparty"
-    assert payloads[1]["party_role"] == "PEER"
+    assert payloads[1]["counterparties"] == [{"id": cp.id, "name": "同行乙", "role": "PEER"}]
     assert payloads[0]["party_type"] == "customer"
     assert {(item["name"], item["role"]) for item in payloads[0]["customers"]} == {("甲", "BUYER"), ("乙", "SELLER"), ("甲", "INSTALLMENT_CUSTOMER")}
     assert all(isinstance(item["id"], int) and item["id"] > 0 for item in payloads[0]["customers"])
-    assert (payloads[0]["party_name"], payloads[0]["party_role"]) in {("甲", "BUYER"), ("乙", "SELLER"), ("甲", "INSTALLMENT_CUSTOMER")}
+    assert payloads[0]["party_name"] in {"甲", "乙"}
+    assert all({"party_role", "party_created_by", "party_created_at"}.isdisjoint(row) for row in payloads)
     assert len(queries) == 1
     assert "from order_customer_roles join customers" in queries[0]
     assert "from order_counterparty_roles join counterparties" in queries[0]

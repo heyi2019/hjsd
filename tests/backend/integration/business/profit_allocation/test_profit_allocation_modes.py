@@ -65,7 +65,7 @@ def _order_with_profit(seeded_db, *, buy: str = "1000", sell: str = "1500", sale
     order = create_order(
         seeded_db,
         order_type="HS",
-        owner_id=1,
+        form_extra={"business_responsible_ids": [1]},
         trade_date=purchase_day,
         actor="pytest",
         account_id=account.id,
@@ -212,7 +212,7 @@ def test_trade_operator_defaults_flow_to_events_cashflows_and_allocation(seeded_
 
     account = create_account(seeded_db, game_account="operator-defaults", business_mode="SELF",
                              inventory_type="RECOVERY", actor="seeduser1")
-    order = create_order(seeded_db, order_type="HS", owner_id=1, trade_date=D,
+    order = create_order(seeded_db, order_type="HS", form_extra={"business_responsible_ids": [1]}, trade_date=D,
                          actor="seeduser1", account_id=account.id)
     order.form_extra = {"business_responsible_ids": [2, 3], "sell_responsible_ids": [3]}
     seeded_db.flush()
@@ -629,7 +629,7 @@ def test_grouped_allocation_derives_responsible_ids_on_server(seeded_db):
         {"allocation_type": "SELL", "employee_ids": [1], "role": "SALES", "allocation_amount": "200"},
         {"allocation_type": "OPERATION", "employee_ids": [1], "role": "SERVICE", "allocation_amount": "0"},
     ], form_extra={"business_responsible_ids": [999], "sell_delivery_responsible_ids": [999]})
-    # 入库/售出默认覆盖：分润选中的人回写对应操作人字段。
+    # 不接受通过分润扩展值改写入库归属。
     assert order.form_extra["business_responsible_ids"] == [1]
     assert order.form_extra["sell_responsible_ids"] == [1]
     # 运营默认不覆盖：operation_responsible_ids 不回写（保持未写入）。
@@ -653,7 +653,7 @@ def test_sell_candidates_prefer_sell_responsible_ids(seeded_db):
 
 
 def test_override_allowed_controls_writeback(seeded_db):
-    """入库/售出默认覆盖、运营默认不覆盖；改 override_allowed 后回写行为随之变化。"""
+    """仅售出默认覆盖；改 override_allowed 后回写行为随之变化。"""
     from app.domain.trade_models.form_config import OrderFormField
     from app.settings.field_definitions.catalog_seed import seed_allocation_override_fields
 
@@ -667,9 +667,9 @@ def test_override_allowed_controls_writeback(seeded_db):
         {"allocation_type": "SELL", "employee_ids": [1], "role": "SALES", "allocation_amount": "200"},
         {"allocation_type": "OPERATION", "employee_ids": [1], "role": "SERVICE", "allocation_amount": "0"},
     ]
-    # 默认：入库/售出覆盖，运营不覆盖。
+    order.form_extra = {"business_responsible_ids": [2, 3]}
     policy_allocations.set_allocations(seeded_db, order_id, items=items)
-    assert order.form_extra["business_responsible_ids"] == [1]
+    assert order.form_extra["business_responsible_ids"] == [2, 3]
     assert order.form_extra["sell_responsible_ids"] == [1]
     assert "operation_responsible_ids" not in order.form_extra
 
@@ -697,13 +697,13 @@ def test_override_allowed_controls_writeback(seeded_db):
 
 
 def test_allocation_view_returns_override_flags(seeded_db):
-    """视图返回各档位覆盖开关，未配置回退默认（入库/售出开、运营关）。"""
+    """视图返回各档位覆盖开关，未配置回退默认（售出开、入库与运营关）。"""
     from app.domain.trade_models.form_config import OrderFormField
     from app.settings.field_definitions.catalog_seed import seed_allocation_override_fields
 
     order_id = _order_with_profit(seeded_db)
     assert get_allocations_view(seeded_db, order_id)["override_flags"] == {
-        "BUY": True, "SELL": True, "OPERATION": False,
+        "BUY": False, "SELL": True, "OPERATION": False,
     }
 
     seed_allocation_override_fields(seeded_db, actor="pytest")
@@ -873,7 +873,7 @@ def test_new_order_operator_and_share_consistency(seeded_db, kind, mode, stock, 
     db = seeded_db
     day = date(2026, 12, 18)
     account = create_account(db, game_account="fresh-share", business_mode=mode, inventory_type=stock, actor="seeduser1")
-    order = create_order(db, order_type=kind, owner_id=1, trade_date=day, actor="seeduser1", account_id=account.id)
+    order = create_order(db, order_type=kind, form_extra={"business_responsible_ids": [1]}, trade_date=day, actor="seeduser1", account_id=account.id)
     order.form_extra = {"business_responsible_ids": [2], "sell_responsible_ids": [3], "operation_responsible_ids": [2]}
     db.flush()
     cost = 0 if kind == "DG" else 100

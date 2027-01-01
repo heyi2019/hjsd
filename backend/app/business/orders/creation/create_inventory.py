@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from app.business.inventory.account_create import create_account
 from app.core.errors import Validation
 from app.domain.trade_models.account import Account
-from app.settings.field_definitions.classification import BUSINESS_CLASSIFICATION
+from app.domain.order_classification import BUSINESS_CLASSIFICATION
 
 
 def _validate_existing_account_context(

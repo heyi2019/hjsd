@@ -74,8 +74,7 @@ def relax_attachment_number(connection: Connection) -> bool:
         WHERE attrelid = to_regclass('public.attachments')
           AND attname = 'attachment_no' AND NOT attisdropped
     """)).scalar_one_or_none()
-    if not_null is None:
-        raise RuntimeError("未找到附件历史编号字段，请先核对数据库结构")
+    # 当前 ORM 基线已移除历史编号列，只有旧库需要放宽约束。
     if not not_null:
         return False
     connection.execute(text("SET LOCAL lock_timeout = '5s'"))
@@ -138,7 +137,7 @@ def _snapshot_financial_invariants(session: Session) -> tuple[list, list]:
         "source_type,source_id,order_id FROM cashflow ORDER BY id"
     )))
     orders = list(session.execute(text(
-        "SELECT id,order_no,order_type,trade_date,account_id,status,owner_id FROM orders ORDER BY id"
+        "SELECT id,order_no,order_type,trade_date,account_id,status,to_jsonb(orders)->'owner_id',form_extra->'business_responsible_ids' FROM orders ORDER BY id"
     )))
     return flows, orders
 

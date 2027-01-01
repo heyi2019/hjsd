@@ -19,14 +19,12 @@ def _ids(value: object) -> list[int]:
     return list(dict.fromkeys(item for item in value if isinstance(item, int) and not isinstance(item, bool) and item > 0))
 
 
-# 分润各档位「覆盖」开关：允许时，分润保存会把选中的人回写为订单操作人（入库/售出
-# 会联动台账/库存的操作人展示），前端据此放开下拉为全量在职员工；不允许则锁定为
-# 动作执行人候选。
+# 分润保存只允许覆盖售出或运营人员。入库分润选择不改变订单可见范围。
 ALLOCATION_OPERATOR_FIELDS = {**TRADE_OPERATOR_FIELDS, "OPERATION": "operation_responsible_ids"}
 
 
 def allocation_override_flags(session: Session) -> dict[str, bool]:
-    """各档位「覆盖」开关；未配置的字段回退默认（入库/售出覆盖、运营不覆盖）。"""
+    """各档位「覆盖」开关；未配置的字段回退默认（仅售出默认覆盖，入库归属不可由分润修改）。"""
     configured = {
         row.field_key: row.override_allowed
         for row in session.scalars(
@@ -34,12 +32,12 @@ def allocation_override_flags(session: Session) -> dict[str, bool]:
         )
     }
     return {
-        kind: configured.get(key, kind in TRADE_OPERATOR_FIELDS)
+        kind: kind != "BUY" and configured.get(key, kind == "SELL")
         for kind, key in ALLOCATION_OPERATOR_FIELDS.items()
     }
 
 
-def resolve_action_actor_ids(session: Session, order: Order, *, strict: bool = True) -> dict[str, list[int]]:
+def resolve_action_actor_ids(session: Session, order: Order, *, strict: bool = True, buy_recipients: list[int] | None = None) -> dict[str, list[int]]:
     """只有未设置负责人字段才查历史事件，明确清空的字段保留为空。"""
     missing = [kind for kind, key in TRADE_OPERATOR_FIELDS.items() if key not in (order.form_extra or {})]
     events = []
@@ -51,16 +49,19 @@ def resolve_action_actor_ids(session: Session, order: Order, *, strict: bool = T
         events = session.scalars(select(OrderEvent).options(load_only(
             OrderEvent.id, OrderEvent.order_id, OrderEvent.event_type, OrderEvent.operator_user_ids,
         )).where(OrderEvent.id.in_(latest_ids))).all()
-    return _action_actors(session, [order], events, strict=strict)[order.id]
+    return _action_actors(session, [order], events, strict=strict, buy_recipients=buy_recipients)[order.id]
 
 
 def _action_actors(
-    session: Session, orders: Sequence[Order], events: Sequence[OrderEvent], *, strict: bool,
+    session: Session, orders: Sequence[Order], events: Sequence[OrderEvent], *, strict: bool, buy_recipients: list[int] | None = None,
 ) -> dict[int, dict[str, list[int]]]:
     """按表单负责人、最新动作操作人的顺序解析，不混用在职与历史人员。"""
     configured = {(order.id, kind): _ids(order.form_extra[field])
                   for order in orders for kind, field in TRADE_OPERATOR_FIELDS.items()
                   if field in (order.form_extra or {})}
+    if buy_recipients is not None:
+        # 单单分润表单的入库人选只参与本次在职校验，不写回订单。
+        configured[(orders[0].id, "BUY")] = _ids(buy_recipients)
     latest: dict[tuple[int, str], OrderEvent] = {}
     for item in events:
         if item.event_type not in TRADE_OPERATOR_FIELDS:

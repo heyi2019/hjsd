@@ -291,9 +291,7 @@
     {"code": "FUNDCLEAR", "label": "核销", "group": "FUND"},
     {"code": "FUNDRELEASE", "label": "释放", "group": "FUND"},
     {"code": "FUNDLOSS", "label": "损失", "group": "FUND"},
-    {"code": "FUNDCANCEL", "label": "取消押金", "group": "FUND"},
-    {"code": "STUDIOEXP", "label": "工作室收支登记", "group": "STUDIO"},
-    {"code": "STUDIOREV", "label": "工作室冲销", "group": "STUDIO"}
+    {"code": "STUDIOEXP", "label": "工作室收支登记", "group": "STUDIO"}
   ],
   "finance/overview": {
     "period": {
@@ -324,7 +322,6 @@
         "transfer_in": "0.00",
         "transfer_out": "0.00",
         "adjustment": "0.00",
-        "cash_balance": "2025.00",
         "deposit_held": "0.00",
         "available": "2025.00"
       },
@@ -340,7 +337,6 @@
         "transfer_in": "0.00",
         "transfer_out": "0.00",
         "adjustment": "0.00",
-        "cash_balance": "0.00",
         "deposit_held": "0.00",
         "available": "0.00"
       }

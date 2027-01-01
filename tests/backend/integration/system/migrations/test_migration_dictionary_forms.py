@@ -27,7 +27,7 @@ from sqlalchemy import select, text
 pytestmark = pytest.mark.db
 
 
-EXPECTED_HEAD = "0023"
+EXPECTED_HEAD = "0024"
 
 EXPECTED_TABLES = {
     "pools",
@@ -285,6 +285,9 @@ def test_removed_business_type_creation_fields_migration_preserves_other_configu
             existing = session.scalar(select(OrderFormField).where(OrderFormField.order_type_code == "SYSORDER", OrderFormField.field_key == key))
             if existing is None:
                 session.add(OrderFormField(order_type_code="SYSORDER", field_key=key, label=key, field_type="TEXT", created_by="pytest", updated_by="pytest"))
+        for code in ("SYSGAME", "SYSORDER"):
+            session.add(OrderFormField(order_type_code=code, field_key="sort_order", label="排序", field_type="NUMBER",
+                                       created_by="pytest", updated_by="pytest"))
         name = session.scalar(select(OrderFormField).where(OrderFormField.order_type_code == "SYSORDER", OrderFormField.field_key == "name"))
         name.label = "保留设置"
         session.add(OrderFormField(order_type_code="SYSGAME", field_key="sequence_prefix", label="保留其他表单", field_type="TEXT", is_custom=True, created_by="pytest", updated_by="pytest"))
@@ -300,10 +303,10 @@ def test_removed_business_type_creation_fields_migration_preserves_other_configu
         after = connection.execute(text("SELECT id, order_type_code, field_key FROM order_form_fields")).all()
     cfg = Config(str(BACKEND_DIR / "alembic.ini"))
     cfg.set_main_option("script_location", str(BACKEND_DIR / "alembic"))
-    verify_migration_fields("0007", "0008", [tuple(row) for row in before], [tuple(row) for row in after], cfg)
+    verify_migration_fields("0007", EXPECTED_HEAD, [tuple(row) for row in before], [tuple(row) for row in after], cfg)
     with Session(engine) as session:
         fields = session.scalars(select(OrderFormField).where(OrderFormField.order_type_code == "SYSORDER")).all()
-        assert {field.field_key for field in fields} == {"name", "is_zero_principal", "sort_order", "description"}
+        assert {field.field_key for field in fields} == {"name", "is_zero_principal", "description"}
         assert next(field for field in fields if field.field_key == "name").label == "保留设置"
         assert session.scalar(select(OrderFormField).where(OrderFormField.order_type_code == "SYSGAME", OrderFormField.field_key == "sequence_prefix")).label == "保留其他表单"
         assert session.scalar(text("SELECT version_num FROM alembic_version")) == EXPECTED_HEAD

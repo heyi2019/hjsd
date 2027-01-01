@@ -79,7 +79,6 @@ class Customer(Base, AuditMixin):
     merged_into_id: Mapped[int | None] = mapped_column(
         ForeignKey("customers.id", ondelete="SET NULL"), nullable=True
     )
-    merged_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
 class CustomerLead(Base, AuditMixin):

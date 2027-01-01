@@ -58,7 +58,7 @@ def _order_with_events(seeded_db, *, buy: str = "1000", sell: str = "1500", sale
     order = create_order(
         seeded_db,
         order_type="HS",
-        owner_id=1,
+        form_extra={"business_responsible_ids": [1]},
         trade_date=D,
         actor="pytest",
         account_id=account.id,
@@ -132,7 +132,7 @@ def test_refunded_resale_counts_original_cost_once(
         order = seeded_db.get(Order, order_id)
     else:
         order = create_order(
-            seeded_db, order_type=kind, trade_date=D, actor="pytest",
+            seeded_db, form_extra={"business_responsible_ids": [1]}, order_type=kind, trade_date=D, actor="pytest",
             account_snapshot={"game_account": f"resale-{kind}", "game_type": "王者荣耀"},
         )
         order_id = order.id
@@ -255,7 +255,7 @@ def test_expense_changes_ledger_and_allocation_profit_without_changing_sale(seed
 def test_profit_counts_all_income_and_expense(seeded_db):
     """独立收入同样计入；收支相等为 0，只有支出为负。"""
     order = create_order(
-        seeded_db, order_type="HS", owner_id=1, trade_date=D, actor="pytest"
+        seeded_db, order_type="HS", form_extra={"business_responsible_ids": [1]}, trade_date=D, actor="pytest"
     )
     assert order_amounts(seeded_db, order.id)["PROFIT"] == Decimal("0.00")
 
@@ -284,7 +284,7 @@ def test_allocation_amount_boundary_uses_cashflow_profit(seeded_db):
         seeded_db, order_id,
         items=[{"user_id": 1, "role": "OWNER", "allocation_amount": "180"}],
     )
-    assert rows[0]["total_amount"] == "180.00"
+    assert sum(Decimal(row["allocation_amount"]) for row in rows) == Decimal("180.00")
 
 
 
@@ -644,7 +644,7 @@ def test_inventory_cancellation_allocation_without_sale(seeded_client, seeded_db
     """未售出取消入库，部分退回产生的亏损可以通过台账分润表单分配给入库人。"""
     account = create_account(seeded_db, game_account="cancel-before-sale", business_mode="SELF",
                              inventory_type="RECOVERY", actor="pytest")
-    order = create_order(seeded_db, order_type="HS", owner_id=1, trade_date=D, actor="pytest", account_id=account.id)
+    order = create_order(seeded_db, order_type="HS", form_extra={"business_responsible_ids": [1]}, trade_date=D, actor="pytest", account_id=account.id)
     buy, _ = post_event(seeded_db, order.id, event_type="BUY", amount=Decimal("1000"), occurred_on=D,
                      actor="pytest", pool_id=1, operator_user_ids=[1])
     response = seeded_client.post(f"/api/orders/{order.id}/inventory-offsale",
@@ -676,7 +676,7 @@ def test_final_cancellation_of_recovered_inventory_recognizes_noncash_loss(seede
     db = seeded_db
     account = create_account(db, game_account="cancel-recovered", business_mode="SELF",
                              inventory_type="RECOVERY", actor="pytest")
-    order = create_order(db, order_type="HS", owner_id=1, trade_date=D, actor="pytest", account_id=account.id)
+    order = create_order(db, order_type="HS", form_extra={"business_responsible_ids": [1]}, trade_date=D, actor="pytest", account_id=account.id)
     post_event(db, order.id, event_type="BUY", amount=Decimal("70"), occurred_on=D, actor="pytest", pool_id=1)
 
     def post(url, **values):
@@ -728,7 +728,7 @@ def test_returned_stock_with_legacy_cancel_status_defers_profit(seeded_db):
     from app.operations.data_center import data_center_summary
     from app.shared.orders.profit_allocation import allocation_dates
 
-    opening = pool_balance(seeded_db, 1)["cash_balance"]
+    opening = pool_balance(seeded_db, 1)["available"]
     order_id = _order_with_events(seeded_db)
     sale = seeded_db.scalar(select(OrderEvent).where(OrderEvent.order_id == order_id, OrderEvent.event_type == "SELL"))
     post_event(seeded_db, order_id, event_type="CANCEL", amount="1500", occurred_on=D,
@@ -736,7 +736,7 @@ def test_returned_stock_with_legacy_cancel_status_defers_profit(seeded_db):
     # 模拟旧数据中订单已取消、账号仍在库的组合。
     seeded_db.get(Order, order_id).status = "CANCELLED"
     seeded_db.flush()
-    assert pool_balance(seeded_db, 1)["cash_balance"] == opening - Decimal("1000")
+    assert pool_balance(seeded_db, 1)["available"] == opening - Decimal("1000")
     assert in_transit_cost_by_entry_date(seeded_db) == Decimal("1000")
     assert not allocation_dates(seeded_db, [order_id])
     row, = order_list_payload(seeded_db, [seeded_db.get(Order, order_id)])

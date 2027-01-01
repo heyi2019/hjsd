@@ -66,9 +66,6 @@ export const OPTION_SET_SEED: SeedOptionSet[] = [
   { code: "ORDER_BUSINESS_MODE", label: "订单业务模式", group: "ORDER", editable: false, options: [
     { value: "SELF", label: "自营" }, { value: "DISTRIBUTION", label: "分销" },
   ] },
-  { code: "INSTALLMENT_CONTRACT_TYPE", label: "分期合约类型", group: "INSTALLMENT", editable: false, options: [
-    { value: "STOCK_SALE", label: "分期出售" }, { value: "PICKUP_SALE", label: "分期出售" }, { value: "CONSIGNMENT_SALE", label: "分期出售" },
-  ] },
   { code: "INSTALLMENT_STATUS", label: "分期状态", group: "INSTALLMENT", editable: false, options: [
     { value: "ACTIVE", label: "还款中" }, { value: "OVERDUE", label: "逾期" }, { value: "SETTLED", label: "已结清" }, { value: "DELIVERED", label: "已交付" }, { value: "DEFAULTED", label: "违约" }, { value: "CLOSED", label: "已关闭" }, { value: "CANCELLED", label: "已取消" },
   ] },
@@ -102,9 +99,6 @@ export const OPTION_SET_SEED: SeedOptionSet[] = [
   /* ── 0009 补种：资金账户主数据 / 订单角色 / 违约处置 / 字段元数据 ── */
   { code: "ORDER_CUSTOMER_ROLE", label: "订单客户角色", group: "ORDER", editable: false, options: [
     { value: "SELLER", label: "卖方" }, { value: "BUYER", label: "买方" }, { value: "CONSIGNOR", label: "寄售方" }, { value: "INSTALLMENT_CUSTOMER", label: "分期客户" },
-  ] },
-  { code: "PROFIT_ROLE", label: "利润分配角色", group: "ORDER", editable: false, options: [
-    { value: "OWNER", label: "业绩归属人" }, { value: "BUYER", label: "买方" }, { value: "SALES", label: "销售" }, { value: "SERVICE", label: "服务" },
   ] },
   { code: "INSTALLMENT_DISPOSITION", label: "违约处置方式", group: "INSTALLMENT", editable: false, options: [
     { value: "RECOVER", label: "回收" }, { value: "RESELL", label: "出售" },
@@ -244,18 +238,6 @@ export const OPTION_SET_SEED: SeedOptionSet[] = [
     { value: "WRITE_DOWN", label: "WRITE_DOWN 跌价" },
     { value: "REFUND", label: "REFUND 退款" },
     { value: "DG_MIXED", label: "DG_MIXED DG 混合单默认策略" },
-  ] },
-  { code: "ALLOCATION_TYPE", label: "归属动作", group: "ORDER", editable: true, options: [
-    { value: "BUY", label: "买号" },
-    { value: "SELL", label: "售出" },
-    { value: "OPERATION", label: "运营" },
-    { value: "COMPANY", label: "公司归属" },
-  ] },
-  { code: "REPORT_NAME", label: "报表名称", group: "REPORT", editable: false, options: [
-    { value: "monthly-pnl", label: "月度损益" },
-    { value: "commission", label: "提成对账" },
-    { value: "business-pnl", label: "业务损益" },
-    { value: "order-profit", label: "订单利润" },
   ] },
 ];
 

@@ -7,7 +7,7 @@ from sqlalchemy import String, and_, cast, false, func, or_, select
 from sqlalchemy.dialects.postgresql import JSONB, aggregate_order_by
 from sqlalchemy.orm import Session
 
-from app.business.installments.collections.followups import visible_followups
+from app.business.installments.collections.followups import active_followups, visible_followups
 from app.business.installments.collections.promises import visible_promises
 from app.business.profit_allocation.notifications import PROFIT_PENDING
 from app.core.security import (
@@ -22,8 +22,10 @@ from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.deposit_rebate import Deposit
 from app.domain.trade_models.installment import Installment, InstallmentSchedule
 from app.domain.trade_models.order import Order
+from app.shared.orders.installment_amounts import period_unpaid
+from app.shared.orders.installment_overdue import FOLLOWUP_STATUSES
 from app.shared.orders.profit_allocation import allocation_date_expression
-from app.shared.scope import owner_scope_filter
+from app.shared.scope import order_scope_filter
 from app.shared.reminder_config import read_reminder_config
 from .deposits import visible_deposits
 from .service import (
@@ -73,7 +75,7 @@ def _visible_profit(session, user, order_scope, config):
 
 
 def visibility_filter(session: Session, user: CurrentUser, *, config: dict[str, Any] | None = None,
-                      category: str | None = None, present: set[str] | None = None):
+                      category: str | None = None, present: set[str] | None = None, pending_only: bool = False):
     """分类已限定类型。未指定分类的同步、已读和总览仍检查全部类型。"""
     conditions = []
     if category not in CATEGORY_TYPES:
@@ -86,6 +88,9 @@ def visibility_filter(session: Session, user: CurrentUser, *, config: dict[str, 
         conditions.append(_current_proof())
     if category in (None, "funds", "deposit") and DEPOSIT_OUTSTANDING in kinds:
         deposits = visible_deposits(user).with_only_columns(cast(Deposit.id, String))
+        if pending_only:
+            deposits = deposits.where(Deposit.status != "CANCELLED",
+                                      Deposit.paid_amount > Deposit.returned_amount + Deposit.lost_amount)
         conditions.append(and_(Notification.notification_type == DEPOSIT_OUTSTANDING,
                                Notification.entity_type == "deposit", Notification.entity_id.in_(deposits)))
     if category in (None, "inventory") and INVENTORY_AGING in kinds and user.has(PERM_INVENTORY_READ):
@@ -99,17 +104,18 @@ def visibility_filter(session: Session, user: CurrentUser, *, config: dict[str, 
     profit = category in (None, "sale") and not kinds.isdisjoint(PROFIT_TYPES)
     contract = category in (None, "contract") and user.has(PERM_INSTALLMENT_READ) and not kinds.isdisjoint(CATEGORY_TYPES["contract"])
     if profit or contract:
-        order_scope = owner_scope_filter(Order.owner_id, user, session)
+        order_scope = order_scope_filter(user, session)
         if profit:
             conditions.append(_visible_profit(session, user, order_scope, config))
         if contract:
-            conditions.append(_visible_contract(session, user, order_scope, kinds))
+            conditions.append(_visible_contract(session, user, order_scope, kinds, pending_only=pending_only))
     return or_(false(), *conditions)
 
 
-def _visible_contract(session, user, order_scope, kinds):
+def _visible_contract(session, user, order_scope, kinds, *, pending_only=False):
     conditions = []
-    for kind, visible in ((INSTALLMENT_MISSED, visible_promises), (INSTALLMENT_FOLLOWUP, visible_followups)):
+    followups = active_followups if pending_only else visible_followups
+    for kind, visible in ((INSTALLMENT_MISSED, visible_promises), (INSTALLMENT_FOLLOWUP, followups)):
         if kind in kinds:
             ids = visible(session, user).with_only_columns(cast(AuditLog.id, String))
             conditions.append(and_(Notification.notification_type == kind,
@@ -118,6 +124,8 @@ def _visible_contract(session, user, order_scope, kinds):
         schedules = select(cast(InstallmentSchedule.id, String)).join(
             Installment, Installment.id == InstallmentSchedule.installment_id,
         ).join(Order, Order.id == Installment.order_id)
+        if pending_only:
+            schedules = schedules.where(Installment.status.in_(FOLLOWUP_STATUSES), period_unpaid(InstallmentSchedule))
         if order_scope is not None:
             schedules = schedules.where(order_scope)
         conditions.append(and_(Notification.notification_type.in_(PERIODS),

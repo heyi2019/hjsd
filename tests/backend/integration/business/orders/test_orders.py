@@ -24,7 +24,7 @@ class TestOrdersApi:
         )
         created = seeded_client.post(
             "/api/orders",
-            json={
+            json={"form_extra": {"business_responsible_ids": [1]},
                 "order_type": "HS",
                 "trade_date": TODAY.isoformat(),
                 "account_id": account.id,
@@ -64,7 +64,7 @@ class TestOrdersApi:
         seeded_db.commit()
         created = seeded_client.post(
             "/api/orders",
-            json={
+            json={"form_extra": {"business_responsible_ids": [1]},
                 "order_type": "HS",
                 "trade_date": TODAY.isoformat(),
                 "account_id": account.id,
@@ -147,7 +147,7 @@ class TestOrdersApi:
     def test_viewer_cannot_post_event(self, seeded_client, headers, viewer_headers):
         order = seeded_client.post(
             "/api/orders",
-            json={"order_type": "HS", "trade_date": TODAY.isoformat()},
+            json={"form_extra": {"business_responsible_ids": [1]}, "order_type": "HS", "trade_date": TODAY.isoformat()},
             headers={**headers, "Idempotency-Key": uuid4().hex},
         ).json()
         response = seeded_client.post(

@@ -19,7 +19,7 @@ from app.domain.trade_models.order import Order
 from app.shared.orders.installment_overdue import FOLLOWUP_STATUSES, period_is_overdue
 from app.shared.notification_rules import accepts, audience_filter, rule_for, still_notified
 from app.shared.orders.order_filters import latest_sale_operator_matches
-from app.shared.scope import owner_scope_filter
+from app.shared.scope import order_scope_filter
 from app.shared.orders.installment_amounts import display_period, period_balance, period_unpaid
 from app.workbench.notifications.service import INSTALLMENT_DUE, INSTALLMENT_OVERDUE, INSTALLMENT_FOLLOWUP, INSTALLMENT_MISSED, mark_read_batch
 from ._writes import ReminderSync, add_numbered_notifications
@@ -152,7 +152,7 @@ def _resolve_obsolete_periods(db: Session, user: CurrentUser) -> int:
             | (Notification.message.contains(" · 到期日 ") & ~_same_due_date()),
         )
     )
-    scope = owner_scope_filter(Order.owner_id, user, db)
+    scope = order_scope_filter(user, db)
     if scope is not None:
         stmt = stmt.where(scope)
     ids = list(db.scalars(stmt))
@@ -178,7 +178,7 @@ def _refresh_period_amounts(db: Session, user: CurrentUser) -> int:
             Installment.status.not_in((InstallmentStatus.CANCELLED.value, InstallmentStatus.CLOSED.value)),
         )
     )
-    scope = owner_scope_filter(Order.owner_id, user, db)
+    scope = order_scope_filter(user, db)
     if scope is not None:
         stmt = stmt.where(scope)
     return sum(_refresh_message(notice, _period_message(schedule, inst_no, order_no, down_payment))
@@ -222,12 +222,12 @@ def _sync_periods(db: Session, user: CurrentUser, owner_only: bool, today: date,
         )
         .order_by(InstallmentSchedule.id)
     )
-    scope = owner_scope_filter(Order.owner_id, user, db)
+    scope = order_scope_filter(user, db)
     if scope is not None:
         stmt = stmt.where(scope)
     if owner_only:
-        stmt = stmt.where(Order.owner_id == user.id)
-    stmt = stmt.where(audience_filter(rule, user, Order.owner_id == user.id, latest_sale_operator_matches))
+        stmt = stmt.where(Order.has_any_operator([user.id]))
+    stmt = stmt.where(audience_filter(rule, user, Order.has_any_operator([user.id]), latest_sale_operator_matches))
     records = []
     reopened = 0
     for schedule, inst_no, order_no, down_payment, notice in db.execute(stmt):

@@ -37,10 +37,13 @@ def test_simultaneous_offsale_has_one_result(v1_engine):
         factory = sessionmaker(bind=engine, autoflush=False)
         with factory() as session:
             seed_foundation(session, actor="pytest", include_example_data=True)
+            from app.domain.users import User
+            session.add(User(id=1, username="pytest", display_name="测试", password_hash="test", role="ADMIN"))
+            session.flush()
             session.commit()
         for order_type in ("DG", "HS"):
             with factory() as session:
-                order = create_order(session, order_type=order_type, trade_date=date(2026, 11, 1),
+                order = create_order(session, form_extra={"business_responsible_ids": [1]}, order_type=order_type, trade_date=date(2026, 11, 1),
                     actor="pytest", account_snapshot={"game_account": f"concurrent-{order_type}", "game_type": "王者荣耀"})
                 buy = None
                 if order_type == "HS":
@@ -76,7 +79,7 @@ def test_simultaneous_offsale_has_one_result(v1_engine):
 
         for order_type in ("DG", "HS"):
             with factory() as session:
-                order = create_order(session, order_type=order_type, trade_date=date(2026, 11, 1),
+                order = create_order(session, form_extra={"business_responsible_ids": [1]}, order_type=order_type, trade_date=date(2026, 11, 1),
                     actor="pytest", account_snapshot={"game_account": f"listing-race-{order_type}", "game_type": "王者荣耀"})
                 buy = None
                 if order_type == "HS":
@@ -117,7 +120,7 @@ def test_simultaneous_offsale_has_one_result(v1_engine):
 
         for order_type in ("DG", "HS"):
             with factory() as session:
-                order = create_order(session, order_type=order_type, trade_date=date(2026, 11, 1),
+                order = create_order(session, form_extra={"business_responsible_ids": [1]}, order_type=order_type, trade_date=date(2026, 11, 1),
                     actor="pytest", account_snapshot={"game_account": f"listing-first-{order_type}", "game_type": "王者荣耀"})
                 buy = None
                 if order_type == "HS":
@@ -152,7 +155,7 @@ def test_simultaneous_offsale_has_one_result(v1_engine):
                 assert unlistings[0].form_extra["consignment_event_id"] == listings[0].id
 
         with factory() as session:
-            order = create_order(session, order_type="DG", trade_date=date(2026, 11, 1), actor="pytest",
+            order = create_order(session, form_extra={"business_responsible_ids": [1]}, order_type="DG", trade_date=date(2026, 11, 1), actor="pytest",
                 account_snapshot={"game_account": "concurrent-duplicate-listing", "game_type": "王者荣耀"})
             order_id = order.id
             session.commit()
@@ -208,7 +211,10 @@ def test_ten_plain_cancellations_only_one_succeeds(stock_sessions):
     factory = stock_sessions
     with factory() as session:
         seed_foundation(session, actor="pytest", include_example_data=True)
-        order = create_order(session, order_type="DG", trade_date=date(2026, 11, 1), actor="pytest", account_snapshot={"game_account": "cancel-race", "game_type": "王者荣耀"})
+        from app.domain.users import User
+        session.add(User(id=1, username="pytest", display_name="测试", password_hash="test", role="ADMIN"))
+        session.flush()
+        order = create_order(session, form_extra={"business_responsible_ids": [1]}, order_type="DG", trade_date=date(2026, 11, 1), actor="pytest", account_snapshot={"game_account": "cancel-race", "game_type": "王者荣耀"})
         order_id = order.id
         session.commit()
     barrier = Barrier(10, timeout=30)
@@ -240,7 +246,10 @@ def test_ten_rebate_retries_with_same_key_create_one_record(stock_sessions):
     factory = stock_sessions
     with factory() as session:
         seed_foundation(session, actor="pytest", include_example_data=True)
-        order = create_order(session, order_type="HS", trade_date=date(2026, 11, 1), actor="pytest", account_snapshot={"game_account": "rebate-race", "game_type": "王者荣耀"})
+        from app.domain.users import User
+        session.add(User(id=1, username="pytest", display_name="测试", password_hash="test", role="ADMIN"))
+        session.flush()
+        order = create_order(session, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=date(2026, 11, 1), actor="pytest", account_snapshot={"game_account": "rebate-race", "game_type": "王者荣耀"})
         order_id = order.id
         session.commit()
     barrier = Barrier(10, timeout=30)
@@ -270,7 +279,10 @@ def test_ten_users_sell_one_stock_only_once(stock_sessions):
     factory = stock_sessions
     with factory() as session:
         seed_foundation(session, actor="pytest", include_example_data=True)
-        order = create_order(session, order_type="DG", trade_date=date(2026, 11, 1), actor="pytest", account_snapshot={"game_account": "sale-race", "game_type": "王者荣耀"})
+        from app.domain.users import User
+        session.add(User(id=1, username="pytest", display_name="测试", password_hash="test", role="ADMIN"))
+        session.flush()
+        order = create_order(session, form_extra={"business_responsible_ids": [1]}, order_type="DG", trade_date=date(2026, 11, 1), actor="pytest", account_snapshot={"game_account": "sale-race", "game_type": "王者荣耀"})
         order_id = order.id
         session.commit()
     barrier = Barrier(10, timeout=30)
@@ -303,14 +315,17 @@ def test_ten_users_edit_same_record_without_overwrite(stock_sessions, kind):
     factory = stock_sessions
     with factory() as session:
         seed_foundation(session, actor="pytest", include_example_data=True)
+        from app.domain.users import User
+        session.add(User(id=1, username="pytest", display_name="测试", password_hash="test", role="ADMIN"))
+        session.flush()
         if kind == "order":
             order = create_order(
-                session, order_type="DG", trade_date=date(2026, 11, 1), actor="pytest", note="原备注",
+                session, form_extra={"business_responsible_ids": [1]}, order_type="DG", trade_date=date(2026, 11, 1), actor="pytest", note="原备注",
                 account_snapshot={"game_account": "edit-race", "game_type": "王者荣耀"},
             )
             order_id = order.id
         else:
-            order = create_order(session, order_type="HS", trade_date=date(2026, 11, 1), actor="pytest", account_snapshot={"game_account": "record-edit-race", "game_type": "王者荣耀"})
+            order = create_order(session, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=date(2026, 11, 1), actor="pytest", account_snapshot={"game_account": "record-edit-race", "game_type": "王者荣耀"})
             event, flow = post_event(session, order.id, pool_id=1, event_type="BUY", amount="100", occurred_on=date(2026, 11, 1), actor="pytest", note="原备注")
             order_id, event_id, flow_no = order.id, event.id, flow.flow_no
         session.commit()
@@ -360,7 +375,7 @@ def test_ten_installment_sale_retries_create_one_contract(stock_sessions):
         seed_foundation(session, actor="pytest", include_example_data=True)
         session.add(User(id=1, username="admin", display_name="管理员", password_hash="test", role="ADMIN", owner_scope="ALL", pool_ids=[], team_ids=[], is_active=True))
         session.flush()
-        order = create_order(session, order_type="HS", trade_date=date(2026, 11, 1), actor="pytest", account_snapshot={"game_account": "installment-race", "game_type": "王者荣耀"})
+        order = create_order(session, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=date(2026, 11, 1), actor="pytest", account_snapshot={"game_account": "installment-race", "game_type": "王者荣耀"})
         post_event(session, order.id, pool_id=1, event_type="BUY", amount="100", occurred_on=date(2026, 11, 1), actor="pytest")
         order_id = order.id
         pool_id = session.scalar(select(Pool.id).where(Pool.status == "ACTIVE").limit(1))
@@ -394,7 +409,10 @@ def test_sale_competes_with_inventory_exit(stock_sessions, competing_action):
     factory = stock_sessions
     with factory() as session:
         seed_foundation(session, actor="pytest", include_example_data=True)
-        order = create_order(session, order_type="DG", trade_date=date(2026, 11, 1), actor="pytest", account_snapshot={"game_account": "sale-offsale-race", "game_type": "王者荣耀"})
+        from app.domain.users import User
+        session.add(User(id=1, username="pytest", display_name="测试", password_hash="test", role="ADMIN"))
+        session.flush()
+        order = create_order(session, form_extra={"business_responsible_ids": [1]}, order_type="DG", trade_date=date(2026, 11, 1), actor="pytest", account_snapshot={"game_account": "sale-offsale-race", "game_type": "王者荣耀"})
         order_id = order.id
         session.commit()
     barrier = Barrier(2, timeout=30)

@@ -27,7 +27,7 @@ from sqlalchemy import inspect, text
 pytestmark = pytest.mark.db
 
 
-EXPECTED_HEAD = "0023"
+EXPECTED_HEAD = "0024"
 
 EXPECTED_TABLES = {
     "pools",
@@ -426,13 +426,13 @@ def test_upgrade_0002_migrates_existing_data_without_changing_financial_links(mi
         session.commit()
     with engine.begin() as connection:
         connection.execute(text("ALTER TABLE orders DROP COLUMN option_label_snapshot"))
-        connection.execute(text("ALTER TABLE attachments ALTER COLUMN attachment_no SET NOT NULL"))
+        connection.execute(text("ALTER TABLE attachments ADD COLUMN attachment_no VARCHAR(32) NOT NULL"))
 
     first = _alembic(env, "upgrade", "head")
     assert first.returncode == 0, first.stdout + first.stderr
     with engine.connect() as connection:
         assert connection.scalar(text("SELECT version_num FROM alembic_version")) == EXPECTED_HEAD
-        assert next(column for column in inspect(connection).get_columns("attachments") if column["name"] == "attachment_no")["nullable"] is True
+        assert "attachment_no" not in _column_names(engine, "attachments")
         stock = connection.execute(text("SELECT game_type, channel_region, wallet_realname, game_password FROM stocks WHERE id=:id"), {"id": account_id}).one()
         assert tuple(stock) == ("game_01", "channel_01", "N", "fixture-password")
         snapshot = connection.scalar(text("SELECT account_snapshot FROM orders WHERE id=:id"), {"id": order_id})
@@ -591,7 +591,7 @@ def test_upgrade_0002_rolls_back_when_legacy_reference_is_invalid(migration_0001
         account_id = account.id
     with engine.begin() as connection:
         connection.execute(text("ALTER TABLE orders DROP COLUMN option_label_snapshot"))
-        connection.execute(text("ALTER TABLE attachments ALTER COLUMN attachment_no SET NOT NULL"))
+        connection.execute(text("ALTER TABLE attachments ADD COLUMN attachment_no VARCHAR(32) NOT NULL"))
     result = _alembic(env, "upgrade", "head")
     assert result.returncode != 0
     with engine.connect() as connection:

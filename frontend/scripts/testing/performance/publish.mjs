@@ -1,3 +1,4 @@
+import { experienceChecks } from "./experience.mjs";
 import { readFile, writeFile, rename, unlink } from "node:fs/promises";
 import { resolve, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -21,15 +22,15 @@ export function mergeReport(source, text, full) {
 }
 
 export async function publish(out, file = attachment) {
-  const { config, rows, sampledAt, candidate } = JSON.parse(await readFile(resolve(out,"audit.json"),"utf8"));
-  if (config.rounds !== 1 || config.lag || config.version !== 3) return;
+  const { config, rows, samples = [], sampledAt, candidate } = JSON.parse(await readFile(resolve(out,"audit.json"),"utf8"));
+  if (config.rounds !== 1 || config.lag || config.version !== 4) return;
   if (!config.targets.length || !Number.isFinite(Date.parse(sampledAt)) || JSON.stringify(config.policy) !== JSON.stringify(policy))
     throw Error("范围、采样时间或阈值不匹配，保留原附件");
   if (rows.some(r => r.round !== 1 || !["PC","H5"].includes(r.device) ||
       !config.targets.some(id => centers[id][0] === r.center))) throw Error("样本与申报范围不符");
   const missing = gaps(rows,config);
   const { pages, requests } = analyze(rows);
-  if (missing.length || pages.some(r => r.failed) || requests.some(r => r.failed)) {
+  if (experienceChecks(samples, config).some(r => r.failed) || missing.length || pages.some(r => r.failed) || requests.some(r => r.failed)) {
     throw Error("巡检失败或缺测，保留上次有效附件 " + missing.join("、"));
   }
   const full = !Object.keys(config.pages ?? {}).length && Object.keys(centers).every(id => config.targets.includes(id));
@@ -48,7 +49,7 @@ export async function publish(out, file = attachment) {
     return device + " " + (observed.length ? observed.map(r => r.phase).join("、") : "未覆盖，不计达标");
   });
   const todo = config.targets.includes("workbench") ? "条件场景 · 工作台待办 · " + optional.join(" · ") + "\n\n" : "";
-  let body = report(rows,null,config).split("\n").slice(2).join("\n");
+  let body = report(rows,null,config,samples).split("\n").slice(2).join("\n");
   if (!full) body = body.replace(/^## /gm,"### 局部 · ");
   const source = await readFile(file,"utf8");
   const section = source.split(full ? "<!-- performance:full -->" : "<!-- performance:partial -->")[1];

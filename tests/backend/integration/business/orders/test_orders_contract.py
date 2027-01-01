@@ -39,7 +39,7 @@ D = date(2026, 10, 4)
 def test_account_evidence_mixed_media_roundtrip(seeded_client, headers, order_type):
     files = ["data:image/png;base64,eA==", "data:video/mp4;base64,AAAAFGZ0eXBpc29t"]
     created = seeded_client.post("/api/orders", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
-        "order_type": order_type, "trade_date": D.isoformat(),
+        "order_type": order_type, "trade_date": D.isoformat(), "form_extra": {"business_responsible_ids": [1]},
         "account_snapshot": {"game_account": f"mixed-{order_type}", "has_secondary": True,
                              "wallet_realname": "Y", "secondary_images": files, "wallet_realname_images": files[::-1]},
     })
@@ -61,7 +61,7 @@ def test_creation_proof_required_and_download(seeded_client, seeded_db, headers,
     })
     assert field.status_code in (200, 201), field.text
     assert not field.json()["is_custom"]
-    payload = {"order_type": order_type, "trade_date": D.isoformat(),
+    payload = {"order_type": order_type, "trade_date": D.isoformat(), "form_extra": {"business_responsible_ids": [1]},
                "account_snapshot": {"game_account": f"proof-{order_type}"}}
 
     def submit(**extra):
@@ -105,7 +105,7 @@ def test_creation_proof_required_and_download(seeded_client, seeded_db, headers,
 def test_order_types_create_account_and_cancel(seeded_client, headers, order_type):
     created = seeded_client.post(
         "/api/orders",
-        json={"order_type": order_type, "trade_date": D.isoformat(),
+        json={"order_type": order_type, "trade_date": D.isoformat(), "form_extra": {"business_responsible_ids": [1]},
               "account_snapshot": {"game_account": f"cancel-{order_type}"}},
         headers={**headers, "Idempotency-Key": uuid4().hex},
     )
@@ -139,7 +139,7 @@ def test_party_source_required_follows_configuration(seeded_client, seeded_db, h
     party = {"display_name": "无来源客户", "role": role}
     if order_type == "TH":
         party["type"] = "PEER"
-    payload = {"order_type": order_type, "trade_date": D.isoformat(),
+    payload = {"order_type": order_type, "trade_date": D.isoformat(), "form_extra": {"business_responsible_ids": [1]},
         "counterparty_input" if order_type == "TH" else "customer_input": party}
     missing = seeded_client.post("/api/orders", json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
     assert missing.status_code == 422, missing.text
@@ -156,7 +156,7 @@ def test_party_source_required_follows_configuration(seeded_client, seeded_db, h
         field.required_when = {"field": "trade_date", "op": "filled"}
         seeded_db.commit()
         linked = seeded_client.post("/api/orders", json={
-            "order_type": "TH", "trade_date": D.isoformat(),
+            "order_type": "TH", "trade_date": D.isoformat(), "form_extra": {"business_responsible_ids": [1]},
             "counterparty_roles": [{"counterparty_id": supplier.id, "role": "PEER"}],
         }, headers={**headers, "Idempotency-Key": uuid4().hex})
         assert linked.status_code == 201, linked.text
@@ -178,7 +178,7 @@ def test_th_supplier_configuration_allows_later_link(seeded_client, seeded_db, h
     seeded_db.add(field)
     supplier = create_counterparty(seeded_db, display_name="补关联供货方", type="PEER", actor="pytest")
     seeded_db.commit()
-    payload = {"order_type": "TH", "trade_date": D.isoformat()}
+    payload = {"order_type": "TH", "trade_date": D.isoformat(), "form_extra": {"business_responsible_ids": [1]}}
     missing = seeded_client.post("/api/orders", json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
     assert missing.status_code == 422, missing.text
     field.required = False
@@ -205,7 +205,7 @@ def test_order_customer_configuration_allows_later_link(seeded_client, seeded_db
     seeded_db.add(field)
     customer = create_customer(seeded_db, display_name="补关联客户", actor="pytest")
     seeded_db.commit()
-    payload = {"order_type": order_type, "trade_date": D.isoformat()}
+    payload = {"order_type": order_type, "trade_date": D.isoformat(), "form_extra": {"business_responsible_ids": [1]}}
     missing = seeded_client.post("/api/orders", json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
     assert missing.status_code == 422, missing.text
     field.required = False
@@ -233,11 +233,16 @@ def test_order_extra_follows_config_and_can_be_filled_later(seeded_client, seede
     seeded_db.add(field)
     seeded_db.commit()
     payload = {"order_type": order_type, "trade_date": D.isoformat()}
+    if key != "business_responsible_ids":
+        payload["form_extra"] = {"business_responsible_ids": [1]}
     missing = seeded_client.post("/api/orders", json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
     assert missing.status_code == 422, missing.text
     field.is_active = False
     seeded_db.commit()
     created = seeded_client.post("/api/orders", json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
+    if key == "business_responsible_ids":
+        assert created.status_code == 422, created.text
+        return
     assert created.status_code == 201, created.text
     order_id = created.json()["id"]
     saved = seeded_client.patch(f"/api/orders/{order_id}/execution-edit", headers=headers, json={"events": [], "orders": [{"order_id": order_id, "expected": {"form_extra": {key: None}}, "form_extra": {key: value}}]})
@@ -260,7 +265,7 @@ def test_order_responsible_condition_uses_account_data(seeded_client, seeded_db,
     cleared = seeded_client.patch(f"/api/orders/{order_id}/execution-edit", headers=headers, json={"events": [], "orders": [{"order_id": order_id, "expected": {"form_extra": {"business_responsible_ids": [1]}}, "form_extra": {"business_responsible_ids": []}}]})
     assert cleared.status_code == 422, cleared.text
     cleared_with_game = seeded_client.patch(f"/api/orders/{order_id}/execution-edit", headers=headers, json={"events": [], "profile": {"game_type": None}, "expected_profile": {"game_type": "测试游戏"}, "orders": [{"order_id": order_id, "expected": {"form_extra": {"business_responsible_ids": [1]}}, "form_extra": {"business_responsible_ids": []}}]})
-    assert cleared_with_game.status_code == 200, cleared_with_game.text
+    assert cleared_with_game.status_code == 422, cleared_with_game.text
 
 
 @pytest.mark.parametrize("order_type", ["HS", "TH", "DG"])
@@ -279,7 +284,7 @@ def test_order_inventory_profile_follows_config_and_can_be_filled_later(seeded_c
         is_active=True, is_custom=False, locked=True, created_by="pytest", updated_by="pytest")
     seeded_db.add(field)
     seeded_db.commit()
-    payload = {"order_type": order_type, "trade_date": D.isoformat()}
+    payload = {"order_type": order_type, "trade_date": D.isoformat(), "form_extra": {"business_responsible_ids": [1]}}
     if field_key != "game_password":
         payload["account_snapshot"] = snapshot
     missing = seeded_client.post("/api/orders", json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
@@ -316,7 +321,7 @@ def test_optional_game_account_creates_inventory_and_required_rejects_empty(seed
     if supplier is not None:
         supplier.required = False
     seeded_db.commit()
-    payload = {"order_type": order_type, "trade_date": D.isoformat(), "account_snapshot": {"game_type": "测试游戏"}}
+    payload = {"order_type": order_type, "trade_date": D.isoformat(), "form_extra": {"business_responsible_ids": [1]}, "account_snapshot": {"game_type": "测试游戏"}}
     response = seeded_client.post("/api/orders", json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
     assert response.status_code == 201, response.text
     account = seeded_db.get(Account, response.json()["account_id"])
@@ -337,7 +342,7 @@ def test_optional_game_account_creates_inventory_and_required_rejects_empty(seed
 
 def test_initial_cost_rejects_buy_only_portion(seeded_client, seeded_db, headers):
     response = seeded_client.post("/api/orders", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
-        "order_type": "HS", "trade_date": D.isoformat(),
+        "order_type": "HS", "trade_date": D.isoformat(), "form_extra": {"business_responsible_ids": [1]},
         "account_snapshot": {"game_account": "cost-portion-invalid"},
         "initial_buy": {"pool_id": 1, "amount": "100", "occurred_on": D.isoformat()},
         "initial_costs": [{"pool_id": 1, "amount": "10", "occurred_on": D.isoformat(), "portion": "PROFIT"}],
@@ -350,7 +355,7 @@ def test_initial_cost_rejects_buy_only_portion(seeded_client, seeded_db, headers
 @pytest.mark.parametrize("invalid_pool", [0, True, 2147483648])
 def test_initial_payment_rejects_invalid_pool_without_creating_order(seeded_client, seeded_db, headers, field, invalid_pool):
     payload = {
-        "order_type": "HS", "trade_date": D.isoformat(),
+        "order_type": "HS", "trade_date": D.isoformat(), "form_extra": {"business_responsible_ids": [1]},
         "account_snapshot": {"game_account": f"invalid-pool-{field}"},
         "initial_buy": {"pool_id": 1, "amount": "100", "occurred_on": D.isoformat()},
         "initial_costs": [{"pool_id": 1, "amount": "10", "occurred_on": D.isoformat()}],
@@ -364,7 +369,7 @@ def test_initial_payment_rejects_invalid_pool_without_creating_order(seeded_clie
 
 @pytest.mark.parametrize("invalid_pool", [0, True, 2147483648])
 def test_order_event_rejects_invalid_pool_without_creating_cashflow(seeded_client, seeded_db, headers, invalid_pool):
-    order = create_order(seeded_db, order_type="HS", trade_date=D, actor="pytest", account_snapshot={"game_account": "invalid-event-pool"})
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=D, actor="pytest", account_snapshot={"game_account": "invalid-event-pool"})
     seeded_db.commit()
     response = seeded_client.post(f"/api/orders/{order.id}/events", headers={**headers, "Idempotency-Key": "invalid-pool-test"}, json={
         "event_type": "BUY", "occurred_on": D.isoformat(), "amount": "100", "pool_id": invalid_pool,
@@ -399,7 +404,7 @@ def test_order_create_validates_active_custom_field_values(seeded_db):
             trade_date=D,
             actor="pytest",
             account_snapshot={"game_account": "invalid-extra-account"},
-            form_extra={"idcard_check": "not-a-number"},
+            form_extra={"business_responsible_ids": [1], "idcard_check": "not-a-number"},
         )
 
 def test_account_product_custom_values_follow_inline_inventory_account(seeded_db):
@@ -426,13 +431,13 @@ def test_account_product_custom_values_follow_inline_inventory_account(seeded_db
             "game_account": "account-extra-store",
             "extra_values": {"idcard_store": "123456"},
         },
-        form_extra={"idcard_store": "123456"},
+        form_extra={"business_responsible_ids": [1], "idcard_store": "123456"},
     )
 
     account = seeded_db.get(Account, order.account_id)
     assert account is not None
     assert account.form_extra == {"idcard_store": "123456"}
-    assert order.form_extra is None
+    assert order.form_extra == {"business_responsible_ids": [1]}
 
 @pytest.mark.parametrize(("order_type", "inventory_type"), [("HS", "RECOVERY"), ("TH", "PICKUP"), ("DG", "CONSIGNMENT")])
 def test_inline_order_creates_inventory_in_one_request(seeded_client, seeded_db, headers, order_type, inventory_type):
@@ -499,7 +504,7 @@ def test_initial_costs_use_explicit_pools_without_default_lookup(seeded_client, 
     event.listen(connection, "before_cursor_execute", count_default_reads)
     try:
         response = seeded_client.post("/api/orders", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
-            "order_type": "HS", "trade_date": D.isoformat(),
+            "order_type": "HS", "trade_date": D.isoformat(), "form_extra": {"business_responsible_ids": [1]},
             "account_snapshot": {"game_account": "cost-default-snapshot"},
             "initial_buy": {"amount": "100", "occurred_on": D.isoformat(), "pool_id": default.id},
             "initial_costs": [
@@ -534,7 +539,7 @@ def test_order_success_time_is_inventory_entry_time(seeded_db):
 
     order = create_order(
         seeded_db,
-        order_type="HS",
+        form_extra={"business_responsible_ids": [1]}, order_type="HS",
         trade_date=D,
         actor="pytest",
         account_id=account.id,
@@ -544,7 +549,7 @@ def test_order_success_time_is_inventory_entry_time(seeded_db):
 
 
 def test_backdated_consignment_sale_uses_same_event_in_ledger_and_detail(seeded_client, seeded_db, headers):
-    order = create_order(seeded_db, order_type="DG", trade_date=D, actor="pytest",
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="DG", trade_date=D, actor="pytest",
                          account_snapshot={"game_account": "historical-backdated-sales"})
     # DG 属回库再售类，按「最后登记」取售出事件；补录的较新日期必须最后登记。
     for index, day in enumerate([5, 6]):
@@ -594,7 +599,7 @@ def test_order_list_payload_includes_inventory_and_sale_responsibility_timestamp
     row = order_list_payload(seeded_db, [order])[0]
 
     assert row["inventory_entry_at"] == datetime(2026, 10, 1, 9, 30, 0)
-    assert row["inventory_operator"] is None
+    assert row["inventory_operator"] == "种子用户1"
     # 售卖时间取卖出事件的业务发生日 D，与 created_at 无关（created_at 是写入时刻）。
     assert row["sale_at"] == datetime(2026, 10, 4, 16, 31)
     seeded_db.commit()
@@ -642,7 +647,7 @@ def test_failed_initial_cost_rolls_back_order_and_inventory(app, seeded_db, v1_e
     monkeypatch.setattr(database, "get_session_factory", lambda: sessionmaker(bind=v1_engine))
     with TestClient(app) as client:
         response = client.post("/api/orders", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
-            "order_type": "HS", "trade_date": D.isoformat(),
+            "order_type": "HS", "trade_date": D.isoformat(), "form_extra": {"business_responsible_ids": [1]},
             "account_snapshot": {"game_account": "rollback-inline"},
             "initial_buy": {"pool_id": 1, "amount": "100", "occurred_on": D.isoformat()},
             "initial_costs": [{"pool_id": 1, "amount": "0", "occurred_on": D.isoformat()}],
@@ -722,7 +727,7 @@ def test_purchase_payment_proof_links_only_buy_flow(seeded_client, seeded_db, he
     Image.new("RGB", (2, 2)).save(image, "PNG")
     encoded = "data:image/png;base64," + base64.b64encode(image.getvalue()).decode()
     buy = {"pool_id": 1, "amount": "100", "occurred_on": D.isoformat()}
-    payload = {"order_type": order_type, "trade_date": D.isoformat(), "initial_buy": buy,
+    payload = {"order_type": order_type, "trade_date": D.isoformat(), "form_extra": {"business_responsible_ids": [1]}, "initial_buy": buy,
                "account_snapshot": {"game_account": f"payment-{order_type}"}}
 
     def submit(**extra):

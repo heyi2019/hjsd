@@ -44,7 +44,7 @@ def _invest_pool(seeded_db) -> Pool:
 
 def _buy(seeded_db, account, amount="500"):
     order = create_order(
-        seeded_db, order_type="HS", trade_date=TODAY, actor="pytest",
+        seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=TODAY, actor="pytest",
         account_id=account.id,
     )
     post_event(
@@ -202,8 +202,7 @@ class TestCreateAccountGuards:
     def test_database_rejects_invalid_inventory_context(self, seeded_db):
         account = Account(
             game_account="db-invalid-context",
-            business_mode="SELF",
-            inventory_type="CONSIGNMENT",
+            pending_order_type="BAD",
             status=AccountStatus.WAITING.value,
         )
         seeded_db.add(account)
@@ -406,8 +405,7 @@ class TestAccountQueries:
     def test_pickup_accounts_are_inventory_assets(self, seeded_db):
         pickup = Account(
             game_account="pickup-not-inventory",
-            business_mode="DISTRIBUTION",
-            inventory_type="PICKUP",
+            pending_order_type="TH",
             status=AccountStatus.WAITING.value,
             cost_amount=Decimal("300.00"),
             created_by="pytest",

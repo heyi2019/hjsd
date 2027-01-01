@@ -34,7 +34,7 @@ def test_profit_notification_setting_controls_new_messages_only(seeded_db):
         seeded_db.flush()
 
     def sell_and_allocate(suffix: str):
-        order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 4),
+        order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=date(2026, 10, 4),
                              actor="pytest", account_snapshot={"game_account": f"profit-switch-{suffix}"})
         post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount="500", occurred_on=date(2026, 10, 4), actor="pytest")
         post_event(seeded_db, order.id, pool_id=1, event_type="SELL", amount="800", occurred_on=date(2026, 10, 18),

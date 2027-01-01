@@ -1141,7 +1141,7 @@ describe("FinancePage：资金总览", () => {
     });
     vi.mocked(poolsApi.balances).mockImplementation(async () => poolBalancesResponse(
       pools.map((pool) => ({ ...balance, pool_id: pool.id, pool_code: pool.code })),
-      { pool_count: 2, cash_balance: changed ? balanceAfterWrite : "1600.00", available: changed ? balanceAfterWrite : "1600.00", deposit_held: "200.00" },
+      { available: changed ? balanceAfterWrite : "1600.00", deposit_held: "200.00" },
     ));
     vi.mocked(cashflowsApi.update).mockImplementation(async () => { changed = true; return studioFlow as never; });
     vi.mocked(cashflowsApi.create).mockImplementation(async () => { changed = true; return studioFlow as never; });
@@ -1359,7 +1359,7 @@ describe("FinancePage：资金总览", () => {
     vi.mocked(poolsApi.list).mockReturnValueOnce(oldPools);
     vi.mocked(poolsApi.balances).mockResolvedValueOnce(poolBalancesResponse(
       [{ ...balance, pool_id: 1, pool_code: "POOL-A" }],
-      { pool_count: 1, cash_balance: "9999.00", available: "9900.00", deposit_held: "99.00" },
+      { available: "9900.00", deposit_held: "99.00" },
     ));
     vi.mocked(depositRows).mockReturnValueOnce(oldDeposits);
     vi.mocked(reconciliationRows).mockResolvedValue([reconciliation]).mockReturnValueOnce(oldReconciliations);
@@ -1509,7 +1509,7 @@ describe("FinancePage：资金写路径", () => {
   vi.mocked(poolsApi.balances).mockResolvedValue(poolBalancesResponse([
     { ...balance, pool_id: 1, pool_code: "POOL-A" },
     { ...balance, pool_id: 2, pool_code: "POOL-B" },
-  ], { pool_count: 2, cash_balance: "1600.00", available: "1400.00", deposit_held: "200.00" }));
+  ], { available: "1400.00", deposit_held: "200.00" }));
     vi.mocked(depositRows).mockResolvedValueOnce([] as never);
     vi.mocked(reconciliationRows).mockResolvedValueOnce([] as never);
     resolveMockOnce(vi.mocked(transfersApi.create), { transfer_id: "TRF-TEST" });
@@ -1539,8 +1539,8 @@ describe("FinancePage：资金写路径", () => {
 
   it("划转完成后刷新总览指标和账户明细", async () => {
     vi.mocked(poolsApi.overview)
-      .mockResolvedValueOnce({ items: pools.map((pool) => ({ ...balance, pool_id: pool.id, pool_code: pool.code, pool_name: pool.name, status: pool.status, is_default: false, note: null, income: "700.00", expense: "0.00", cash_balance: "700.00" })), available: "1400.00", deposit_held: "200.00", ...overviewMetrics("300.00"), total_funds: "1900.00" })
-      .mockResolvedValue({ items: pools.map((pool) => ({ ...balance, pool_id: pool.id, pool_code: pool.code, pool_name: pool.name, status: pool.status, is_default: false, note: null, income: pool.id === 1 ? "700.00" : "800.00", expense: pool.id === 1 ? "100.00" : "0.00", cash_balance: pool.id === 1 ? "600.00" : "800.00", available: pool.id === 1 ? "600.00" : "800.00" })), available: "1400.00", deposit_held: "200.00", ...overviewMetrics("300.00"), total_funds: "1900.00" });
+      .mockResolvedValueOnce({ items: pools.map((pool) => ({ ...balance, pool_id: pool.id, pool_code: pool.code, pool_name: pool.name, status: pool.status, is_default: false, note: null, income: "700.00", expense: "0.00", available: "700.00" })), available: "1400.00", deposit_held: "200.00", ...overviewMetrics("300.00"), total_funds: "1900.00" })
+      .mockResolvedValue({ items: pools.map((pool) => ({ ...balance, pool_id: pool.id, pool_code: pool.code, pool_name: pool.name, status: pool.status, is_default: false, note: null, income: pool.id === 1 ? "700.00" : "800.00", expense: pool.id === 1 ? "100.00" : "0.00", available: pool.id === 1 ? "600.00" : "800.00" })), available: "1400.00", deposit_held: "200.00", ...overviewMetrics("300.00"), total_funds: "1900.00" });
     resolveMockOnce(vi.mocked(transfersApi.create), { transfer_id: "TRF-REFRESH" });
     renderLight(<FinancePage />, { user: "admin" });
     await waitFor(() => expect(screen.getByText("资金总额").closest(".ui-stat")).toHaveTextContent("1,900.00"));

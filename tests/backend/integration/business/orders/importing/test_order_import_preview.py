@@ -55,8 +55,8 @@ def test_detail_reference_respects_order_scope_and_audit_permission(seeded_db):
     from app.business.orders.importing.references.detail_reference import detail_reference_values
     from app.core.security import CurrentUser
 
-    own = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest", owner_id=1)
-    other = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest", owner_id=2)
+    own = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest", form_extra={"business_responsible_ids": [1]})
+    other = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest", form_extra={"business_responsible_ids": [2]})
     limited = CurrentUser.build(id=1, username="seeduser1", roles=["OPERATOR"], owner_scope="SELF")
     admin = CurrentUser.build(id=17, username="admin", roles=["ADMIN"], owner_scope="ALL")
     references = detail_reference_values(seeded_db, {own.order_no, other.order_no}, limited, workbook=True)
@@ -73,7 +73,7 @@ def test_detail_reference_converts_orders_in_bounded_batches(seeded_db, monkeypa
     from app.business.orders.exporting import references
     from app.core.security import CurrentUser
 
-    orders = [create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest") for _ in range(3)]
+    orders = [create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest") for _ in range(3)]
     admin = CurrentUser.build(id=17, username="admin", roles=["ADMIN"], owner_scope="ALL")
     actual = references.load_detail_batch
     batch_sizes = []
@@ -177,12 +177,12 @@ def test_template_and_preview_api_are_read_only_and_follow_duplicate_choice(seed
     from app.business.orders.creation.create import create_order
     from app.domain.trade_models.order import Order
 
-    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 17), actor="pytest")
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=date(2026, 10, 17), actor="pytest")
     seeded_db.commit()
     template = seeded_client.get("/api/order-imports/template.xlsx", params=[("sections", "events"), ("sections", "rebates")], headers=headers)
     assert template.status_code == 200, template.text
     assert load_workbook(BytesIO(template.content)).sheetnames == ["主订单信息", "操作明细", "返点明细"]
-    content = f"订单号,入库时间,业务类型,成本\n{order.order_no},2026-10-17,回收,100\nHS9998,2026-10-18,回收,200\n".encode()
+    content = f"订单号,入库时间,业务类型,入库操作人,成本\n{order.order_no},2026-10-17,回收,admin,100\nHS9998,2026-10-18,回收,admin,200\n".encode()
     count = seeded_db.scalar(select(func.count()).select_from(Order))
     for choice, expected in (("skip", "skip"), ("update", "error")):
         preview = seeded_client.post("/api/order-imports/preview", headers=headers, data={"existing": choice}, files={"file": ("订单.csv", content, "text/csv")})
@@ -195,7 +195,7 @@ def test_template_and_preview_api_are_read_only_and_follow_duplicate_choice(seed
 
 
 def test_main_only_preview_checks_access_and_missing_rebate_sheet(seeded_client, headers):
-    content = "订单号,入库时间,业务类型\nHS9998,2026-10-17,回收\n".encode()
+    content = "订单号,入库时间,业务类型,入库操作人\nHS9998,2026-10-17,回收,admin\n".encode()
     preview = seeded_client.post("/api/order-imports/preview", headers=headers, data={"existing": "skip"}, files={"file": ("订单.csv", content, "text/csv")})
     assert preview.status_code == 200, preview.text
     row = preview.json()["rows"][0]
@@ -564,7 +564,7 @@ def test_update_preview_only_loads_ledger_for_filled_readonly_fields(seeded_clie
     from sqlalchemy import event
     from app.business.orders.creation.create import create_order
 
-    order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest")
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest")
     seeded_db.commit()
     order_no = order.order_no
     statements = []
@@ -603,7 +603,7 @@ def test_preview_cannot_match_hidden_order_cost_or_profit(seeded_db):
     from app.business.orders.importing.references.ledger_reference import reference_errors
     from app.core.security import CurrentUser, DEV_USERS
 
-    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 17), actor="pytest", owner_id=2)
+    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 17), actor="pytest", form_extra={"business_responsible_ids": [2]})
     user = CurrentUser.build(id=2, username="operator", roles=["OPERATOR"], owner_scope="ALL")
     amounts = {"成本": "0", "利润": "0"}
 
@@ -622,8 +622,8 @@ def test_new_order_import_preview_rejects_unconfigured_game(seeded_client, seede
     from sqlalchemy import select
     from app.domain.trade_models.order import Order
 
-    content = ("订单号,入库时间,业务类型,游戏账号/产品,游戏/产品类型\n"
-               "DG0956,2026-10-17,代挂,导入账号,未配置游戏\n").encode()
+    content = ("订单号,入库时间,业务类型,入库操作人,游戏账号/产品,游戏/产品类型\n"
+               "DG0956,2026-10-17,代挂,admin,导入账号,未配置游戏\n").encode()
     files = {"file": ("订单.csv", content, "text/csv")}
     preview = seeded_client.post("/api/order-imports/preview", headers=headers, data={"existing": "skip"}, files=files)
     assert preview.status_code == 200, preview.text

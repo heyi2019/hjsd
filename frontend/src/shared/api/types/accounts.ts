@@ -10,7 +10,6 @@ export interface Account {
   game_type?: string | null;
   business_mode?: string | null;
   inventory_type?: string | null;
-  value_added_service?: string | null;
   game_account?: string | null;
   game_password?: string | null;
   /** 营地账号：账号绑定的官方社区（营地）账号，随号交付，不参与核算。 */

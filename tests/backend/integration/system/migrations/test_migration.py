@@ -35,7 +35,7 @@ def test_perf_probe_continues_sampling_after_missing_table(seeded_db, monkeypatc
     assert ids["present"] == "42"
 
 
-EXPECTED_HEAD = "0023"
+EXPECTED_HEAD = "0024"
 
 
 def test_wechat_option_snapshot_matches_actual_migration(migration_db):
@@ -80,15 +80,12 @@ def test_merged_0013_preserves_profit_override_configuration(migration_db):
         connection.execute(text("UPDATE order_form_fields SET required = false WHERE order_type_code = 'INSTCANCEL' AND field_key = 'refund_amount'"))
         connection.execute(text("UPDATE order_form_fields SET required = false WHERE order_type_code = 'HS' AND field_key = 'customer_id'"))
         connection.execute(text("DELETE FROM order_form_fields WHERE order_type_code = 'DG' AND field_key = 'customer_id'"))
-        connection.execute(text("DROP TABLE pending_installment_cancellations"))
-        connection.execute(text("ALTER TABLE pending_installment_payments DROP COLUMN cancelled"))
         connection.execute(text("UPDATE alembic_version SET version_num = '0012'"))
     result = _alembic(env, "upgrade", "head")
     assert result.returncode == 0, result.stderr
     with engine.connect() as connection:
         assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == EXPECTED_HEAD
-        assert "cancelled" in _column_names(engine, "pending_installment_payments")
-        assert "pending_installment_cancellations" in inspect(engine).get_table_names()
+        assert "pending_installment_cancellations" not in inspect(engine).get_table_names()
         assert connection.execute(text("SELECT required FROM order_form_fields WHERE order_type_code = 'INSTCANCEL' AND field_key = 'refund_amount'")).scalar_one() is False
         assert connection.execute(text("SELECT required FROM order_form_fields WHERE order_type_code = 'HS' AND field_key = 'customer_id'")).scalar_one() is False
         assert connection.execute(text("SELECT required FROM order_form_fields WHERE order_type_code = 'DG' AND field_key = 'customer_id'")).scalar_one() is True
@@ -100,7 +97,6 @@ def test_merged_0013_adds_profit_override_column_to_old_database(migration_db):
     with engine.begin() as connection:
         connection.execute(text("DELETE FROM order_form_fields WHERE order_type_code = 'ALLOCATION' AND field_key IN ('business_responsible_ids', 'sell_responsible_ids', 'operation_responsible_ids')"))
         connection.execute(text("ALTER TABLE order_form_fields DROP COLUMN override_allowed"))
-        connection.execute(text("DROP TABLE pending_installment_payments"))
         connection.execute(text("ALTER TABLE customer_leads DROP COLUMN pending_conversion"))
         for column in ("customer_id", "request_type", "target"):
             connection.execute(text(f"ALTER TABLE customer_leads ALTER COLUMN {column} SET NOT NULL"))
@@ -108,12 +104,12 @@ def test_merged_0013_adds_profit_override_column_to_old_database(migration_db):
     result = _alembic(env, "upgrade", "head")
     assert result.returncode == 0, result.stderr
     with engine.connect() as connection:
-        assert "pending_installment_payments" in inspect(engine).get_table_names()
+        assert "pending_installment_payments" not in inspect(engine).get_table_names()
         assert "pending_conversion" in _column_names(engine, "customer_leads")
         columns = {column["name"]: column for column in inspect(engine).get_columns("customer_leads")}
         assert all(columns[name]["nullable"] for name in ("customer_id", "request_type", "target"))
         rows = dict(connection.execute(text("SELECT field_key, override_allowed FROM order_form_fields WHERE order_type_code = 'ALLOCATION' AND field_key IN ('business_responsible_ids', 'sell_responsible_ids', 'operation_responsible_ids')")).all())
-        assert rows == {"business_responsible_ids": True, "sell_responsible_ids": True, "operation_responsible_ids": False}
+        assert rows == {"business_responsible_ids": False, "sell_responsible_ids": True, "operation_responsible_ids": False}
 
 
 def test_migration_template_names_are_unique_across_sessions():
@@ -218,8 +214,23 @@ def test_migration_target_must_be_postgres():
     )
 
 
+def _assert_unique_indexes_only(engine):
+    schema = inspect(engine)
+    for table, redundant, keep, keys in (
+        ("orders", "ix_orders_account_id", "uq_orders_account_id", ["account_id"]),
+        ("wechat_batch_analysis_items", "ix_wechat_batch_analysis_items_batch_id",
+         "uq_wechat_batch_conversation", ["batch_id", "conversation_id"]),
+        ("wechat_conversation_customers", "ix_wechat_conversation_customers_conversation_id",
+         "uq_wechat_conversation_customer", ["conversation_id", "customer_id"]),
+        ("balance_snapshots", "ix_balance_snapshots_pool_date", "uq_balance_snapshots_scope", ["pool_id", "snapshot_on"]),
+    ):
+        assert redundant not in {idx["name"] for idx in schema.get_indexes(table)}
+        assert any(u["name"] == keep and u["column_names"] == keys for u in schema.get_unique_constraints(table))
+
+
 def test_upgrade_creates_v1_schema_and_seeds(migration_db):
     engine, _target, _env = migration_db
+    _assert_unique_indexes_only(engine)
     tables = set(inspect(engine).get_table_names())
     assert EXPECTED_TABLES <= tables
     # 分次结算模型层 11-05 下线：活动基线靠 create_all 按 ORM 建表，
@@ -442,7 +453,7 @@ def test_active_migration_chain_is_single_current_baseline():
         "0013_consolidated_query_indexes.py", "0014_wechat_archive.py", "0015_artwork.py",
         "0016_game_catalog.py", "0017_form_input_rules.py", "0018_profit_rule_directions.py",
         "0019_weibo_products.py", "0020_weibo_and_team_profiles.py", "0021_payment_proof_fields.py",
-        "0022_remove_expense_proof.py", "0023_customer_lead_followup.py",
+        "0022_remove_expense_proof.py", "0023_customer_lead_followup.py", "0024_order_operators.py",
     ]
 
 
@@ -455,6 +466,7 @@ def test_0020_assigns_legacy_rows_to_only_active_team(migration_db):
         team_id = connection.scalar(text("INSERT INTO teams (code, name, is_active) VALUES ('legacy_team', '历史工作室', true) RETURNING id"))
         before = connection.scalar(text("SELECT count(*) FROM option_sets WHERE team_id IS NULL"))
         assert before > 0
+        connection.execute(text("CREATE TABLE payroll_adjustments (id integer PRIMARY KEY, team_id integer)"))
         assign(connection)
         assert connection.scalar(text("SELECT count(*) FROM option_sets WHERE team_id = :team"), {"team": team_id}) == before
         assert connection.scalar(text("SELECT count(*) FROM option_sets WHERE team_id IS NULL")) == 0
@@ -1127,3 +1139,276 @@ def test_upgrade_0023_preserves_existing_lead_without_assignment(migration_db):
         row = connection.execute(text("SELECT status, followup_user_id, next_followup_date FROM customer_leads WHERE lead_no = 'LEGACY0023'")).one()
         assert tuple(row) == ("OPEN", None, None)
     assert "ix_customer_leads_followup" in {index["name"] for index in inspect(engine).get_indexes("customer_leads")}
+
+
+def test_upgrade_0024_preserves_operators_and_fills_only_empty_orders(migration_db):
+    engine, _target, env = migration_db
+    with engine.begin() as connection:
+        connection.execute(text("CREATE INDEX ix_wechat_batch_analysis_items_batch_id ON wechat_batch_analysis_items(batch_id)"))
+        connection.execute(text("CREATE INDEX ix_wechat_conversation_customers_conversation_id ON wechat_conversation_customers(conversation_id)"))
+        connection.execute(text("CREATE INDEX ix_orders_account_id ON orders(account_id)"))
+        connection.execute(text("CREATE INDEX ix_balance_snapshots_pool_date ON balance_snapshots(pool_id,snapshot_on)"))
+        connection.execute(text("ALTER TABLE orders ADD COLUMN owner_id INTEGER"))
+        connection.execute(text("""
+            INSERT INTO orders (order_no, order_type, trade_date, status, owner_id, form_extra, created_by, updated_by)
+            VALUES ('HS0001','HS',current_date,'ACTIVE',3,NULL,'test','test'),
+                   ('TH0002','TH',current_date,'ACTIVE',4,'{"business_responsible_ids": [], "memo": "x"}','test','test'),
+                   ('DG0003','DG',current_date,'ACTIVE',5,'{"business_responsible_ids": [1,2]}','test','test')
+        """))
+        connection.execute(text("UPDATE alembic_version SET version_num = '0023'"))
+    result = _alembic(env, "upgrade", "head")
+    assert result.returncode == 0, result.stderr
+    _assert_unique_indexes_only(engine)
+    assert "owner_id" not in {c["name"] for c in inspect(engine).get_columns("orders")}
+    with engine.connect() as connection:
+        values = dict(connection.execute(text("SELECT order_no, form_extra FROM orders")).all())
+        assert values["HS0001"] == {"business_responsible_ids": [3]}
+        assert values["TH0002"] == {"business_responsible_ids": [4], "memo": "x"}
+        assert values["DG0003"] == {"business_responsible_ids": [1, 2]}
+
+
+def test_upgrade_0024_guards_historical_values_before_removing_retired_columns(migration_db):
+    engine, _target, env = migration_db
+    retired = {
+        "customers": ("merged_reason", "text"),
+        "attachments": ("attachment_no", "varchar(32) UNIQUE"),
+        "pools": ("pool_type", "varchar(32) DEFAULT 'OTHER'"),
+    }
+    with engine.begin() as conn:
+        for table, (column, kind) in retired.items():
+            assert column not in _column_names(engine, table)
+            conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {column} {kind}"))
+        conn.execute(text("""
+            INSERT INTO pools (code, name, pool_type, status, is_default, sort_order, created_by, updated_by)
+            VALUES ('legacy_guard', '旧账户', 'INVEST', 'ACTIVE', false, 0, 'test', 'test')
+        """))
+        conn.execute(text("UPDATE alembic_version SET version_num = '0023'"))
+    failed = _alembic(env, "upgrade", "head")
+    assert failed.returncode != 0 and "pools.pool_type" in failed.stderr
+    with engine.begin() as conn:
+        assert conn.scalar(text("SELECT pool_type FROM pools WHERE code='legacy_guard'")) == "INVEST"
+        assert "attachment_no" in _column_names(engine, "attachments")
+        conn.execute(text("UPDATE pools SET pool_type='OTHER' WHERE code='legacy_guard'"))
+        conn.execute(text("""
+            INSERT INTO customers (customer_no, display_name, status, merged_reason, created_by, updated_by)
+            VALUES ('legacy_guard', '旧客户', 'MERGED', '重复建档', 'test', 'test')
+        """))
+    failed = _alembic(env, "upgrade", "head")
+    assert failed.returncode != 0 and "customers.merged_reason" in failed.stderr
+    with engine.begin() as conn:
+        assert conn.scalar(text("SELECT merged_reason FROM customers WHERE customer_no='legacy_guard'")) == "重复建档"
+        conn.execute(text("UPDATE customers SET merged_reason=NULL WHERE customer_no='legacy_guard'"))
+    result = _alembic(env, "upgrade", "head")
+    assert result.returncode == 0, result.stderr
+    for table, (column, _) in retired.items():
+        assert column not in _column_names(engine, table)
+    with engine.connect() as conn:
+        assert conn.scalar(text("SELECT name FROM pools WHERE code='legacy_guard'")) == "旧账户"
+
+
+@pytest.mark.parametrize("populated", ["pending_installment_payments", "pending_installment_cancellations", "payroll_adjustments"])
+def test_upgrade_0024_drops_only_empty_retired_tables(migration_db, populated):
+    engine, _, env = migration_db
+    tables = {"pending_installment_payments", "pending_installment_cancellations", "payroll_adjustments"}
+    assert tables.isdisjoint(inspect(engine).get_table_names())
+    with engine.begin() as conn:
+        for table in tables:
+            conn.execute(text(f"CREATE TABLE {table} (id integer PRIMARY KEY)"))
+        conn.execute(text(f"INSERT INTO {populated} VALUES (42)"))
+        conn.execute(text("UPDATE alembic_version SET version_num = '0023'"))
+    failed = _alembic(env, "upgrade", "head")
+    assert failed.returncode != 0 and f"{populated} 存在历史记录" in failed.stderr
+    assert tables.issubset(inspect(engine).get_table_names())
+    with engine.begin() as conn:
+        assert conn.scalar(text("SELECT version_num FROM alembic_version")) == "0023"
+        assert conn.scalar(text(f"SELECT id FROM {populated}")) == 42
+        conn.execute(text(f"DELETE FROM {populated}"))
+    result = _alembic(env, "upgrade", "head")
+    assert result.returncode == 0, result.stderr
+    assert tables.isdisjoint(inspect(engine).get_table_names())
+
+
+def test_upgrade_0024_derives_stock_and_retires_only_obsolete_options(migration_db):
+    from app.settings.field_definitions.catalog_seed import accounting_attribute_options
+    from app.shared.options.fixed_option_codes import RETIRED_OPTION_CODES
+
+    engine, _, env = migration_db
+    old = {"business_mode", "inventory_type", "inventory_status", "value_added_service"}
+    assert old.isdisjoint(_column_names(engine, "stocks"))
+    with engine.begin() as conn:
+        assert not set(conn.scalars(text("SELECT code FROM option_sets"))) & RETIRED_OPTION_CODES
+        conn.execute(text("""INSERT INTO document_sequences(sequence_key,prefix,padding,current_value)
+                             VALUES ('QUALITY_ISSUE','Q',4,0),('IMPORT','I',4,17),
+                                    ('INSTALLMENT','IN',4,1),('ATTACHMENT','AT',4,2)"""))
+        conn.execute(text("""INSERT INTO audit_logs(id,occurred_at,actor,action,entity_type,entity_id) VALUES
+            (3420,'2026-12-05 20:32:56.409875','test','IMPORT_CORRECTION','cashflow','target'),
+            (3421,'2026-12-05 20:32:56.409876','test','IMPORT_CORRECTION','cashflow','keep-time'),
+            (3422,'2026-12-05 20:32:56.409875','test','ORDER_CREATE','cashflow','keep-action'),
+            (3423,'2026-12-05 20:32:56.409875','test','IMPORT_CORRECTION','deposit','keep-entity')"""))
+        conn.execute(text("""INSERT INTO audit_logs(actor,action,entity_type,entity_id)
+                             VALUES ('test','IMPORT_MAP','import','historical-map')"""))
+        conn.execute(text("""UPDATE option_sets SET options=json_build_array(
+            json_build_object('value',CASE code WHEN 'AUDIT_ACTION' THEN 'IMPORT_MAP' ELSE 'QUALITY_ISSUE' END),
+            json_build_object('value','KEEP')) WHERE code IN ('AUDIT_ACTION','SEQUENCE_KEY')"""))
+        conn.execute(text("""ALTER TABLE stocks DROP COLUMN pending_order_type,
+            ADD COLUMN business_mode text, ADD COLUMN inventory_type text,
+            ADD COLUMN inventory_status text, ADD COLUMN value_added_service text"""))
+        stock = conn.scalar(text("""INSERT INTO stocks
+            (status, cost_amount, business_mode, inventory_type, inventory_status, created_by, updated_by)
+            VALUES ('WAITING', 123, 'SELF', 'PICKUP', 'IN_STOCK', 'test','test') RETURNING id"""))
+        conn.execute(text("""INSERT INTO orders
+            (order_no, order_type, trade_date, status, account_id, created_by, updated_by)
+            VALUES ('HS0001','HS',current_date,'ACTIVE',:stock,'test','test')"""), {"stock": stock})
+        conn.execute(text("""INSERT INTO option_sets(code, label, options, created_by, updated_by)
+            VALUES ('POOL_TYPE','旧用途','[]','test','test'),('IMPORT_BATCH_STATUS','旧导入','[]','test','test'),
+                   ('COMMISSION_MODE','旧佣金方式','[]','test','test'),('COMMISSION_PAYER','旧承担方','[]','test','test'),
+                   ('DELIVERY_MODE','旧字典','[{"value": "PLATFORM_OPERATOR"}]','test','test'),
+                   ('INSTALLMENT_CONTRACT_TYPE','旧字典','[{"value": "STOCK_SALE"}]','test','test'),
+                   ('PROFIT_ROLE','旧字典','[{"value": "OWNER"}]','test','test'),
+                   ('REPORT_NAME','旧字典','[{"value": "inventory-health"}]','test','test'),
+                   ('ROUTE_PORTION','旧字典','[{"value": "PRINCIPAL"}]','test','test'),
+                   ('ALLOCATION_TYPE','归属动作','[]','test','test'),
+                   ('QUALITY_STATUS','旧质量状态','[]','test','test'),('FUND_FLOW_STATUS','旧流水状态','[]','test','test'),
+                   ('KEEP_CUSTOM','自定义','[]','test','test')"""))
+        conn.execute(text("""UPDATE orders SET form_extra=jsonb_build_object('th_receive_amount',123)
+                             WHERE order_no='HS0001'"""))
+        conn.execute(text("""UPDATE order_form_fields SET label='换绑凭证', required=true, updated_by='system'
+                             WHERE order_type_code='INSTDELIVER' AND field_key='note'"""))
+        conn.execute(text("""UPDATE order_form_fields SET field_key='base_amount'
+                             WHERE order_type_code='INVREBATE' AND field_key='amount'"""))
+        conn.execute(text("""UPDATE order_form_fields SET required_when=json_build_object('field','intermediary_fee','op','filled')
+                             WHERE order_type_code='TH' AND field_key='intermediary_type'"""))
+        conn.execute(text("""INSERT INTO order_form_fields(order_type_code, field_key, label, created_by, updated_by)
+            VALUES ('SYSPOOL','pool_type','旧用途','test','test'),
+                   ('SYSGAME','sort_order','排序','test','test'),('SYSORDER','sort_order','排序','test','test'),
+                   ('TH','th_receive_amount','旧预收','test','test'),('TH','intermediary_fee','中介费','test','test'),
+                   ('INSTDELIVER','delivery_mode','交付方式','test','test'),('INVREBATE','rate','比例','test','test'),
+                   ('REBATE','rate','旧比例','test','test'),('INSTRESALE','note','说明','test','test'),
+                   ('FUNDLOCK','period','账期','test','test'),
+                   ('STUDIOREV','reason','旧冲销','test','test'),('ORDERLINK','split_ratio','旧比例','test','test'),
+                   ('FUNDCANCEL','reason','旧取消','test','test'),('FUNDREJECT','reason','旧拒绝','test','test')"""))
+        conn.execute(text("""INSERT INTO order_form_fields(order_type_code,field_key,label,is_custom,created_by,updated_by)
+            VALUES ('INVDELETE','reason','自定义原因',true,'test','test')"""))
+        conn.execute(text("UPDATE option_sets SET options='[]' WHERE code='FUND_FLOW_ACCOUNTING_ATTRIBUTE'"))
+        conn.execute(text("UPDATE alembic_version SET version_num='0023'"))
+    failed = _alembic(env, "upgrade", "head")
+    assert failed.returncode != 0 and "库存分类" in failed.stderr
+    with engine.begin() as conn:
+        assert conn.scalar(text("SELECT inventory_type FROM stocks WHERE id=:id"), {"id": stock}) == "PICKUP"
+        conn.execute(text("UPDATE stocks SET inventory_type='RECOVERY' WHERE id=:id"), {"id": stock})
+    upgraded = _alembic(env, "upgrade", "head")
+    assert upgraded.returncode == 0, upgraded.stderr
+    assert old.isdisjoint(_column_names(engine, "stocks"))
+    with engine.connect() as conn:
+        assert conn.execute(text("SELECT status,cost_amount,pending_order_type FROM stocks WHERE id=:id"),
+                            {"id": stock}).one() == ("WAITING", 123, None)
+        codes = set(conn.scalars(text("SELECT code FROM option_sets")))
+        assert conn.execute(text("""SELECT label,required FROM order_form_fields
+                                    WHERE order_type_code='INSTDELIVER' AND field_key='note'""")).one() == ("换绑说明", False)
+        assert conn.scalar(text("SELECT form_extra->>'th_receive_amount' FROM orders WHERE order_no='HS0001'")) == "123"
+        assert conn.scalar(text("""SELECT count(*) FROM order_form_fields WHERE order_type_code='INVREBATE'
+                                   AND field_key='amount'""")) == 1
+        assert not conn.scalar(text("""SELECT count(*) FROM order_form_fields
+            WHERE order_type_code IN ('INSTRESALE','FUNDLOCK','REBATE')
+            OR (order_type_code IN ('SYSGAME','SYSORDER') AND field_key='sort_order')
+            OR (order_type_code='INVREBATE' AND field_key IN ('rate','base_amount'))
+            OR field_key IN ('th_receive_amount','intermediary_fee','delivery_mode')
+            OR required_when->>'field'='intermediary_fee'"""))
+        assert conn.execute(text("""SELECT sequence_key,current_value FROM document_sequences
+                                    WHERE sequence_key IN ('QUALITY_ISSUE','IMPORT','INSTALLMENT','ATTACHMENT')""")).all() == []
+        assert conn.scalars(text("SELECT id FROM audit_logs WHERE id BETWEEN 3420 AND 3423 ORDER BY id")).all() == [3421, 3422, 3423]
+        assert conn.scalar(text("SELECT action FROM audit_logs WHERE entity_id='historical-map'")) == "IMPORT_MAP"
+        assert conn.scalars(text("SELECT options FROM option_sets WHERE code IN ('AUDIT_ACTION','SEQUENCE_KEY')")).all() == [
+            [{"value": "KEEP"}], [{"value": "KEEP"}],
+        ]
+        assert not codes & RETIRED_OPTION_CODES and "KEEP_CUSTOM" in codes
+        assert conn.execute(text("""SELECT order_type_code,field_key FROM order_form_fields WHERE
+            order_type_code IN ('FUNDCANCEL','FUNDREJECT','STUDIOREV','ORDERLINK','INVDELETE')""")).all() == [("INVDELETE", "reason")]
+        assert not conn.scalar(text("SELECT count(*) FROM order_form_fields WHERE order_type_code='SYSPOOL' AND field_key='pool_type'"))
+        assert conn.scalar(text("SELECT options FROM option_sets WHERE code='FUND_FLOW_ACCOUNTING_ATTRIBUTE'")) == accounting_attribute_options()
+
+
+def _legacy_0024_products(connection, *, orphan=False):
+    connection.execute(text("DROP TABLE weibo_product_reads, weibo_products"))
+    connection.execute(text("CREATE TABLE weibo_products (goods varchar(18) PRIMARY KEY, team_id integer, cost numeric(18,2))"))
+    connection.execute(text("""CREATE TABLE weibo_product_reads (
+        goods varchar(18) REFERENCES weibo_products(goods), user_id integer, team_id integer,
+        PRIMARY KEY(goods,user_id))"""))
+    connection.execute(text("INSERT INTO weibo_products VALUES ('00123', 1, 123.45)"))
+    connection.execute(text("INSERT INTO weibo_product_reads VALUES ('00123', 7, :team)"), {"team": 2 if orphan else 1})
+
+
+def test_0024_governance_repair_is_scoped_and_repeatable(migration_db):
+    """同版本补修保持商品和工作室归属，只删除指定内置配置。"""
+    from scripts.maintenance.repair_governance_0024 import repair
+
+    engine, _, _ = migration_db
+    with engine.begin() as conn:
+        _legacy_0024_products(conn)
+        conn.execute(text("""INSERT INTO order_form_fields(order_type_code,field_key,label,is_custom,created_by,updated_by)
+            VALUES ('REBATE','rate','比例',false,'test','test'), ('REBATE','extra','自定义',true,'test','test')"""))
+        conn.execute(text("""INSERT INTO option_sets(code,label,options,created_by,updated_by)
+                             VALUES ('REPORT_NAME','历史报表','[]','test','test')"""))
+        conn.execute(text("INSERT INTO document_sequences(sequence_key,prefix,padding,current_value) VALUES ('IMPORT','I',4,0)"))
+        conn.execute(text("""INSERT INTO audit_logs(id,actor,action,entity_type,entity_id,occurred_at)
+            VALUES (3420,'test','IMPORT_CORRECTION','cashflow','test','2026-12-05 20:32:56.409875')"""))
+        repair(conn)
+        first = conn.scalar(text("SELECT row_id FROM weibo_products"))
+        repair(conn)
+        assert conn.execute(text("""SELECT p.row_id,p.goods,p.cost::text,r.user_id,r.team_id
+            FROM weibo_product_reads r JOIN weibo_products p ON p.row_id=r.product_id""")).one() == (
+                first, "00123", "123.45", 7, 1)
+        assert conn.scalars(text("SELECT field_key FROM order_form_fields WHERE order_type_code='REBATE'")).all() == ["extra"]
+        assert not conn.scalar(text("SELECT count(*) FROM document_sequences WHERE sequence_key='IMPORT'"))
+        assert not conn.scalar(text("SELECT count(*) FROM option_sets WHERE code='REPORT_NAME'"))
+        assert conn.scalar(text("SELECT action FROM audit_logs WHERE id=3420")) == "IMPORT_CORRECTION"
+        assert conn.scalar(text("SELECT version_num FROM alembic_version")) == "0024"
+        conn.execute(text("INSERT INTO weibo_products(goods,team_id,cost) VALUES ('00123',2,100)"))
+        conn.execute(text("DELETE FROM weibo_products WHERE team_id=1"))
+        assert conn.scalar(text("SELECT count(*) FROM weibo_product_reads")) == 0
+
+
+@pytest.mark.parametrize("case,reason", [("team", "缺少同工作室商品"), ("counter", "退役计数器"), ("option", "自定义选项")])
+def test_0024_governance_repair_conflicts_roll_back(migration_db, case, reason):
+    """拒绝跨工作室关联、计数器漂移和自定义选项，回滚已执行的建键和删除。"""
+    from scripts.maintenance.repair_governance_0024 import repair
+
+    engine, _, _ = migration_db
+    with engine.begin() as conn:
+        _legacy_0024_products(conn, orphan=case == "team")
+        conn.execute(text("""INSERT INTO option_sets(code,label,options,created_by,updated_by)
+                             VALUES ('REPORT_NAME','报表',CAST(:options AS json),'test','test')"""),
+                     {"options": '[{"value":"other"}]' if case == "option" else '[]'})
+        conn.execute(text("INSERT INTO document_sequences(sequence_key,prefix,padding,current_value) VALUES ('IMPORT','I',4,1)"))
+    with pytest.raises(RuntimeError, match=reason):
+        with engine.begin() as conn:
+            repair(conn)
+    assert "row_id" not in _column_names(engine, "weibo_products")
+    with engine.connect() as conn:
+        assert conn.scalar(text("SELECT count(*) FROM option_sets WHERE code='REPORT_NAME'")) == 1
+
+
+def test_0024_governance_drill_rejects_shared_databases():
+    """演练入口拒绝共享库、非本机主机和连接串覆盖参数。"""
+    from scripts.maintenance.repair_governance_0024 import drill_url
+
+    base = "postgresql+psycopg://127.0.0.1:5432/"
+    name = "heijin_0024_drill_" + "a" * 24
+    assert drill_url(base + name).database == name
+    for url in (base + "heijin_erp_dev", base + name + "?host=localhost", base.replace("127.0.0.1", "example.org") + name):
+        with pytest.raises(RuntimeError):
+            drill_url(url)
+
+
+def test_0024_index_drift_rolls_back(migration_db):
+    """同名索引列序异常时终止补修并恢复已删除的订单索引。"""
+    from scripts.maintenance.repair_governance_0024 import repair
+
+    engine, _, _ = migration_db
+    with engine.begin() as conn:
+        conn.execute(text("CREATE INDEX ix_orders_account_id ON orders(account_id)"))
+        conn.execute(text("CREATE INDEX ix_balance_snapshots_pool_date ON balance_snapshots(snapshot_on,pool_id)"))
+    with pytest.raises(RuntimeError, match="ix_balance_snapshots_pool_date 索引定义异常"):
+        with engine.begin() as conn:
+            repair(conn)
+    assert "ix_orders_account_id" in {idx["name"] for idx in inspect(engine).get_indexes("orders")}

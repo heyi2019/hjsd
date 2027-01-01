@@ -13,6 +13,7 @@ from app.domain.trade_models.account import Account
 from app.domain.trade_models.order import Order, OrderEvent
 from app.business.orders.editing.dates.shift import shift_accounting_dates
 from app.business.orders.editing.system_offsale_metadata import validate_system_offsale_metadata_edit
+from app.settings.auth.order_ownership import require_order_operator
 from app.shared.forms.form_field_rules import validate_business_responsible, validate_delivery_options
 from app.business.shared.order_detail.timestamps import business_timestamp
 
@@ -60,6 +61,8 @@ def apply_order_edits(db: Session, account: Account, target_order_id: int, items
             profile_context = {key: getattr(account, key, None) for key in ("game_type", "game_account", "game_password", "channel_region", "bound_phone")}
             validate_business_responsible(db, order_type_code=order.order_type, values=next_extra,
                 context={**profile_context, **(profile_changes or {}), "trade_date": order.trade_date, "note": order.note})
+            for uid in sorted(set(next_extra["business_responsible_ids"]) - set(order.business_operator_ids)):
+                require_order_operator(db, uid, nowait=True)
             order.option_label_snapshot = update_option_label_snapshot(db, order.option_label_snapshot, order.form_extra, next_extra, scopes=(order.order_type,)) or None
             order.form_extra = next_extra
         if "occurred_at" in item.model_fields_set and item.occurred_at is not None:

@@ -7,6 +7,7 @@ import { useSession } from "@/shared/state/session";
 // 同一权限范围下，待办和主消息列表只轮询一次版本号，不共享消息内容。
 type Listener = (revision: string) => void;
 const watchers = new Map<string, { listeners: Set<Listener>; stop: () => void }>();
+let lastCheck: { key: string; at: number } | undefined;
 
 function subscribeRevision(key: string, notify: Listener) {
   let watcher = watchers.get(key);
@@ -14,7 +15,10 @@ function subscribeRevision(key: string, notify: Listener) {
     const listeners = new Set<Listener>();
     let checking = false;
     const check = async () => {
-      if (checking || document.hidden) return;
+      if (checking || document.hidden || !listeners.size) return;
+      const now = performance.now();
+      if (lastCheck?.key === key && now >= lastCheck.at && now - lastCheck.at < 1000) return;
+      lastCheck = { key, at: now };
       checking = true;
       try {
         const next = await notificationsApi.revision();

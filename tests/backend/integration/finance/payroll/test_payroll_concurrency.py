@@ -39,7 +39,7 @@ def test_salary_payment_serializes_with_order_allocation(v1_engine, concurrency_
             session.flush()
             account = create_account(session, game_account="salary-race", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
             day = date(2026, 11, 17)
-            order = create_order(session, order_type="HS", trade_date=day, actor="pytest", account_id=account.id)
+            order = create_order(session, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=day, actor="pytest", account_id=account.id)
             pool = session.scalar(select(Pool).where(Pool.code == "pool_01"))
             post_event(session, order.id, event_type="BUY", amount="1000", occurred_on=day, actor="pytest", pool_id=pool.id)
             post_event(session, order.id, event_type="SELL", amount="1500", occurred_on=day, actor="pytest", pool_id=pool.id)

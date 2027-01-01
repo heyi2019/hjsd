@@ -2,7 +2,6 @@
 
 取值以本模块定义为唯一来源，数据库 CHECK 约束与之同步：
 - `portion`、业务 code 等核算枚举保持封闭；
-- `pool_type` 仅保留历史存储兼容，资金账户用途类型已下线。
 """
 from __future__ import annotations
 
@@ -24,14 +23,6 @@ class StrEnum(str, Enum):
 class PoolStatus(StrEnum):
     ACTIVE = "ACTIVE"
     DISABLED = "DISABLED"
-
-
-class PoolType(StrEnum):
-    """历史资金账户用途值；仅供旧数据和存储默认值兼容，不可配置。"""
-
-    INVEST = "INVEST"
-    PROFIT = "PROFIT"
-    OTHER = "OTHER"
 
 
 class Portion(StrEnum):
@@ -491,7 +482,6 @@ __all__ = [
     "OrderStatus",
     "OrderType",
     "PoolStatus",
-    "PoolType",
     "Portion",
     "RebateType",
     "ReconciliationStatus",

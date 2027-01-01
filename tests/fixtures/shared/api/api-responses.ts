@@ -274,7 +274,6 @@ export function customerDetail(customer: Customer, overrides: Partial<Omit<Custo
       order_count: 0,
       active_order_count: 0,
       completed_order_count: 0,
-      cancelled_order_count: 0,
       last_trade_date: null,
       cumulative_profit: "0.00",
       installment_paid_total: "0.00",

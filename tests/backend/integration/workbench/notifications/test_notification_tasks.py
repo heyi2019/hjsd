@@ -46,7 +46,9 @@ def test_latest_pins_pending_until_allocated_even_after_read(seeded_db, seeded_c
     mark_read_batch(seeded_db, [pending.id], recipient_user_id=1, actor="pytest")
     assert latest()["items"][0]["id"] == pending.id
     _set_person_allocations(seeded_db, order, [{"user_id": _uid(seeded_db, "seeduser2"), "role": "OWNER", "allocation_rate": "60"}])
-    assert latest(limit=10)["items"] == []
+    with monkeypatch.context() as patch:
+        patch.setattr("app.workbench.notifications.query.page_rows", duplicate_lookup)
+        assert latest(limit=10)["items"] == []
     with monkeypatch.context() as patch:
         patch.setattr("app.workbench.notifications.tasks.matching_allocation_orders", duplicate_lookup)
         recent = latest(category="latest", limit=10)["items"]
@@ -81,10 +83,10 @@ def test_sync_auto_reads_only_visible_settled_periods_once(seeded_db, seeded_cli
     assert sync() == 0
     seeded_db.add(OptionSet(code="BUSINESS_OVERVIEW_REMINDERS", label="提醒设置", options=[
         {"value": "auto_read_installment", "label": "1"}]))
-    order.owner_id = 2
+    order.form_extra = {**(order.form_extra or {}), "business_responsible_ids": [2]}
     seeded_db.flush()
     assert sync() == 0
-    order.owner_id = 1
+    order.form_extra = {**(order.form_extra or {}), "business_responsible_ids": [1]}
     seeded_db.flush()
     assert sync() == 1
     assert sync() == 0
@@ -119,11 +121,16 @@ def test_todo_skips_absent_business_types(seeded_db, monkeypatch):
     sql = str(stmt.compile(seeded_db.get_bind())).lower()
     assert "installment_schedules" not in sql and "deposits" not in sql and "accounts" not in sql
     _make_unread(seeded_db, recipient_user_id=1)
+    mixed = pending_tasks(seeded_db, user, base, [], {"DEPOSIT_OUTSTANDING", "INSTALLMENT_OVERDUE"})
+    sql = str(mixed.compile(seeded_db.get_bind())).lower()
+    assert sql.count("from deposits") == sql.count("from installment_schedules") == 1
     assert not seeded_db.scalars(pending_tasks(seeded_db, user, base, [], set())).all()
     from app.workbench.notifications import query
 
     def unexpected_page(*args, **kwargs):
         raise AssertionError("无业务提醒不应查询待办分页")
 
+    for kind in ("PROFIT_ALLOCATED", "PROFIT_REMOVED", "PROOF_CLOSED"):
+        _make_unread(seeded_db, recipient_user_id=1, notification_type=kind)
     monkeypatch.setattr(query, "page_rows", unexpected_page)
     assert query.inbox_page(seeded_db, recipient_user_id=1, category="todo", cursor=None, limit=10, user=user) == ([], None)

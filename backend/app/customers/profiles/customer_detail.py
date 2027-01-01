@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.core.money import to_money
 from app.core.security import PERM_INSTALLMENT_READ, CurrentUser
-from app.shared.scope import owner_scope_filter
+from app.shared.scope import order_scope_filter
 from app.domain.enums import OrderStatus
 from app.domain.parties import OrderCustomerRole
 from app.domain.trade_models.order import Order, OrderEvent
@@ -55,7 +55,7 @@ def get_customer_activity_summary(
     ).outerjoin(
         OrderEvent, OrderEvent.order_id == Order.id
     ).where(OrderCustomerRole.customer_id == any_(customer_id_array)).group_by(OrderCustomerRole.customer_id)
-    scope = owner_scope_filter(Order.owner_id, user, session) if user is not None else None
+    scope = order_scope_filter(user, session) if user is not None else None
     if scope is not None:
         stmt = stmt.where(scope)
     if profit_pairs is not None:
@@ -85,9 +85,6 @@ def _build_overview(
         ),
         "completed_order_count": sum(
             item["status"] == OrderStatus.COMPLETED.value for item in orders
-        ),
-        "cancelled_order_count": sum(
-            item["status"] == OrderStatus.CANCELLED.value for item in orders
         ),
         "last_trade_date": max((item["trade_date"] for item in orders), default=None),
         "cumulative_profit": None if restricted else to_money(cumulative_profit),

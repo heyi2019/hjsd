@@ -47,7 +47,7 @@ def test_data_center_separates_costs_and_combines_profit(seeded_client, seeded_d
     )
     sold_order = create_order(
         seeded_db,
-        order_type="HS",
+        form_extra={"business_responsible_ids": [1]}, order_type="HS",
         trade_date=TODAY,
         actor="pytest",
         account_id=sold_account.id,
@@ -78,7 +78,7 @@ def test_data_center_separates_costs_and_combines_profit(seeded_client, seeded_d
     )
     inventory_order = create_order(
         seeded_db,
-        order_type="HS",
+        form_extra={"business_responsible_ids": [1]}, order_type="HS",
         trade_date=TODAY,
         actor="pytest",
         account_id=inventory_account.id,
@@ -166,9 +166,9 @@ def test_data_center_separates_costs_and_combines_profit(seeded_client, seeded_d
         assert bounded.status_code == expected.status_code == 200, bounded.text
         assert bounded.json() == expected.json()
 
-    installment_order = create_order(seeded_db, order_type="TH", trade_date=TODAY, actor="pytest")
+    installment_order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="TH", trade_date=TODAY, actor="pytest")
     installment_order.status = "INSTALLMENT"
-    create_order(seeded_db, order_type="TH", trade_date=date(2000, 1, 1), actor="pytest")
+    create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="TH", trade_date=date(2000, 1, 1), actor="pytest")
     seeded_db.flush()
     period = {"trade_date_from": TODAY.isoformat(), "trade_date_to": TODAY.isoformat()}
     filtered = seeded_client.get("/api/orders", params={**period, "status": "IN_PROGRESS"}, headers=headers)

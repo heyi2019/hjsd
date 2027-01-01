@@ -70,8 +70,8 @@ function NoticeRow({ kind, mobile }: { kind: NoticeKey; mobile: boolean }) {
       kind === "deposit" ? form.getFieldValue("depositCreatorOnly") : ["due", "overdue"].includes(kind) && form.getFieldValue("installmentOwnerOnly");
     const recipient = audienceModes(rule.audience).map(mode => ({
       users: "指定人员", roles: "指定角色", operator: kind === "inventory" ? "业务操作人" : "售出操作人",
-      owner: kind === "deposit" ? "登记人" : "订单负责人",
-      default: ownerOnly ? kind === "deposit" ? "登记人" : "订单负责人" : audience,
+      owner: kind === "deposit" ? "登记人" : "入库操作人",
+      default: ownerOnly ? kind === "deposit" ? "登记人" : "入库操作人" : audience,
     })[mode]).join("、") || "未选择";
     const repeat = kind === "inventory" ? form.getFieldValue("inventoryRepeatDays") : rule.repeat;
     const frequency = repeat ? repeat === 1 ? "每天" : "每 " + repeat + " 天" : "一次";
@@ -112,8 +112,8 @@ export function MessageReminderRules() {
   const general = <div className="notice-general">
     <strong>接收范围</strong>
     <div className="reminder-recipient-options">
-      <Form.Item name="inventoryOwnerOnly" valuePropName="checked" noStyle><Checkbox>库存仅订单负责人</Checkbox></Form.Item>
-      <Form.Item name="installmentOwnerOnly" valuePropName="checked" noStyle><Checkbox>分期仅订单负责人</Checkbox></Form.Item>
+      <Form.Item name="inventoryOwnerOnly" valuePropName="checked" noStyle><Checkbox>库存仅入库操作人</Checkbox></Form.Item>
+      <Form.Item name="installmentOwnerOnly" valuePropName="checked" noStyle><Checkbox>分期仅入库操作人</Checkbox></Form.Item>
       <Form.Item name="depositCreatorOnly" valuePropName="checked" noStyle><Checkbox>押金仅登记人</Checkbox></Form.Item>
     </div>
     <span className="muted">以上限制与单条规则同时生效，只影响新提醒。跟进与失约仅限本人登记的事项。</span>

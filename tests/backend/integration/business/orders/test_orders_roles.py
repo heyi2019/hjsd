@@ -12,6 +12,7 @@ from app.domain.foundation import AuditLog
 from app.domain.parties import OrderCustomerRole
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.order import Order, OrderEvent
+from app.domain.users import User
 from app.business.orders.creation.create import create_order
 from app.business.orders.creation.create_roles.roles import add_counterparty_role, add_customer_role
 from app.business.orders.event_processing.events import post_event
@@ -26,8 +27,7 @@ TODAY2 = date(2026, 10, 18)
 def _account(seeded_db, *, game_account: str = "b4-acc", status: str = "WAITING") -> Account:
     acc = Account(
         game_account=game_account,
-        business_mode="SELF",
-        inventory_type="RECOVERY",
+        pending_order_type="HS",
         status=status,
         stock_no="KU_B4_" + game_account[-4:].upper(),
         created_by="pytest",
@@ -39,7 +39,7 @@ def _account(seeded_db, *, game_account: str = "b4-acc", status: str = "WAITING"
 
 def _hs_order(seeded_db, *, account: Account | None = None) -> Order:
     return create_order(
-        seeded_db, order_type="HS", trade_date=TODAY, actor="pytest",
+        seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=TODAY, actor="pytest",
         account_id=account.id if account is not None else None,
     )
 
@@ -78,7 +78,7 @@ def test_add_customer_role_allows_valid_buyer(seeded_db):
     assert audit.after_json == {"entity_type": "customer", "entity_id": cust.id, "role": "BUYER"}
     add_customer_role(seeded_db, order.id, cust.id, "BUYER", actor="pytest")
     assert len(seeded_db.scalars(select(AuditLog).where(AuditLog.entity_type == "order_participant", AuditLog.entity_id == order.order_no)).all()) == 1
-    pickup = create_order(seeded_db, order_type="TH", trade_date=TODAY, actor="pytest")
+    pickup = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="TH", trade_date=TODAY, actor="pytest")
     peer = create_counterparty(seeded_db, display_name="同行", type="PEER", actor="pytest")
     add_counterparty_role(seeded_db, pickup.id, peer.id, "PEER", actor="pytest")
     peer_audit = seeded_db.scalar(select(AuditLog).where(AuditLog.entity_type == "order_participant", AuditLog.entity_id == pickup.order_no))
@@ -107,7 +107,9 @@ def test_concurrent_participant_add_is_idempotent(v1_engine, kind):
         factory = sessionmaker(bind=engine, autoflush=False)
         with factory() as session:
             seed_foundation(session, actor="pytest", include_example_data=True)
-            order = create_order(session, order_type="TH", trade_date=TODAY, actor="pytest")
+            session.add(User(username="pytest", display_name="测试", password_hash="unused", role="ADMIN"))
+            session.flush()
+            order = create_order(session, form_extra={"business_responsible_ids": [1]}, order_type="TH", trade_date=TODAY, actor="pytest")
             party = (create_customer(session, display_name="并发客户", actor="pytest") if kind == "customer"
                      else create_counterparty(session, display_name="并发同行", type="PEER", actor="pytest"))
             order_id, order_no, party_id, party_no = order.id, order.order_no, party.id, party.counterparty_no if kind == "counterparty" else party.customer_no
@@ -233,7 +235,7 @@ def test_concurrent_participant_add_is_idempotent(v1_engine, kind):
 )
 def test_invalid_customer_assignment_leaves_no_order_role(seeded_db, order_type, role, disabled, message):
     order = _hs_order(seeded_db) if order_type == "HS" else create_order(
-        seeded_db, order_type="TH", trade_date=TODAY, actor="pytest",
+        seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="TH", trade_date=TODAY, actor="pytest",
     )
     cust = create_customer(seeded_db, display_name="追挂客户", actor="pytest")
     if disabled:

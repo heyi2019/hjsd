@@ -1,3 +1,4 @@
+import { sumMoney } from "@/shared/lib/money";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, onTestFinished, vi } from "vitest";
 import { useListConfigStatus } from "@/shared/lib/lists/listColumns";
@@ -31,7 +32,6 @@ export const balance = {
   expense: "200.00",
   transfer_in: "0.00",
   transfer_out: "0.00",
-  cash_balance: "800.00",
   deposit_held: "100.00",
   available: "700.00",
 };
@@ -87,7 +87,7 @@ export function setupFinancePage(mode: keyof typeof scenarios) {
     // 余额与汇总一次批量取回（服务端 Decimal 聚合），合计按两池同额计。
     resolveMock(vi.mocked(poolsApi.balances), poolBalancesResponse(
       pools.map((pool) => ({ ...balance, pool_id: pool.id, pool_code: pool.code })),
-      { pool_count: 2, cash_balance: "1600.00", available: "1400.00", deposit_held: "200.00" },
+      { available: "1400.00", deposit_held: "200.00" },
     ));
     vi.mocked(poolsApi.overview).mockImplementation(async () => {
       const [list, result] = await Promise.all([poolsApi.list(), poolsApi.balances()]);
@@ -96,7 +96,7 @@ export function setupFinancePage(mode: keyof typeof scenarios) {
         return { ...item, pool_name: pool.name, status: pool.status,
           is_default: pool.is_default ?? false, note: pool.note ?? null };
       }), available: result.totals.available, deposit_held: result.totals.deposit_held,
-      ...overviewMetrics("0.00"), total_funds: result.totals.cash_balance };
+      ...overviewMetrics("0.00"), total_funds: sumMoney([result.totals.available, result.totals.deposit_held]) };
     });
     vi.mocked(counterpartiesApi.options).mockResolvedValue([{ id: 99, counterparty_no: "CP0016", display_name: "合作平台" }]);
     resolveMock(vi.mocked(depositRows), scenario.deposits);

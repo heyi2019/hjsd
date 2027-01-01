@@ -12,7 +12,7 @@ from functools import cache
 from typing import Any
 from app.core.errors import Validation
 from app.core.security import CurrentUser
-from app.shared.scope import owner_scope_filter
+from app.shared.scope import order_scope_filter
 from app.shared.orders.amount_scope import complete_amount_scope
 from sqlalchemy import ColumnElement, Select, case, func, select
 from sqlalchemy.orm import Session
@@ -165,5 +165,5 @@ def _apply_order_scope(stmt: Select[Any], user: CurrentUser | None, session: Ses
     if user is None:
         return stmt
     stmt = stmt.where(complete_amount_scope(user))
-    scope = owner_scope_filter(Order.owner_id, user, session)
+    scope = order_scope_filter(user, session)
     return stmt.where(scope) if scope is not None else stmt

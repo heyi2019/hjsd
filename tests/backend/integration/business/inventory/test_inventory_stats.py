@@ -23,7 +23,7 @@ from app.finance.rebates.rebate_create import create_rebate
 def _account(seeded_db, game_account: str, *, cost: str = "0", entry_days_ago: int | None = None):
     account = create_account(seeded_db, game_account=game_account, actor="pytest",
                              business_mode="SELF", inventory_type="RECOVERY")
-    order = create_order(seeded_db, order_type="HS", trade_date=date.today(), actor="pytest", account_id=account.id)
+    order = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=date.today(), actor="pytest", account_id=account.id)
     if Decimal(cost):
         post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount=cost, occurred_on=date.today(), actor="pytest")
     if entry_days_ago is not None:

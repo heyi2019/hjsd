@@ -7,8 +7,6 @@ from app.core.money import Amount
 from app.domain.base import AuditMixin
 from app.domain.enums import (
     AccountStatus,
-    BusinessMode,
-    InventoryType,
     InventoryStatus,
 )
 from datetime import date, datetime
@@ -17,7 +15,7 @@ from sqlalchemy import (
     CheckConstraint,
     Date,
     DateTime,
-    event,
+    select,
     Index,
     Integer,
     JSON,
@@ -26,7 +24,10 @@ from sqlalchemy import (
     text,
     UniqueConstraint,
 )
+from app.domain.order_classification import BUSINESS_CLASSIFICATION
+from app.domain.trade_models.order import Order
 from sqlalchemy.orm import (
+    column_property,
     Mapped,
     mapped_column,
 )
@@ -47,9 +48,6 @@ class Account(Base, AuditMixin):
         ),
         UniqueConstraint("team_id", "stock_no", name="uq_accounts_stock_no"),
         Index("ix_accounts_status", "status"),
-        # 库存台账/工作台提醒/在途成本的第一步过滤都是 inventory_status，选择性极高（在库 ~8%）；
-        # 缺索引时全部 Seq Scan stocks，数据量增长后是慢查询主因。
-        Index("ix_accounts_inventory_status", "inventory_status"),
         # 在途成本按入库日期汇总、库龄按 inventory_entry_at 过滤。
         Index("ix_accounts_inventory_entry_at", "inventory_entry_at"),
         # 编号模糊搜（ilike %kw%）走 pg_trgm GIN；等值/唯一走 uq_accounts_stock_no。
@@ -68,35 +66,30 @@ class Account(Base, AuditMixin):
             postgresql_ops={"game_account": "gin_trgm_ops"},
         ),
         CheckConstraint("cost_amount >= 0", name="cost_nonneg"),
-        CheckConstraint(
-            f"business_mode IS NULL OR business_mode IN {BusinessMode.values()!r}",
-            name="account_business_mode_valid",
-        ),
-        CheckConstraint(
-            f"inventory_type IS NULL OR inventory_type IN {InventoryType.values()!r}",
-            name="account_inventory_type_valid",
-        ),
-        CheckConstraint(
-            "business_mode IS NULL OR inventory_type IS NULL OR "
-            "(business_mode = 'SELF' AND inventory_type = 'RECOVERY') OR "
-            "(business_mode = 'DISTRIBUTION' AND inventory_type IN "
-            "('PICKUP', 'CONSIGNMENT'))",
-            name="account_inventory_context_valid",
-        ),
-        CheckConstraint(
-            f"inventory_status IN {InventoryStatus.values()!r}"
-            .replace("[", "(").replace("]", ")"),
-            name="account_inventory_status_valid",
-        ),
+        CheckConstraint("pending_order_type IN ('HS','TH','DG')", name="pending_order_type_valid"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     game_type: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    business_mode: Mapped[str | None] = mapped_column(String(24), nullable=True)
-    inventory_type: Mapped[str | None] = mapped_column(String(24), nullable=True)
-    # 账号维度的增值服务标识（与分期合约类型 installment.contract_type 是两个独立字段）。
-    value_added_service: Mapped[str | None] = mapped_column(String(32), nullable=True)
-    # 库存编号：台账唯一编码 KU + 四位流水（系统生成，不可手改）。
+    # 独立建档待绑单时才保留预期类型。绑单后清空，分类始终按唯一关联订单计算。
+    pending_order_type: Mapped[str | None] = mapped_column(String(16))
+    linked_order_type = column_property(
+        select(Order.order_type).where(Order.account_id == id).correlate_except(Order).scalar_subquery(),
+        expire_on_flush=False,
+    )
+
+    def bind_order_type(self, code: str) -> None:
+        self.pending_order_type = None
+        self.linked_order_type = code
+
+    @property
+    def business_mode(self) -> str | None:
+        return BUSINESS_CLASSIFICATION.get(self.linked_order_type or self.pending_order_type, {}).get("business_mode")
+
+    @property
+    def inventory_type(self) -> str | None:
+        return BUSINESS_CLASSIFICATION.get(self.linked_order_type or self.pending_order_type, {}).get("business_type")
+
     stock_no: Mapped[str | None] = mapped_column(String(32), nullable=True)
     game_account: Mapped[str | None] = mapped_column(String(128), nullable=True)
     # 营地账号：网易营地等官方社区账号，与游戏账号绑定但不参与核算的自描述信息。
@@ -114,10 +107,11 @@ class Account(Base, AuditMixin):
     status: Mapped[str] = mapped_column(
         String(16), nullable=False, default=AccountStatus.WAITING.value
     )
-    # 独立库存口径：只表达在库/出库；status 保留账号生命周期原因，订单和分期另有各自状态。
-    inventory_status: Mapped[str] = mapped_column(
-        String(16), nullable=False, default=InventoryStatus.IN_STOCK.value
-    )
+
+    @property
+    def inventory_status(self) -> str:
+        return InventoryStatus.IN_STOCK.value if self.status == AccountStatus.WAITING.value else InventoryStatus.OUT_OF_STOCK.value
+
     # 统一库存口径：所有业务类型都从进入库存的时间开始计算未售时长。
     inventory_entry_at: Mapped[datetime] = mapped_column(
         DateTime,
@@ -135,19 +129,3 @@ class Account(Base, AuditMixin):
     note: Mapped[str | None] = mapped_column(Text, nullable=True)
     # 表单字段配置体系：INVEDIT 等作用域自定义字段值（与 Order.form_extra 同构）。
     form_extra: Mapped[dict | None] = mapped_column(JSON, nullable=True)
-
-
-def _inventory_status_for_account_status(status: object) -> str:
-    return (
-        InventoryStatus.IN_STOCK.value
-        if status == AccountStatus.WAITING.value
-        else InventoryStatus.OUT_OF_STOCK.value
-    )
-
-
-@event.listens_for(Account.status, "set", retval=False)
-def _sync_inventory_status(target: Account, value: object, _old_value: object, _initiator: object) -> object:
-    """账号生命周期变化时同步物理库存口径，避免 INSTALLMENT 被当作在库。"""
-    if value is not None:
-        target.inventory_status = _inventory_status_for_account_status(value)
-    return value

@@ -10,7 +10,7 @@ from app.domain.trade_models.deposit_rebate import RebateRecord
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order, OrderEvent
 from app.shared.orders.rebate_links import active_rebate_filter, rebate_audit_evidence, rebate_links_match, rebate_pool_filter
-from app.shared.scope import owner_scope_filter
+from app.shared.scope import order_scope_filter
 
 
 def list_rebates(
@@ -24,7 +24,7 @@ def list_rebates(
         stmt = stmt.where(rebate_pool_filter(user.pool_ids))
     if source_order_id is not None:
         stmt = stmt.where(RebateRecord.source_order_id == source_order_id)
-    scope = owner_scope_filter(Order.owner_id, user, session) if user is not None else None
+    scope = order_scope_filter(user, session) if user is not None else None
     if scope is not None:
         stmt = stmt.join(Order, Order.id == RebateRecord.source_order_id).where(scope)
     return list(session.scalars(stmt.order_by(RebateRecord.id)).all())
@@ -45,7 +45,7 @@ def get_rebate(
             select(RebateRecord.id).where(RebateRecord.id == rebate_id, rebate_pool_filter(user.pool_ids))
         ):
             raise NotFound("返点记录不存在", details={"rebate_record_id": rebate_id})
-        scope = owner_scope_filter(Order.owner_id, user, session)
+        scope = order_scope_filter(user, session)
         if scope is not None:
             visible = session.scalar(
                 select(RebateRecord.id)

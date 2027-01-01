@@ -17,6 +17,9 @@
   },
   "phases": {"进入":"firstContent","首访":"firstContent","回访":"retained","弹窗首开":"editable","弹窗重开":"editable","冷启动":"startup"},
   "sql": {"sql": 20, "dbMs": 100, "slowestMs": 50, "checkoutMs": 50},
+  "inpMs": 200,
+  "lcpMs": 2500,
+  "longTaskMs": 50,
   "cls": 0.1,
   "maxBlankFrames": 0,
   "blankMs": 100

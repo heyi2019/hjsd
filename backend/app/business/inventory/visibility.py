@@ -17,6 +17,6 @@ def account_visibility_filter(session: Session, user: CurrentUser | None):
         return None
     visible_owner_ids = owner_scope_ids(session, user) or {user.id}
     linked_to_visible_order = select(Order.account_id).where(
-        Order.account_id.is_not(None), Order.owner_id.in_(visible_owner_ids)
+        Order.account_id.is_not(None), Order.has_any_operator(visible_owner_ids)
     )
     return or_(Account.created_by.in_(actor_names(session, [user.username])), Account.id.in_(linked_to_visible_order))

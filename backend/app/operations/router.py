@@ -27,7 +27,7 @@ from app.settings.auth.session import (
 )
 from app.domain.notifications import Notification
 from app.domain.trade_models.order import Order
-from app.shared.scope import owner_scope_filter
+from app.shared.scope import order_scope_filter
 from app.settings.lists.file_response import CSV_MEDIA_TYPE, file_response
 from app.settings.lists.scopes import report_scope
 from app.operations.reports.export import profit_csv_file, report_for_export, summary_csv_file
@@ -185,7 +185,7 @@ def commission(
             Notification, Notification.entity_id == Order.order_no,
         ).where(Notification.id == notification_id, Notification.recipient_user_id == user.id,
                 Notification.notification_type == "PROFIT_ALLOCATED", Notification.entity_type == "order")
-        scope = owner_scope_filter(Order.owner_id, user, db)
+        scope = order_scope_filter(user, db)
         if scope is not None:
             stmt = stmt.where(scope)
         target_order_id = db.scalar(stmt)

@@ -23,7 +23,6 @@ export interface Order {
   order_type: string;
   business_mode?: string | null;
   business_type?: string | null;
-  value_added_service?: string | null;
   trade_date: string;
   profit_rule_id?: number | null;
   profit_rule?: "profit_allocation_rule_01" | "profit_allocation_rule_02" | null;
@@ -35,7 +34,6 @@ export interface Order {
   account_game_type_label?: string | null;
   account_game_account?: string | null;
   account_channel_region?: string | null;
-  account_channel_region_label?: string | null;
   account_business_mode?: string | null;
   business_operator?: string | null;
   account_status?: string | null;
@@ -45,11 +43,8 @@ export interface Order {
   supplier_name?: string | null;
   party_name?: string | null;
   party_type?: "customer" | "counterparty" | null;
-  party_role?: string | null;
   party_source?: string | null;
   party_source_label?: string | null;
-  party_created_by?: string | null;
-  party_created_at?: string | null;
   inventory_entry_at?: string | null;
   inventory_operator?: string | null;
   sale_at?: string | null;
@@ -61,14 +56,8 @@ export interface Order {
   cost_amount?: string | null;
   profit_base?: string | null;
   cancellation_profit_date?: string | null;
-  system_offsale_profit_date?: string | null;
   consignment_profit_recognition_date?: string | null;
-  last_event_type?: string | null;
-  last_event_amount?: string | null;
-  last_event_on?: string | null;
-  installment_principal?: string | null;
   installment_paid?: string | null;
-  installment_periods?: number | null;
   installment_status?: string | null;
   installment_display_status?: string | null;
   allocation_status?: AllocationStatus | null;

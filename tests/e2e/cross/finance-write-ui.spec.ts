@@ -606,31 +606,34 @@ test("提号分期自动逾期并延期后收款交付，资金和利润按实�
   expect(buyerResponse.status()).toBe(201);
   expect(supplierResponse.status()).toBe(201);
   const supplierRecord = await supplierResponse.json();
-  // 浏览器在历史业务日建单和售出，服务端始终使用真实日期判定逾期。
-  const saleTime = new Date(Date.now() - 3 * 86400000);
-  const due = new Date(Date.now() - 2 * 86400000).toISOString().slice(0, 10);
-  await page.clock.setFixedTime(saleTime);
-  await page.goto("/");
-  await page.getByRole("button", { name: /^提号/ }).click();
-  const create = page.getByRole("dialog");
-  await fillOrderAccount(page, create, game, account);
-  await create.locator(".ant-select:has(#channel_region) .ant-select-selector").click();
-  await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: "测试区" }).click();
-  await create.locator("#th_purchase_amount").fill("100");
-  await create.locator(".ant-select:has(#payment_pool_id) .ant-select-selector").click();
-  await page.locator("#payment_pool_id_list [role=option]").first().click();
-  await create.locator("#counterparty_id").click();
-  await create.locator("#counterparty_id").fill(supplierRecord.counterparty_no);
-  const supplierLoaded = page.waitForResponse((response) => response.url().endsWith(`/counterparties/${supplierRecord.id}`) && response.request().method() === "GET");
-  await page.getByTitle(`${supplierRecord.counterparty_no} · 延期供货方-${suffix}`, { exact: true }).click();
-  expect((await supplierLoaded).status()).toBe(200);
-  // 收到响应头时，合作方资料可能尚未写回表单。等待建单校验实际使用的值。
-  await expect(create.locator("#supplier_nickname")).toHaveValue(`延期供货方-${suffix}`);
-  const created = page.waitForResponse(r => new URL(r.url()).pathname === "/api/orders" && r.request().method() === "POST");
-  await create.getByRole("button", { name: "创建订单" }).click();
-  const createResponse = await created;
-  expect(createResponse.status()).toBe(201);
+  const gameRecord = await gameResponse.json();
+  // 通过真实建单接口准备库存。浏览器从售出开始验证分期流程，建单交互由独立核心用例覆盖。
+  const now = Date.now();
+  const saleTime = new Date(now - 3 * 86400000);
+  const tradeDate = saleTime.toISOString().slice(0, 10);
+  const due = new Date(now - 2 * 86400000).toISOString().slice(0, 10);
+  const poolId = await fundingAccount(request, base);
+  const createResponse = await request.post(`${base}/orders`, {
+    headers: { ...headers, "Idempotency-Key": crypto.randomUUID() },
+    data: {
+      order_type: "TH",
+      trade_date: tradeDate,
+      account_snapshot: {
+        game_account: account, game_password: "E2E-pass",
+        game_type: gameRecord.value, channel_region: gameRecord.channel_regions[0].value,
+      },
+      counterparty_input: {
+        display_name: supplierRecord.display_name, type: "PEER", role: "PEER",
+        resolution: { action: "USE", record_id: supplierRecord.id },
+      },
+      initial_buy: { amount: "100", occurred_on: tradeDate, portion: "PRINCIPAL", pool_id: poolId },
+      form_extra: { business_responsible_ids: [1], delivery_responsible_ids: [1] },
+    },
+  });
+  expect(createResponse.status(), await createResponse.text()).toBe(201);
   const order = await createResponse.json();
+  // 浏览器在历史业务日售出，服务端始终使用真实日期判定逾期。
+  await page.clock.setFixedTime(saleTime);
   await page.goto("/#/business/inventory");
   await page.getByRole("searchbox", { name: "搜索库存账号" }).fill(account);
   const stock = page.getByRole("row").filter({ has: page.getByText(account, { exact: true }) });

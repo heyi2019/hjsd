@@ -32,7 +32,7 @@ export function reminderChanges(before: OptionItem[], after: OptionItem[]) {
         const choices: Record<string, string> = { operator: "操作人", owner: "负责人或登记人", default: "业务默认", roles: "指定角色", users: "指定人员" };
         try {
           return Object.entries(JSON.parse(value)).map(([name, field]) => (descriptions[name] ?? name) + " " +
-            (typeof field === "boolean" ? field ? "开启" : "关闭" : name === "audience" ? choices[String(field)] : String(field))).join("，");
+            (typeof field === "boolean" ? field ? "开启" : "关闭" : name === "audience" ? [field].flat().map(mode => choices[String(mode)]).join("、") : String(field))).join("，");
         } catch { return "历史配置"; }
       }
       if (/^(auto_read_|audit_(action_code|entity_code|auto_count)$)|(_enabled|_only|_latest_visible|_latest_pinned)$/.test(key)) {

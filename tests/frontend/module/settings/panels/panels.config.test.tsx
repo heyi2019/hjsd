@@ -74,12 +74,14 @@ describe("BusinessReminderSettingsPanel", () => {
     fireEvent.click(edit);
     fireEvent.click(screen.getByLabelText("待配置规则与模板"));
     fireEvent.change(screen.getByLabelText("待配置消息正文"), { target: { value: "分润 {编号}" } });
+    fireEvent.click(screen.getByRole("checkbox", { name: "订单负责人" }));
+    expect(screen.getByRole("checkbox", { name: "售出操作人" })).toBeChecked();
     fireEvent.click(screen.getByRole("switch", { name: "分润完成后自动已读" }));
     fireEvent.click(screen.getByRole("switch", { name: "待配置已读后展示" }));
     fireEvent.click(screen.getByRole("button", { name: "保存配置" }));
     await waitFor(() => expect(optionSetsApi.update).toHaveBeenCalledWith("BUSINESS_OVERVIEW_REMINDERS", {
       expected_options: options, options: expect.arrayContaining([...options,
-        { value: "notify_profit_pending", label: JSON.stringify({ body: "分润 {编号}", autoRead: true, showRead: false }) }]),
+        { value: "notify_profit_pending", label: JSON.stringify({ body: "分润 {编号}", audience: ["default", "owner"], autoRead: true, showRead: false }) }]),
     }));
   });
 

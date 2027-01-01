@@ -126,3 +126,17 @@ def test_notification_policy_validation_and_preview():
                            message="已更新", created_at=datetime(2026, 10, 4))
     apply_template(item, {"notification_rules": {"profit_modified": rule}})
     assert item.message == "HS0001 2026-10-04 已更新"
+
+
+def test_combined_recipients_keep_personal_shares_private(seeded_db):
+    from app.shared.notification_rules import parse_rule, recipients
+
+    people = seeded_db.scalars(select(User).where(User.is_active).order_by(User.id)).all()
+    a, b, c = people[:3]
+    import json
+    rule = parse_rule("profit_allocated", json.dumps({
+        "audience": ["roles", "users"], "roles": [a.role], "users": [b.id, c.id]}))
+    assert recipients(seeded_db, rule, {a.id, b.id}) == {a.id, b.id}
+    for raw in ('{"audience":[]}', '{"audience":["owner","users"]}', '{"audience":["users","roles"],"users":[1]}'):
+        with pytest.raises(Validation):
+            parse_rule("inventory", raw)

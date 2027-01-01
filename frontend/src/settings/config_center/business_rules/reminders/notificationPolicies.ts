@@ -18,9 +18,13 @@ export const notices: Record<NoticeKey, [string, string, string]> = {
   deposit: ["押金未退", "仍有在押余额", "可见押金的人员"],
   proof: ["凭证通知", "人工发起核实", "流水录入人"],
 };
+export type Audience = "default" | "roles" | "users" | "owner" | "operator";
+export function audienceModes(value: Audience | Audience[] = "default"): Audience[] {
+  return Array.isArray(value) ? value : [value];
+}
 export type NoticePolicy = {
   showRead?: boolean; enabled?: boolean; visible?: boolean; pinned?: boolean; autoRead?: boolean;
-  audience?: "default" | "roles" | "users" | "owner" | "operator";
+  audience?: Audience | Audience[];
   roles?: string[]; users?: number[]; repeat?: number; title?: string; body?: string;
 };
 export type Policies = Partial<Record<NoticeKey, NoticePolicy>>;
@@ -41,14 +45,19 @@ export function policyError(key: NoticeKey, value: NoticePolicy) {
     } else if (name === "repeat") {
       if (key === "inventory" || !repeatable.has(key) || !Number.isInteger(field) || Number(field) < 0 || Number(field) > 365) return fail("间隔须为 1 至 365 天");
     } else if (name === "audience") {
-      if (typeof field !== "string" || !["default", "users", "roles"].includes(field) && !(field === "operator" && ["inventory", "due", "overdue"].includes(key)) && !(field === "owner" && supportsOwner.has(key))) return fail("接收范围无效");
+      const modes = audienceModes(value.audience);
+      if (!modes.length || new Set(modes).size !== modes.length || modes.some(mode =>
+        !["default", "users", "roles"].includes(mode) && !(mode === "operator" && ["inventory", "due", "overdue"].includes(key))
+        && !(mode === "owner" && supportsOwner.has(key)))) return fail("请选择有效的接收范围");
     } else if (name === "roles" || name === "users") {
       if (!Array.isArray(field) || field.length > 100 || field.some(item => name === "roles"
         ? typeof item !== "string" || !/^[A-Za-z0-9_-]{1,32}$/.test(item)
         : typeof item !== "number" || !Number.isInteger(item) || item <= 0 || item > 2147483647)) return fail("接收名单无效");
     } else return fail("未知配置");
   }
-  if ((value.audience === "users" || value.audience === "roles") && !value[value.audience]?.length) return fail("请选择接收人员或角色");
+  for (const mode of audienceModes(value.audience)) {
+    if ((mode === "users" || mode === "roles") && !value[mode]?.length) return fail("请选择接收人员或角色");
+  }
 }
 
 export function readPolicies(values: Map<string, string>): Policies {

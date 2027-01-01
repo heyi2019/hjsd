@@ -17,7 +17,7 @@ from app.domain.notifications import Notification
 from app.domain.trade_models.installment import Installment, InstallmentSchedule
 from app.domain.trade_models.order import Order
 from app.shared.orders.installment_overdue import FOLLOWUP_STATUSES, period_is_overdue
-from app.shared.notification_rules import accepts, rule_for, still_notified
+from app.shared.notification_rules import accepts, audience_filter, rule_for, still_notified
 from app.shared.orders.order_filters import latest_sale_operator_matches
 from app.shared.scope import owner_scope_filter
 from app.shared.orders.installment_amounts import display_period, period_balance, period_unpaid
@@ -58,7 +58,7 @@ def sync_overdue_installment_notifications_for_user(
         rule = rule_for(config, "overdue" if lead is None else "due")
         if not rule.get("enabled", True) or not accepts(rule, user):
             continue
-        owner_only = config["installment_owner_only"] or rule.get("audience") == "owner"
+        owner_only = config["installment_owner_only"]
         added, reopened = _sync_periods(db, user, owner_only, today, lead, rule)
         created += added
         updated += reopened
@@ -227,8 +227,7 @@ def _sync_periods(db: Session, user: CurrentUser, owner_only: bool, today: date,
         stmt = stmt.where(scope)
     if owner_only:
         stmt = stmt.where(Order.owner_id == user.id)
-    if rule.get("audience") == "operator":
-        stmt = stmt.where(latest_sale_operator_matches([user.id]))
+    stmt = stmt.where(audience_filter(rule, user, Order.owner_id == user.id, latest_sale_operator_matches))
     records = []
     reopened = 0
     for schedule, inst_no, order_no, down_payment, notice in db.execute(stmt):

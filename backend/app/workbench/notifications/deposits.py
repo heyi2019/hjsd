@@ -9,7 +9,7 @@ from app.domain.enums import DepositStatus
 from app.domain.notifications import Notification
 from app.domain.trade_models.deposit_rebate import Deposit
 from app.shared.deposit_amounts import outstanding_deposit_amount
-from app.shared.notification_rules import accepts, rule_for, still_notified
+from app.shared.notification_rules import accepts, audience_modes, audience_filter, rule_for, still_notified
 from app.shared.scope import visible_pool_ids
 from app.shared.user_identity import actor_names
 from ._writes import ReminderSync, add_numbered_notifications
@@ -75,8 +75,9 @@ def sync_deposit_notifications_for_user(db: Session, user: CurrentUser, *, as_of
         Deposit.paid_amount > Deposit.returned_amount + Deposit.lost_amount,
         or_(*triggers), ~notified,
     ).order_by(Deposit.id)
-    if config["deposit_creator_only"] or rule.get("audience") == "owner":
-        stmt = stmt.where(Deposit.created_by.in_(actor_names(db, [user.username])))
+    if config["deposit_creator_only"] or "owner" in audience_modes(rule):
+        creator = Deposit.created_by.in_(actor_names(db, [user.username]))
+        stmt = stmt.where(creator if config["deposit_creator_only"] else audience_filter(rule, user, creator))
     records = [(str(row.id), _deposit_message(row)) for row in db.scalars(stmt)]
     return add_numbered_notifications(db, user_id=user.id, notification_type=DEPOSIT_OUTSTANDING,
                                       title="押金未退提醒", entity_type="deposit", records=records)

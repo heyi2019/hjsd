@@ -39,16 +39,17 @@ def parse_rule(group: str, raw: str) -> dict:
         raise Validation("消息规则包含未知配置")
     if any(type(data[key]) is not bool for key in switches & data.keys()):
         raise Validation("消息开关必须为布尔值")
-    audience = data.get("audience", "default")
-    if audience not in ("default", "roles", "users") and not (
-        audience == "operator" and group in {"inventory", "due", "overdue"}
-    ) and not (
-        audience == "owner" and group in {"inventory", "due", "overdue", "profit_pending", "deposit"}
-    ):
+    modes = audience_modes(data)
+    allowed = {"default", "roles", "users"}
+    if group in {"inventory", "due", "overdue"}:
+        allowed.add("operator")
+    if group in {"inventory", "due", "overdue", "profit_pending", "deposit"}:
+        allowed.add("owner")
+    if not modes or any(not isinstance(mode, str) or mode not in allowed for mode in modes) or len(set(modes)) != len(modes):
         raise Validation("消息接收范围无效")
     for key in ("roles", "users"):
         values = data.get(key, [])
-        if not isinstance(values, list) or len(values) > 100 or (audience == key and not values):
+        if not isinstance(values, list) or len(values) > 100 or (key in modes and not values):
             raise Validation("请选择接收人员或角色")
         for value in values:
             valid = (type(value) is int and 0 < value < 2**31) if key == "users" else (
@@ -71,22 +72,44 @@ def rule_for(config, group):
     return config.get("notification_rules", {}).get(group, {})
 
 
+def audience_modes(rule):
+    value = rule.get("audience", "default")
+    return value if isinstance(value, list) else [value]
+
+
+def matches_list(rule, user):
+    modes = audience_modes(rule)
+    return ("users" in modes and user.id in rule["users"]) or (
+        "roles" in modes and bool(set(user.roles).intersection(rule["roles"])))
+
+
 def accepts(rule, user):
-    mode = rule.get("audience")
-    if mode == "users":
-        return user.id in rule["users"]
-    if mode == "roles":
-        return bool(set(user.roles).intersection(rule["roles"]))
-    return True
+    return bool(set(audience_modes(rule)) - {"users", "roles"}) or matches_list(rule, user)
+
+
+def audience_filter(rule, user, owner, operator=None):
+    modes = audience_modes(rule)
+    if "default" in modes or matches_list(rule, user):
+        return True
+    if "operator" in modes and operator is not None:
+        condition = operator([user.id])
+        return or_(owner, condition) if "owner" in modes else condition
+    return owner if "owner" in modes else False
 
 
 def recipients(db, rule, ids):
-    """事件消息按业务候选人批量筛选，不能通过名单扩大个人消息的可见范围。"""
-    mode = rule.get("audience")
-    if not ids or mode not in ("roles", "users"):
+    """个人事件只能在业务候选人中筛选。"""
+    modes = audience_modes(rule)
+    if not ids or "default" in modes:
         return ids
-    condition = User.role.in_(rule["roles"]) if mode == "roles" else User.id.in_(rule["users"])
-    return set(db.scalars(select(User.id).where(User.id.in_(ids), User.is_active, condition)))
+    conditions = []
+    if "roles" in modes:
+        conditions.append(User.role.in_(rule["roles"]))
+    if "users" in modes:
+        conditions.append(User.id.in_(rule["users"]))
+    if not conditions:
+        return set()
+    return set(db.scalars(select(User.id).where(User.id.in_(ids), User.is_active, or_(*conditions))))
 
 
 def still_notified(rule):

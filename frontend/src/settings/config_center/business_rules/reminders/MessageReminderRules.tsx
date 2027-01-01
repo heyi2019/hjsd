@@ -6,7 +6,7 @@ import { LocalActionButton } from "@/shared/ui/LocalActionButton";
 import { useFieldConfig } from "@/shared/forms/configurable-field/context";
 import { isFieldActive } from "@/shared/forms/configurable-field/rules";
 import { profitReminderOptions, type BusinessReminderConfig, type ReminderGroup } from "./businessReminderConfig";
-import { noticeGroups, notices, type NoticeKey, type NoticePolicy } from "./notificationPolicies";
+import { audienceModes, noticeGroups, notices, type NoticeKey, type NoticePolicy } from "./notificationPolicies";
 import { NotificationRuleEditor } from "./NotificationRuleEditor";
 
 const inherited: Partial<Record<NoticeKey, ReminderGroup>> = {
@@ -68,9 +68,11 @@ function NoticeRow({ kind, mobile }: { kind: NoticeKey; mobile: boolean }) {
     };
     const ownerOnly = kind === "inventory" ? form.getFieldValue("inventoryOwnerOnly") :
       kind === "deposit" ? form.getFieldValue("depositCreatorOnly") : ["due", "overdue"].includes(kind) && form.getFieldValue("installmentOwnerOnly");
-    const recipient = rule.audience === "roles" ? "指定角色" : rule.audience === "users" ? "指定人员"
-      : rule.audience === "operator" ? kind === "inventory" ? "业务操作人" : "售出操作人"
-      : ownerOnly || rule.audience === "owner" ? kind === "deposit" ? "登记人" : "订单负责人" : audience;
+    const recipient = audienceModes(rule.audience).map(mode => ({
+      users: "指定人员", roles: "指定角色", operator: kind === "inventory" ? "业务操作人" : "售出操作人",
+      owner: kind === "deposit" ? "登记人" : "订单负责人",
+      default: ownerOnly ? kind === "deposit" ? "登记人" : "订单负责人" : audience,
+    })[mode]).join("、") || "未选择";
     const repeat = kind === "inventory" ? form.getFieldValue("inventoryRepeatDays") : rule.repeat;
     const frequency = repeat ? repeat === 1 ? "每天" : "每 " + repeat + " 天" : "一次";
     const activeSwitch = <Switch aria-label={kind === "overdue" ? label : label + "提醒"} checked={enabled} onChange={toggle} />;

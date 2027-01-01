@@ -14,7 +14,7 @@ from app.core.security import CurrentUser, PERM_INVENTORY_READ
 from app.domain.notifications import Notification
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.order import Order
-from app.shared.notification_rules import accepts, rule_for
+from app.shared.notification_rules import accepts, audience_filter, rule_for
 from app.shared.orders.amount_scope import complete_amount_scope
 from app.shared.orders.order_filters import mine_order_condition
 from app.shared.scope import owner_scope_filter
@@ -66,10 +66,9 @@ def sync_inventory_notifications_for_user(db: Session, user: CurrentUser, *, syn
             Notification.read_at.is_(None), Notification.read_at > now_second() - timedelta(days=interval),
         ))
     stmt = inventory_ledger_query(db, user).add_columns(_cost_scope(db, user))
-    if config["inventory_owner_only"] or rule.get("audience") == "owner":
+    if config["inventory_owner_only"]:
         stmt = stmt.where(Order.owner_id == user.id)
-    if rule.get("audience") == "operator":
-        stmt = stmt.where(mine_order_condition(user.id))
+    stmt = stmt.where(audience_filter(rule, user, Order.owner_id == user.id, lambda ids: mine_order_condition(ids[0])))
     pairs = db.execute(stmt.add_columns(Notification).outerjoin_from(Account, Notification, previous).where(
         inventory_aging_filter(date.today(), days, overrides), Notification.read_at.is_(None),
     ).order_by(Account.id, Order.id))

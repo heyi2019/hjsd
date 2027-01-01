@@ -204,3 +204,19 @@ def test_overdue_operator_and_read_interval(seeded_db):
     assert _sync(db, user) == 1
     assert _sync(db, user) == 0
     assert len(_notifications(db)) == 2
+
+
+def test_overdue_combined_recipients_union_and_scope(seeded_db):
+    db = seeded_db
+    setting = OptionSet(code="BUSINESS_OVERVIEW_REMINDERS", label="提醒", options=[
+        {"value": "notify_overdue", "label": '{"audience":["owner","operator","roles","users"],"roles":["ADMIN"],"users":[2]}'}
+    ])
+    db.add(setting)
+    _schedule(db, 1)
+    other, _ = _schedule(db, 2, owner=2)
+    other.form_extra = {"sell_responsible_ids": [1]}
+    db.flush()
+    assert _sync(db, _user()) == 1
+    assert _sync(db, _user()) == 0
+    assert _sync(db, _user(2)) == 1
+    assert len(_notifications(db, 2)) == 1

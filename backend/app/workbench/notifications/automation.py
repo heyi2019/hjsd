@@ -6,7 +6,7 @@ from app.business.profit_allocation.ledger_status import matching_allocation_ord
 from app.business.profit_allocation.notifications import PROFIT_PENDING
 from app.core.time import now_second
 from app.domain.trade_models.order import Order
-from app.shared.notification_rules import accepts, rule_for
+from app.shared.notification_rules import accepts, audience_filter, rule_for
 from sqlalchemy.orm import Session
 
 from app.core.security import CurrentUser, PERM_INVENTORY_READ, PERM_DEPOSIT_READ, PERM_INSTALLMENT_READ
@@ -93,8 +93,7 @@ def repeat_pending_allocations(db: Session, user: CurrentUser, sync: ReminderSyn
         return 0
     by_number = {item.entity_id: item.message for item in rows}
     candidates = select(Order).where(Order.order_no.in_(by_number))
-    if rule.get("audience") == "owner":
-        candidates = candidates.where(Order.owner_id == user.id)
+    candidates = candidates.where(audience_filter(rule, user, Order.owner_id == user.id))
     pending = matching_allocation_orders(db, candidates, "pending", reminder_config=config)
     return add_numbered_notifications(db, user_id=user.id, notification_type=PROFIT_PENDING,
                                       title="订单分润待配置", entity_type="order",

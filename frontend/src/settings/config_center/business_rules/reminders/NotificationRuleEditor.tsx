@@ -1,10 +1,10 @@
-import { Form, Input, InputNumber, Switch } from "antd";
+import { Checkbox, Form, Input, InputNumber, Switch } from "antd";
 import { useCallback } from "react";
 import { rolesApi } from "@/shared/api/roles.api";
 import { employeesApi } from "@/shared/api/org.api";
 import { Select, ErrorBanner } from "@/shared/ui";
 import { useSettingsResource } from "@/shared/state/useSettingsResource";
-import { notices, repeatable, supportsOwner, variables, type NoticeKey, type NoticePolicy } from "./notificationPolicies";
+import { audienceModes, type Audience, notices, repeatable, supportsOwner, variables, type NoticeKey, type NoticePolicy } from "./notificationPolicies";
 import type { BusinessReminderConfig } from "./businessReminderConfig";
 
 function RecipientList({ mode, rule, update }: { mode: "roles" | "users"; rule: NoticePolicy; update: (next: NoticePolicy) => void }) {
@@ -14,7 +14,7 @@ function RecipientList({ mode, rule, update }: { mode: "roles" | "users"; rule: 
   const { data, loading, error, reload } = useSettingsResource(load);
   return <>
     <Select aria-label={mode === "roles" ? "接收角色" : "接收人员"} mode="multiple" showSearch optionFilterProp="label"
-      loading={loading} options={data ?? []} value={rule[mode] ?? []} placeholder="请选择" onChange={items => update({ [mode]: items })} />
+      loading={loading} options={data ?? []} value={rule[mode] ?? []} placeholder={mode === "roles" ? "选择角色（可多选）" : "选择人员（可多选）"} onChange={items => update({ [mode]: items })} />
     <ErrorBanner error={error} onRetry={reload} />
   </>;
 }
@@ -24,21 +24,31 @@ export function NotificationRuleEditor({ kind, rule, update }: {
 }) {
   const form = Form.useFormInstance<BusinessReminderConfig>();
   const [label, trigger, audience] = notices[kind];
+  const modes = audienceModes(rule.audience);
   const fields: Record<string, string> = { 编号: kind.startsWith("profit_") ? "HS0001" : "1001",
     标题: label, 原文: trigger + "，请查看详情。", 日期: "2027-01-01" };
   const render = (value: string) => value.replace(variables, (_, token) => fields[token]);
   return <section className="notice-editor" aria-label={label + "规则"}>
     <div className="notice-editor-fields">
-      <div><strong>接收范围</strong>
-        <Select aria-label={label + "接收范围"} value={rule.audience ?? "default"} options={[
-          { label: audience, value: "default" },
-          ...(supportsOwner.has(kind) ? [{ label: kind === "deposit" ? "押金登记人" : "订单负责人", value: "owner" }] : []),
-          ...(["inventory", "due", "overdue"].includes(kind) ? [{ label: kind === "inventory" ? "业务操作人" : "售出操作人", value: "operator" }] : []),
-          { label: "指定角色", value: "roles" }, { label: "指定人员", value: "users" },
-        ]} onChange={value => update({ audience: value, users: undefined, roles: undefined })} />
-        {(rule.audience === "roles" || rule.audience === "users") &&
-          <RecipientList mode={rule.audience} rule={rule} update={update} />}
-        <span className="muted">指定名单只在原接收范围和当前权限内生效。</span>
+      <div><strong>接收范围（可多选）</strong>
+        <Checkbox.Group<Audience> aria-label={label + "接收范围"} value={modes} onChange={values => {
+          let next = values;
+          if (kind !== "profit_pending" && values.includes("default") && values.length > 1) {
+            next = modes.includes("default") ? values.filter(v => v !== "default") : ["default"];
+          }
+          update({ audience: next, users: next.includes("users") ? rule.users : undefined,
+            roles: next.includes("roles") ? rule.roles : undefined });
+        }}>
+          <Checkbox value="default">{audience}</Checkbox>
+          {supportsOwner.has(kind) && <Checkbox value="owner">{kind === "deposit" ? "押金登记人" : "订单负责人"}</Checkbox>}
+          {["inventory", "due", "overdue"].includes(kind) &&
+            <Checkbox value="operator">{kind === "inventory" ? "业务操作人" : "售出操作人"}</Checkbox>}
+          <Checkbox value="roles">指定角色</Checkbox>
+          <Checkbox value="users">指定人员</Checkbox>
+        </Checkbox.Group>
+        {modes.includes("roles") && <RecipientList mode="roles" rule={rule} update={update} />}
+        {modes.includes("users") && <RecipientList mode="users" rule={rule} update={update} />}
+        <span className="muted">{modes.length ? "匹配任一范围即可，同一人只提醒一次。名单受业务权限及原接收范围限制。" : "请至少选择一个接收范围。"}</span>
       </div>
       <div><strong>提醒频率</strong>
         {repeatable.has(kind) ? <Form.Item noStyle shouldUpdate>{() => {

@@ -12,7 +12,7 @@ from app.domain.notifications import Notification
 from app.domain.trade_models.cashflow import OrderProfitAllocation
 from app.domain.trade_models.order import Order, OrderEvent
 from app.domain.users import User
-from app.shared.notification_rules import recipients as filter_recipients, rule_for
+from app.shared.notification_rules import audience_modes, recipients as filter_recipients, rule_for
 from app.shared.notification_writes import create_notifications
 from app.shared.orders.profit_allocation import order_allocation_block_reason
 from app.shared.reminder_config import read_reminder_config
@@ -55,9 +55,13 @@ def notify_seller_to_allocate(
         if actor_id is not None:
             candidates.add(int(actor_id))
     rule = rule_for(config, "profit_pending")
-    if rule.get("audience") == "owner":
-        candidates = {order.owner_id} if order.owner_id else set()
-    recipients = sorted(filter_recipients(session, rule, _valid_user_ids(session, candidates)))
+    modes = audience_modes(rule)
+    selected = set(candidates) if "default" in modes else set()
+    if "owner" in modes and order.owner_id:
+        selected.add(order.owner_id)
+    if "users" in modes or "roles" in modes:
+        selected.update(filter_recipients(session, {**rule, "audience": [m for m in modes if m in ("roles", "users")]}, candidates))
+    recipients = sorted(_valid_user_ids(session, selected))
     if recipients:
         message = PENDING_MESSAGE.format(order_no=order.order_no)
         create_notifications(

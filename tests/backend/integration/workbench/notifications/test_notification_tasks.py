@@ -134,3 +134,14 @@ def test_todo_skips_absent_business_types(seeded_db, monkeypatch):
         _make_unread(seeded_db, recipient_user_id=1, notification_type=kind)
     monkeypatch.setattr(query, "page_rows", unexpected_page)
     assert query.inbox_page(seeded_db, recipient_user_id=1, category="todo", cursor=None, limit=10, user=user) == ([], None)
+
+
+def test_page_entity_ids_only_match_canonical_integer_keys():
+    """同页混合类型、超长旧键和非规范编号不应扩大跟进关联范围。"""
+    from types import SimpleNamespace
+    from app.workbench.notifications.tasks import _page_entity_ids
+
+    rows = [SimpleNamespace(notification_type="A", entity_id=value) for value in
+            ("1", "1", "01", " 2", "3.0", "４", "bad", "", "2147483648", "9" * 100, "2147483647")]
+    rows.append(SimpleNamespace(notification_type="B", entity_id="5"))
+    assert _page_entity_ids(rows, {"A"}) == [1, 2147483647]

@@ -3,7 +3,7 @@ from datetime import date
 from decimal import Decimal
 
 from sqlalchemy import and_, join, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, load_only
 
 from app.core.errors import Validation
 from app.domain.enums import Direction, EventType
@@ -14,15 +14,16 @@ from app.shared.orders.order_filters import order_id_in
 from app.shared.orders.rebate_links import active_rebate_filter, rebate_audit_evidence, rebate_flow_exists
 
 
-def posted_rebates(session: Session, order_ids: list[int]) -> list[RebateRecord]:
+def posted_rebates(session: Session, order_ids: list[int], *, totals_only: bool = False) -> list[RebateRecord]:
     """已确认流水的返点才可作为收入其中项，来源回指缺失时核对创建审计。"""
     if not order_ids:
         return []
-    rows = session.execute(
-        select(RebateRecord, rebate_flow_exists())
-        .where(order_id_in(RebateRecord.source_order_id, order_ids), active_rebate_filter())
-        .order_by(RebateRecord.id)
-    ).all()
+    stmt = select(RebateRecord, rebate_flow_exists()).where(
+        order_id_in(RebateRecord.source_order_id, order_ids), active_rebate_filter(),
+    ).order_by(RebateRecord.id)
+    if totals_only:
+        stmt = stmt.options(load_only(RebateRecord.rebate_no, RebateRecord.source_order_id, RebateRecord.amount))
+    rows = session.execute(stmt).all()
     missing = {row.rebate_no: row.source_order_id for row, linked in rows if not linked}
     verified = rebate_audit_evidence(session, missing).verified
     return [row for row, linked in rows if linked or row.rebate_no in verified]

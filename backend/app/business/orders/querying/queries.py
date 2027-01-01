@@ -143,7 +143,12 @@ def list_orders(
         page = select(Order).join(keys, keys.c.id == Order.id).order_by(*ordering)
     orders = list(session.scalars(page).unique().all())
     # 非空短页已到末尾。越界空页无法从 offset 推算真实总数。
-    if (limit is None or len(orders) < limit) and (orders or not offset):
+    if summary is not None:
+        # 汇总的状态桶已按相同权限、订单类型和筛选条件分组，空页也可复用。
+        counts = summary["status_counts"]
+        statuses = order_status_values(status)
+        total = sum(counts.get(key, 0) for key in statuses) if statuses else summary["total_count"]
+    elif (limit is None or len(orders) < limit) and (orders or not offset):
         total = offset + len(orders)
     else:
         total = session.scalar(stmt.with_only_columns(func.count(Order.id), maintain_column_froms=True)) or 0

@@ -1236,6 +1236,12 @@ def test_ledger_short_page_count_and_empty_overflow(seeded_db):
     assert not any("count(orders.id)" in sql for sql, _ in reads)
     assert list_orders(seeded_db, limit=2, offset=4).total == 3
     assert list_orders(seeded_db, limit=2).total == 3
+    with count_selects(seeded_db) as reads:
+        page = list_orders(seeded_db, limit=2, status="IN_PROGRESS", include_summary=True)
+    assert page.total == 3 and len(page.orders) == 2
+    assert sum("count(orders.id)" in sql for sql, _ in reads) == 1
+    assert list_orders(seeded_db, limit=2, offset=4, include_summary=True).total == 3
+    assert list_orders(seeded_db, limit=2, status="COMPLETED", include_summary=True).total == 0
 
 
 def test_ledger_batches_account_and_outbound(seeded_db):

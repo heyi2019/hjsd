@@ -5,7 +5,7 @@ from datetime import date
 from typing import Any
 
 from sqlalchemy import select, true
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, load_only
 
 from app.core.security import (
     PERM_FINANCE_READ,
@@ -36,7 +36,8 @@ def workbench_summary(session: Session, *, user: CurrentUser, from_date: date | 
         codes.append(REMINDER_CODE)
     settings = {}
     if codes:
-        for row in session.scalars(select(OptionSet).where(OptionSet.code.in_(codes))):
+        options = select(OptionSet).options(load_only(OptionSet.code, OptionSet.options)).where(OptionSet.code.in_(codes))
+        for row in session.scalars(options):
             settings.setdefault(row.code, row)
     period_from, period_to = from_date, to_date
     if PERIOD_CONFIG_CODE in codes:

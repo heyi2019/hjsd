@@ -745,3 +745,36 @@ def test_skin_grid_on_real_account_screenshots():
     assert tall_boxes, "测试集缺少竖版皮肤墙长图"
     hit = sum(1 for _, count in tall_boxes if count >= 20)
     assert hit >= 50, f"竖版皮肤墙识别数不足：{hit}（基线 54），共 {len(tall_boxes)} 张"
+
+
+def test_batch_asset_order_and_device_labels(db, monkeypatch, tmp_path):
+    """素材单次读取保序，配置列表一次关联设备并过滤已撤销设备。"""
+    from integration.shared.query_counts import count_selects
+    from app.domain.artwork import ArtworkAsset, ArtworkConfig, ArtworkDevice
+    from app.settings.ai_configuration.model_selection import describe_selection
+    from app.workbench.artwork.cloud import _input_files
+
+    monkeypatch.setattr(assets, "root", lambda: tmp_path)
+    ids = []
+    for i in range(3):
+        item = ArtworkAsset(owner_id=1, purpose="input", storage_key=str(i), digest=str(i),
+                            mime="image/png", width=1, height=1, size=1)
+        device = ArtworkDevice(name=f"设备{i}", token_hash=f"test-{i}", revoked=i == 2)
+        db.add_all([item, device])
+        db.flush()
+        ids.append(item.id)
+        db.add(ArtworkConfig(mode="LOCAL", endpoint="https://api.openai.com/v1", model=f"local-{i}",
+                             image_model="", device_id=device.id))
+    db.flush()
+    db.expire_all()
+    with count_selects(db) as reads:
+        assert _input_files(db, [ids[1], ids[0], ids[1]]) == [tmp_path / k for k in ("1", "0", "1")]
+        assert _input_files(db, []) == []
+    assert sum(reads.values()) == 1
+    with pytest.raises(vision.ServiceError):
+        _input_files(db, [ids[1], -1])
+    with count_selects(db) as reads:
+        labels = [choice["label"] for choice in describe_selection(db)["choices"]]
+    assert sum(n for (sql, _), n in reads.items() if "artwork_devices" in sql) == 1
+    assert all(any(f"设备{i}" in label for label in labels) for i in (0, 1))
+    assert not any("设备2" in label for label in labels)

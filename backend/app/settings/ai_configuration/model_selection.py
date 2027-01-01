@@ -96,6 +96,11 @@ def catalog(db, *, include_disabled=False):
 
 
 def catalog_for_selection(db, state, *, include_disabled=False):
+    return _catalog_with_devices(db, state, include_disabled=include_disabled)[0]
+
+
+def _catalog_with_devices(db, state, *, include_disabled=False):
+    names = {}
     models = {}
     versions = state.options[1] if state and state.options and len(state.options) > 1 else {}
     seen = set() if include_disabled else disabled_models(state)
@@ -103,21 +108,24 @@ def catalog_for_selection(db, state, *, include_disabled=False):
     if deep and deep.description:
         models[f"deepseek:{deep.label}"] = ArtworkConfig(mode="CLOUD", endpoint=DEEPSEEK, model=deep.label,
                                             image_model="", secret=deep.description.encode(), active=False)
-    query = (select(ArtworkConfig).where(ArtworkConfig.endpoint.in_(ENDPOINTS))
+    query = (select(ArtworkConfig, ArtworkDevice.name, ArtworkDevice.revoked, ArtworkDevice.pair_until)
+             .outerjoin(ArtworkDevice, ArtworkDevice.id == ArtworkConfig.device_id)
+             .where(ArtworkConfig.endpoint.in_(ENDPOINTS))
              .order_by(ArtworkConfig.id.desc()))
-    for row in db.scalars(query):
+    for row, name, revoked, pair_until in db.execute(query):
         key = versions.get(str(row.id), model_key(row))
         if key in seen:
             continue
         seen.add(key)
         if row.mode == "LOCAL":
-            device = db.get(ArtworkDevice, row.device_id) if row.device_id else None
-            if not device or device.revoked or device.pair_until:
+            if name is None or revoked or pair_until:
                 continue
         elif not row.secret:
             continue
         models[key] = row
-    return models
+        if name is not None:
+            names[key] = name
+    return models, names
 
 
 def allowed(row, feature):
@@ -129,11 +137,12 @@ def allowed(row, feature):
 def describe_selection(db):
     state, values = selection(db)
     choices = []
-    for key, row in catalog_for_selection(db, state).items():
+    models, names = _catalog_with_devices(db, state)
+    for key, row in models.items():
         provider = ENDPOINTS.get(row.endpoint, "DeepSeek")
         label = f"{provider} · {row.model}"
-        if row.device_id:
-            label += f" · {db.get(ArtworkDevice, row.device_id).name}"
+        if key in names:
+            label += f" · {names[key]}"
         if row.image_model:
             label += f" · 背景 {row.image_model}"
         choices.append(dict(value=key, label=label, features=[f for f in DEFAULTS if allowed(row, f)]))

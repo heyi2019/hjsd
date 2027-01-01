@@ -60,11 +60,27 @@ def pending_tasks(db, user, base, pending_numbers, present, *, config=None):
     return select(Notification).where(Notification.id.in_(latest))
 
 
+def _page_entity_ids(items, kinds):
+    """只用当前页的规范整数键缩小候选集，历史文本仍按原关联条件匹配。"""
+    keys = set()
+    for item in items:
+        if item.notification_type not in kinds:
+            continue
+        raw = item.entity_id
+        if not raw or len(raw) > 11 or not raw.removeprefix("-").isascii() or not raw.removeprefix("-").isdigit():
+            continue
+        number = int(raw)
+        if -(2**31) <= number < 2**31 and str(number) == raw:
+            keys.add(number)
+    return sorted(keys)
+
+
 def _describe_inventory(db, user, by_id):
     # 当前订单状态和历史成本权限必须匹配同一个库存、同一个来源订单。
     allowed = set()
     stmt = select(Notification.id, Order.id, Order.status, Account.status, complete_amount_scope(user)).select_from(Notification).join(
         Account, cast(Account.id, String) == Notification.entity_id).join(Order, Order.account_id == Account.id).where(
+        Account.id.in_(_page_entity_ids(by_id.values(), {INVENTORY_AGING})),
         Notification.id.in_(list(by_id)), Notification.notification_type == INVENTORY_AGING, inventory_source())
     scope = order_scope_filter(user, db)
     if scope is not None:
@@ -83,9 +99,9 @@ def _describe_inventory(db, user, by_id):
 
 
 def _describe_deposits(db, items):
-    keys = [item.entity_id for item in items if item.notification_type == DEPOSIT_OUTSTANDING]
+    keys = _page_entity_ids(items, {DEPOSIT_OUTSTANDING})
     stmt = select(Deposit.id, Deposit.ledger_type, Deposit.status, Deposit.paid_amount,
-                  Deposit.returned_amount, Deposit.lost_amount).where(cast(Deposit.id, String).in_(keys))
+                  Deposit.returned_amount, Deposit.lost_amount).where(Deposit.id.in_(keys))
     records = {str(row.id): row for row in db.execute(stmt)}
     for item in items:
         if item.notification_type == DEPOSIT_OUTSTANDING and (row := records.get(item.entity_id)):
@@ -103,6 +119,7 @@ def _describe_periods(db, by_id):
     ).select_from(
         Notification).join(InstallmentSchedule, cast(InstallmentSchedule.id, String) == Notification.entity_id).join(
         Installment, Installment.id == InstallmentSchedule.installment_id).where(
+        InstallmentSchedule.id.in_(_page_entity_ids(by_id.values(), PERIODS)),
         Notification.id.in_(list(by_id)), Notification.notification_type.in_(PERIODS))
     for notice, number, status, received, waived, due in db.execute(stmt):
         item = by_id[notice]
@@ -127,6 +144,7 @@ def _describe_followups(db, user, by_id, kinds, *, todo):
     stmt = select(Notification.id, Installment.inst_no, active).select_from(Notification).join(
         AuditLog, cast(AuditLog.id, String) == Notification.entity_id).join(
         Installment, cast(Installment.id, String) == AuditLog.entity_id).where(
+        AuditLog.id.in_(_page_entity_ids(by_id.values(), FOLLOWUPS)),
         Notification.id.in_(list(by_id)), Notification.notification_type.in_(FOLLOWUPS))
     for notice, number, is_active in db.execute(stmt):
         item = by_id[notice]

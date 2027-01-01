@@ -40,7 +40,8 @@ from app.domain.enums import (
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order, OrderEvent
 from app.shared.orders.order_filters import order_id_target
-from app.shared.orders.order_noncash import noncash_exists_for_target, noncash_totals_by_order
+from app.shared.orders.order_noncash import noncash_totals_by_order, rebate_exists_for_target, recovery_exists_for_target
+from app.shared.orders.rebate_postings import validate_rebate_postings
 
 ZERO = Decimal("0.00")
 
@@ -239,7 +240,8 @@ def cashflow_buckets_by_order(
         # 四处使用同一绑定对象，驱动只需编码一次整批订单编号。
         target = order_id_target(ids)
         stmt = stmt.where(Cashflow.order_id == target).add_columns(
-            noncash_exists_for_target(target).label("has_noncash")
+            rebate_exists_for_target(target).label("has_rebate"),
+            recovery_exists_for_target(target).label("has_recovery"),
         )
     if from_date is not None:
         stmt = stmt.where(Cashflow.occurred_on >= from_date)
@@ -247,12 +249,14 @@ def cashflow_buckets_by_order(
         stmt = stmt.where(Cashflow.occurred_on <= to_date)
     # 即使某单没有流水，也检查整批的非现金来源。
     buckets = {}
-    has_noncash = True
+    has_rebate = has_recovery = True
     for row in session.execute(stmt):
         buckets[row[0]] = (row[1], row[2], row[3])
         if ids is not None:
-            has_noncash = row[4]
-    if not has_noncash:
+            has_rebate, has_recovery = row[4], row[5]
+    if not has_recovery:
+        if has_rebate:
+            validate_rebate_postings(session, ids, from_date, to_date)
         return buckets
     for order_id, (noncash_income, recovery_cost) in order_profit_flow_by_order(
         session, order_ids=ids, from_date=from_date, to_date=to_date,

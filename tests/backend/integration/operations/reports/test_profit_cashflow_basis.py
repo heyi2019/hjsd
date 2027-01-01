@@ -548,14 +548,17 @@ def test_profit_and_report_totals_share_same_cashflow_basis(seeded_db):
     assert by_order[0] == Decimal("1680.00")
     assert by_order[1] == Decimal("1030.00")
 
-    # 流水和三处非现金来源探测只传一次订单数组，第二单不能混入第一单的返点。
+    # 返点和回收两端探测只传一次订单数组，第二单不能混入第一单的返点。
     other = _order_with_events(seeded_db, sell="900")
     ids = [order_id, other]
     bindings = []
+    recovery_reads = []
     connection = seeded_db.connection()
 
     def record(_conn, _cursor, statement, params, _ctx, _many):
-        if "has_noncash" in statement:
+        if "FROM order_events LEFT OUTER JOIN installments" in statement and "has_recovery" not in statement:
+            recovery_reads.append(statement)
+        if "has_recovery" in statement and "has_rebate" in statement:
             bindings.append(sum(value == ids for value in params.values()))
 
     event.listen(connection, "before_cursor_execute", record)
@@ -564,6 +567,7 @@ def test_profit_and_report_totals_share_same_cashflow_basis(seeded_db):
     finally:
         event.remove(connection, "before_cursor_execute", record)
     assert bindings == [1]
+    assert not recovery_reads
     assert batch[order_id] == by_order
     assert batch[other][0] - batch[other][1] == Decimal("-100.00")
 

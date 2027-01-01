@@ -45,9 +45,20 @@ def may_have_noncash(order_ids: list[int]):
     return noncash_exists_for_target(order_id_target(order_ids))
 
 
+def recovery_exists_for_target(target):
+    """仅探测已入账回收，原单和新单任一命中都必须核算。"""
+    return _recovery_events().where(
+        (OrderEvent.order_id == target) | (Installment.order_id == target)
+    ).exists()
+
+
+def rebate_exists_for_target(target):
+    return select(RebateRecord.id).where(RebateRecord.source_order_id == target).exists()
+
+
 def noncash_exists_for_target(target):
     return (
-        select(RebateRecord.id).where(RebateRecord.source_order_id == target).exists()
+        rebate_exists_for_target(target)
         | select(Installment.id).where(Installment.order_id == target).exists()
         | select(OrderEvent.id).where(
             OrderEvent.order_id == target, OrderEvent.source_type == "INSTALLMENT_RECOVERY",

@@ -3,6 +3,8 @@ import logging
 from functools import partial
 from threading import Event, Thread
 
+from sqlalchemy import select
+
 from app.shared.team_scope import bind_team, current_team
 from app.core.database import get_session_factory
 from app.domain.artwork import ArtworkAsset, ArtworkConfig
@@ -20,6 +22,18 @@ def _open_cloud(request, direct, *, timeout, team_id=None):
         return open_model(request, direct, timeout=timeout, team_id=team_id)
     except NetworkUnavailable as exc:
         raise vision.ServiceError(str(exc)) from exc
+
+
+def _input_files(db, ids):
+    if not ids:
+        return []
+    keys = dict(db.execute(select(ArtworkAsset.id, ArtworkAsset.storage_key).where(
+        ArtworkAsset.id.in_(set(ids)),
+    )).all())
+    if any(key not in keys for key in ids):
+        raise vision.ServiceError("作图素材缺失，请重新选择")
+    root = assets.root()
+    return [root / keys[key] for key in ids]
 
 
 def run_once():
@@ -48,7 +62,7 @@ def run_once():
             bind_team(db, team_id)
             config = db.get(ArtworkConfig, task["config_id"])
             key = cipher().decrypt(config.secret).decode()
-            files = [assets.root() / db.get(ArtworkAsset, i).storage_key for i in task["inputs"]]
+            files = _input_files(db, task["inputs"])
         images = [vision.opened(p.read_bytes()) for p in files]
         task["config"]["open_model"] = partial(_open_cloud, team_id=team_id)
         result, output = vision.execute(task, images, key, report, references)

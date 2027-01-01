@@ -83,14 +83,15 @@ query_database() {
   docker compose exec -T db sh -c 'exec psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$1" -A -t -c "$2"' sh "$database" "$1" </dev/null
 }
 rows_sql="SELECT (SELECT count(*) FROM orders), (SELECT count(*) FROM cashflow), (SELECT count(*) FROM pools), (SELECT count(*) FROM teams), (SELECT count(*) FROM users), (SELECT count(*) FROM game_type_options)"
-labels_body="SELECT 'pool:'||id||':'||name AS s FROM pools UNION ALL SELECT 'team:'||id||':'||name FROM teams UNION ALL SELECT 'game:'||id||':'||name FROM game_type_options UNION ALL SELECT 'channel:'||g.id||':'||e.n||':'||coalesce(e.item->>'label',e.item #>> '{}','') FROM game_type_options g CROSS JOIN LATERAL json_array_elements(CASE WHEN json_typeof(g.channel_regions::json)='array' THEN g.channel_regions::json ELSE '[]'::json END) WITH ORDINALITY AS e(item,n) UNION ALL SELECT 'option:'||o.code||':'||e.n||':'||coalesce(e.item->>'label',e.item #>> '{}','') FROM option_sets o CROSS JOIN LATERAL json_array_elements(CASE WHEN json_typeof(o.options::json)='array' THEN o.options::json ELSE '[]'::json END) WITH ORDINALITY AS e(item,n) WHERE o.code NOT IN ('GAME_REFERENCE_ARCHIVE', 'CUSTOMER_STATUS', 'COUNTERPARTY_STATUS', 'AUDIT_ACTION', 'LEAD_STATUS', 'STUDIO_EXPENSE_POOL', 'REFUND_RESPONSIBILITY', 'QUALITY_SEVERITY', 'POOL_STATUS', 'FUND_FLOW_ACCOUNTING_ATTRIBUTE', 'STUDIO_INCOME_ITEM')"
+identity_labels="SELECT 'pool:'||id||':'||name AS s FROM pools UNION ALL SELECT 'team:'||id||':'||name FROM teams UNION ALL SELECT 'game:'||id||':'||name FROM game_type_options UNION ALL SELECT 'channel:'||g.id||':'||e.n||':'||coalesce(e.item->>'label',e.item #>> '{}','') FROM game_type_options g CROSS JOIN LATERAL json_array_elements(CASE WHEN json_typeof(g.channel_regions::json)='array' THEN g.channel_regions::json ELSE '[]'::json END) WITH ORDINALITY AS e(item,n)"
+labels_body="$identity_labels UNION ALL SELECT 'option:'||o.code||':'||e.n||':'||coalesce(e.item->>'label',e.item #>> '{}','') FROM option_sets o CROSS JOIN LATERAL json_array_elements(CASE WHEN json_typeof(o.options::json)='array' THEN o.options::json ELSE '[]'::json END) WITH ORDINALITY AS e(item,n) WHERE o.code NOT IN ('GAME_REFERENCE_ARCHIVE', 'CUSTOMER_STATUS', 'COUNTERPARTY_STATUS', 'AUDIT_ACTION', 'LEAD_STATUS', 'STUDIO_EXPENSE_POOL', 'REFUND_RESPONSIBILITY', 'QUALITY_SEVERITY', 'POOL_STATUS', 'FUND_FLOW_ACCOUNTING_ATTRIBUTE', 'STUDIO_INCOME_ITEM')"
 labels_sql="SELECT md5(coalesce(json_agg(s ORDER BY s)::text,'[]')) FROM ($labels_body) q"
 # 明细查询仅在摘要不一致时用于白名单判定（0005 迁移有意新增押金部分损失状态）。
 labels_detail_sql="SELECT s FROM ($labels_body) q ORDER BY s"
 # 0023 → 0024 的字典逐行校验由 Python 完成，第二份摘要仍校验账户、团队、游戏、渠道。
 if [[ "$(query_database 'SELECT version_num FROM alembic_version')" == 0023 ]] &&
    [[ -f "$stage/backend/alembic/squashed_versions/0024_order_operators.py" ]]; then
-  labels_body="${labels_body%% UNION ALL SELECT 'option:'*}"
+  labels_body="$identity_labels"
   labels_sql="SELECT md5(coalesce(json_agg(s ORDER BY s)::text,'[]')) FROM ($labels_body) q"
   labels_detail_sql="SELECT s FROM ($labels_body) q ORDER BY s"
 fi

@@ -2771,6 +2771,40 @@ def test_warm_failure_finishes_independent_gates_and_blocks_receipt(tmp_path, mo
     assert any('test:e2e:parallel' in cmd for cmd in calls)
 
 
+def test_backend_layers_preserve_dependencies_and_priority(tmp_path):
+    """后端预热按层派发，迁移变化只允许已证明离线的单元复用。"""
+    import runpy
+    root = _repo.REPO_ROOT / 'scripts/ops/release'
+    cases = runpy.run_path(str(root / 'backend_cases.py'))
+    evidence = runpy.run_path(str(root / 'backend_evidence.py'))
+    fast = 'tests/backend/unit/system/test_money.py'
+    quick = 'tests/backend/unit/system/contracts/test_api_contract.py'
+    business = 'tests/backend/integration/finance/test_finance.py'
+    deep = 'tests/backend/integration/system/migrations/test_migration.py'
+    db = 'tests/backend/unit/business/test_db.py'
+    identity = ['后端全量', 'env', '1.0', {}]
+    def plan(version, lock='a'):
+        tree = {'backend/alembic/squashed_versions/0024.py': version, 'backend/requirements.lock.txt': lock}
+        old = evidence['runtime_digest'](tmp_path, tree, identity)
+        keys = {p: {'环境或运行配置': old, '测试文件': p, '引用依赖': 'same'}
+                for p in (deep, business, quick, fast, db)}
+        keys[db]['夹具与专项依赖'] = 'fixture'
+        aliases = {}
+        evidence['isolate_migrations'](tmp_path, tree, identity, None, keys, aliases)
+        assert old in aliases[keys[fast]['环境或运行配置']]
+        return keys
+    before, after = plan('old'), plan('new')
+    assert {p for p in before if before[p] == after[p]} == {fast}
+    assert plan('new', 'b')[fast] != after[fast]
+    layers = cases['layer_plan'](after, {fast}, {})
+    assert layers == {fast: 'Fast', quick: 'Quick', business: 'Business', db: 'Business', deep: 'Deep'}
+    from types import SimpleNamespace
+    items = [SimpleNamespace(nodeid='../' + p + '::test_x') for p in layers]
+    cases['order_pending'](items, layers)
+    assert [i.nodeid for i in items] == ['../' + p + '::test_x' for p in (fast, quick, business, db, deep)]
+    assert cases['layer']('tests/backend/integration/business/test_flow_sale.py', {}) == 'Deep'
+
+
 def test_backend_handoff_only_drains_superseded_dev_files(tmp_path, monkeypatch, request):
     import runpy
     import subprocess

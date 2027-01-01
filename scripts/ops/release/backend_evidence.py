@@ -170,6 +170,27 @@ def runtime_digest(root, tree, identity):
     return digest([identity, runtime_inputs(root, tree, identity)])
 
 
+def isolate_migrations(root, tree, identity, neutral, keys, aliases):
+    """只有静态闭包明确的离线单元可省略迁移版本；旧键仍须逐一匹配。"""
+    versions = ('backend/alembic/squashed_versions/', 'backend/alembic/versions/', 'backend/migrations/')
+    common = runtime_inputs(root, tree, identity)
+    reduced = {p: value for p, value in common.items() if not p.startswith(versions)}
+    mapping = {}
+    for env in {identity[1], neutral} - {None}:
+        current = [identity[0], env, *identity[2:]]
+        old = digest([current, common])
+        new = digest([current, reduced, 'offline-unit'])
+        mapping[old] = new
+        aliases[new] = {old, *aliases.get(old, ())}
+    for path, inputs in keys.items():
+        if not path.startswith('tests/backend/unit/') or set(inputs) != {'环境或运行配置', '测试文件', '引用依赖'}:
+            continue
+        if path.startswith('tests/backend/unit/system/') and path not in PURE_SYSTEM:
+            continue
+        if inputs['环境或运行配置'] in mapping:
+            keys[path] = {**inputs, '环境或运行配置': mapping[inputs['环境或运行配置']]}
+
+
 def performance_versions(root, tree, commit):
     """回查旧键中误计入 pytest 环境和数据库夹具的巡检入口，只接受 Git 普通文件。"""
     current = tree.get(PERFORMANCE_SERVER, '')

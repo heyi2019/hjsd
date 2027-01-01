@@ -1,6 +1,6 @@
 """提交预热专用的 pytest 精确节点证据。文件覆盖和单条覆盖分别核验。"""
 import ast
-from collections import defaultdict
+from collections import Counter, defaultdict
 import hashlib
 import json
 import runpy
@@ -18,6 +18,41 @@ locked = _store['locked']
 
 def normalize(node):
     return node[3:] if node.startswith('../tests/backend/') else node
+
+
+LAYERS = ('Fast', 'Quick', 'Business', 'Deep')
+
+
+def layer(path, inputs):
+    """按文件派发，层级只影响优先级，不作为跳过用例的依据。"""
+    name = Path(path).stem
+    if (name.startswith('test_flow_') or '/cross/' in path
+            or any(token in name for token in ('migration', 'concurren', 'backup', 'restore', 'locking'))):
+        return 'Deep'
+    if '/unit/system/' in path and name not in ('test_money', 'test_state_machine'):
+        return 'Quick'
+    if 'contract' in name or 'guard' in name:
+        return 'Quick'
+    if '/unit/' in path and not {'动态依赖范围', '服务端及数据库夹具', '夹具与专项依赖', '跨目录契约输入'} & inputs.keys():
+        return 'Fast'
+    return 'Business'
+
+
+def order_pending(items, layers):
+    # 同层维持 pytest 生成的顺序，尤其是文件内的参数化节点。
+    items.sort(key=lambda item: LAYERS.index(layers[normalize(item.nodeid).partition('::')[0]]))
+
+
+def layer_plan(keys, hits, misses):
+    layers = {path: layer(path, inputs) for path, inputs in keys.items()}
+    for label in LAYERS:
+        paths = {p for p, group in layers.items() if group == label}
+        pending = paths.difference(hits)
+        reasons = Counter(misses.get(p, '待测') for p in pending)
+        detail = '，'.join(f'{k} {n}' for k, n in sorted(reasons.items()))
+        print(f'后端分层 {label}：文件 {len(paths)}，复用 {len(paths)-len(pending)}，补测 {len(pending)}'
+              + ('，' + detail if detail else ''), flush=True)
+    return layers
 
 
 def signatures(source):
@@ -238,6 +273,15 @@ def finish(module, plan, success):
         for node, symbols in json.loads(record.read_text()).items():
             if node in completed:
                 plan['observed'][node] = symbols
+    if (work / 'layers.json').exists():
+        layers = json.loads((work / 'layers.json').read_text())
+        durations = json.loads((work / 'durations.json').read_text()) if (work / 'durations.json').exists() else {}
+        for label in LAYERS:
+            def count(nodes):
+                return sum(layers[n.partition('::')[0]] == label for n in nodes)
+            print(f'后端 {label} 用例：文件内复用 {count(reused)}，计划 {count(scheduled)}，'
+                  f'通过 {count(completed)}，未通过或未完成 {count(scheduled-completed)}，'
+                  f'累计 worker 耗时 {durations.get(label, 0):.1f}s', flush=True)
     save(module, plan, reused | completed)
     incomplete = {n.partition('::')[0] for n in scheduled - completed}
     covered = {n.partition('::')[0] for n in reused | scheduled} - incomplete
@@ -251,6 +295,32 @@ if __name__ == 'backend_cases' and os.environ.get('HEIJIN_CASE_PLAN') and not os
 
     _work = Path(os.environ['HEIJIN_CASE_PLAN'])
     _reports = defaultdict(list)
+    _plan = _work / 'layers.json'
+    _layers = json.loads(_plan.read_text()) if _plan.exists() else {}
+    _durations = Counter()
+    _counts = Counter()
+    _started = set()
+    _totals = Counter()
+
+    def pytest_configure(config):
+        if _layers:
+            # loadfile 默认按用例数倒排，会覆盖收集阶段的层级顺序。
+            config.option.loadscopereorder = False
+
+    def _group(node):
+        return _layers[normalize(node).partition('::')[0]]
+
+    def pytest_runtest_logstart(nodeid, location):
+        if not _layers:
+            return
+        group = _group(nodeid)
+        if group not in _started:
+            if not _started:
+                manifest = next(_work.glob('selection-*.json'))
+                _totals.update(_group(n) for n in json.loads(manifest.read_text())[1])
+            _started.add(group)
+            print(f'\n后端 {group} 开始执行 {_totals[group]} 条', flush=True)
+
     _observed = {}
     _active = None
     _monitor = getattr(sys, 'monitoring', None)
@@ -334,6 +404,9 @@ if __name__ == 'backend_cases' and os.environ.get('HEIJIN_CASE_PLAN') and not os
         if skipped:
             config.hook.pytest_deselected(items=skipped)
             items[:] = selected
+        if _layers:
+            order_pending(selected, _layers)
+            items[:] = selected
         worker = getattr(config, 'workerinput', {}).get('workerid', 'local')
         manifest = [[normalize(i.nodeid) for i in group] for group in (skipped, selected)]
         (_work / f'selection-{worker}.json').write_text(json.dumps(manifest))
@@ -341,6 +414,13 @@ if __name__ == 'backend_cases' and os.environ.get('HEIJIN_CASE_PLAN') and not os
     def pytest_runtest_logreport(report):
         if hasattr(report, 'context') and report.passed:
             return  # 成功的 subtest 归入父用例，失败或跳过仍阻止复用。
+        if _layers:
+            group = _group(report.nodeid)
+            _durations[group] += report.duration
+            if report.when == 'teardown':
+                _counts[group] += 1
+                if _counts[group] % 100 == 0 or _counts[group] == _totals[group]:
+                    print(f'\n后端 {group} 已执行 {_counts[group]}/{_totals[group]} 条', flush=True)
         passed = report.passed and not hasattr(report, 'wasxfail')
         _reports[normalize(report.nodeid)].append(report.when if passed else 'rejected')
 
@@ -354,6 +434,8 @@ if __name__ == 'backend_cases' and os.environ.get('HEIJIN_CASE_PLAN') and not os
         (_work / f'observed-{worker}.json').write_text(json.dumps(_observed))
         if hasattr(session.config, 'workerinput'):
             return
+        if _layers:
+            (_work / 'durations.json').write_text(json.dumps(_durations))
         (_work / 'reports.json').write_text(json.dumps(_reports))
         if exitstatus == pytest.ExitCode.NO_TESTS_COLLECTED and not _reports:
             selections = [json.loads(p.read_text()) for p in _work.glob('selection-*.json')]

@@ -218,6 +218,8 @@ def run_selected(cache, module, title, cwd, args, env, runner, check, *, verifie
         previous_days = [item for key, aliases in runtime_aliases.items()
                          if key not in {neutral_runtime, current_runtime}
                          for item in (key, *aliases)]
+        if case_migrations is not None:
+            evidence['isolate_migrations'](root, tree, identity, neutral, keys, runtime_aliases)
         legacy = getattr(cache, 'legacy_environment', None)
         legacy_runtimes = evidence['legacy_runtimes'](
             root, tree, context['commit'], identity, legacy) if folder.is_dir() else set()
@@ -254,6 +256,8 @@ def run_selected(cache, module, title, cwd, args, env, runner, check, *, verifie
     if from_full:
         check()
         evidence['save'](module, folder, keys, from_full)
+    if case_migrations is not None:
+        layers = cases['layer_plan'](keys, hits, misses)
     report_sections('后端文件', {p: p for p in files}, hits, misses)
     if (legacy_runtimes or past) and hits:
         # 已完整校验旧键，转存为稳定键，后续调用无需同一工具进程。
@@ -287,6 +291,7 @@ def run_selected(cache, module, title, cwd, args, env, runner, check, *, verifie
         case_plan = cases['prepare'](root, case_folder, pending_keys, cache.run_dir, case_migrations, runtime_aliases,
                                      calendar_cases=calendar_cases, previous_days=previous_days)
         case_plan['origin'] = context['commit']
+        (case_plan['work'] / 'layers.json').write_text(json.dumps(layers))
         calendar_cases.clear()  # 释放只在交接核验时需要的调用图。
         case_migrations.clear()
         env = dict(env, HEIJIN_CASE_PLAN=str(case_plan['work']),

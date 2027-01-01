@@ -119,11 +119,13 @@ def test_todo_skips_absent_business_types(seeded_db, monkeypatch):
     base = select(Notification).where(Notification.recipient_user_id == user.id)
     stmt = pending_tasks(seeded_db, user, base, [], {"PROOF_NOTIFY"})
     sql = str(stmt.compile(seeded_db.get_bind())).lower()
-    assert "installment_schedules" not in sql and "deposits" not in sql and "accounts" not in sql
+    assert "installment_schedules" not in sql and "deposits" not in sql and "stocks" not in sql
     _make_unread(seeded_db, recipient_user_id=1)
     mixed = pending_tasks(seeded_db, user, base, [], {"DEPOSIT_OUTSTANDING", "INSTALLMENT_OVERDUE"})
     sql = str(mixed.compile(seeded_db.get_bind())).lower()
     assert sql.count("from deposits") == sql.count("from installment_schedules") == 1
+    inventory = pending_tasks(seeded_db, user, base, [], {"INVENTORY_AGING"})
+    assert str(inventory.compile(seeded_db.get_bind())).lower().count("from stocks") == 1
     assert not seeded_db.scalars(pending_tasks(seeded_db, user, base, [], set())).all()
     from app.workbench.notifications import query
 

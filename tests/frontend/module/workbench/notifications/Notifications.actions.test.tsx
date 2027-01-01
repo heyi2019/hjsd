@@ -1,5 +1,6 @@
-import { PendingTasks } from "@/workbench/overview/PendingTasks";
 import { pendingCashflow } from "./notificationFixtures";
+import { PendingTasks } from "@/workbench/overview/PendingTasks";
+import { TodoNotifications } from "@/workbench/notifications/TodoNotifications";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -98,7 +99,7 @@ it("待办移入待处理事项，独立查询并保留已读待办，完成后�
     items: category === "todo" ? (finished ? [] : [item]) : [{ ...item, message: "最近的通知" }], next_cursor: null,
   }));
   vi.mocked(notificationsApi.markReadBatch).mockResolvedValueOnce({ read_ids: [302], read_at: null, next_read_id: null });
-  renderLight(<><Notifications /><PendingTasks todo={open => <Notifications todoOnly active={open} />} onInventory={vi.fn()} onContracts={vi.fn()} /></>, { user: "admin" });
+  renderLight(<><Notifications /><PendingTasks todo={open => <TodoNotifications active={open} />} onInventory={vi.fn()} onContracts={vi.fn()} /></>, { user: "admin" });
   await screen.findByText("最近的通知");
   expect(screen.queryByRole("tab", { name: "待办" })).toBeNull();
   const toggle = screen.getByRole("button", { name: /消息待办/ });

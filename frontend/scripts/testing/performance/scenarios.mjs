@@ -5,6 +5,36 @@ import { observe } from "./observe.mjs";
 import { centers } from "./coverage.mjs";
 export { centers };
 
+export function trackGetRequests() {
+  const revisionPath = "/api/notifications/revision";
+  const inFlight = new Map();
+  let previousRevision;
+  return (entry, key, record, now = performance.now()) => {
+    const isRevision = key === revisionPath;
+    const overlap = (inFlight.get(key) ?? 0) > 0;
+    // 正常轮询在前一次完成后等待 5s，给浏览器拦截计时留 500ms 容差。
+    const poll = isRevision && !overlap && previousRevision?.status === 200
+      && !previousRevision.failed && now - previousRevision.finished >= 4500;
+    if (entry) {
+      if ((isRevision && overlap) || (entry.keys.has(key) && !poll)) {
+        entry.duplicates++;
+        record.repeated = true;
+      } else if (poll) record.poll = true;
+      entry.keys.add(key);
+      entry.requests.push(record);
+    }
+    inFlight.set(key, (inFlight.get(key) ?? 0) + 1);
+    return (finished = performance.now()) => {
+      const count = inFlight.get(key);
+      if (count === 1) inFlight.delete(key);
+      else inFlight.set(key, count - 1);
+      if (isRevision && (!previousRevision || previousRevision.finished <= finished)) {
+        previousRevision = { finished, status: record.status, failed: record.failed };
+      }
+    };
+  };
+}
+
 // 仅观察同一次导航自然发出的请求，首屏计时已在调用前结束。
 export async function observeStartupRequests(row, sleep = wait, now = () => performance.now()) {
   const paths = ["/api/stocks/inventory/ledger", "/api/order-form-fields"];
@@ -28,6 +58,7 @@ export async function sweep(browser, options, mobile, round, rows, samples) {
   });
   page.setDefaultTimeout(6000);
   let current, pending = 0, last = 0;
+  const trackGet = trackGetRequests();
   const issue = reason => { if (current) current.errors.push(reason); };
   const tracker = await trackExperience(page);
   let errors = 0, interactions = 0;
@@ -59,11 +90,7 @@ export async function sweep(browser, options, mobile, round, rows, samples) {
       if (!variants.has(key)) variants.set(key, variants.size + 1);
       record.variant = variants.get(key);
     }
-    if (entry) {
-      if (entry.keys.has(key)) { entry.duplicates++; record.repeated = true; }
-      entry.keys.add(key);
-      entry.requests.push(record);
-    }
+    const finishGet = trackGet(entry, key, record);
     pending++;
     try {
       const response = await route.fetch({
@@ -87,6 +114,7 @@ export async function sweep(browser, options, mobile, round, rows, samples) {
       record.failed = true;
       await route.abort().catch(() => {});
     } finally {
+      finishGet();
       pending--;
       last = performance.now();
     }

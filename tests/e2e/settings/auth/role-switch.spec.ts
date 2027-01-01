@@ -242,3 +242,32 @@ test("PC 和 H5 经办人打开本人凭证提醒仅标记已读", { tag: "@mock
   }
   expect(reads).toBe(2);
 });
+
+test("PC 和 H5 消息待办凭证信息紧凑排列", { tag: "@mock-ui" }, async ({ page }) => {
+  const row = {
+    flow_no: "SR00015", order_no: "HS0010", ledger_type: "BUSINESS", pool_id: 1, pool_name: "测试账户",
+    amount: "2900.00", proof_amount: "3200.00", difference: "300.00", issues: ["mismatch"],
+    proof_files: [{ id: 71, amounts: ["2200.00"] }, { id: 72, amounts: ["1000.00"] }],
+    version: "v1", notified: false, occurred_on: "2026-12-01", reviewed_at: null,
+  };
+  await page.route("**/api/reconciliations/proof-checks?*", r => r.fulfill({ json: { items: [row], total: 1 } }));
+  for (const width of [1366, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await openAs(page, "workbench", ["notification.read", "finance.center", "finance.read", "reconciliation.read", "cashflow.read"], "SELF", "OPERATOR");
+    await page.getByRole("button", { name: /消息待办/ }).click();
+    const row = page.getByRole("region", { name: "消息待办" }).locator(".notification__proof");
+    await expect(row).toContainText("差额 +300.00");
+    const layout = await row.evaluate(el => {
+      const title = el.querySelector(".notification__title")!.getBoundingClientRect();
+      const summary = el.querySelector(".notification__proof-summary")!.getBoundingClientRect();
+      const time = el.querySelector(".notification__time")!.getBoundingClientRect();
+      const box = el.getBoundingClientRect();
+      return { gap: summary.top - title.bottom, height: box.height, inside: box.left >= 0 && box.right <= innerWidth, time: time.height };
+    });
+    expect(layout.inside).toBe(true);
+    expect(layout.time).toBeGreaterThan(0);
+    expect(layout.gap).toBeGreaterThanOrEqual(0);
+    expect(layout.gap).toBeLessThan(24);
+    expect(layout.height).toBeLessThan(200);
+  }
+});

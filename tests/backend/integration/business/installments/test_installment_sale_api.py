@@ -530,7 +530,8 @@ class TestInstallmentsApi:
         account.bound_phone = "13700000001"
         seeded_db.flush()
         order = _order(seeded_db, order_type="HS", account_id=account.id)
-        order.form_extra = {"intermediary_platform": "买号平台", "bound_phone_owner": "买号绑定人"}
+        order.form_extra = {**(order.form_extra or {}), "business_responsible_ids": [1],
+                            "intermediary_platform": "买号平台", "bound_phone_owner": "买号绑定人"}
         seeded_db.flush()
         _buy(seeded_db, order.id, "100")
         pool = seeded_db.scalar(select(Pool).where(Pool.status == "ACTIVE"))

@@ -195,7 +195,7 @@ def test_router_locked_delete_rejected_400(seeded_client, seeded_db, headers):
     ("HS", "channel_region"), ("TH", "channel_region"), ("DG", "channel_region"),
 ], ids=lambda value: value)
 def test_configurable_fields_allow_optional_and_disabled(seeded_client, seeded_db, headers, scope, field_key):
-    """各表单字段仍分别执行，允许设为选填和停用，返回状态与保存结果一致。"""
+    """入库操作人必须保持必填且启用，其他可配置字段允许设为选填和停用。"""
     from app.settings.field_definitions.catalog_seed import seed_catalog
     seed_catalog(seeded_db, actor="pytest")
     row = seeded_db.scalar(select(OrderFormField).where(
@@ -205,6 +205,13 @@ def test_configurable_fields_allow_optional_and_disabled(seeded_client, seeded_d
     seeded_db.commit()
     url = f"/api/order-form-fields/{row.id}"
     updated = seeded_client.patch(url, json={"required": False}, headers=headers)
+    if field_key == "business_responsible_ids":
+        assert updated.status_code == 422 and "不可改为选填" in updated.json()["message"]
+        disabled = seeded_client.patch(f"{url}/active", params={"active": "false"}, headers=headers)
+        assert disabled.status_code == 422 and "不可停用" in disabled.json()["message"]
+        seeded_db.refresh(row)
+        assert row.required and row.is_active and row.required_when is None
+        return
     assert updated.status_code == 200, updated.text
     assert updated.json()["required"] is False
     disabled = seeded_client.patch(f"{url}/active", params={"active": "false"}, headers=headers)

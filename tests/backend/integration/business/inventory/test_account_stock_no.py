@@ -46,7 +46,8 @@ class TestStockNoAtOrderCreation:
 
         from app.core.errors import Validation
 
-        order = service_create_order(seeded_db, imported_order_no="HS9999", bind_inventory=False)
+        order = service_create_order(seeded_db, imported_order_no="HS9999", bind_inventory=False,
+                                     form_extra={"business_responsible_ids": [1]})
         assert order.account_id is None
         with pytest.raises(Validation, match="回收订单建单时必须填写游戏账号并绑定库存账号"):
             order_events.post_event(

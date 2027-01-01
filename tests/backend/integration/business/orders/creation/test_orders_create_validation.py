@@ -459,7 +459,7 @@ class TestCreateOrderValidation:
 
     @pytest.mark.parametrize(
         ("order_type", "context"),
-        [("HS", {}), ("DG", {"business_mode": "SELF", "inventory_type": "RECOVERY"})],
+        [("HS", {}), ("DG", {"pending_order_type": "HS"})],
     )
     def test_order_rejects_mismatched_existing_account_context(self, seeded_db, order_type, context):
         account = Account(

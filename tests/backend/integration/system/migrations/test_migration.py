@@ -367,7 +367,7 @@ def test_consignment_platform_field_is_operation_section(migration_db):
 
 
 def test_refund_form_is_reframed_as_cash_outflow(migration_db):
-    """资金收支表单保留当前基线中的责任方、日期和固定支出流向。"""
+    """退款表单移除退役的责任方字段，保留日期和固定支出流向。"""
     engine, _target, _env = migration_db
     with engine.connect() as connection:
         rows = connection.execute(
@@ -377,8 +377,7 @@ def test_refund_form_is_reframed_as_cash_outflow(migration_db):
             )
         ).fetchall()
         by_key = {r[0]: r for r in rows}
-        assert "refund_responsibility" in by_key, "应保留 责任方 字段"
-        assert by_key["refund_responsibility"][2] == 0, "refund_responsibility 应停用"
+        assert "refund_responsibility" not in by_key
         assert "occurred_on" in by_key, "应新增 发生日期 字段"
         assert by_key["occurred_on"][1] == "DATE", "发生日期 应为 DATE 类型"
         assert "direction" in by_key, "应新增 资金流向 字段"
@@ -717,9 +716,7 @@ def test_upgrade_0006_removes_only_retired_order_edit_configuration(migration_db
 def test_downgrade_and_upgrade_roundtrip(migration_db, migration_0001_db):
     engine, target, env = migration_db
     blocked = _alembic(env, "downgrade", "0001")
-    assert blocked.returncode != 0 and (
-        "不能自动降级" in blocked.stderr or "需恢复迁移前备份" in blocked.stderr
-    )
+    assert blocked.returncode != 0 and "须还原迁移前备份" in blocked.stderr
     with engine.connect() as connection:
         assert connection.scalar(text("SELECT version_num FROM alembic_version")) == EXPECTED_HEAD
 
@@ -778,12 +775,11 @@ def test_retired_product_checks_are_removed(migration_db):
 
 
 def test_account_status_constraint_keeps_inventory_status_independent(migration_db):
-    """账号状态 CHECK 含 WAITING 而不含 IN_STOCK，库存状态保留独立列。"""
+    """账号状态 CHECK 含 WAITING 而不含 IN_STOCK，库存状态由账号状态推导。"""
     engine, _target, _env = migration_db
     cols = _column_names(engine, "stocks")
-    assert "inventory_status" in cols, "库存状态应独立保留为列"
+    assert "inventory_status" not in cols and "pending_order_type" in cols
     checks = inspect(engine).get_check_constraints("stocks")
-    # 只取 status 约束（排除 inventory_status 那条，后者合法含 IN_STOCK）。
     status_clause = next(
         c["sqltext"]
         for c in checks

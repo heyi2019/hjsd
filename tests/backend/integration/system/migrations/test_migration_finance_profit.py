@@ -676,6 +676,8 @@ def test_legacy_0021_transition_preserves_custom_pool_order(migration_db):
     assert script.exists(), "缺少旧开发库向合并版 0011 的安全过渡程序"
     engine, target, env = migration_db
     with engine.begin() as connection:
+        # 还原旧 0021 工资表，当前基线已在 0024 删除空表。
+        connection.execute(text("CREATE TABLE payroll_adjustments (id integer PRIMARY KEY, team_id integer)"))
         connection.execute(text("UPDATE alembic_version SET version_num='0021'"))
     from sqlalchemy.orm import Session
     from datetime import date
@@ -723,6 +725,8 @@ def test_legacy_0021_transition_aborts_with_service_revenue(migration_db):
     assert script.exists(), "缺少旧开发库安全过渡程序"
     engine, target, env = migration_db
     with engine.begin() as connection:
+        # 还原旧 0021 工资表，当前基线已在 0024 删除空表。
+        connection.execute(text("CREATE TABLE payroll_adjustments (id integer PRIMARY KEY, team_id integer)"))
         connection.execute(text("UPDATE alembic_version SET version_num='0021'"))
     with engine.begin() as connection:
         connection.execute(text("ALTER TABLE cashflow DROP CONSTRAINT ck_cashflow_cashflow_accounting_attribute_valid"))

@@ -108,7 +108,7 @@ def test_allocation_override_field_seeds(seeded_db):
         OrderFormField.order_type_code == "ALLOCATION"
     )).all()
     by_key = {row.field_key: row for row in rows}
-    assert by_key["business_responsible_ids"].override_allowed is True
+    assert by_key["business_responsible_ids"].override_allowed is False
     assert by_key["sell_responsible_ids"].override_allowed is True
     assert by_key["operation_responsible_ids"].override_allowed is False
     assert by_key["business_responsible_ids"].section == "OPERATOR"

@@ -422,6 +422,53 @@ def prior_asset_keys(root, commit, tree, identity, graph, paths, dependencies, *
         return {}
 
 
+# 按已检查的接口调用链界定函数变化。未登记的函数及模块级改动保留原范围。
+def reviewed_browser_keys(root, commit, tree, identity, expected, parts=None):
+    scope = runpy.run_path(str(root / 'scripts/ops/e2e_test_scope.py'))
+    contracts = {
+        # 核心规格读取板块配置，改名写入由后端表单回归覆盖。保留建单和导入链路。
+        'backend/app/business/shared/form_config/section_labels.py':
+            ({'rename_form_section'}, scope['IMPORT_SPECS']),
+        # 核心规格使用客户读写及可用性校验，客户合并写入独立验证。
+        'backend/app/customers/profiles/customer_merge.py': ({'merge_customers'}, ()),
+        'backend/app/settings/users/members/deactivation.py':
+            ({'process_deactivation'}, scope['AUTH_SPECS']),
+        'backend/app/business/orders/editing/event_writes.py':
+            ({'apply_event_edits', '_apply_event_form_extra', '_apply_rebate_edit'}, scope['ORDER_SPECS']),
+    }
+    proof = runpy.run_path(str(Path(__file__).with_name('backend_evidence.py')))['changed_functions']
+
+    def git(*args):
+        return subprocess.check_output(['git', *args], cwd=root, timeout=15, stderr=subprocess.DEVNULL)
+
+    try:
+        revisions = git('rev-list', '--first-parent', '-5', commit).decode().splitlines()[1:]
+        candidates = {}
+        for rev in revisions:
+            rows = git('ls-tree', '-rz', rev, '--', *contracts).decode().split('\0')
+            snapshot = dict(row.split('\t', 1)[::-1] for row in rows if row)
+            if not any(snapshot.get(path) != tree.get(path) for path in contracts):
+                continue
+            prior, excluded = {}, set()
+            for path, (functions, specs) in contracts.items():
+                before, after = snapshot.get(path, ''), tree.get(path, '')
+                if before == after or not all(meta.startswith('100644 blob ') for meta in (before, after)):
+                    continue
+                pair = before, after
+                if pair not in candidates:
+                    old, new = (git('cat-file', 'blob', meta.split()[-1]) for meta in pair)
+                    delta = proof(old, new)
+                    candidates[pair] = bool(delta and delta[0] and delta[0] <= functions and not delta[1])
+                if candidates[pair]:
+                    prior[path] = before
+                    excluded.update(specs)
+            if prior:
+                eligible = {key: row for key, row in expected.items() if 'tests/e2e/' + row[0][0] not in excluded}
+                yield browser_keys(root, {**tree, **prior}, identity, eligible, parts=parts)
+    except (OSError, ValueError, SyntaxError, RecursionError, subprocess.SubprocessError):
+        return
+
+
 def shared_browser_keys(root, commit, tree, identity, expected, parts=None):
     """只替换共享模块的旧对象。每条未受影响的规格仍须匹配其他全部输入和原始通过记录。"""
     try:
@@ -689,6 +736,7 @@ def run_web(cache, module, title, cwd, args, env, runner, check):
                         yield browser_keys(root, {**tree, GRAPH_TOOL: old}, identity, expected, parts=parts, legacy=True)
             except (OSError, subprocess.SubprocessError):
                 pass
+            yield from reviewed_browser_keys(root, ctx['commit'], tree, identity, expected, parts)
             yield shared_browser_keys(root, ctx['commit'], tree, identity, expected, parts)
             yield from previous_notification_keys(root, ctx['commit'], tree, identity,
                                                   expected, parts, keys)

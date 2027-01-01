@@ -3086,6 +3086,48 @@ def test_web_warm_dependencies_and_case_identity(tmp_path, capsys):
     assert not scope['consume'](receipt, before)
 
 
+def test_web_reviewed_browser_history_requires_unchanged_function_contract(tmp_path, monkeypatch):
+    """只允许已登记函数体的旧凭据，其他函数和模块配置继续绑定当前版本。"""
+    import runpy
+    import subprocess
+
+    release = _repo.REPO_ROOT / 'scripts/ops'
+    web = runpy.run_path(str(release / 'release/web_evidence.py'))
+    selector = tmp_path / 'scripts/ops/e2e_test_scope.py'
+    selector.parent.mkdir(parents=True)
+    selector.write_bytes((release / 'e2e_test_scope.py').read_bytes())
+    source = 'backend/app/business/shared/form_config/section_labels.py'
+    file = tmp_path / source
+    file.parent.mkdir(parents=True)
+
+    def git(*args):
+        return subprocess.check_output(['git', '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid',
+                                        *args], cwd=tmp_path, text=True).strip()
+
+    git('init', '-q')
+    old = 'def rename_form_section():\n    return 1\n\ndef get_section_labels():\n    return 1\n'
+
+    def commit(body):
+        file.write_text(body)
+        git('add', '--', source)
+        git('commit', '-qm', 'fixture')
+        meta = git('ls-tree', 'HEAD', '--', source).split('\t', 1)[0]
+        return {source: meta}
+
+    previous = commit(old)
+    current = commit(old.replace('return 1', 'return 2', 1))
+    cases = {
+        'smoke': (('system/smoke.spec.ts', 1), {}),
+        'import': (('settings/order-import.spec.ts', 1), {}),
+    }
+    history = web['reviewed_browser_keys']
+    monkeypatch.setitem(history.__globals__, 'browser_keys',
+                        lambda root, tree, identity, expected, **kw: dict.fromkeys(expected, tree[source]))
+    assert list(history(tmp_path, 'HEAD', current, [], cases)) == [{'smoke': previous[source]}]
+    expanded = commit(old.replace('return 1', 'return 3'))
+    assert list(history(tmp_path, 'HEAD', expanded, [], cases)) == []
+
+
 def test_web_runtime_cache_excludes_verified_types_and_development_audit(tmp_path):
     """Type-only API declarations and the click audit cannot invalidate runtime suites."""
     import runpy

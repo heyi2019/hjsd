@@ -10,8 +10,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.money import Amount
 from app.core.time import now_second
-from app.domain.base import TeamOwnershipMixin
-from app.domain.base import AuditMixin, Base
+from app.domain.base import AuditMixin, Base, TeamOwnershipMixin, team_column
 
 
 class WeiboProduct(Base, AuditMixin):
@@ -117,6 +116,7 @@ class WeiboSetting(Base, AuditMixin):
     __tablename__ = "weibo_settings"
     __table_args__ = (UniqueConstraint("team_id", "user_id", name="uq_weibo_settings_team_user", postgresql_nulls_not_distinct=True),)
 
+    team_id: Mapped[int | None] = team_column(index=False)
     row_id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, info={"personal_actor": True})
     interval: Mapped[str] = mapped_column(String(8), nullable=False, default="60")
@@ -133,6 +133,7 @@ class WeiboStateRevision(Base, TeamOwnershipMixin):
     __tablename__ = "weibo_state_revisions"
     __table_args__ = (UniqueConstraint("team_id", "user_id", name="uq_weibo_revisions_team_user", postgresql_nulls_not_distinct=True),)
 
+    team_id: Mapped[int | None] = team_column(index=False)
     row_id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, info={"personal_actor": True})
     revision: Mapped[str] = mapped_column(String(36), nullable=False)

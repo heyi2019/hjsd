@@ -253,6 +253,9 @@ def _drop_duplicate_indexes() -> None:
     """仅移除经验证可由有效唯一索引覆盖的普通索引，遇到结构漂移即停止。"""
     bind = op.get_bind()
     for table, redundant, keep, keys, unique_keys in (
+        ("weibo_settings", "ix_weibo_settings_team_id", "uq_weibo_settings_team_user", "team_id", "team_id, user_id"),
+        ("weibo_state_revisions", "ix_weibo_state_revisions_team_id", "uq_weibo_revisions_team_user",
+         "team_id", "team_id, user_id"),
         ("orders", "ix_orders_account_id", "uq_orders_account_id", "account_id", "account_id"),
         ("balance_snapshots", "ix_balance_snapshots_pool_date", "uq_balance_snapshots_scope",
          "pool_id, snapshot_on", "pool_id, snapshot_on"),
@@ -270,7 +273,8 @@ def _drop_duplicate_indexes() -> None:
         """), {"table": table, "keep": keep}).all())
         schema = bind.scalar(text("SELECT current_schema()"))
         suffix = f"ON {schema}.{table} USING btree"
-        if indexes.get(keep) != f"CREATE UNIQUE INDEX {keep} {suffix} ({unique_keys})":
+        nulls = " NULLS NOT DISTINCT" if table in ("weibo_settings", "weibo_state_revisions") else ""
+        if indexes.get(keep) != f"CREATE UNIQUE INDEX {keep} {suffix} ({unique_keys}){nulls}":
             raise RuntimeError(f"{keep} 唯一索引缺失或定义异常")
         if bind.scalar(text("SELECT to_regclass(:name)"), {"name": redundant}) is None:
             continue
@@ -280,8 +284,8 @@ def _drop_duplicate_indexes() -> None:
 
 
 def upgrade() -> None:
-    _drop_duplicate_indexes()
     _repair_weibo_keys()
+    _drop_duplicate_indexes()
     _derive_stock_fields()
     _retire_options()
     _remove_selected_audits()

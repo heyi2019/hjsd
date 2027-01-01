@@ -107,11 +107,16 @@ class TimestampMixin:
     )
 
 
+def team_column(*, index: bool = True):
+    """已有覆盖工作室查询的复合键时，可省去单列索引。"""
+    return mapped_column(ForeignKey("teams.id", ondelete="RESTRICT"), index=index,
+                         default=lambda ctx: ctx.execution_options.get("erp_team_id"))
+
+
 class TeamOwnershipMixin:
     """持久业务归属，独立于经办人和负责人后续的团队变动。"""
 
-    team_id: Mapped[int | None] = mapped_column(ForeignKey("teams.id", ondelete="RESTRICT"), index=True,
-                                                default=lambda ctx: ctx.execution_options.get("erp_team_id"))
+    team_id: Mapped[int | None] = team_column()
 
 
 class AuditMixin(TimestampMixin, TeamOwnershipMixin):
@@ -124,4 +129,4 @@ class AuditMixin(TimestampMixin, TeamOwnershipMixin):
     updated_by: Mapped[str] = mapped_column(String(64), nullable=False, default="system")
 
 
-__all__ = ["TeamOwnershipMixin", "AuditMixin", "Base", "NAMING_CONVENTION", "TimestampMixin"]
+__all__ = ["team_column", "TeamOwnershipMixin", "AuditMixin", "Base", "NAMING_CONVENTION", "TimestampMixin"]

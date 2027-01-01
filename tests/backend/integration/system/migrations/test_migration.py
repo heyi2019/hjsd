@@ -217,6 +217,8 @@ def test_migration_target_must_be_postgres():
 def _assert_unique_indexes_only(engine):
     schema = inspect(engine)
     for table, redundant, keep, keys in (
+        ("weibo_settings", "ix_weibo_settings_team_id", "uq_weibo_settings_team_user", ["team_id", "user_id"]),
+        ("weibo_state_revisions", "ix_weibo_state_revisions_team_id", "uq_weibo_revisions_team_user", ["team_id", "user_id"]),
         ("orders", "ix_orders_account_id", "uq_orders_account_id", ["account_id"]),
         ("wechat_batch_analysis_items", "ix_wechat_batch_analysis_items_batch_id",
          "uq_wechat_batch_conversation", ["batch_id", "conversation_id"]),
@@ -1144,6 +1146,8 @@ def test_upgrade_0023_preserves_existing_lead_without_assignment(migration_db):
 def test_upgrade_0024_preserves_operators_and_fills_only_empty_orders(migration_db):
     engine, _target, env = migration_db
     with engine.begin() as connection:
+        connection.execute(text("CREATE INDEX ix_weibo_settings_team_id ON weibo_settings(team_id)"))
+        connection.execute(text("CREATE INDEX ix_weibo_state_revisions_team_id ON weibo_state_revisions(team_id)"))
         connection.execute(text("CREATE INDEX ix_wechat_batch_analysis_items_batch_id ON wechat_batch_analysis_items(batch_id)"))
         connection.execute(text("CREATE INDEX ix_wechat_conversation_customers_conversation_id ON wechat_conversation_customers(conversation_id)"))
         connection.execute(text("CREATE INDEX ix_orders_account_id ON orders(account_id)"))

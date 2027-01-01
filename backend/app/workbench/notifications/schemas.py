@@ -77,3 +77,11 @@ __all__ = ["NotificationOut"]
 class NotificationManageRequest(BaseModel):
     action: Literal["pin", "unpin", "delete", "read"]
     ids: list[Annotated[int, Field(gt=0, strict=True)]] = Field(min_length=1, max_length=100)
+
+
+class NotificationManageOut(BaseModel):
+    ids: list[int]
+
+
+class NotificationRevisionOut(BaseModel):
+    revision: str

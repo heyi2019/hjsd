@@ -133,12 +133,12 @@ def mark_notifications_read(
 __all__ = ["router"]
 
 
-@router.post("/notifications/manage")
+@router.post("/notifications/manage", response_model=schemas.NotificationManageOut)
 def manage_notifications(payload: schemas.NotificationManageRequest, db: Session = Depends(get_db),
                          user: CurrentUser = require_permissions(PERM_NOTIFICATION_READ)):
     return preferences.manage(db, user, payload.ids, payload.action)
 
 
-@router.get("/notifications/revision")
+@router.get("/notifications/revision", response_model=schemas.NotificationRevisionOut)
 def inbox_revision(db: Session = Depends(get_db), user: CurrentUser = require_permissions(PERM_NOTIFICATION_READ)):
     return {"revision": preferences.revision(db, user.id)}

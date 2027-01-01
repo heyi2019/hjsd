@@ -74,7 +74,7 @@ test.describe("资金/返点/分期 UI 主写路径", () => {
 
     const dialog = page.getByRole("dialog");
     await expect(dialog).toBeVisible();
-    await expect(dialog.getByText("投资款荷包", { exact: true })).toBeVisible();
+    await expect(dialog.getByTitle("投资款荷包", { exact: true })).toBeVisible();
     await dialog.locator(".ant-segmented-item").filter({ hasText: "收入" }).click();
     await dialog.getByRole("combobox", { name: /科目/ }).click();
     await page.getByTitle(incomeItem, { exact: true }).last().click();

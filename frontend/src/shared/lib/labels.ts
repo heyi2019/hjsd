@@ -229,6 +229,7 @@ export const ENTITY_TYPE_LABEL: Record<string, string> = {
   openai_network: "开放人工智能平台网络配置",
   wechat_attachment: "微信附件",
   notification_recipient: "提醒接收人",
+  notification_preference: "个人消息设置",
   role: "角色",
   payroll_project: "工资项目",
   payroll_item: "工资项目明细",

@@ -296,7 +296,7 @@ describe("WorkbenchPage：动作入口（数据已迁数据中心）", () => {
     expect(screen.queryByRole("tab", { name: "售出" })).toBeNull();
     expect(screen.getByRole("heading", { name: "最新" })).toBeVisible();
     const preview = screen.getByRole("region", { name: "最新消息" });
-    expect(within(preview).getAllByRole("button").map((row) => row.textContent)).toEqual([
+    expect(within(preview).getAllByRole("button", { name: /未读|已读/ }).map((row) => row.textContent)).toEqual([
       expect.stringContaining("库存账号已超期"), expect.stringContaining("HS0002 待配置分润"), expect.stringContaining("分期即将到期"),
     ]);
     expect(screen.queryByText("更早的消息")).toBeNull();

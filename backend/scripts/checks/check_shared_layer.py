@@ -50,6 +50,7 @@ REGISTRY: dict[str, str] = {
     "idempotency": "写入幂等提交键，business 与 finance 共用",
     "orders.installment_amounts": "分期应收款口径，business/customers 共用",
     "notification_writes": "business 分润通知和 workbench 库存、分期、押金提醒共用的批量编号与写入",
+    "notification_rules": "business 分润、finance 凭证和 workbench 提醒共用接收规则及展示配置",
     "numbering": "通用编号序列发放，business/customers/finance/settings/workbench 共用",
     "operation_operators": "操作人归并，business/customers/finance 共用",
     "operator_display": "批量读取并展示操作人姓名，订单明细与资金流水、返点共用",

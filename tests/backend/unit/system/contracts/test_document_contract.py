@@ -190,6 +190,8 @@ def test_document_index_and_relative_links():
             url = urlsplit(target.strip("<>"))
             if url.scheme or url.netloc or not url.path:
                 continue
-            if not (page.parent / unquote(url.path)).exists():
+            path = (page.parent / unquote(url.path)).resolve()
+            # 本机巡检产物不会进入 Git 快照，即使开发机存在也不能作为文档链接。
+            if path.is_relative_to(DOCS.parent / "outputs" / "performance") or not path.exists():
                 broken.append((str(page.relative_to(DOCS)), target))
     assert not broken, broken

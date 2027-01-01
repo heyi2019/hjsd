@@ -365,7 +365,8 @@ def test_proof_exception_notify_creator_and_confirm(seeded_db, seeded_client, tm
     from app.workbench.notifications.service import mark_read_batch
     mark_read_batch(seeded_db, [item["id"]], recipient_user_id=creator.id, actor=creator.username)
     assert seeded_client.get(url).json()["total"] == 1
-    assert seeded_client.get(inbox).json()["items"][0]["read_at"]
+    assert seeded_client.get(inbox).json()["items"] == []
+    assert seeded_client.get(inbox + "?category=funds").json()["items"][0]["read_at"]
     image = seeded_db.scalar(select(Attachment).where(Attachment.entity_id == flow.flow_no))
     image.deleted_at = image.created_at
     seeded_db.flush()

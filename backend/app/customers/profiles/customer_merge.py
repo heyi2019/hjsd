@@ -180,7 +180,7 @@ def merge_customers(
             after_ids = sorted((set(before_ids) - {source.id}) | {target.id})
             record_audit(session, action=AuditAction.WECHAT_CUSTOMER_LINK, entity_type="wechat_conversation",
                          entity_id=conversation_id, actor=actor, before={"customer_ids": before_ids},
-                         after={"customer_ids": after_ids}, reason="客户合并")
+                         after={"customer_ids": after_ids}, reason="客户合并", flush=False)
             migrated_wechat += 1
         session.flush()
 

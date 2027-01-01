@@ -58,7 +58,8 @@ def _apply_event_form_extra(
                     linked.form_extra = _with_consignment_labels(db, linked_extra, changed_extra)
                     linked.updated_by = actor
                     record_audit(db, action="ORDER_UPDATE", entity_type="inventory_event_edit", entity_id=linked.id,
-                        actor=actor, before={"form_extra": before_extra}, after={"form_extra": jsonable_encoder(linked.form_extra)})
+                        actor=actor, before={"form_extra": before_extra}, after={"form_extra": jsonable_encoder(linked.form_extra)},
+                        flush=False)
         # 前端提交的是该事件当前完整草稿；使用替换才能真正删除已清空的平台、价格等字段。
         event.form_extra = (_with_consignment_labels(db, old_extra, item.form_extra)
                             if event.event_type == "OPERATE" and old_extra.get("operation_type") in {"CONSIGNMENT", "UNLIST"}
@@ -103,7 +104,7 @@ def _apply_rebate_edit(
     if rebate_before != rebate_after:
         rebate.updated_by = actor
         record_audit(db, action="REBATE_UPDATE", entity_type="rebate_record", entity_id=rebate.rebate_no,
-                     actor=actor, before=rebate_before, after=rebate_after)
+                     actor=actor, before=rebate_before, after=rebate_after, flush=False)
 
 
 def apply_event_edits(db: Session, changes: list[EventEdit], actor: str) -> None:
@@ -199,7 +200,7 @@ def apply_event_edits(db: Session, changes: list[EventEdit], actor: str) -> None
                             "operator_user_ids": values["flow_operator_user_ids"], "occurred_at": values["occurred_at"]}
 
                 record_audit(db, action="CASHFLOW_UPDATE", entity_type="cashflow", entity_id=flow.flow_no,
-                             actor=actor, before=snapshot(before), after=snapshot(after))
+                             actor=actor, before=snapshot(before), after=snapshot(after), flush=False)
         record_audit(
             db,
             action="ORDER_UPDATE",
@@ -208,4 +209,8 @@ def apply_event_edits(db: Session, changes: list[EventEdit], actor: str) -> None
             actor=actor,
             before=before,
             after=after,
+            flush=False,
         )
+    if changes:
+        # 调用方接下来会从数据库重新校验编辑后的时间线。
+        db.flush()

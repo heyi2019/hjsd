@@ -163,7 +163,7 @@ def rename_form_section(
         select(OrderFormField).where(
             OrderFormField.order_type_code == code,
             OrderFormField.section.in_((source, target)),
-        ).with_for_update()
+        ).order_by(OrderFormField.id).with_for_update()
     ).all())
     labels = get_section_labels(session, order_type_code=code)
     if target in FIELD_SECTIONS or target in labels or any(field.section == target for field in fields):
@@ -180,7 +180,7 @@ def rename_form_section(
         record_audit(
             session, action=AuditAction.ORDER_FORM_FIELD_CHANGE, entity_type="order_form_field",
             entity_id=f"{code}.{field.field_key}", actor=actor,
-            before={"section": source}, after={"section": target},
+            before={"section": source}, after={"section": target}, flush=False,
         )
     rename_layout_section(session, code, source, target, actor)
     return save_section_labels(

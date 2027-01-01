@@ -130,7 +130,7 @@ def process_deactivation(
             record_audit(
                 db, action=AuditAction.LEAD_UPDATE, entity_type="lead", entity_id=lead.lead_no,
                 actor=actor, before={"followup_user_id": user.id}, after={"followup_user_id": None},
-                reason="跟进人停用，退回未分配",
+                reason="跟进人停用，退回未分配", flush=False,
             )
         for team_id, owned in groups.items():
             item = plans[team_id]
@@ -144,5 +144,8 @@ def process_deactivation(
                     sessions[team_id], action=AuditAction.USER_HANDOVER, entity_type="order",
                     entity_id=order.order_no, actor=actor, before={"business_responsible_ids": previous},
                     after={"business_responsible_ids": order.business_operator_ids, "handover_user_id": item.handover_user_id},
-                    reason=item.handover_note,
+                    reason=item.handover_note, flush=False,
                 )
+        # 子会话退出前写入各自工作室的业务变更及审计，由外层事务统一提交。
+        for db in sessions.values():
+            db.flush()

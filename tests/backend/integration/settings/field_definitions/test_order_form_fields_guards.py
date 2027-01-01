@@ -585,3 +585,34 @@ def test_validate_compensation_required_follows_behavior(seeded_db):
 
     # 未选中介类型 → 不触发
     validate_compensation_required(seeded_db, values={})
+
+
+def test_section_rename_batches_field_audits(seeded_db):
+    """板块改名批量写入字段审计，仍可按字段追溯原板块和新板块。"""
+    from sqlalchemy import event
+    from app.domain.foundation import AuditLog
+
+    for key in ("batch_first", "batch_second"):
+        seeded_db.add(OrderFormField(order_type_code="HS", field_key=key, label=key,
+                                     field_type="TEXT", section="BATCH_OLD", is_custom=True))
+    seeded_db.flush()
+    writes = []
+
+    def capture(conn, cursor, statement, parameters, context, executemany):
+        if statement.lower().startswith("insert into audit_logs"):
+            writes.append(statement)
+
+    conn = seeded_db.connection()
+    event.listen(conn, "before_cursor_execute", capture)
+    try:
+        sections.rename_form_section(seeded_db, order_type_code="HS", from_key="BATCH_OLD",
+                                     to_key="BATCH_NEW", label="新板块", actor="batch_test")
+    finally:
+        event.remove(conn, "before_cursor_execute", capture)
+    audits = seeded_db.scalars(select(AuditLog).where(
+        AuditLog.entity_type == "order_form_field", AuditLog.actor == "batch_test"
+    ).order_by(AuditLog.id)).all()
+    assert [row.entity_id for row in audits] == ["HS.batch_first", "HS.batch_second"]
+    assert all(row.before_json == {"section": "BATCH_OLD"}
+               and row.after_json == {"section": "BATCH_NEW"} for row in audits)
+    assert len(writes) == 2

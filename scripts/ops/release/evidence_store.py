@@ -3,6 +3,28 @@ from contextlib import contextmanager
 import fcntl
 import hashlib
 import json
+import subprocess
+
+
+MIGRATION_ENV = 'backend/alembic/env.py'
+
+
+def migration_versions(root, tree, commit):
+    """只重建迁移入口的旧普通文件指纹，其他输入始终使用候选树。"""
+    current = tree.get(MIGRATION_ENV, '')
+    if not current.startswith('100644 blob '):
+        return ()
+    versions = {current}
+    try:
+        rows = subprocess.check_output(
+            ['git', 'log', '--first-parent', '--raw', '--no-abbrev', '--format=', '-3',
+             commit, '--', MIGRATION_ENV], cwd=root, timeout=10, text=True, stderr=subprocess.DEVNULL)
+        for row in rows.splitlines():
+            if row.startswith(':100644 100644 ') and row.endswith('\t' + MIGRATION_ENV):
+                versions.add('100644 blob ' + row.split()[2])
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return sorted(versions)
 
 
 def digest(value):

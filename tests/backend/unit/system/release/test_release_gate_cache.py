@@ -1688,6 +1688,8 @@ def test_failed_selection_retries_only_unproven_files(tmp_path, monkeypatch, ful
     conflicting.unlink()
     assert cases['finish'](cache_module(), plan, False) == (set(), set())
     assert cases['prepare'](tmp_path, case_dir, keys, tmp_path)['reuse'] == [ids[0]]
+    cases['save'](cache_module(), plan, [], attempted=set())
+    assert cases['prepare'](tmp_path, case_dir, keys, tmp_path)['reuse'] == [ids[0]]
     keys[first]['测试文件'] = 'next'
     file.write_text(source.replace('False', 'True'))
     assert cases['prepare'](tmp_path, case_dir, keys, tmp_path)['reuse'] == [ids[0]]
@@ -1843,6 +1845,15 @@ def test_backend_dependency_proofs_follow_imports_and_fixtures(tmp_path):
     old_perf, new_perf = perf_keys('old'), perf_keys('new')
     assert old_perf[one] == new_perf[one] and old_perf[two] != new_perf[two]
     assert keys({'backend/scripts/unknown.py': 'changed'})[one] != keys({})[one]
+    migration = evidence['MIGRATION_ENV']
+    (tmp_path / two).write_text('from alembic import command\ndef test_reader(): pass')
+    paths = {**tree, one: 'db', two: 'reader'}
+    def migration_keys(version):
+        return proofs(tmp_path, {**paths, migration: version}, {one, two}, runtime, 'neutral')
+    assert migration_keys('old')[one] == migration_keys('new')[one]
+    assert migration_keys('old')[two] != migration_keys('new')[two]
+    (tmp_path / two).write_text(f'def test_reader(root): (root / "{tool}").read_text()')
+
     versions = ['old', 'new']
     migrated = {}
     perf_keys('new', migrations=migrated, performance=versions)
@@ -3121,6 +3132,12 @@ def test_web_runtime_cache_excludes_verified_types_and_development_audit(tmp_pat
     unknown_key = lambda gate_value: web['frontend_keys'](
         {**unknown_tree, gate: gate_value}, unknown_graph, 'same')[0][unknown_reader]
     assert unknown_key('old') != unknown_key('new')
+    migration = 'backend/alembic/env.py'
+    before, after = (web['frontend_keys']({**unknown_tree, migration: rev}, unknown_graph, 'same')[0]
+                     for rev in ('old', 'new'))
+    assert before[a] == after[a]
+    assert before[unknown_reader] != after[unknown_reader]
+
 
     specs = ('tests/e2e/system/smoke.spec.ts', 'tests/e2e/settings/order-import.spec.ts')
     rows = {('chromium', spec): ((spec.removeprefix('tests/e2e/'), 1, 1, 'case'), {}) for spec in specs}

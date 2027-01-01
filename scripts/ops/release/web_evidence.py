@@ -186,7 +186,7 @@ PREVIEW = runpy.run_path(str(Path(__file__).resolve().parents[1] / 'e2e_test_sco
 LAYERS = 'frontend/scripts/testing/test-layers.mjs'
 
 
-def frontend_keys(tree, graph, identity, *, legacy=False, case_keys=None, legacy_common=False):
+def frontend_keys(tree, graph, identity, *, legacy=False, case_keys=None, legacy_common=False, legacy_env=False):
     """依赖图确定静态引用，额外核验读盘和子进程调用。"""
     if not isinstance(graph['externalTests'], list):
         raise ValueError('缺少可校验的读盘清单')
@@ -211,6 +211,8 @@ def frontend_keys(tree, graph, identity, *, legacy=False, case_keys=None, legacy
         auxiliary.add(TYPE_ONLY_API)
     if not legacy_common and PERFORMANCE_GATE in tree:
         auxiliary.add(PERFORMANCE_GATE)
+    if not legacy_env and _store['MIGRATION_ENV'] in tree:
+        auxiliary.add(_store['MIGRATION_ENV'])
     excluded = local | auxiliary | preview | styles | scoped | api
     shared = digest([identity, None, {p: oid for p, oid in tree.items() if p not in excluded}])
     # Unknown external readers still depend on every auxiliary input. Registered
@@ -280,6 +282,19 @@ def web_identity(title, context):
     # 只用于提交预热。同一 Vitest 项目由仓库分层配置决定，全量和选测共用文件证明。
     suite = 'playwright' if title == '浏览器 E2E' else 'vitest'
     return ['web-v2', suite, context['environment'], context['version']]
+
+
+def migration_keys(root, commit, tree, identity, graph):
+    # 旧版将 Alembic 入口放进所有 Vitest 键。外部读盘仍需核对实际输入。
+    path = _store['MIGRATION_ENV']
+    for oid in _store['migration_versions'](root, tree, commit):
+        prior = frontend_keys({**tree, path: oid}, graph, identity, legacy_env=True)[0]
+        if oid != tree[path]:
+            for reader in graph['externalTests']:
+                prefixes = READER_INPUTS.get(reader)
+                if prefixes is None or path.startswith(prefixes):
+                    prior.pop(reader, None)
+        yield prior
 
 
 def scheduling_keys(root, commit, tree, identity, graph, expected, parts=None):
@@ -678,6 +693,7 @@ def run_web(cache, module, title, cwd, args, env, runner, check):
             yield from previous_notification_keys(root, ctx['commit'], tree, identity,
                                                   expected, parts, keys)
         else:
+            yield from migration_keys(root, ctx['commit'], tree, identity, data)
             yield from scoped_keys(root, ctx['commit'], tree, identity, data)
             yield boot_keys(root, ctx['commit'], tree, identity, data)
             yield frontend_keys(tree, data, identity, legacy=True)[0]

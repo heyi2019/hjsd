@@ -212,7 +212,7 @@ def prepare(root, folder, keys, run_dir, migrations=None, runtime_aliases=None, 
     return {'work': work, 'files': data, 'reuse': reuse, 'observed': observed}
 
 
-def save(module, plan, passed):
+def save(module, plan, passed, *, attempted=None):
     by_file = defaultdict(dict)
     for node in passed:
         path, _, name = node.partition('::')
@@ -224,6 +224,8 @@ def save(module, plan, passed):
                 by_file[path][node] = (signature if symbols is None else
                                        {'signature': signature, 'observed': symbols})
     for path, (record, base, _) in plan['files'].items():
+        if attempted is not None and path not in attempted and path not in by_file:
+            continue  # 交接前尚未启动的文件保留原索引及来源。
         rows = by_file[path]
         with locked(record):
             try:
@@ -282,7 +284,7 @@ def finish(module, plan, success):
             print(f'后端 {label} 用例：文件内复用 {count(reused)}，计划 {count(scheduled)}，'
                   f'通过 {count(completed)}，未通过或未完成 {count(scheduled-completed)}，'
                   f'累计 worker 耗时 {durations.get(label, 0):.1f}s', flush=True)
-    save(module, plan, reused | completed)
+    save(module, plan, reused | completed, attempted={n.partition('::')[0] for n in reports})
     incomplete = {n.partition('::')[0] for n in scheduled - completed}
     covered = {n.partition('::')[0] for n in reused | scheduled} - incomplete
     print(f'后端文件内用例：复用 {len(reused)}，选中 {len(scheduled)}，本轮通过 {len(completed)}', flush=True)

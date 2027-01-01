@@ -8,7 +8,6 @@ export function notificationCategories(can: ReturnType<typeof useSession>["can"]
     && (can("cashflow.read") || can("cashflow.read.studio"));
   const tabs: { key: NotificationCategory; label: string; allowed: boolean }[] = [
     { key: "latest", label: "最新消息", allowed: true },
-    { key: "todo", label: "待办", allowed: true },
     { key: "sale", label: "售出消息", allowed: can("notification.profit") },
     { key: "inventory", label: "库存消息", allowed: can("inventory.read") },
     { key: "contract", label: "合约消息", allowed: can("installment.read") },

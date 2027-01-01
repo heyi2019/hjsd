@@ -117,17 +117,19 @@ export function WorkbenchPage({ onNavigate, onWorkbenchNavigate, onWorkbenchRead
     <QuickAccess warmupEnabled={warmShortcuts} hidden={layout.hidden} mobile={mobile}
       onNavigate={onNavigate} onWorkbenchNavigate={onWorkbenchNavigate} onCreated={() => void loadSummary()} />
   ), [warmShortcuts, layout.hidden, mobile, onNavigate, onWorkbenchNavigate, loadSummary]);
-  const messages = can("notification.read") && (
+  const renderMessages = (todoOnly = false, visible = true) => can("notification.read") && (
     <Notifications
       mobile={mobile}
-      onInboxReady={inboxReady ? undefined : () => startTransition(() => setInboxReady(true))}
+      todoOnly={todoOnly}
+      onInboxReady={todoOnly || inboxReady ? undefined : () => startTransition(() => setInboxReady(true))}
       warmAllocation={canWarm}
       onPartyNavigate={onWorkbenchNavigate}
       onPendingProfitNotificationsClick={openPendingProfitAllocation}
       cancelPendingProfitNavigation={pendingSession.invalidate}
-      active={active}
+      active={active && visible}
     />
   );
+  const todo = can("notification.read") ? (open: boolean) => renderMessages(true, open) : undefined;
   return (
     <section data-night={night} className={mobile ? "ui-stack workbench-page h5-workbench" : "ui-stack workbench-page"}>
       <PageHeader description={mobile ? `${calendarDate.format(now)} ${weekday.format(now)}`
@@ -138,7 +140,7 @@ export function WorkbenchPage({ onNavigate, onWorkbenchNavigate, onWorkbenchRead
       {shortcuts}
 
       <div className="workbench-summary">
-        {mobile && messages}
+        {mobile && renderMessages()}
         {/* 消息详情只限制后台预热，不能阻塞独立的当期汇总。 */}
         <RetainedPanel active={active} viewOnly>
         <Card className="glass workbench-overview" extra={!mobile && picker}
@@ -180,11 +182,11 @@ export function WorkbenchPage({ onNavigate, onWorkbenchNavigate, onWorkbenchRead
         />
         </Card>
         </RetainedPanel>
-        {mobile && <PendingTasks mobile inventory={inventoryDue} contracts={contractsDue}
+        {mobile && <PendingTasks todo={todo} mobile inventory={inventoryDue} contracts={contractsDue}
           onInventory={openInventoryDue} onContracts={openContractsDue} />}
         {!mobile && <div className="workbench-inbox" id="workbench-inbox" tabIndex={-1}>
-          {messages}
-          <PendingTasks inventory={inventoryDue} contracts={contractsDue}
+          {renderMessages()}
+          <PendingTasks todo={todo} inventory={inventoryDue} contracts={contractsDue}
             onInventory={openInventoryDue} onContracts={openContractsDue} />
         </div>}
       </div>

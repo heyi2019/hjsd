@@ -165,7 +165,9 @@
 .task-inventory .task-art { width: 46%; max-width: 210px; }
 .task-inventory strong { display: block; }
 .workbench-tasks strong[data-alert=true] { color: var(--color-warning); }
-.workbench-tasks button {
+.workbench-page .task-messages,
+.workbench-tasks .task-inventory button,
+.workbench-tasks button.task-contracts {
   display: flex;
   gap: 8px;
   align-items: center;
@@ -179,6 +181,8 @@
   cursor: pointer;
 }
 .workbench-tasks .task-contracts { width: 100%; border-top: 1px solid var(--panel-line); color: inherit; padding: 12px 0; }
+.workbench-page .task-messages { width: 100%; justify-content: space-between; min-height: 44px; }
+.workbench-page * + .task-messages { border-top: 1px solid var(--panel-line); }
 .task-contracts strong { margin-left: auto; }
 @container (max-width: 880px) {
   .workbench-page:not(.h5-workbench) {
@@ -267,3 +271,4 @@
   & .task-art { filter: brightness(.8) saturate(.85); }
   & .workbench-tasks strong[data-alert="true"] { color: var(--warning-ink); }
 }
+.workbench-page .task-list .notifications__scroll { max-height: 20rem; }

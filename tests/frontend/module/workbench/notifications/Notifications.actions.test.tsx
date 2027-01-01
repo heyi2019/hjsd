@@ -1,3 +1,4 @@
+import { PendingTasks } from "@/workbench/overview/PendingTasks";
 import { pendingCashflow } from "./notificationFixtures";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { act } from "react";
@@ -89,7 +90,7 @@ it("订单详情失败可重试并可打开客户和合作方", async () => {
     expect(navigate).toHaveBeenCalledWith("/customers?counterparty_id=8");
   });
 
-it("待办紧邻最新，独立查询并保留已读待办，完成后返回待办显示空态", async () => {
+it("待办移入待处理事项，独立查询并保留已读待办，完成后返回待办显示空态", async () => {
   const item = { id: 302, title: "提醒", message: "待核查库存", notification_type: "INVENTORY_AGING",
     entity_type: "account", entity_id: "1", read_at: null };
   let finished = false;
@@ -97,20 +98,19 @@ it("待办紧邻最新，独立查询并保留已读待办，完成后返回待�
     items: category === "todo" ? (finished ? [] : [item]) : [{ ...item, message: "最近的通知" }], next_cursor: null,
   }));
   vi.mocked(notificationsApi.markReadBatch).mockResolvedValueOnce({ read_ids: [302], read_at: null, next_read_id: null });
-  renderLight(<Notifications />, { user: "admin" });
+  renderLight(<><Notifications /><PendingTasks todo={open => <Notifications todoOnly active={open} />} onInventory={vi.fn()} onContracts={vi.fn()} /></>, { user: "admin" });
   await screen.findByText("最近的通知");
-  const tabs = screen.getAllByRole("tab");
-  expect(tabs[0]).toHaveTextContent("最新消息");
-  expect(tabs[1]).toHaveTextContent("待办");
-  fireEvent.click(tabs[1]);
+  expect(screen.queryByRole("tab", { name: "待办" })).toBeNull();
+  const toggle = screen.getByRole("button", { name: /消息待办/ });
+  expect(screen.queryByText("待核查库存")).toBeNull();
+  fireEvent.click(toggle);
   fireEvent.click(await screen.findByText("待核查库存"));
   expect(notificationsApi.markReadBatch).toHaveBeenCalledWith([302], "todo");
   fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Close" }));
   expect(await screen.findByRole("button", { name: /待核查库存.*已读/ })).toBeVisible();
   finished = true;
-  fireEvent.click(tabs[0]);
-  await screen.findByText("最近的通知");
-  fireEvent.click(tabs[1]);
+  fireEvent.click(toggle);
+  fireEvent.click(toggle);
   expect(await screen.findByText("暂无待办")).toBeVisible();
 });
 });

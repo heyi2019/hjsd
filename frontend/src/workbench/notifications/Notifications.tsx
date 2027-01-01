@@ -27,7 +27,7 @@ export function Notifications(props: Parameters<typeof useNotifications>[0] & { 
   const display = new Map((useOptionSet("BUSINESS_OVERVIEW_REMINDERS") ?? []).map(({ value, label }) => [value, label]));
   const inboxTitle = display.get("inbox_title") || "我的消息";
   const [h5Open, setH5Open] = useState(false);
-  const expanded = !props.mobile || h5Open;
+  const expanded = props.todoOnly || !props.mobile || h5Open;
   const inboxState = useNotifications({ ...props, preview: !expanded });
   const {
     canCheckProof, refreshing, selected, notifications, notificationDetails, pendingDetails,
@@ -59,13 +59,14 @@ export function Notifications(props: Parameters<typeof useNotifications>[0] & { 
   const pendingIds = useMemo(() => new Set(pendingDetails), [pendingDetails]);
   // 首次展开随内容定高，切分类后保持同一滚动窗口，避免下方卡片跟随消息数量移动。
   const reserveHeight = props.mobile && notificationLoading && !refreshing && !ordered.length;
-  const inbox = expanded && (
-      <ListCard headingLevel={3} title={props.mobile ? undefined : inboxTitle}>
-        <Tabs tabBarExtraContent={selection.trigger} activeKey={category} onChange={(value) => {
+  const content = (
+    <>
+
+        {props.todoOnly ? selection.trigger : <Tabs tabBarExtraContent={selection.trigger} activeKey={category} onChange={(value) => {
           const list = scrollRef.current;
           if (props.mobile && list) list.style.setProperty("--message-list-height", "var(--message-list-limit)");
           setCategory(value as NotificationCategory);
-        }} items={categories} />
+        }} items={categories} />}
         {selection.toolbar}
         <div ref={scrollRef} className="notifications__scroll" aria-busy={notificationLoading}
           data-reserve-height={reserveHeight || undefined}
@@ -97,8 +98,16 @@ export function Notifications(props: Parameters<typeof useNotifications>[0] & { 
         {notificationLoading && (refreshing || ordered.length ? <Spin size="small" aria-label="正在更新消息" /> :
           <div role="status" aria-label="正在加载消息"><Skeleton active title={false} paragraph={{ rows: 3 }} /></div>)}
         </div>
-      </ListCard>
+    </>
   );
+  if (props.todoOnly) return (
+    <section aria-label="消息待办" className="notifications--expanded task-list">
+      {controls.error && <div role="alert">{controls.error}</div>}
+      {content}
+      {dialogs}
+    </section>
+  );
+  const inbox = expanded && <ListCard headingLevel={3} title={props.mobile ? undefined : inboxTitle}>{content}</ListCard>;
   return (
     <section aria-label="我的消息" className="notifications--expanded">
       {controls.error && <div role="alert">{controls.error}</div>}

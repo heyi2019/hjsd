@@ -42,8 +42,9 @@ export function observe({ label, modal, center, phase, click }) {
     人员与团队: '.settings-record-card,a[href*="/settings/organization/"],.h5-user-avatar,tr.ant-table-row,.ui-datatable__empty',
     工作台: ".notification__message,.h5-latest-messages__row",
   };
+  const inboxSelector = label === "待办" ? ".task-list .notifications__scroll" : ".notifications__scroll";
   const initialSlot = first(document, ".page-slot.page-enter");
-  const initial = center === "工作台" && phase !== "进入" ? first(initialSlot, ".notifications__scroll")
+  const initial = center === "工作台" && phase !== "进入" ? first(initialSlot, inboxSelector)
     : [...(initialSlot?.querySelectorAll(".ant-tabs-tabpane-active") ?? [])].filter(visible).at(-1) ?? initialSlot;
   const initialHash = location.hash, initialText = initial?.innerText;
   const initialTab = initialSlot?.querySelector('[role="tab"][aria-selected="true"]');
@@ -58,7 +59,7 @@ export function observe({ label, modal, center, phase, click }) {
     // 各中心持有独立的页面容器。交接前整个旧页仍可见，不能仅凭其空页签判定白屏。
     const previousCenter = phase === "进入" && slot && slot === initialSlot;
     const root = previousCenter ? slot : startup ? slot ?? boot : modal ? first(document, ".ant-modal-content")
-      : center === "工作台" ? (phase === "进入" ? slot : first(slot, ".notifications__scroll"))
+      : center === "工作台" ? (phase === "进入" ? slot : first(slot, inboxSelector))
         : panes.at(-1) ?? slot;
     if (!previousCenter && !startup && !modal && initial && root === initial && initialText === root?.innerText && location.hash === initialHash &&
         initialTab === slot?.querySelector('[role="tab"][aria-selected="true"]')) {

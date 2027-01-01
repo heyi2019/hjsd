@@ -151,7 +151,7 @@ it("首次读取消息不触发滚动定位，切换分类仍返回顶部", asyn
 it("消息分类展示最新、售出和库存", async () => {
     const view = renderLight(<Notifications />, { user: "admin" });
     await screen.findByText("暂无消息");
-    for (const label of ["最新消息", "待办", "售出消息", "库存消息", "合约消息"]) expect(screen.getByRole("tab", { name: label })).toBeInTheDocument();
+    for (const label of ["最新消息", "售出消息", "库存消息", "合约消息"]) expect(screen.getByRole("tab", { name: label })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("tab", { name: "售出消息" }));
     await waitFor(() => expect(notificationsApi.list).toHaveBeenCalledWith(expect.objectContaining({ category: "sale" })));
     fireEvent.click(screen.getByRole("tab", { name: "库存消息" }));

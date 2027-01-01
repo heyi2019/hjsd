@@ -144,6 +144,17 @@ export async function sweep(browser, options, mobile, round, rows) {
     const navigate = () => page.evaluate(hash => { location.hash = hash; }, route);
     await measure(center, center, "进入", navigate, () => page.evaluate(hash =>
       location.hash.startsWith(hash) && Boolean(document.querySelector(".page-slot.page-enter")), route));
+    if (id === "workbench") {
+      const todo = button("消息待办");
+      if (await todo.isVisible()) {
+        const list = page.locator('section[aria-label="消息待办"] .notifications__scroll[aria-busy="false"]');
+        for (const phase of ["首访", "回访"]) {
+          await measure(center, "待办", phase, () => open(todo), () => list.isVisible());
+          await open(todo);
+          await list.waitFor({ state: "hidden" });
+        }
+      }
+    }
     if (id === "workbench" && mobile && await button("查看全部消息").isVisible()) {
       await open(button("查看全部消息"));
       await settle();

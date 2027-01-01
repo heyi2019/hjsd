@@ -15,8 +15,9 @@ import { appMessage } from "../../shared/ui/appFeedback";
 import { LATEST_PREVIEW_SIZE, readInboxPage } from "./inboxEntry";
 
 export function useNotifications({
-  onPendingProfitNotificationsClick, cancelPendingProfitNavigation, onInboxReady, mobile = false, warmAllocation = true, active = true, preview = false,
+  onPendingProfitNotificationsClick, cancelPendingProfitNavigation, onInboxReady, todoOnly = false, mobile = false, warmAllocation = true, active = true, preview = false,
 }: {
+  todoOnly?: boolean;
   onInboxReady?: () => void;
   warmAllocation?: boolean;
   mobile?: boolean;
@@ -41,7 +42,7 @@ export function useNotifications({
   const [notificationLoading, setNotificationLoading] = useState(true);
   const [requestedCategory, setCategory] = useState<NotificationCategory>("latest");
   const { categories, canCheckProof } = notificationCategories(can, mobile, role);
-  const category = categories.some(item => item.key === requestedCategory) ? requestedCategory : "latest";
+  const category = todoOnly ? "todo" : categories.some(item => item.key === requestedCategory) ? requestedCategory : "latest";
   const [retryItem, setRetryItem] = useState<NotificationItem | null>(null);
   const [reload, setReload] = useState(0);
   const [snapshot, setSnapshot] = useState<{

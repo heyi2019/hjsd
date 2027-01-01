@@ -1812,13 +1812,24 @@ def test_backend_dependency_proofs_follow_imports_and_fixtures(tmp_path):
     def report_keys(changes):
         inputs = {**dict.fromkeys(checks, 'test'), **changes}
         return proofs(tmp_path, inputs, checks, 'env')
+    # 预热调度不改变设置与公开部署契约，真实部署配置和版本脚本仍逐项核验。
+    settings = 'tests/backend/unit/system/test_settings.py'
+    public = 'tests/backend/unit/system/release/test_public_release_security.py'
+    empty = report_keys({})
+    scheduling = report_keys({'scripts/ops/release/backend_cases.py': 'changed'})
+    assert all(empty[path] == scheduling[path] for path in (settings, public))
+    assert empty[settings] != report_keys({'scripts/ops/bump_version.sh': 'changed'})[settings]
+    assert empty[public] != report_keys({'frontend/nginx.conf': 'changed'})[public]
+    assert empty[contract] != scheduling[contract]
     before = report_keys({report: '100644 blob old'})
     after = report_keys({report: '100644 blob new'})
     assert {p for p in checks if before[p] != after[p]} == {contract}
     for changes in ({}, {report: '120000 blob link'},
                     {report: '100644 blob new', 'docs/版本管理.md': 'updated'}):
         changed = report_keys(changes)
-        assert all(changed[p] != before[p] for p in checks)
+        assert all(changed[p] != before[p] for p in checks - {public, settings})
+        assert changed[public] == before[public]
+        assert (changed[settings] != before[settings]) == ('docs/版本管理.md' in changes)
 
     # 开发巡检入口不随数据库夹具加载，显式读盘和未知执行脚本仍须失效。
     tool = evidence['PERFORMANCE_SERVER']

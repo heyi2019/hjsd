@@ -26,6 +26,16 @@ CONTRACTS = {
         'scripts/ops/release/release_reset_requested.py'),
     'test_release_image_layers.py': ('scripts/ops/release/image_layers.py',),
 }
+# 这两个专项有应用启动和跨目录读盘，保留完整后端及其实际读取的部署、版本输入。
+SYSTEM_READERS = {
+    'tests/backend/unit/system/release/test_public_release_security.py': (
+        'backend/', 'deploy/', 'frontend/nginx', 'frontend/security-headers.conf', 'frontend/Dockerfile'),
+    'tests/backend/unit/system/test_settings.py': (
+        'backend/', 'VERSION', 'frontend/H5/VERSION', 'frontend/package.json', 'package-lock.json',
+        '.github/workflows/', 'docs/版本管理.md', 'scripts/ops/auto_release.sh', 'scripts/ops/bump_version.sh',
+        'scripts/ops/changelog.sh', 'scripts/ops/release/release_record_fields.py',
+        'scripts/ops/release/record_release_published.py'),
+}
 # API 契约读取前端会话和角色标签。三个契约均保留服务端、测试夹具和数据库输入。
 SYSTEM_CONTRACTS = {
     'test_api_contract.py': ('backend/', 'tests/backend/integration/shared/',
@@ -1038,6 +1048,8 @@ def proofs(root, tree, files, identity, neutral=None, reasons=None, *, parent=No
             scope = SCANS.get(test.name)
         if test.parent.as_posix() == 'tests/backend/unit/system/contracts':
             scope = SYSTEM_CONTRACTS.get(test.name)
+        if path in SYSTEM_READERS:
+            scope = SYSTEM_READERS[path]
         system = not scope and path.startswith('tests/backend/unit/system/')
         if system and path not in PURE_SYSTEM:
             return {'跨目录契约输入': broad(path in REPORT_INDEPENDENT)}

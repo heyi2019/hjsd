@@ -2828,7 +2828,7 @@ def test_warm_failure_finishes_independent_gates_and_blocks_receipt(tmp_path, mo
 
 
 def test_backend_layers_preserve_dependencies_and_priority(tmp_path):
-    """后端预热按层派发，迁移变化只允许已证明离线的单元复用。"""
+    """后端预热按层派发，迁移变化仅复用离线单元或经调用链和历史轨迹核验的无关用例。"""
     import runpy
     root = _repo.REPO_ROOT / 'scripts/ops/release'
     cases = runpy.run_path(str(root / 'backend_cases.py'))
@@ -2838,7 +2838,62 @@ def test_backend_layers_preserve_dependencies_and_priority(tmp_path):
     business = 'tests/backend/integration/finance/test_finance.py'
     deep = 'tests/backend/integration/system/migrations/test_migration.py'
     db = 'tests/backend/unit/business/test_db.py'
+    model = 'class Item(Base):\n    __tablename__ = "items"\n'
+    field = '    posted: Mapped[date | None] = mapped_column(Date)\n'
+    assert evidence['nullable_columns'](model, model + field) == {('Item', 'items', 'posted')}
+    for unsafe in (field.replace(' | None', ''), field.replace('Date)', 'Date, index=True)'),
+                   field.replace('Date)', 'Date, default=None)'), field + '    changed = True\n'):
+        assert not evidence['nullable_columns'](model, model + unsafe)
+    assert not evidence['nullable_columns'](model + field, model)
+    digest = cases['digest']
+    source = b'def test_read(): pass'
+    test_file = tmp_path / business
+    test_file.parent.mkdir(parents=True, exist_ok=True)
+    test_file.write_bytes(source)
+    shared, bodies = cases['signatures'](source)
+    previous = {'环境或运行配置': 'before', '引用依赖': 'old'}
+    base = digest([business, shared, previous])
+    node = business + '::test_read'
+    passed = {f'{node}[{i}]': {'signature': bodies['test_read'], 'observed': trace}
+              for i, trace in enumerate((['sql::select::other'], ['sql::select::items'], [], ['app::changed']))}
+    (tmp_path / (digest(business) + '.json')).write_text(json.dumps(
+        {'base': base, 'digest': digest([base, passed]), 'passed': passed}))
+    for runtime, expected in [('before', [node + '[0]']), ('other', [])]:
+        old_inputs = {**previous, '环境或运行配置': runtime}
+        changes = {business: [(old_inputs, {'test_read'}, {'table::items', 'app::changed'})]}
+        plan_cases = cases['prepare'](tmp_path, tmp_path, {business: {'环境或运行配置': 'new'}},
+                                      tmp_path, changes)
+        assert plan_cases['reuse'] == expected
+
     identity = ['后端全量', 'env', '1.0', {}]
+    seed = 'backend/scripts/performance_seed.py'
+    assert evidence['runtime_digest'](tmp_path, {seed: 'a'}, identity) == evidence['runtime_digest'](
+        tmp_path, {seed: 'b'}, identity)
+    orm = 'backend/app/domain/item.py'
+    migration = 'backend/alembic/versions/v.py'
+    fixture_path = 'tests/backend/conftest.py'
+    original = {business: 'same', fixture_path: 'fixture', orm: 'before', migration: 'old'}
+    current = {**original, orm: 'after', migration: 'new'}
+    schema = (original, {orm, migration}, {orm}, {('Item', 'items', 'posted')})
+    test_file.write_text('def test_read(): pass\ndef test_item(): return obj.posted\n')
+    for filename, content in ((fixture_path, ''), (orm, model + field)):
+        target = tmp_path / filename
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content)
+    candidates = {}
+    evidence['proofs'](tmp_path, current, [business], identity, 'neutral', schema=schema,
+                       migrations={}, case_migrations=candidates)
+    prior, allowed, _ = next(row for row in candidates[business] if 'table::items' in row[2])
+    assert allowed() == {'test_read'}
+    original_key = evidence['proofs'](tmp_path, original, [business], identity, 'neutral')[business]
+    assert prior == {k: v for k, v in original_key.items() if k != '测试文件'}
+    for changed in (fixture_path, 'backend/requirements.lock.txt'):
+        candidates = {}
+        evidence['proofs'](tmp_path, {**current, changed: 'edited'}, [business], identity, 'neutral',
+                           schema=(original, schema[1] | {changed}, *schema[2:]),
+                           migrations={}, case_migrations=candidates)
+        assert not any('table::items' in row[2] for row in candidates.get(business, ()))
+
     def plan(version, lock='a'):
         tree = {'backend/alembic/squashed_versions/0024.py': version, 'backend/requirements.lock.txt': lock}
         old = evidence['runtime_digest'](tmp_path, tree, identity)

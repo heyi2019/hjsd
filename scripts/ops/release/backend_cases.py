@@ -178,6 +178,8 @@ def prepare(root, folder, keys, run_dir, migrations=None, runtime_aliases=None, 
                     else:
                         continue
             permission_changed = any(x.startswith('route::') for x in changed)
+            modules = {x.split('::', 1)[1] for x in changed if x.startswith('module::')}
+            tables = {x.split('::', 1)[1] for x in changed if x.startswith('table::')}
             for node, ref in passed.items():
                 file, _, name = node.partition('::')
                 owner = name.split('[', 1)[0]
@@ -187,13 +189,17 @@ def prepare(root, folder, keys, run_dir, migrations=None, runtime_aliases=None, 
                 signature = resolve(record, node, ref)
                 if not signature:
                     continue
-                if permission_changed and (
+                if (permission_changed or tables) and (
                         not isinstance(signature, dict) or not signature.get('observed')
-                        or '/integration/' not in path):
+                        or (permission_changed and '/integration/' not in path)):
                     continue
                 if isinstance(signature, dict):
                     symbols = signature['observed']
                     if not isinstance(symbols, list) or changed.intersection(symbols):
+                        continue
+                    if tables and any(not isinstance(x, str) or x.partition('::')[0] in modules
+                                      or (x.startswith('sql::') and x.split('::')[-1] in tables)
+                                      for x in symbols):
                         continue
                     observed[node] = symbols
                     signature = signature['signature']

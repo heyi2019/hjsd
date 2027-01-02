@@ -209,7 +209,8 @@ def run_selected(cache, module, title, cwd, args, env, runner, check, *, verifie
         performance = evidence['performance_versions'](root, tree, context['commit']) if folder.is_dir() else ()
         versions = evidence['_store']['migration_versions'](root, tree, context['commit']) if folder.is_dir() else ()
         checks = evidence['check_history'](root, context['commit'], tree)
-        keys = evidence['proofs'](root, tree, files, identity, neutral, day_reasons, history=history, performance=performance, migration_versions=versions, checks=checks,
+        schema = evidence['schema_baseline'](root, context['commit'], tree) if parent and case_migrations is not None else None
+        keys = evidence['proofs'](root, tree, files, identity, neutral, day_reasons, history=history, performance=performance, migration_versions=versions, checks=checks, schema=schema,
                                   parent=parent, migrations=migrations, case_migrations=case_migrations,
                                   calendar_cases=calendar_cases if case_migrations is not None else None)
         neutral_runtime = evidence['runtime_digest'](

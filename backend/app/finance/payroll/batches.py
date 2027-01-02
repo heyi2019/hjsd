@@ -11,6 +11,7 @@ from app.core.time import now_second
 from app.core.write_revision import check_revision, write_revision
 from app.domain.payroll import PayrollItem, PayrollStatement
 from app.shared.audit import record_audit
+from app.shared.business_period import accounting_start
 
 from .calculation import PAYROLL_START_DATE
 from .order_locks import lock_orders
@@ -43,22 +44,27 @@ def _draft_items(db, period: CommissionPeriod):
     return by_key, entries, affected
 
 
-def _validated_rows(db, view, end):
+def _validated_rows(view):
     rows = view["items"]
     if view["unidentified_pending_orders"] or any(row["pending_orders"] for row in rows):
         raise Validation("所选范围内仍有未配置或待调整的分润，请先处理")
     if not rows:
         raise Validation("所选日期没有可核算的分润或工资项目")
-    negative_users = [row["user_id"] for row in rows if Decimal(row["next_carry"]) > 0]
-    if negative_users and db.scalar(select(PayrollStatement.id).where(
-        PayrollStatement.user_id.in_(negative_users), PayrollStatement.month > end,
-        PayrollStatement.locked_at.is_not(None),
-    ).limit(1)):
-        raise Validation("后续工资已核算，请先核对负工资结转")
     return rows
 
 
-def _save_statements(db, start, end, rows, by_key, affected, actor):
+def _carry_targets(db, rows, end):
+    """补算欠款归入该员工最近已锁期的结转余额，不改写那一期快照。"""
+    negative_users = [row["user_id"] for row in rows if Decimal(row["next_carry"]) > 0]
+    if not negative_users:
+        return {}
+    return dict(db.execute(select(PayrollStatement.user_id, func.max(PayrollStatement.month)).where(
+        PayrollStatement.user_id.in_(negative_users), PayrollStatement.month > end,
+        PayrollStatement.locked_at.is_not(None),
+    ).group_by(PayrollStatement.user_id)).all())
+
+
+def _save_statements(db, start, end, rows, by_key, affected, actor, *, included_from):
     stop = end + timedelta(days=1)
     def statement(key, uid):
         if (key, uid) not in by_key:
@@ -68,7 +74,8 @@ def _save_statements(db, start, end, rows, by_key, affected, actor):
         return by_key[key, uid]
 
     targets = [(item, statement(start if recognized <= end else stop, uid))
-               for item, uid, recognized in affected if recognized >= start]
+               for item, uid, recognized in affected if recognized >= included_from]
+    carry_targets = _carry_targets(db, rows, end)
     for row in rows:
         record = statement(start, row["user_id"])
         record.locked_at = now_second()
@@ -76,6 +83,8 @@ def _save_statements(db, start, end, rows, by_key, affected, actor):
         record.snapshot = {**row, "batch_end": end.isoformat(), "locked_at": record.locked_at.isoformat(),
                            "deduction_income_policy": "proportional",
                            "status": "SETTLED" if Decimal(row["payable"]) == ZERO else "UNPAID"}
+        if row["user_id"] in carry_targets:
+            record.snapshot["carry_after"] = carry_targets[row["user_id"]].isoformat()
     db.flush()
     for item, target in targets:
         if item.statement_id != target.id:
@@ -84,12 +93,16 @@ def _save_statements(db, start, end, rows, by_key, affected, actor):
 
 def calculate_batch(db, start, end, *, actor=None, revision=None):
     period = batch_period(db, start, end, confirm=bool(actor))
+    # 首期按开业日取项目和校验往期，写入与续发仍使用历史月份键。
+    included_from = accounting_start(db, start)
+    if included_from != start:
+        period = CommissionPeriod.from_inclusive(included_from, end, period.calendar)
     if actor:
         # 先按订单号锁住可能顺延的往期订单，再复算并校验预览版本。
         _lock_month_orders(db, min(start, PAYROLL_START_DATE), period.end)
     by_key, entries, affected = _draft_items(db, period)
     view = _assemble_period(db, period, {}, employee_id=None, viewer=None, selected_items=entries)
-    rows = _validated_rows(db, view, end)
+    rows = _validated_rows(view)
     version = write_revision(start, end, rows)
     result = {"start": start, "end": end, "revision": version, "items": rows,
               "total": str(sum((Decimal(row["payable"]) for row in rows), ZERO))}
@@ -103,7 +116,7 @@ def calculate_batch(db, start, end, *, actor=None, revision=None):
     lock_orders(db, sorted({oid for row in rows for oid in row["order_ids"]}),
                 month=start, actor=actor, deferred=deferred)
 
-    _save_statements(db, start, end, rows, by_key, affected, actor)
+    _save_statements(db, start, end, rows, by_key, affected, actor, included_from=included_from)
     record_audit(db, action="PAYROLL_SETTLE", entity_type="payroll_statement", actor=actor,
                  entity_id=start.isoformat(), reason="工作室全员核算", after={"start": start.isoformat(), "end": end.isoformat(),
                                                     "users": [row["user_id"] for row in rows],

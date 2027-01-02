@@ -2,7 +2,7 @@
 from datetime import date
 from decimal import Decimal
 
-from sqlalchemy import select
+from sqlalchemy import Date, Numeric, cast, func, select
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import Session
 
@@ -18,9 +18,12 @@ from .periods import CommissionPeriod
 def latest_locked_statements(session: Session, employee_id: int | None = None):
     """每人最近锁薪月份和该期结转额，顺延与结转复用同一行。"""
     statement = PayrollStatement
-    latest = select(statement.user_id, statement.month, statement.snapshot["next_carry"].as_string()).where(
+    # 补算与原期按同一结转起点汇总。下一期锁定后，只读新一期的剩余欠款。
+    target = func.coalesce(cast(statement.snapshot["carry_after"].as_string(), Date), statement.month)
+    amount = func.sum(cast(statement.snapshot["next_carry"].as_string(), Numeric))
+    latest = select(statement.user_id, target, amount).where(
         statement.locked_at.is_not(None),
-    ).ext(distinct_on(statement.user_id)).order_by(statement.user_id, statement.month.desc())
+    ).group_by(statement.user_id, target).ext(distinct_on(statement.user_id)).order_by(statement.user_id, target.desc())
     if employee_id is not None:
         latest = latest.where(statement.user_id == employee_id)
     return session.execute(latest).all()
@@ -38,7 +41,7 @@ def locked_row(snapshot: dict, paid: Decimal) -> dict:
     status = "SETTLED" if payable == 0 else "PAID" if remaining == 0 else "PARTIAL" if paid else "UNPAID"
     gross = Decimal(snapshot["result"]) + snapshot_deduction(snapshot)
     saved = {key: value for key, value in snapshot.items()
-             if key not in {"adjustment", "deduction_adjustment", "adjustments", "pending_adjustments"}}
+             if key not in {"carry_after", "adjustment", "deduction_adjustment", "adjustments", "pending_adjustments"}}
     return {**saved, "gross": str(max(ZERO, gross)), "paid": str(paid), "remaining": str(remaining), "status": status}
 
 

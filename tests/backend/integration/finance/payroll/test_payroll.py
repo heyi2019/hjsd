@@ -1838,17 +1838,12 @@ def test_batch_does_not_skip_earlier_negative_draft(seeded_db):
 
 
 def test_backfill_open_dates_after_batch(seeded_db):
-    """补登未核算日期的奖金和扣款，保留已锁快照和历史负工资保护。"""
-    import pytest
-    from app.core.errors import Validation
-
+    """补登未核算日期的奖金和扣款，正工资不修改后期已锁快照。"""
     db = seeded_db
     _dated_salary_item(db, "BONUS", "2026-12-03", 100)
     _confirm_salary(db, "2026-12-01", date(2026, 12, 5))
     _dated_salary_item(db, "BONUS", "2026-11-28", 20)
     _dated_salary_item(db, "DEDUCTION", "2026-11-29", 50)
-    with pytest.raises(Validation, match="后续工资已核算"):
-        _confirm_salary(db, "2026-11-16", date(2026, 11, 30))
     _dated_salary_item(db, "BONUS", "2026-11-30", 60)
     assert Decimal(_confirm_salary(db, "2026-11-16", date(2026, 11, 30))["total"]) == 30
     assert Decimal(period_commissions(db, "2026-12-01")["items"][0]["payable"]) == 100
@@ -1866,8 +1861,12 @@ def test_first_salary_report_uses_earliest_order(seeded_db):
     create_order(db, order_type="TH", form_extra={"business_responsible_ids": [1]}, trade_date=day, actor="pytest")
     month = "2026-07-16"
     _dated_salary_item(db, "BONUS", "2026-08-01", 100, month)
-    _confirm_salary(db, month, date(2026, 8, 15))
-    pay(db, month=month, user_id=1, pool_id=1, occurred_on=date(2026, 8, 22), amount=Decimal(100),
+    _dated_salary_item(db, "BONUS", "2026-06-18", 50, month)
+    row, = _confirm_salary(db, month, date(2026, 8, 15))["items"]
+    assert Decimal(row["payable"]) == 150
+    assert row["period_start"] == day.isoformat()
+    assert {item["recognized_on"] for item in row["items"]} == {"2026-06-18", "2026-08-01"}
+    pay(db, month=month, user_id=1, pool_id=1, occurred_on=date(2026, 8, 22), amount=Decimal(150),
         actor="pytest", user=CurrentUser.build(id=1, username="admin", roles=["ADMIN"]), note=None)
     payment, = studio_payroll_payments(db, occurred_from=None, occurred_to=None, user=None)
     assert (payment["period_start"], payment["period_end"]) == (day, date(2026, 8, 15))
@@ -1893,3 +1892,52 @@ def test_batch_checks_negative_order_share_before_later_bonus(seeded_db):
         calculate_batch(db, date(2026, 12, 1), date(2026, 12, 5))
     _dated_salary_item(db, "BONUS", "2026-11-29", 120)
     assert Decimal(_confirm_salary(db, "2026-12-01", date(2026, 12, 5))["total"]) == 100
+
+
+def test_backfilled_negative_salary_is_consumed_once(seeded_db):
+    """补算负工资只抵下一次应发，历史快照、实际流水和原日净利润分别核对。"""
+    from app.core.security import CurrentUser
+    from app.finance.overview.balances import pool_balance
+    from app.finance.payroll.writes import pay
+    from app.operations.reports.monthly_pnl import monthly_pnl_report
+
+    db = seeded_db
+    _dated_salary_item(db, "BONUS", "2026-12-03", 100)
+    _confirm_salary(db, "2026-12-01", date(2026, 12, 5))
+    original = period_commissions(db, "2026-12-01")["items"]
+    _dated_salary_item(db, "DEDUCTION", "2026-11-29", 30)
+    _dated_salary_item(db, "BONUS", "2026-12-07", 80, "2026-12-06")
+
+    def profits():
+        return [(r["month"], r["net_profit"]) for r in monthly_pnl_report(db, group_by_day=True)["items"]]
+
+    expected = profits()
+    assert ("2026-11-29", 30) in expected
+    balance = pool_balance(db, 1)["available"]
+    assert Decimal(_confirm_salary(db, "2026-11-16", date(2026, 11, 30))["total"]) == 0
+    assert period_commissions(db, "2026-12-01")["items"] == original
+    assert Decimal(period_commissions(db, "2026-12-06")["items"][0]["carry"]) == 30
+    assert Decimal(_confirm_salary(db, "2026-12-06", date(2026, 12, 15))["total"]) == 50
+    assert period_commissions(db, "2026-12-16")["items"] == []
+    assert pool_balance(db, 1)["available"] == balance
+    for amount in (20, 30):
+        pay(db, month="2026-12-06", user_id=1, pool_id=1, occurred_on=date(2026, 12, 18),
+            amount=Decimal(amount), actor="pytest", user=CurrentUser.build(id=1, username="admin", roles=["ADMIN"]), note=None)
+    assert pool_balance(db, 1)["available"] == balance - 50
+    assert profits() == expected
+
+
+def test_multiple_backfills_merge_with_remaining_salary_debt(seeded_db):
+    """多笔补算和已有欠款合并，当期工资不足时只结转剩余金额。"""
+    db = seeded_db
+    _dated_salary_item(db, "DEDUCTION", "2026-12-03", 10)
+    _confirm_salary(db, "2026-12-01", date(2026, 12, 5))
+    for day, amount, start, end in [("2026-11-28", 30, "2026-11-16", date(2026, 11, 30)),
+                                    ("2026-10-20", 20, "2026-10-16", date(2026, 11, 15))]:
+        _dated_salary_item(db, "DEDUCTION", day, amount, start)
+        _confirm_salary(db, start, end)
+    _dated_salary_item(db, "BONUS", "2026-12-07", 40, "2026-12-06")
+    row, = _confirm_salary(db, "2026-12-06", date(2026, 12, 15))["items"]
+    assert (Decimal(row["carry"]), Decimal(row["next_carry"])) == (60, 20)
+    _dated_salary_item(db, "BONUS", "2026-12-19", 100, "2026-12-16")
+    assert Decimal(_confirm_salary(db, "2026-12-16", date(2026, 12, 31))["total"]) == 80

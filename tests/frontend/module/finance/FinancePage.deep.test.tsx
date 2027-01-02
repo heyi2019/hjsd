@@ -1,3 +1,4 @@
+import { today } from "@/shared/lib/format";
 import { setupFinancePage, customReceipt, depositRows, deepDeposits as deposits, modalContent, pickSelect, ui } from "@fixtures/finance/financePageSetup";
 import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
@@ -75,7 +76,7 @@ describe("FinancePage：资金写路径深覆盖", () => {
     await ui.type(receipt, "划转凭据");
     await ui.click(within(modal).getByRole("button", { name: /确认划转/ }));
     await waitFor(() => expect(vi.mocked(transfersApi.create)).toHaveBeenCalledWith(
-      expect.objectContaining({ source_pool_id: 1, target_pool_id: 2, amount: "100.00", form_extra: { receipt: "划转凭据" } }), expect.any(String),
+      expect.objectContaining({ source_pool_id: 1, target_pool_id: 2, amount: "100.00", occurred_on: today(), form_extra: { receipt: "划转凭据" } }), expect.any(String),
     ));
   });
 

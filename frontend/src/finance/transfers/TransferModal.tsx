@@ -2,7 +2,7 @@ import { H5TransferPreview } from "@h5/finance/transfers/H5TransferPreview";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { SwapOutlined } from "@ant-design/icons";
 import { Form, Input } from "antd";
-import { PermissionButton, DateField, MoneyInput, Select, dateValueFromEvent, dateValueProps } from "../../shared/ui";
+import { PermissionButton, MoneyInput, Select } from "../../shared/ui";
 import { CfgItem } from "../../shared/forms/configurable-field/items";
 import { today, money } from "../../shared/lib/format";
 import { requiredPositiveMoneyRules } from "../../shared/lib/validators";
@@ -62,7 +62,7 @@ export function TransferModal({ ctrl }: { ctrl: Pick<FinancePageController["tran
       </div>}
       <CfgItem name="amount" label="划转金额" rules={requiredPositiveMoneyRules("划转金额")}><MoneyInput prefix={mobile ? undefined : "¥"} suffix={mobile ? undefined : ""}
         placeholder={mobile ? "填写划转金额" : "请输入划转金额，最多两位小数"} /></CfgItem>
-      <CfgItem hidden name="occurred_on" label="划转日期" rules={[{ required: true }]} getValueFromEvent={dateValueFromEvent} getValueProps={dateValueProps}><DateField /></CfgItem>
+      <CfgItem hidden name="occurred_on" label="划转日期" rules={[{ required: true }]}><input type="hidden" /></CfgItem>
       {mobile && noteField}
     </FundsActionModal>
   );

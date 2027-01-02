@@ -119,8 +119,12 @@ export function BusinessActionModal({
   const restoreFocus = useOverlayFocusReturn(Boolean(open));
   const contentRoot = useRef<HTMLDivElement | null>(null);
   useH5AdaptiveSheet(contentRoot, mobile && !!open);
-  const resetLayout = useCallback((content: HTMLDivElement | null) => {
-    const modal = content?.closest<HTMLElement>(".ant-modal");
+  const openedBefore = useRef(false);
+  // ref 在 Portal 实际挂载、重新打开或宽度变化时运行，无需再用 effect 重置一次。
+  const setContentRoot = useCallback((node: HTMLDivElement | null) => {
+    contentRoot.current = node;
+    if (!node || !open) return;
+    const modal = node.closest<HTMLElement>(".ant-modal");
     if (!modal) return;
     modal.style.removeProperty("position");
     modal.style.removeProperty("left");
@@ -133,19 +137,13 @@ export function BusinessActionModal({
     // 默认宽度覆盖，因此打开时必须把字段数量计算出的宽度同步给变量。
     if (typeof resolvedWidth === "number") modal.style.setProperty("--resizable-modal-width", `${resolvedWidth}px`);
     else if (typeof resolvedWidth === "string" && resolvedWidth !== "100%") modal.style.setProperty("--resizable-modal-width", resolvedWidth);
-    // 新弹窗始终从顶部开始：antd Modal 默认不销毁内容（destroyOnClose=false），
-    // 上一弹窗滚动过的 .ant-modal-body 会被复用，导致新弹窗承接旧滚动位置（P2-194）。
-    const modalBody = modal.querySelector<HTMLElement>(".ant-modal-body");
-    if (modalBody) modalBody.scrollTop = 0;
-  }, [resolvedWidth]);
-  const setContentRoot = useCallback((node: HTMLDivElement | null) => {
-    contentRoot.current = node;
-    // Portal 可能在打开后的后续渲染才挂载，挂载时也要初始化本弹窗。
-    if (node && open) resetLayout(node);
-  }, [open, resetLayout]);
-  useEffect(() => {
-    if (open) resetLayout(contentRoot.current);
-  }, [open, resetLayout]);
+    // 首次挂载无需写 scrollTop 触发同步布局。复用时仍要清除上次的滚动位置。
+    if (openedBefore.current) {
+      const body = modal.querySelector<HTMLElement>(".ant-modal-body");
+      if (body) body.scrollTop = 0;
+    }
+    openedBefore.current = true;
+  }, [open, resolvedWidth]);
 
   // L262：内嵌浮层（下拉/日期选择器等）打开时，Esc 应先关浮层，而非直接触发弹窗
   // onCancel（否则会误弹「放弃确认」并可能关闭整个表单弹窗）。

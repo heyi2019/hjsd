@@ -961,5 +961,76 @@ def test_studio_category_rollup_moves_with_edits_and_matches_raw_pagination(seed
     page = studio_summary(seeded_db, **query)
     assert len(page["items"]) == 1 and page["count_out"] == 2
     assert page["expense"] == Decimal("10.50")
-    monkeypatch.setattr(studio_rollup, "totals_ready", lambda session: False)
+    monkeypatch.setattr(studio_rollup, "totals_ready", lambda session, *, studio: False)
     assert studio_summary(seeded_db, **query) == page
+
+
+@pytest.mark.parametrize("refund_only", [True, False])
+def test_legacy_payroll_links_protect_studio_and_identify_ledger(seeded_db, seeded_client, headers, refund_only):
+    """工资发放关联优先于缺失的来源标记，保护实发、扣款及原笔冲销，普通同类流水仍保留。"""
+    from app.domain.payroll import PayrollPayment, PayrollStatement
+    from app.finance.payroll.payments import payment_totals
+
+    db = seeded_db
+    statement = PayrollStatement(month=date(2026, 9, 16), user_id=1, locked_at=datetime(2026, 10, 16),
+                                 snapshot={"user_name": "历史员工"}, created_by="pytest", updated_by="pytest")
+    db.add(statement)
+    db.flush()
+    flows = []
+    parts = [("OUT", "工资扣款退回", "30")] if refund_only else [("OUT", "工资", "40"), ("IN", "工资扣款", "10")]
+    for direction, category, amount in parts:
+        flow = create_cashflow(db, pool_id=1, occurred_on=date(2026, 10, 20), direction=direction, category=category,
+                               ledger_type="STUDIO", amount=amount, entry_source="PAYROLL", payroll_generated=True,
+                               note="历史发放备注", actor="pytest")
+        flow.entry_source = None
+        flows.append(flow)
+    db.add(PayrollPayment(statement_id=statement.id, cashflow_id=flows[0].id, amount=Decimal("30"),
+                          deduction_cashflow_id=None if refund_only else flows[1].id,
+                          created_by="pytest", updated_by="pytest"))
+    ordinary = _flow(db, direction="OUT", attribute="OPERATING_EXPENSE", amount="5", category=parts[0][1])
+    db.flush()
+    before = pool_balance(db, 1)["available"]
+    ledger = {entry["id"]: entry for entry in seeded_client.get("/api/cashflows", headers=headers).json()["items"]}
+    assert ledger[ordinary.id]["entry_source"] != "PAYROLL"
+    for flow in flows:
+        item = ledger[flow.id]
+        assert (item["entry_source"], item["payroll_month"], item["payroll_user_id"]) == ("PAYROLL", "2026-09", 1)
+        assert item["payroll_user_name"] and item["note"] == "历史发放备注"
+        path = f"/api/cashflows/{flow.id}"
+        expected = {key: item[key] for key in ("pool_id", "occurred_on", "direction", "amount")}
+        deleted = seeded_client.request("DELETE", path, headers=headers,
+                                        json={"expected": expected, "expected_revision": item["revision"]})
+        assert deleted.status_code == 422 and "工资发放流水已锁定" in deleted.text
+        edited = seeded_client.put(path, headers=headers, json={**expected, "direction": "OUT", "category": "房租",
+                                   "accounting_attribute": "OPERATING_EXPENSE", "amount": "99", "ledger_type": "STUDIO"})
+        assert edited.status_code == 422 and "工资发放流水已锁定" in edited.text
+    assert pool_balance(db, 1)["available"] == before
+    assert payment_totals(db, statement.id)[0] == 30
+    assert Decimal(seeded_client.get("/api/reports/payroll-expenses", headers=headers).json()["total"]["net"]) == 30
+    assert monthly_pnl_report(db)["total"]["net_profit"] == -5
+
+    def check_summary():
+        panel = _summary(seeded_client, headers, limit=1)
+        assert (panel["count"], panel["count_in"], panel["count_out"]) == (1, 0, 1)
+        assert Decimal(panel["expense"]) == 5 and Decimal(panel["net"]) == -5
+        assert [row["id"] for row in panel["items"]] == [ordinary.id]
+        assert _summary(seeded_client, headers, category=parts[0][1])["count"] == 1
+
+    check_summary()
+    reversal = reverse_cashflow(db, flows[0].id, reversed_on=date(2026, 11, 1), actor="pytest", reason="历史冲销")
+    check_summary()
+    reversed_row, = seeded_client.get("/api/cashflows", headers=headers, params={"flow_no": reversal.flow_no}).json()["items"]
+    assert reversed_row["entry_source"] == "PAYROLL" and reversed_row["payroll_user_id"] == 1
+    from app.core.security import CurrentUser
+    from app.core.tokens import build_access_token
+    viewer = CurrentUser.build(id=5, username="viewer", roles=["VIEWER"], owner_scope="ALL", pool_ids=frozenset({1}))
+    scoped_headers = {"Authorization": f"Bearer {build_access_token(viewer)}"}
+    visible = {row["id"]: row for row in seeded_client.get("/api/cashflows", headers=scoped_headers).json()["items"]}
+    for flow in [*flows, reversal]:
+        row = visible[flow.id]
+        assert row["entry_source"] == "PAYROLL"
+        assert all(row[key] is None for key in ("note", "payroll_user_id", "payroll_user_name", "payroll_month"))
+    search = seeded_client.get("/api/cashflows", headers=scoped_headers, params={"keyword": "历史发放备注"})
+    assert search.json()["items"] == []
+    db.expire_all()
+    assert all(flow.entry_source is None for flow in flows)

@@ -3,13 +3,14 @@ from __future__ import annotations
 
 from typing import Any
 
-from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy import and_, func, or_, select
+from sqlalchemy.orm import Session, aliased
 
 from app.domain.enums import CashflowSourceType
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order
-from app.domain.payroll import PayrollPayment, PayrollStatement
+from app.domain.payroll import PayrollStatement
+from app.finance.shared.cashflow_filters import payroll_flow_links
 from app.domain.users import User
 from app.core.security import PERM_PAYROLL_READ, PERM_PAYROLL_READ_ALL, CurrentUser
 from app.finance.cashflow.cashflow_schemas import CashflowOut
@@ -39,6 +40,29 @@ def _legacy_transfer_operators(db: Session, flows: list[dict[str, Any]]) -> None
                 row["operator_user_ids"] = matches[0].operator_user_ids
 
 
+def _payroll_sources(db, flows, show_payroll):
+    """按页查询工资关联，冲销复用原笔。无工资权限时只查流水标识。"""
+    ids = [flow["id"] for flow in flows if flow.get("ledger_type") == "STUDIO"
+           and flow["source_type"] in (CashflowSourceType.MANUAL.value, CashflowSourceType.REVERSAL.value)]
+    if not ids:
+        return {}
+    links = payroll_flow_links()
+    original = aliased(Cashflow)
+    query = select(Cashflow.id).select_from(Cashflow).outerjoin(original, and_(
+        Cashflow.source_type == CashflowSourceType.REVERSAL.value,
+        original.team_id.is_not_distinct_from(Cashflow.team_id),
+        original.flow_no == Cashflow.source_id,
+    )).outerjoin(links, links.c.flow_id == func.coalesce(original.id, Cashflow.id)).where(
+        Cashflow.id.in_(ids),
+        or_(links.c.payment_id.is_not(None), Cashflow.entry_source == "PAYROLL", original.entry_source == "PAYROLL"),
+    )
+    if show_payroll:
+        query = (query.outerjoin(PayrollStatement, PayrollStatement.id == links.c.statement_id)
+                 .outerjoin(User, User.id == PayrollStatement.user_id)
+                 .add_columns(PayrollStatement.month, PayrollStatement.user_id, User.display_name, User.username))
+    return {row.id: row for row in db.execute(query)}
+
+
 def _cashflow_outputs(db: Session, flows: list[dict[str, Any]], user: CurrentUser | None = None) -> list[CashflowOut]:
     _legacy_transfer_operators(db, flows)
     numbers = [flow["flow_no"] for flow in flows if "is_reversed" not in flow]
@@ -47,30 +71,17 @@ def _cashflow_outputs(db: Session, flows: list[dict[str, Any]], user: CurrentUse
         Cashflow.source_type == CashflowSourceType.REVERSAL.value,
         Cashflow.source_id.in_(numbers),
     )).all()) if numbers else set()
-    payroll_ids = [flow["id"] for flow in flows if flow.get("entry_source") == "PAYROLL"]
-    payroll = {}
     show_payroll = user is not None and user.has(PERM_PAYROLL_READ) and user.has(PERM_PAYROLL_READ_ALL)
-    if payroll_ids and show_payroll:
-        # 一次读取实发和扣款，发放记录只投影展示所需字段。
-        payment_rows = db.execute(
-            select(PayrollPayment.cashflow_id, PayrollPayment.deduction_cashflow_id,
-                   PayrollStatement.month, PayrollStatement.user_id, User.display_name, User.username)
-            .join(PayrollStatement, PayrollStatement.id == PayrollPayment.statement_id)
-            .join(User, User.id == PayrollStatement.user_id)
-            .where(PayrollPayment.cashflow_id.in_(payroll_ids)
-                   | PayrollPayment.deduction_cashflow_id.in_(payroll_ids))
-        )
-        for payment in payment_rows:
-            payroll[payment.cashflow_id] = payment
-            if payment.deduction_cashflow_id is not None:
-                payroll[payment.deduction_cashflow_id] = payment
+    payroll = _payroll_sources(db, flows, show_payroll)
     results = []
     for flow in flows:
-        pay = payroll.get(flow["id"]) if flow.get("entry_source") == "PAYROLL" else None
+        is_salary = flow.get("entry_source") == "PAYROLL" or flow["id"] in payroll
+        pay = payroll.get(flow["id"]) if show_payroll else None
         results.append(CashflowOut.model_validate({
             **flow,
-            "note": None if flow.get("entry_source") == "PAYROLL" and user is not None and not show_payroll else flow.get("note"),
-            "payroll_month": pay.month.strftime("%Y-%m") if pay else None,
+            "entry_source": "PAYROLL" if is_salary else flow.get("entry_source"),
+            "note": None if is_salary and user is not None and not show_payroll else flow.get("note"),
+            "payroll_month": pay.month.strftime("%Y-%m") if pay and pay.month else None,
             "payroll_user_id": pay.user_id if pay else None,
             "payroll_user_name": (pay.display_name or pay.username) if pay else None,
             "operator": labels.label(flow.get("operator_user_ids"), flow.get("operator")),

@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session, aliased
 from app.core.money import ZERO
 from app.core.security import CurrentUser
 from app.domain.foundation import Pool
-from app.domain.payroll import PayrollItem, PayrollPayment, PayrollStatement
+from app.domain.payroll import PayrollItem, PayrollStatement
 from app.domain.enums import CashflowSourceType, Direction
 from app.domain.trade_models.cashflow import Cashflow, REPORT_SPECIAL_SQL
 from app.domain.trade_models.order import Order
@@ -19,7 +19,7 @@ from app.shared.scope import visible_pool_ids
 from app.domain.users import User
 from app.shared.business_period import FIRST_PAYROLL_KEY, accounting_start, payroll_calendar
 
-from app.finance.shared.cashflow_filters import _apply_cashflow_filters
+from app.finance.shared.cashflow_filters import _apply_cashflow_filters, payroll_flow_links
 
 from .studio_scope import capital_category_filter, effective_studio_values, studio_operating_scope, studio_scope
 
@@ -70,11 +70,7 @@ def _operating_rows(session, occurred_from, occurred_to, user, detail_direction=
     """经营报表共用归期。按工资单关联发放和扣款，冲销沿用原笔归期。"""
     calendar = payroll_calendar(session)
     original = aliased(Cashflow)
-    payment_fields = (PayrollPayment.statement_id, PayrollPayment.id.label("payment_id"), PayrollPayment.voided_at)
-    payroll = select(PayrollPayment.cashflow_id.label("flow_id"), *payment_fields).union_all(
-        select(PayrollPayment.deduction_cashflow_id, *payment_fields)
-        .where(PayrollPayment.deduction_cashflow_id.is_not(None))
-    ).subquery()
+    payroll = payroll_flow_links()
     direction, amount = effective_studio_values()
     period = PayrollStatement.month
     actual = Cashflow.occurred_on

@@ -7,6 +7,7 @@ from sqlalchemy.orm import aliased
 
 from app.domain.enums import AccountingAttribute, CashflowLedgerType, CashflowSourceType, Direction
 from app.domain.trade_models.cashflow import Cashflow
+from app.finance.shared.cashflow_filters import payroll_flow_filter
 from app.finance.attributes import STUDIO_CAPITAL, MANUAL_EXCLUDED_CATEGORIES, STUDIO_EXPENSE_ATTRIBUTE, STUDIO_INCOME_ATTRIBUTE
 
 
@@ -78,10 +79,11 @@ def studio_operating_scope(*, include_payroll=False):
 
     def excluded(flow):
         capital = studio_capital_filter(flow)
-        return capital if include_payroll else or_(capital, flow.entry_source.is_not_distinct_from("PAYROLL"))
+        return capital if include_payroll else or_(capital, payroll_flow_filter(flow))
 
     distribution_reversal = and_(
         Cashflow.source_type == CashflowSourceType.REVERSAL.value,
-        select(original.id).where(original.flow_no == Cashflow.source_id, excluded(original)).exists(),
+        select(original.id).where(original.flow_no == Cashflow.source_id,
+                                  original.team_id.is_not_distinct_from(Cashflow.team_id), excluded(original)).exists(),
     )
     return and_(studio_scope(), ~excluded(Cashflow), ~distribution_reversal)

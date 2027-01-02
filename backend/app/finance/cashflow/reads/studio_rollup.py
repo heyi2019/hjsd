@@ -22,7 +22,7 @@ def studio_rows(session, *, user, conditions, occurred_from, occurred_to, pool_i
         .outerjoin(Order, Order.id == Cashflow.order_id).where(*conditions),
         session=session, occurred_from=occurred_from, occurred_to=occurred_to, user=user, pool_ids=pool_ids,
     )
-    if not totals_ready(session):
+    if not totals_ready(session, studio=True):
         return flows.subquery()
 
     daily = StudioDailyTotal

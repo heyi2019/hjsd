@@ -1806,3 +1806,90 @@ def test_batch_gap_keeps_unselected_orders_and_defers_only_closed_dates(seeded_d
     row, = _confirm_salary(seeded_db, month, date(2026, 11, 30))["items"]
     assert row["order_ids"] == [gap] and "deferred_from" not in row["orders"][0]
     assert period_commissions(seeded_db, "2026-12-16")["items"] == []
+
+
+def _dated_salary_item(db, kind, day, amount, month="2026-11-16"):
+    from app.domain.payroll import PayrollProject
+    from app.finance.payroll.writes import add_item
+
+    project = PayrollProject(name=kind + day, kind=kind, created_by="pytest", updated_by="pytest")
+    db.add(project)
+    db.flush()
+    return add_item(db, month=month, user_id=1, project_id=project.id, amount=Decimal(amount),
+                    recognized_on=date.fromisoformat(day), note=None, actor="pytest")
+
+
+def test_batch_does_not_skip_earlier_negative_draft(seeded_db):
+    """同一草稿跨选区，后期奖金不能掩盖前期未结扣款。"""
+    import pytest
+    from app.core.errors import Validation
+
+    db = seeded_db
+    _dated_salary_item(db, "BONUS", "2026-12-03", 100)
+    start, end = date(2026, 12, 1), date(2026, 12, 5)
+    preview = calculate_batch(db, start, end)
+    _dated_salary_item(db, "DEDUCTION", "2026-11-28", 30)
+    with pytest.raises(Validation, match="负工资"):
+        calculate_batch(db, start, end)
+    with pytest.raises(Validation, match="负工资"):
+        calculate_batch(db, start, end, actor="pytest", revision=preview["revision"])
+    _confirm_salary(db, "2026-11-16", date(2026, 11, 30))
+    assert Decimal(_confirm_salary(db, "2026-12-01", end)["total"]) == 70
+
+
+def test_backfill_open_dates_after_batch(seeded_db):
+    """补登未核算日期的奖金和扣款，保留已锁快照和历史负工资保护。"""
+    import pytest
+    from app.core.errors import Validation
+
+    db = seeded_db
+    _dated_salary_item(db, "BONUS", "2026-12-03", 100)
+    _confirm_salary(db, "2026-12-01", date(2026, 12, 5))
+    _dated_salary_item(db, "BONUS", "2026-11-28", 20)
+    _dated_salary_item(db, "DEDUCTION", "2026-11-29", 50)
+    with pytest.raises(Validation, match="后续工资已核算"):
+        _confirm_salary(db, "2026-11-16", date(2026, 11, 30))
+    _dated_salary_item(db, "BONUS", "2026-11-30", 60)
+    assert Decimal(_confirm_salary(db, "2026-11-16", date(2026, 11, 30))["total"]) == 30
+    assert Decimal(period_commissions(db, "2026-12-01")["items"][0]["payable"]) == 100
+    assert period_commissions(db, "2026-12-06")["items"] == []
+
+
+def test_first_salary_report_uses_earliest_order(seeded_db):
+    """首期工资报表按最早订单展示，发放仍使用原工资单键。"""
+    from app.core.security import CurrentUser
+    from app.finance.cashflow.reads.studio_reporting import studio_payroll_payments
+    from app.finance.payroll.writes import pay
+
+    db = seeded_db
+    day = date(2026, 6, 10)
+    create_order(db, order_type="TH", form_extra={"business_responsible_ids": [1]}, trade_date=day, actor="pytest")
+    month = "2026-07-16"
+    _dated_salary_item(db, "BONUS", "2026-08-01", 100, month)
+    _confirm_salary(db, month, date(2026, 8, 15))
+    pay(db, month=month, user_id=1, pool_id=1, occurred_on=date(2026, 8, 22), amount=Decimal(100),
+        actor="pytest", user=CurrentUser.build(id=1, username="admin", roles=["ADMIN"]), note=None)
+    payment, = studio_payroll_payments(db, occurred_from=None, occurred_to=None, user=None)
+    assert (payment["period_start"], payment["period_end"]) == (day, date(2026, 8, 15))
+
+
+def test_batch_checks_negative_order_share_before_later_bonus(seeded_db):
+    """前期亏损分润须与同区间奖金合并判断，净额转正后允许先算后期。"""
+    import pytest
+    from app.core.errors import Validation
+
+    db = seeded_db
+    day = date(2026, 11, 28)
+    order = create_order(db, order_type="TH", form_extra={"business_responsible_ids": [1]},
+                         trade_date=day, actor="pytest")
+    for kind, amount in [("BUY", "200"), ("SELL", "100")]:
+        post_event(db, order.id, pool_id=1, event_type=kind, amount=Decimal(amount),
+                   occurred_on=day, actor="pytest")
+    set_allocations(db, order.id, items=[
+        {"user_id": 1, "role": "OWNER", "allocation_rate": "50"},
+    ], actor="pytest")
+    _dated_salary_item(db, "BONUS", "2026-12-03", 100)
+    with pytest.raises(Validation, match="负工资"):
+        calculate_batch(db, date(2026, 12, 1), date(2026, 12, 5))
+    _dated_salary_item(db, "BONUS", "2026-11-29", 120)
+    assert Decimal(_confirm_salary(db, "2026-12-01", date(2026, 12, 5))["total"]) == 100

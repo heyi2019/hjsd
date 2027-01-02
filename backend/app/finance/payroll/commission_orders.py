@@ -94,7 +94,7 @@ def _draft_destination(starts: list[date], original: date, lines: list[Allocatio
     return starts[index] if index < len(starts) else None
 
 
-def shares_by_period(session: Session, starts: list[date], end: date, *, last_only: bool = False,
+def shares_by_period(session: Session, starts: list[date], end: date, *, last_only: bool = False, drafts_only: bool = False,
                      last_locks: dict[int, date] | None = None,
                      batch_starts: frozenset[date] = frozenset()) -> dict[date, PeriodShares]:
     """发薪前置校验取全部期次，单期查询只取最后一期及可能顺延至该期的草稿。"""
@@ -121,7 +121,7 @@ def shares_by_period(session: Session, starts: list[date], end: date, *, last_on
     entry_dates = {}
     rows = defaultdict(list)
     for (oid, number, kind, status, rule_id, sold_on, locked_month, amounts, profit, rule_type,
-         deferred_from, contract, entered_at, *line) in session.execute(_commission_orders(target_months, draft_start, end)):
+         deferred_from, contract, entered_at, *line) in session.execute(_commission_orders([] if drafts_only else target_months, draft_start, end)):
         if oid not in orders:
             if locked_month is not None:
                 original_period[oid] = locked_month

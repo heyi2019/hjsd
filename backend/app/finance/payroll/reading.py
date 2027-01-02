@@ -3,9 +3,11 @@ from collections import defaultdict
 from datetime import date, timedelta
 from decimal import Decimal
 
-from sqlalchemy import and_, select, true
+from sqlalchemy import and_, func, select, true
 from sqlalchemy.orm import Session
 
+from app.core.errors import Validation
+from app.shared.business_period import accounting_start
 from app.core.security import PERM_PAYROLL_READ_ALL, CurrentUser
 from app.domain.payroll import PayrollItem, PayrollProject, PayrollSettings, PayrollStatement
 from app.domain.users import User
@@ -13,7 +15,7 @@ from app.domain.users import User
 from .calculation import calculate_payroll, payroll_summary
 from .commission_orders import PeriodShares, shares_by_period
 from .payments import statement_payments
-from .periods import CommissionPeriod, accounting_start, commission_period
+from .periods import CommissionPeriod, commission_period
 from .snapshots import apply_revision, latest_locked_statements, locked_directions, locked_row, prior_carry
 
 
@@ -80,6 +82,26 @@ def draft_for_settlement(session: Session, period: CommissionPeriod, employee_id
     return _assemble_period(session, period, current, employee_id=employee_id)
 
 
+def _check_open_wages(session, period, periods, users):
+    """按未核算区间合并分润和项目，同一张草稿中本次及以后的项目不抵往期扣款。"""
+    net = defaultdict(Decimal)
+    for start, shares in periods.items():
+        if start < period.start:
+            for uid, amount in shares.amounts.items():
+                if uid in users:
+                    net[start, uid] += amount
+    day = func.coalesce(PayrollItem.recognized_on, PayrollStatement.month)
+    drafts = select(PayrollStatement.user_id, day, PayrollItem.kind, PayrollItem.amount).join(
+        PayrollItem, PayrollItem.statement_id == PayrollStatement.id
+    ).where(PayrollStatement.locked_at.is_(None), PayrollStatement.user_id.in_(users),
+            PayrollItem.deleted_at.is_(None), day < period.start)
+    for uid, recognized, kind, amount in session.execute(drafts):
+        net[period.calendar(recognized)[0], uid] += amount if kind == "BONUS" else -amount
+    for (start, _), amount in sorted(net.items()):
+        if amount < 0:
+            raise Validation(f"请先核算 {start.isoformat()} 起的往期负工资，再办理后期工资")
+
+
 def _assemble_period(session: Session, period: CommissionPeriod, current: dict[int, PayrollStatement], *,
                      employee_id: int | None, viewer: CurrentUser | None = None, summary_only: bool = False,
                      names: dict[int, str] | None = None, selected_items: dict | None = None) -> dict:
@@ -87,6 +109,7 @@ def _assemble_period(session: Session, period: CommissionPeriod, current: dict[i
     start, end = period.start, period.end
     statement = current.get(employee_id) if employee_id is not None else None
     # 个人或单人明细只需已锁工资及其订单方向。全员和发放校验仍须识别未归属分润。
+    periods = {}
     batch_confirmed = start in period.calendar.batches
     if batch_confirmed and (employee_id is None or not statement or not statement.locked_at):
         # 后补订单和新草稿不能进入已确认全员快照。
@@ -104,8 +127,10 @@ def _assemble_period(session: Session, period: CommissionPeriod, current: dict[i
         if latest is not None:
             locks = {uid: month for uid, month, _ in latest
                      if month >= starts[0] and (selected_items is None or month < start)}
-        shares = shares_by_period(session, starts, end, last_only=True, last_locks=locks,
-                                  batch_starts=frozenset(period.calendar.batches))[start]
+        batch = selected_items is not None
+        periods = shares_by_period(session, starts, end, last_only=not batch, drafts_only=batch,
+                                   last_locks=locks, batch_starts=frozenset(period.calendar.batches))
+        shares = periods[start]
         prior = prior_carry(session, start, employee_id, latest=latest)
     items_by_statement = defaultdict(list)
     draft_ids = [row.id for row in current.values() if not row.locked_at]
@@ -119,6 +144,8 @@ def _assemble_period(session: Session, period: CommissionPeriod, current: dict[i
     user_ids = set(shares.amounts) | set(shares.pending) | set(current) | set(selected_items or {}) | {
         uid for uid, amount in prior.items() if amount > 0
     }
+    if selected_items is not None and user_ids:
+        _check_open_wages(session, period, periods, user_ids)
     if employee_id is not None:
         user_ids.intersection_update({employee_id})
     if names is None:

@@ -4,23 +4,13 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from functools import cached_property
 
-from sqlalchemy import func, select, text
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from app.core.errors import Validation
 from app.domain.payroll import PayrollStatement
-from app.domain.trade_models.order import Order
-from app.shared.business_period import PAYROLL_PERIOD_LOCK, PayrollCalendar, payroll_calendar
+from app.shared.business_period import PAYROLL_PERIOD_LOCK, PayrollCalendar, accounting_start, payroll_calendar
 from .calculation import PAYROLL_START_DATE
-
-
-def accounting_start(session: Session, start: date) -> date:
-    """首期历史工资覆盖开业至首个结算日，工资单主键保留原期次。"""
-    if start != date(2026, 7, 16):
-        return start
-    first = select(func.min(PayrollStatement.month)).scalar_subquery()
-    earliest = session.scalar(select(func.min(Order.trade_date)).where(first == start))
-    return min(start, earliest) if earliest else start
 
 
 def occupied_dates(db, calendar=None):

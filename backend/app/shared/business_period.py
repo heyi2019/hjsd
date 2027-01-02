@@ -7,12 +7,13 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from functools import partial
 
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 from app.core.errors import Validation
 from app.domain.options import OptionSet
 from app.domain.payroll import PayrollPeriodPolicy, PayrollStatement
+from app.domain.trade_models.order import Order
 
 PERIOD_CONFIG_CODE = "BUSINESS_PERIOD"
 DEFAULT_PERIOD_START_DAY = 16
@@ -83,6 +84,15 @@ class PayrollCalendar:
             if day < first <= end:
                 end = first - timedelta(days=1)
         return start, end
+
+
+def accounting_start(session: Session, start: date) -> date:
+    """首期历史工资覆盖开业至首个结算日，工资单主键保留原期次。"""
+    if start != date(2026, 7, 16):
+        return start
+    first = select(func.min(PayrollStatement.month)).scalar_subquery()
+    earliest = session.scalar(select(func.min(Order.trade_date)).where(first == start))
+    return min(start, earliest) if earliest else start
 
 
 def payroll_calendar(session: Session) -> PayrollCalendar:

@@ -17,7 +17,7 @@ from app.domain.trade_models.cashflow_totals import StudioDailyTotal
 from app.shared.cashflow_totals import totals_ready
 from app.shared.scope import visible_pool_ids
 from app.domain.users import User
-from app.shared.business_period import payroll_calendar
+from app.shared.business_period import accounting_start, payroll_calendar
 
 from app.finance.shared.cashflow_filters import _apply_cashflow_filters
 
@@ -150,11 +150,14 @@ def _operating_rows(session, occurred_from, occurred_to, user, detail_direction=
 def studio_payroll_payments(session, *, occurred_from, occurred_to, user):
     """按发放合并工资支出及扣款。与经营损益共用可见账户、有效金额及经营日。"""
     payments = {}
+    starts = {}
     for day, end, row in _operating_rows(session, occurred_from, occurred_to, user, payroll_only=True):
+        if row.period_start not in starts:
+            starts[row.period_start] = accounting_start(session, row.period_start) if row.period_start else None
         payment = payments.setdefault(row.payment_id, {
             "id": row.payment_id, "employee_id": row.employee_id,
             "employee_name": row.employee_name or ("未关联工资单" if row.employee_id is None else f"员工 {row.employee_id}"),
-            "period_start": row.period_start, "period_end": end, "paid_on": row.paid_on, "recognized_on": day,
+            "period_start": starts[row.period_start], "period_end": end, "paid_on": row.paid_on, "recognized_on": day,
             "gross": ZERO, "deduction": ZERO,
         })
         field = "gross" if row.direction == Direction.OUT.value else "deduction"

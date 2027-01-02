@@ -13,6 +13,7 @@ from app.domain.payroll import PayrollItem, PayrollOrderLock, PayrollPayment, Pa
 from app.settings.field_definitions.pools import assert_pool_usable
 from app.domain.trade_models.order import Order
 from app.domain.users import User
+from app.shared.business_period import accounting_start
 from app.core.security import CurrentUser
 from app.finance.cashflow.writes.create import create_cashflow
 from app.shared.audit import record_audit
@@ -24,7 +25,7 @@ from .calculation import PAYROLL_START_DATE, calculate_payroll, payment_deductio
 from .payments import payment_totals
 from .reading import draft_for_settlement
 from .snapshots import apply_revision, locked_payment_revision, locked_row, prior_carry
-from .periods import accounting_start, CommissionPeriod, commission_period
+from .periods import CommissionPeriod, commission_period
 from .commission_orders import shares_by_period
 
 
@@ -43,7 +44,7 @@ def save_payday(db: Session, *, payday: int, actor: str) -> int:
 
 def _lock_employee_period(db: Session, user_id: int, month: str, *, allow_locked_payment: bool = False) -> CommissionPeriod:
     period = commission_period(db, month)
-    start, end = period.start, period.end
+    start = period.start
     db.execute(text("SELECT pg_advisory_xact_lock(:namespace, :key)"),
                {"namespace": 197805, "key": user_id})
     if db.get(User, user_id) is None:
@@ -52,11 +53,6 @@ def _lock_employee_period(db: Session, user_id: int, month: str, *, allow_locked
         PayrollStatement.month == start, PayrollStatement.snapshot["batch_end"].as_string().is_not(None),
     ).limit(1)):
         raise Validation("所选日期已统一核算，不能修改工资")
-    if not allow_locked_payment and end > PAYROLL_START_DATE and db.scalar(select(PayrollStatement.id).where(PayrollStatement.user_id == user_id,
-                                                     PayrollStatement.month > start,
-                                                     PayrollStatement.locked_at.is_not(None)).limit(1)):
-        raise Validation("后续月份工资已结算，不能修改本月工资")
-
     return period
 
 
@@ -123,6 +119,12 @@ def _lock_draft(db: Session, period: CommissionPeriod, user_id: int, actor: str,
                 expected_revision: str | None) -> PayrollStatement:
     """仅供旧版零工资和负工资结算使用。"""
     start, end = period.start, period.end
+    # 后期已锁只限制旧版个人结算，未占用日期仍可登记、删除工资项目。
+    if end > PAYROLL_START_DATE and db.scalar(select(PayrollStatement.id).where(
+        PayrollStatement.user_id == user_id, PayrollStatement.month > start,
+        PayrollStatement.locked_at.is_not(None),
+    ).limit(1)):
+        raise Validation("后续月份工资已结算，不能修改本月工资")
     _lock_month_orders(db, PAYROLL_START_DATE, end)
     _assert_earlier_statements_settled(db, user_id, period)
     statement = db.scalar(select(PayrollStatement).where(

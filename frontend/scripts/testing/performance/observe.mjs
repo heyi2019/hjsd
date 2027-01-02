@@ -102,6 +102,7 @@ export function observe({ label, modal, center, phase, click }) {
     document.removeEventListener("click", begin, true);
     layout.disconnect();
     if (startup) return { blankFrames: result.blankFrames, blankMs: result.blankMs };
+    if (start != null) window.auditAction?.({ center, label, phase, start, end: performance.now() });
     return { ...result, overflow: document.documentElement.scrollWidth > innerWidth };
   };
 }

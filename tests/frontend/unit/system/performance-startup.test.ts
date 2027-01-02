@@ -153,6 +153,10 @@ it("双端文档指标分开校验冷启动与交互，缺测和脚本异常阻�
         tasks:[{startTime:1,duration:50},{startTime:100,duration:80}],
         heap:[{center:"起点",bytes:2097152},{center:"workbench",bytes:1048576}]}];
     });
+    samples[1].actions = [
+      {center:"业务",label:"订单",phase:"进入",start:90,end:100},
+      {center:"业务",label:"分期",phase:"切换",start:150,end:210}
+    ];
     const checks = () => experienceChecks(samples, config);
     const cold = {...samples[0], timeOrigin:1, tasks:[{startTime:1,duration:80}]};
     const next = {...samples[1], timeOrigin:1, tasks:[...cold.tasks,{startTime:100,duration:80}]};
@@ -179,6 +183,8 @@ it("双端文档指标分开校验冷启动与交互，缺测和脚本异常阻�
   expect(result).toContain("长任务 缺测");
   expect(result).toContain("JS 堆 缺测、脚本异常");
   expect(result).toContain("| 1 | 80 | 80 |");
+  expect(result).toContain("| 100.0 | 80 | 业务 / 分期 / 切换 |");
+  expect(result).not.toContain("业务 / 订单 / 进入");
   expect(result).toContain("| 2.00 | 1.00 | 2.00 | -1.00 |");
   expect(result).toContain("| 50.00% (1/2) | 50.00% (1/2) |");
 });

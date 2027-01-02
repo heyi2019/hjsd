@@ -17,7 +17,7 @@ export function useNavigationScrollEdges(enabled: boolean) {
     const schedule = () => {
       if (!frame) frame = requestAnimationFrame(apply);
     };
-    apply();
+    schedule();
     nav.addEventListener("scroll", schedule, { passive: true });
     window.addEventListener("resize", schedule);
     return () => {

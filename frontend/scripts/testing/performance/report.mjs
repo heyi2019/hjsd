@@ -1,4 +1,4 @@
-import { experienceChecks, phaseTasks } from "./experience.mjs";
+import { experienceChecks, phaseTasks, taskWindow } from "./experience.mjs";
 import { evaluate, policy, sqlWarnings, stats, valid } from "./metrics.mjs";
 
 const clean = x => String(x ?? "—").replace(/[|\r\n<]/g, " ").replaceAll(">", "＞");
@@ -174,6 +174,10 @@ function experienceReport(rows, config, samples, checks) {
       tasks?.reduce((max,t) => Math.max(max,t.duration), 0), tasks?.reduce((sum,t) => sum+t.duration, 0),
       s?.errors, check.warnings.join("、") || "—"]));
   }
+  const details = samples.flatMap(s => (phaseTasks(s, samples) ?? []).map(task =>
+    line([s.round, s.device, s.phase, task.startTime.toFixed(1), task.duration, taskWindow(s, task)])));
+  if (details.length) lines.push("", "长任务与操作的时间重叠仅供定位，不能据此判定成因。", "",
+    "| 轮次 | 设备 | 阶段 | 文档起点后 ms | 时长 ms | 重叠操作 |", "|---|---|---|---|---|---|", ...details);
   lines.push("", "JS 堆以 MiB 计，取交互文档起点及各中心结束时的已用量。采样峰值不代表进程峰值，净变化不能单独证明泄漏。错误率分别按受脚本异常影响的操作和失败 GET 计算，括号内为分子与分母。", "",
     ...head(["轮","端","JS 堆起点","终点","采样峰值","净变化","前端操作错误率","接口错误率"]));
   const mib = bytes => (bytes / 1048576).toFixed(2);

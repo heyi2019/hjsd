@@ -309,6 +309,21 @@ def warn_daily(issues):
         print(f"日常耗时警告 {name}：{detail['after']}ms，目标 ≤ {detail['limit']}ms", file=sys.stderr)
 
 
+def wait_for_lower_load():
+    """给刚结束的计算任务留出恢复时间，避免持续忙碌时无限等待。"""
+    cores = os.cpu_count() or 1
+    for elapsed in range(0, 61, 5):
+        load = os.getloadavg()[0]
+        if load < cores * 0.75:
+            return
+        if elapsed == 60:
+            print(f"等待 60 秒后负载仍为 {load:.2f}，继续巡检，结果需结合负载判断", flush=True)
+            return
+        if not elapsed:
+            print(f"当前 1 分钟负载 {load:.2f}，{cores} 核，等待负载下降", flush=True)
+        time.sleep(5)
+
+
 def daily(folder, parent, base, targets, pages, fresh):
     assets, key = cache_keys(folder, base, targets, pages)
     pointer = parent / "daily-cache.json"
@@ -325,6 +340,7 @@ def daily(folder, parent, base, targets, pages, fresh):
         print("复用同一候选双端检查记录，未构建、未巡检", out)
         return out
     # 强制复测或缓存失效后，即使本轮中断，也不能再命中旧的通过记录。
+    wait_for_lower_load()
     pointer.unlink(missing_ok=True)
     out = Path(tempfile.mkdtemp(prefix="gate-", dir=parent))
     print("性能证据", out, flush=True)

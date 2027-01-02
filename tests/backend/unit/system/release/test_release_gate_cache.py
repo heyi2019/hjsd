@@ -820,6 +820,7 @@ def test_daily_performance_gate_reuses_only_verified_candidate(tmp_path, monkeyp
     """双端日常检查仅一轮，提交复用通过证据，后端变化只复用前端产物。"""
     import runpy
     gate = runpy.run_path(str(_repo.REPO_ROOT / 'scripts/ops/performance_gate.py'))
+    monkeypatch.setattr(gate['os'], 'getloadavg', lambda: (0, 0, 0))
     daily = gate['daily']
     env = daily.__globals__
     folder = tmp_path / 'after'
@@ -2457,6 +2458,8 @@ def affected(): return read()
 def test_warm_queue_yields_only_between_stages_to_newer_dev(tmp_path, monkeypatch):
     monkeypatch.syspath_prepend(str(_repo.REPO_ROOT / 'scripts/ops'))
     import release_warmup as warm
+    monkeypatch.setattr(warm, 'desktop_idle', lambda: True)
+    monkeypatch.setattr(warm.os, 'getloadavg', lambda: (0, 0, 0))
     current, later = 'a' * 40, 'b' * 40
     plan = {'mode': 'selected', 'paths': ['frontend/src/business/orders/Orders.tsx'],
             'backend_paths': ['tests/backend/unit/test_one.py'], 'frontend_paths': [], 'e2e_mode': 'none'}
@@ -3656,3 +3659,55 @@ def test_worker_reads_latest_deployed_baseline_and_checks_version_only_fork(tmp_
     module.warm_receipt(merge).parent.mkdir(parents=True, exist_ok=True)
     module.warm_receipt(merge).write_text('{}')
     assert source(module, deployed, release) == (merge, deployed)
+
+
+def test_adaptive_warmup_and_daily_load(tmp_path, monkeypatch):
+    """高负载预热转串行，巡检等待有上限，显式并发设置优先。"""
+    import fcntl
+    import runpy
+    import pytest
+    monkeypatch.syspath_prepend(str(_repo.REPO_ROOT / 'scripts/ops'))
+    import release_warmup as warm
+
+    gate = runpy.run_path(str(_repo.REPO_ROOT / 'scripts/ops/performance_gate.py'))
+    monkeypatch.setattr(warm, 'ROOT', tmp_path)
+    monkeypatch.setattr(warm.os, 'cpu_count', lambda: 8)
+    monkeypatch.setattr(warm.os, 'getloadavg', lambda: (6, 0, 0))
+    monkeypatch.delenv('HEIJIN_WARM_PARALLEL', raising=False)
+    with monkeypatch.context() as mock:
+        mock.setattr(warm.sys, 'platform', 'darwin')
+        mock.setattr(warm.subprocess, 'check_output', lambda *a, **kw: b'"HIDIdleTime" = 120000000000')
+        assert warm.desktop_idle()
+        mock.setattr(warm.subprocess, 'check_output', lambda *a, **kw: b'"HIDIdleTime" = 119999999999')
+        assert not warm.desktop_idle()
+        mock.setattr(warm.subprocess, 'check_output', lambda *a, **kw: b'')
+        assert not warm.desktop_idle()
+    monkeypatch.setattr(warm, 'desktop_idle', lambda: True)
+    assert not warm.warm_parallel()
+    monkeypatch.setenv('HEIJIN_WARM_PARALLEL', '1')
+    assert warm.warm_parallel()
+    monkeypatch.delenv('HEIJIN_WARM_PARALLEL')
+    sleeps = []
+    monkeypatch.setattr(gate['time'], 'sleep', sleeps.append)
+    gate['wait_for_lower_load']()
+    assert sum(sleeps) == 60
+    loads = iter([9, 3, 3])
+    monkeypatch.setattr(warm.os, 'getloadavg', lambda: (next(loads), 0, 0))
+    gate['wait_for_lower_load']()
+    assert sum(sleeps) == 65
+    assert warm.warm_parallel()
+
+    monkeypatch.setattr(warm.os, 'getloadavg', lambda: (1, 0, 0))
+    monkeypatch.setattr(warm, 'desktop_idle', lambda: False)
+    assert not warm.warm_parallel()
+
+    def probe(commit):
+        with (tmp_path / 'outputs/performance/.daily.lock').open('a') as lock:
+            with pytest.raises(BlockingIOError):
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
+
+    monkeypatch.setattr(warm, 'run_worker', probe)
+    warm.worker('sample')
+    with (tmp_path / 'outputs/performance/.daily.lock').open('a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)

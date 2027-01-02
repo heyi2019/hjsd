@@ -156,7 +156,7 @@ def queue_lock(state):
 class WarmProgress:
     def __init__(self, state, commit, plan):
         self.state, self.commit = state, commit
-        self.parallel = os.environ.get('HEIJIN_WARM_PARALLEL', '1') == '1' and not plan.get('resume')
+        self.parallel = not plan.get('resume') and warm_parallel()
         self.history = state / 'durations.json'
         self.scope = CACHE.digest([self.parallel, plan['mode'], plan.get('backend_special', False),
                                    plan.get('tooling_only', False), plan.get('e2e_mode'),
@@ -488,7 +488,44 @@ def checkout(source, root, commit):
             print('/' + item, file=excludes)
 
 
+def desktop_idle():
+    """只读取最近一次输入距今的时间，不记录输入内容。"""
+    if sys.platform != 'darwin':
+        return False
+    try:
+        data = subprocess.check_output(
+            ['/usr/sbin/ioreg', '-c', 'IOHIDSystem', '-r', '-d', '1'],
+            timeout=2, stderr=subprocess.DEVNULL,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    match = re.search(rb'"HIDIdleTime"\s*=\s*(\d+)', data)
+    return bool(match and int(match[1]) >= 120_000_000_000)
+
+
+def warm_parallel():
+    """在启动测试阶段前决定并发，不调整运行中的子进程。"""
+    if 'HEIJIN_WARM_PARALLEL' in os.environ:
+        return os.environ['HEIJIN_WARM_PARALLEL'] == '1'
+    cores = os.cpu_count() or 1
+    load = os.getloadavg()[0]
+    idle = desktop_idle()
+    parallel = idle and load < cores * 0.75
+    mode = '并行' if parallel else '串行'
+    print(f'1 分钟负载 {load:.2f}，{cores} 核，空闲满两分钟={idle}，测试阶段{mode}', flush=True)
+    return parallel
+
+
 def worker(commit):
+    # 共用日常巡检锁。预热之间仍可交接，等待时不占用候选提交锁。
+    parent = ROOT / 'outputs/performance'
+    parent.mkdir(parents=True, exist_ok=True)
+    with (parent / '.daily.lock').open('a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_SH)
+        run_worker(commit)
+
+
+def run_worker(commit):
     with (STATE / 'worker.lock').open('a') as stream, release.candidate_lock(commit):
         fcntl.flock(stream, fcntl.LOCK_SH)
         if release.git('rev-parse', 'HEAD') != commit or release.git('branch', '--show-current') != 'dev':

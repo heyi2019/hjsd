@@ -59,7 +59,8 @@ def _payroll_sources(db, flows, show_payroll):
     if show_payroll:
         query = (query.outerjoin(PayrollStatement, PayrollStatement.id == links.c.statement_id)
                  .outerjoin(User, User.id == PayrollStatement.user_id)
-                 .add_columns(PayrollStatement.month, PayrollStatement.user_id, User.display_name, User.username))
+                 .add_columns(PayrollStatement.month, PayrollStatement.user_id, User.display_name, User.username,
+                              PayrollStatement.snapshot["user_name"].as_string().label("snapshot_name")))
     return {row.id: row for row in db.execute(query)}
 
 
@@ -83,7 +84,7 @@ def _cashflow_outputs(db: Session, flows: list[dict[str, Any]], user: CurrentUse
             "note": None if is_salary and user is not None and not show_payroll else flow.get("note"),
             "payroll_month": pay.month.strftime("%Y-%m") if pay and pay.month else None,
             "payroll_user_id": pay.user_id if pay else None,
-            "payroll_user_name": (pay.display_name or pay.username) if pay else None,
+            "payroll_user_name": (pay.snapshot_name or pay.display_name or pay.username) if pay else None,
             "operator": labels.label(flow.get("operator_user_ids"), flow.get("operator")),
             "is_reversed": flow.get("is_reversed", flow["flow_no"] in reversed_numbers),
         }))

@@ -81,11 +81,12 @@ def test_payroll_summary_totals_active_payments_without_loading_vouchers(seeded_
     assert (row["paid"], row["remaining"], row["status"]) == ("50.03", "49.97", "PARTIAL")
     assert row["revision"] == detail["revision"] and summary["summary"] == full["summary"]
     reads = [sql for sql, _ in queries if "payroll_payments" in sql]
-    assert len(reads) == 1 and "JOIN cashflow" not in reads[0]
+    assert len(reads) == 1 and "GROUP BY payroll_payments.statement_id" in reads[0]
     viewer = CurrentUser(id=1, username="employee", permissions=frozenset({PERM_PAYROLL_READ}))
     with count_selects(seeded_db) as personal_queries:
         personal, = payroll_overview(seeded_db, period, viewer=viewer)["items"]
-    assert not any("JOIN cashflow" in sql or "order_events" in sql for sql, _ in personal_queries)
+    assert not any("order_events" in sql for sql, _ in personal_queries)
+    assert sum(n for (sql, _), n in personal_queries.items() if "FROM payroll_payments" in sql) == 1
     assert personal["payments"] == [] and personal["paid"] == "50.03"
     assert personal["revision"] == row["revision"]
 

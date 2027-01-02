@@ -67,11 +67,12 @@ def payroll_reversal_filter():
                                           payroll_flow_filter(original)).exists())
 
 
-def reversal_exists():
+def reversal_exists(flow=Cashflow):
     reversal = aliased(Cashflow)
     return select(reversal.id).where(
         reversal.source_type == CashflowSourceType.REVERSAL.value,
-        reversal.source_id == Cashflow.flow_no,
+        reversal.source_id == flow.flow_no,
+        reversal.team_id.is_not_distinct_from(flow.team_id),
     ).exists()
 
 

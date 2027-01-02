@@ -790,7 +790,7 @@ def test_first_payroll_report_filters_on_frozen_dates(seeded_db, seeded_client, 
 def test_payroll_refund_without_source_matches_vouchers(seeded_db, seeded_client, headers):
     """发放关联的无标记扣款退回按负扣款汇总，冲销抵消原笔，不影响损益。"""
     from app.domain.payroll import PayrollPayment, PayrollStatement
-    from app.finance.payroll.payments import statement_payments
+    from app.finance.payroll.payments import payment_totals, statement_payments
 
     statement = PayrollStatement(month=date(2026, 11, 16), user_id=1, locked_at=datetime(2026, 12, 16),
                                  snapshot={"user_name": "历史员工"}, created_by="pytest", updated_by="pytest")
@@ -814,4 +814,10 @@ def test_payroll_refund_without_source_matches_vouchers(seeded_db, seeded_client
     report = seeded_client.get(path, headers=headers).json()
     assert len(report["items"]) == 2
     assert report["total"] == {"gross": "30.00", "deduction": "-30.00", "net": "60.00"}
+    assert payment_totals(seeded_db, statement.id) == (Decimal("60"), Decimal("-30"))
+    for summary_only in (True, False):
+        paid, _ = statement_payments(seeded_db, [statement.id], None, summary_only=summary_only)
+        assert paid[statement.id] == Decimal("60")
+    ledger = seeded_client.get("/api/cashflows", headers=headers).json()["items"]
+    assert {row["payroll_user_name"] for row in ledger if row["entry_source"] == "PAYROLL"} == {"历史员工"}
     assert monthly_pnl_report(seeded_db)["total"]["net_profit"] == 0

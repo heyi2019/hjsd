@@ -181,6 +181,7 @@
   cursor: pointer;
 }
 .workbench-tasks .task-contracts { width: 100%; border-top: 1px solid var(--panel-line); color: inherit; padding: 12px 0; }
+.workbench-page .task-overview-title { margin: 0; font: var(--font-nav-secondary); color: var(--color-text-secondary); }
 .workbench-page .task-messages { width: 100%; justify-content: space-between; min-height: 44px; }
 .workbench-page * + .task-messages { border-top: 1px solid var(--panel-line); }
 .task-contracts strong { margin-left: auto; }

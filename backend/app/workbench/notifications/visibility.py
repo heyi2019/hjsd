@@ -22,8 +22,6 @@ from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.deposit_rebate import Deposit
 from app.domain.trade_models.installment import Installment, InstallmentSchedule
 from app.domain.trade_models.order import Order
-from app.shared.orders.installment_amounts import period_unpaid
-from app.shared.orders.installment_overdue import FOLLOWUP_STATUSES
 from app.shared.orders.profit_allocation import allocation_date_expression
 from app.shared.scope import order_scope_filter
 from app.shared.reminder_config import read_reminder_config
@@ -120,12 +118,10 @@ def _visible_contract(session, user, order_scope, kinds, *, pending_only=False):
             ids = visible(session, user).with_only_columns(cast(AuditLog.id, String))
             conditions.append(and_(Notification.notification_type == kind,
                                    Notification.entity_type == "installment_followup", Notification.entity_id.in_(ids)))
-    if not kinds.isdisjoint(PERIODS):
+    if not pending_only and not kinds.isdisjoint(PERIODS):
         schedules = select(cast(InstallmentSchedule.id, String)).join(
             Installment, Installment.id == InstallmentSchedule.installment_id,
         ).join(Order, Order.id == Installment.order_id)
-        if pending_only:
-            schedules = schedules.where(Installment.status.in_(FOLLOWUP_STATUSES), period_unpaid(InstallmentSchedule))
         if order_scope is not None:
             schedules = schedules.where(order_scope)
         conditions.append(and_(Notification.notification_type.in_(PERIODS),

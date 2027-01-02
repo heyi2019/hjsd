@@ -181,9 +181,9 @@ export async function sweep(browser, options, mobile, round, rows, samples) {
     await measure(center, center, "进入", navigate, () => page.evaluate(hash =>
       location.hash.startsWith(hash) && Boolean(document.querySelector(".page-slot.page-enter")), route));
     if (id === "workbench") {
-      const todo = button("消息待办");
+      const todo = button("我的待办");
       if (await todo.isVisible()) {
-        const list = page.locator('section[aria-label="消息待办"] .notifications__scroll[aria-busy="false"]');
+        const list = page.locator('section[aria-label="我的待办"] .notifications__scroll[aria-busy="false"]');
         for (const phase of ["首访", "回访"]) {
           await measure(center, "待办", phase, () => open(todo), () => list.isVisible());
           await open(todo);

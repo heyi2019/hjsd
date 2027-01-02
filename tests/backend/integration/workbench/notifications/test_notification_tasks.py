@@ -100,7 +100,8 @@ def test_sync_auto_reads_only_visible_settled_periods_once(seeded_db, seeded_cli
     assert inbox("contract")[str(first.id)]["completed_label"] == "已结清"
     assert str(first.id) not in inbox("todo")
     assert inbox("latest")[str(first.id)]["completed_label"] == "已结清"
-    assert inbox("todo")[str(partial.id)]["contract_no"]
+    assert str(partial.id) not in inbox("todo")
+    assert inbox("contract")[str(partial.id)]["contract_no"]
     partial.received_amount = partial.due_amount
     seeded_db.flush()
     assert inbox("contract")[str(partial.id)]["completed_label"] == "已收款"
@@ -123,16 +124,16 @@ def test_todo_skips_absent_business_types(seeded_db, monkeypatch):
     _make_unread(seeded_db, recipient_user_id=1)
     mixed = pending_tasks(seeded_db, user, base, [], {"DEPOSIT_OUTSTANDING", "INSTALLMENT_OVERDUE"})
     sql = str(mixed.compile(seeded_db.get_bind())).lower()
-    assert sql.count("from deposits") == sql.count("from installment_schedules") == 1
+    assert sql.count("from deposits") == 1 and "installment_schedules" not in sql
     inventory = pending_tasks(seeded_db, user, base, [], {"INVENTORY_AGING"})
-    assert str(inventory.compile(seeded_db.get_bind())).lower().count("from stocks") == 1
+    assert str(inventory.compile(seeded_db.get_bind())).lower().count("from stocks") == 0
     assert not seeded_db.scalars(pending_tasks(seeded_db, user, base, [], set())).all()
     from app.workbench.notifications import query
 
     def unexpected_page(*args, **kwargs):
         raise AssertionError("无业务提醒不应查询待办分页")
 
-    for kind in ("PROFIT_ALLOCATED", "PROFIT_REMOVED", "PROOF_CLOSED"):
+    for kind in ("PROFIT_ALLOCATED", "PROFIT_REMOVED", "PROOF_CLOSED", "INVENTORY_AGING", "INSTALLMENT_DUE", "INSTALLMENT_OVERDUE"):
         _make_unread(seeded_db, recipient_user_id=1, notification_type=kind)
     monkeypatch.setattr(query, "page_rows", unexpected_page)
     assert query.inbox_page(seeded_db, recipient_user_id=1, category="todo", cursor=None, limit=10, user=user) == ([], None)

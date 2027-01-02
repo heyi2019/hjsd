@@ -73,7 +73,7 @@ export async function auditSections(page: Page, info: TestInfo, width: 390 | 144
       await visit(route);
       if (route === "workbench") {
         // 待办从消息页签移至待处理事项，双端都需展开验收，再收起以免影响页签遍历。
-        const messages = main.getByRole("button", {name:"消息待办"});
+        const messages = main.getByRole("button", {name:"我的待办"});
         await messages.click();
         await expect(messages).toHaveAttribute("aria-expanded","true");
         await visit("workbench/待办");

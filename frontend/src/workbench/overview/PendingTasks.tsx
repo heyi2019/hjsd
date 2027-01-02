@@ -42,15 +42,16 @@ export function PendingTasks({ todo, mobile, inventory, contracts, onInventory, 
       <header>
         <h3><CheckSquareFilled aria-hidden />待处理事项</h3>
         {todo && <H5DisclosureButton expanded={!!open} onClick={toggle}>
-          消息待办
+          我的待办
         </H5DisclosureButton>}
       </header>
-      {!!rows.length && <div className="ui-stack">{rows}</div>}
+      {!!rows.length && <div className="ui-stack"><h4 className="task-overview-title">异常概览</h4>{rows}</div>}
       {messages}
     </div>;
   }
   return (
     <ListCard className="workbench-tasks" headingLevel={3} title="待处理事项" extra={todo || inventory || contracts ? undefined : "暂无待处理事项"}>
+      {(inventory != null || contracts != null) && <h4 className="task-overview-title">异常概览</h4>}
       {inventory != null && <div className="task-inventory">
         <img className="task-art" src={overdueInventory} alt="" />
         <div><strong data-alert={inventory > 0}>{inventory}</strong>超期库存
@@ -61,7 +62,7 @@ export function PendingTasks({ todo, mobile, inventory, contracts, onInventory, 
         查看逾期合约 <strong data-alert={contracts > 0}>{contracts}</strong><ArrowRightOutlined />
       </button>}
       {todo && <button type="button" className="task-messages" aria-expanded={!!open} onClick={toggle}>
-        消息待办 <ArrowRightOutlined aria-hidden rotate={open ? 90 : 0} />
+        我的待办 <ArrowRightOutlined aria-hidden rotate={open ? 90 : 0} />
       </button>}
       {messages}
     </ListCard>

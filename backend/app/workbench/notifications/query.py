@@ -93,7 +93,8 @@ def _latest_phases(session: Session, base, config: dict[str, Any], user=None, *,
         # 只为本次可展示的待办类型构造权限和业务查询，办理历史仍在消息分类内。
         categories = {
             group: types for group, types in categories.items()
-            if group != "profit_removed" and not present.isdisjoint(types) and config[f"{group}_latest_visible"]
+            if group in {"profit_pending", "followup", "missed", "deposit", "proof"}
+            and not present.isdisjoint(types) and config[f"{group}_latest_visible"]
         }
         present = {kind for types in categories.values() for kind in types}
     ordinary_pins = []

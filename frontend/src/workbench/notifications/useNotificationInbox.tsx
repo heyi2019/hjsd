@@ -33,10 +33,13 @@ export function useNotificationInbox(props: NotificationInboxProps, { expanded, 
   const inboxState = useNotifications({ ...props, todoOnly: isTodo, preview: !expanded });
   const {
     canCheckProof, refreshing, selected, notifications, notificationDetails, pendingDetails,
-    notificationError, reminderSyncError, notificationLoading, categories, category, setCategory,
+    notificationError, reminderSyncError, notificationLoading, categories: inboxTabs, category, setCategory,
     retryItem, setReload, retryReminders, failedDetails, detailsRetrying, retryDetails,
     hasMore, scrollRef, loadMore, refreshSyncedReminders, openNotification, ordered,
   } = inboxState;
+  const categories = isTodo ? inboxTabs.filter(tab => tab.key !== "inventory").map(tab => ({
+    ...tab, label: tab.key === "latest" ? "全部" : tab.key === "sale" ? "分润" : tab.label.replace(/消息$/, ""),
+  })) : inboxTabs;
   const activeTab = isTodo ? categories.find(tab => tab.key === todoTab)?.key ?? "latest" : category;
   const visibleRows = isTodo ? ordered.filter(item => matchesTodoTab(item, activeTab)) : ordered;
   const { gameLabel } = useGameReferences(

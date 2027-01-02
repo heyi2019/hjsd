@@ -92,23 +92,26 @@ it("订单详情失败可重试并可打开客户和合作方", async () => {
   });
 
 it("待办移入待处理事项，独立查询并保留已读待办，完成后返回待办显示空态", async () => {
-  const item = { id: 302, title: "提醒", message: "待核查库存", notification_type: "INVENTORY_AGING",
-    entity_type: "account", entity_id: "1", read_at: null };
+  const item = { id: 302, title: "提醒", message: "待退押金", notification_type: "DEPOSIT_OUTSTANDING",
+    entity_type: "deposit", entity_id: "1", read_at: null };
   let finished = false;
   vi.mocked(notificationsApi.list).mockImplementation(async ({ category }) => ({
-    items: category === "todo" ? (finished ? [] : [item]) : [{ ...item, message: "最近的通知" }], next_cursor: null,
+    items: category === "todo" ? (finished ? [] : [item, { ...item, id: 303, notification_type: "INVENTORY_AGING", message: "库存提醒" }]) : [{ ...item, message: "最近的通知" }], next_cursor: null,
   }));
   vi.mocked(notificationsApi.markReadBatch).mockResolvedValueOnce({ read_ids: [302], read_at: null, next_read_id: null });
   renderLight(<><Notifications /><PendingTasks todo={open => <TodoNotifications active={open} />} onInventory={vi.fn()} onContracts={vi.fn()} /></>, { user: "admin" });
   await screen.findByText("最近的通知");
   expect(screen.queryByRole("tab", { name: "待办" })).toBeNull();
-  const toggle = screen.getByRole("button", { name: /消息待办/ });
-  expect(screen.queryByText("待核查库存")).toBeNull();
+  const toggle = screen.getByRole("button", { name: /我的待办/ });
+  expect(screen.queryByText("待退押金")).toBeNull();
   fireEvent.click(toggle);
-  fireEvent.click(await screen.findByText("待核查库存"));
+  const notice = await screen.findByText("待退押金");
+  expect(screen.queryByText("库存提醒")).toBeNull();
+  expect(within(screen.getByRole("region", { name: "我的待办" })).getByRole("tab", { name: "分润" })).toBeVisible();
+  fireEvent.click(notice);
   expect(notificationsApi.markReadBatch).toHaveBeenCalledWith([302], "todo");
   fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Close" }));
-  expect(await screen.findByRole("button", { name: /待核查库存.*已读/ })).toBeVisible();
+  expect(await screen.findByRole("button", { name: /待退押金.*已读/ })).toBeVisible();
   finished = true;
   fireEvent.click(toggle);
   fireEvent.click(toggle);

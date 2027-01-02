@@ -252,7 +252,7 @@ test("PC 和 H5 消息待办凭证信息紧凑排列", { tag: "@mock-ui" }, asyn
   };
   await page.route("**/api/reconciliations/proof-checks?*", r => r.fulfill({ json: { items: [row], total: 1 } }));
   let desktopArtwork: string | null = null;
-  for (const width of [1366, 390]) {
+  for (const width of [1366, 640, 390]) {
     await page.setViewportSize({ width, height: 844 });
     await openAs(page, "workbench", ["notification.read", "finance.center", "finance.read", "reconciliation.read", "cashflow.read", "installment.read", "inventory.read"], "SELF", "OPERATOR");
     if (width === 1366) desktopArtwork = await page.locator(".workbench-tasks .task-art").getAttribute("src");
@@ -273,7 +273,7 @@ test("PC 和 H5 消息待办凭证信息紧凑排列", { tag: "@mock-ui" }, asyn
       expect(shells[0]).toEqual(shells[1]);
       const header = page.locator(".h5-pending-tasks > header");
       await expect(header.getByRole("heading", { name: "待处理事项" })).toBeVisible();
-      await expect(header.getByRole("button", { name: "消息待办" })).toHaveAttribute("aria-expanded", "false");
+      await expect(header.getByRole("button", { name: "我的待办" })).toHaveAttribute("aria-expanded", "false");
       await page.getByText("查看业务总览", { exact: true }).click();
       const overviewContract = page.getByTestId("workbench-overdue-installments");
       const reminderContract = page.locator(".h5-pending-tasks .ui-stat").filter({ hasText: "逾期合约" });
@@ -295,8 +295,8 @@ test("PC 和 H5 消息待办凭证信息紧凑排列", { tag: "@mock-ui" }, asyn
       await artwork.evaluate((image: HTMLImageElement) => image.decode());
       expect(await reminderInventory.evaluate(contractStyle)).toEqual(await overviewInventory.evaluate(contractStyle));
     }
-    await page.getByRole("button", { name: /消息待办/ }).click();
-    const row = page.getByRole("region", { name: "消息待办" }).locator(".notification__proof");
+    await page.getByRole("button", { name: /我的待办/ }).click();
+    const row = page.getByRole("region", { name: "我的待办" }).locator(".notification__proof");
     await expect(row).toContainText("差额 +300.00");
     const layout = await row.evaluate(el => {
       const title = el.querySelector(".notification__title")!.getBoundingClientRect();
@@ -310,16 +310,28 @@ test("PC 和 H5 消息待办凭证信息紧凑排列", { tag: "@mock-ui" }, asyn
     expect(layout.gap).toBeGreaterThanOrEqual(0);
     expect(layout.gap).toBeLessThan(24);
     expect(layout.height).toBeLessThan(200);
-    const todo = page.getByRole("region", { name: "消息待办" });
-    if (width === 390) await page.getByRole("button", { name: "查看全部消息" }).click();
+    const todo = page.getByRole("region", { name: "我的待办" });
+    if (width <= 640) await page.getByRole("button", { name: "查看全部消息" }).click();
     const inbox = page.getByRole("region", { name: "我的消息" });
-    expect(await todo.getByRole("tab").allTextContents()).toEqual(await inbox.getByRole("tab").allTextContents());
+    const overview = page.getByRole("heading", { name: "异常概览" });
+    await expect(overview).toBeVisible();
+    const bounds = await overview.evaluate(el => {
+      const rect = el.getBoundingClientRect();
+      const next = el.nextElementSibling!.getBoundingClientRect();
+      return { inside: rect.left >= 0 && rect.right <= innerWidth, gap: next.top - rect.bottom,
+        font: parseFloat(getComputedStyle(el).fontSize) };
+    });
+    expect(bounds.inside).toBe(true);
+    expect(bounds.gap).toBeGreaterThanOrEqual(0);
+    expect(bounds.font).toBeCloseTo(13, 1);
+    await expect(inbox.getByRole("tab", { name: /^库存/ })).toHaveCount(1);
+    await expect(todo.getByRole("tab")).toHaveText(["全部", "合约", "资金"]);
     await todo.getByRole("tab", { name: /^合约/ }).click();
     await expect(row).toHaveCount(0);
     await todo.getByRole("tab", { name: /^资金/ }).click();
     await expect(row).toContainText("差额 +300.00");
     if (width === 390) {
-      await page.getByRole("button", { name: "消息待办" }).click();
+      await page.getByRole("button", { name: "我的待办" }).click();
       await expect(row).toBeHidden();
     }
   }

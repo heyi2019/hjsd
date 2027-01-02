@@ -161,7 +161,7 @@ describe("工资发放", () => {
       expect(await screen.findByText("分润待处理")).toBeVisible();
       expect(screen.queryByRole("button", { name: "登记发放" })).toBeNull();
       await userEvent.click(screen.getByRole("button", { name: "展开详情" }));
-      expect(screen.getByRole("button", { name: "登记发放" })).toBeDisabled();
+      expect(screen.queryByRole("button", { name: "登记发放" })).toBeNull();
       expect(screen.getByRole("link", { name: "前往处理" })).toHaveAttribute("href", "#/business/ledger?allocation_order_id=7");
       expect(screen.getByRole("heading", { name: "奖金和扣款" })).toBeVisible();
       expect(screen.getByText(/月奖/)).toBeVisible();

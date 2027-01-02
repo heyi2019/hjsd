@@ -90,7 +90,6 @@ export function usePayrollActions({ period, pools, fundsReady, reloadFunds }: Pa
 
   return {
     action, target, form, projectEdit, write, open, close, submit, editProject,
-    settle: (row: PayrollRow) => execute(() => payrollApi.settle(month, row.user_id, row.revision)),
     removeItem: (id: number) => execute(() => payrollApi.removeItem(id)),
     toggleProject: (project: PayrollProject) => execute(() => payrollApi.updateProject(project.id, project.name, !project.active)),
   };

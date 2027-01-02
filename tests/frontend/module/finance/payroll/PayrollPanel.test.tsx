@@ -28,31 +28,6 @@ describe("工资发放", () => {
     vi.mocked(payrollApi.period).mockResolvedValue({ start: "2026-10-16", end: "2026-11-15" });
   });
 
-  it("直达工资页先按服务端上期取数，面板只接手一次，刷新重新查询", async () => {
-    const { preparePayrollEntry } = await import("@/finance/payroll/payrollEntry");
-    const original = window.location.href;
-    const state = window.history.state;
-    window.history.replaceState(null, "", "#/funds?tab=payroll");
-    vi.mocked(payrollApi.projects).mockResolvedValue([]);
-    vi.mocked(payrollApi.month).mockResolvedValue({ month: "2026-10-16", period_start: "2026-10-16",
-      period_end: "2026-11-15", summary: payrollSummary(), items: [], unidentified_pending_orders: [] });
-    const clear = preparePayrollEntry();
-    try {
-      await waitFor(() => expect(payrollApi.month).toHaveBeenCalledTimes(1));
-      const { usePayrollPeriod } = await import("@/finance/payroll/usePayrollPeriod");
-      const { result } = renderHook(() => usePayrollPeriod());
-      await waitFor(() => expect(result.current.salary?.month).toBe("2026-10-16"));
-      expect(payrollApi.period).toHaveBeenCalledTimes(1);
-      expect(payrollApi.month).toHaveBeenCalledTimes(1);
-      expect(payrollApi.projects).toHaveBeenCalledTimes(1);
-      await act(async () => { await result.current.reload(); });
-      expect(payrollApi.month).toHaveBeenCalledTimes(2);
-    } finally {
-      clear?.();
-      window.history.replaceState(state, "", original);
-    }
-  });
-
   it("首次进入工资页接手上期摘要和项目，刷新不复用合并结果", async () => {
     const { preparePayrollEntry } = await import("@/finance/payroll/payrollEntry");
     const { usePayrollPeriod } = await import("@/finance/payroll/usePayrollPeriod");
@@ -68,6 +43,7 @@ describe("工资发放", () => {
     try {
       const { result } = renderHook(() => usePayrollPeriod());
       await waitFor(() => expect(result.current.salary).toEqual(salary));
+      expect(payrollApi.period).toHaveBeenCalledTimes(1);
       expect(payrollApi.period).toHaveBeenCalledWith(undefined, true, expect.any(AbortSignal), true);
       expect(payrollApi.month).not.toHaveBeenCalled();
       expect(payrollApi.projects).not.toHaveBeenCalled();
@@ -143,7 +119,7 @@ describe("工资发放", () => {
     expect(screen.queryByText("工资数据不可用，请点击重试")).toBeNull();
     expect(screen.getByRole("button", { name: "新增工资项目" })).toBeDisabled();
     await userEvent.click(screen.getByRole("button", { name: "重新加载" }));
-    expect(await screen.findByText(/所选月份已到发薪日.*登记发放或确认结算/)).toBeVisible();
+    expect(await screen.findByText(/所选月份已到发薪日.*核算后登记发放/)).toBeVisible();
     for (const value of ["237.51", "30.00", "207.51"]) expect(screen.getByText(value)).toBeVisible();
   });
 

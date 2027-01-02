@@ -4,7 +4,7 @@ import { normalizeError, type NormalizedError } from "@/shared/api/client";
 import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
 import { validDay } from "../shared/validDay";
 import { validatePayrollResources } from "./payrollResources";
-import { readPayrollResources, readPreviousPayrollPeriod } from "./payrollEntry";
+import { readPreviousPayrollPeriod } from "./payrollEntry";
 
 export function usePayrollPeriod(active = true) {
   const [period, setPeriod] = useState<PayrollPeriod>();
@@ -21,7 +21,7 @@ export function usePayrollPeriod(active = true) {
   const request = useRecoverableQuery(active);
   const periodRequest = useRecoverableQuery(active);
 
-  const reload = useCallback(async () => {
+  const reload = useCallback(async (initial?: [PayrollMonth, PayrollProject[]]) => {
     const selected = confirmedPeriod.current;
     if (!selected) return;
     const { start: month, end: periodEnd } = selected;
@@ -31,7 +31,9 @@ export function usePayrollPeriod(active = true) {
     setError(null);
     setPeriodLookupFailed(false);
     try {
-      const [salary, projectList] = await readPayrollResources(month, signal);
+      const [salary, projectList] = initial ?? await Promise.all([
+        payrollApi.month(month, true, signal), payrollApi.projects(signal),
+      ]);
       if (!request.isCurrent(token)) return;
       validatePayrollResources(salary, projectList);
       if (salary.month !== month || salary.period_start !== month || salary.period_end !== periodEnd) {
@@ -77,11 +79,14 @@ export function usePayrollPeriod(active = true) {
       if (changed) {
         setRemainingOnly(false);
         setResources(null);
-        confirmedPeriod.current = selected;
-        setPeriod(selected);
+        const bounds = { start: selected.start, end: selected.end };
+        confirmedPeriod.current = bounds;
+        setPeriod(bounds);
       }
       // 切期和失败补读共用一个入口，期初相同也要核对系统配置的期末。
-      if (changed || salaryNeedsReload.current) void reload();
+      if (changed || salaryNeedsReload.current) {
+        void reload(selected.salary && selected.projects ? [selected.salary, selected.projects] : undefined);
+      }
     } catch (err) {
       if (periodRequest.isCurrent(token)) {
         periodRequest.onFailure(token, err, () => void selectPeriod(on, previous));

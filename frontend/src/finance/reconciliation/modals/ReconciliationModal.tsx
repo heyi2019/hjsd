@@ -4,7 +4,7 @@ import { ReconciliationSummary } from "./ReconciliationSummary";
 import { HelpHint } from "@/shared/ui/HelpHint";
 import { Alert, Checkbox, Form, Input } from "antd";
 import { useEffect, useRef, useState } from "react";
-import { DateField, MoneyInput, MoneyText, StatusTag, Select, dateValueFromEvent, dateValueProps } from "../../../shared/ui";
+import { MoneyInput, MoneyText, StatusTag, Select } from "../../../shared/ui";
 import { useSession } from "../../../shared/state/session";
 import { CfgItem } from "../../../shared/forms/configurable-field/items";
 import { money, today } from "../../../shared/lib/format";
@@ -82,7 +82,7 @@ export function ReconciliationModal({ ctrl }: { ctrl: Pick<FinancePageController
         </details>} />}
     >
       <CfgItem name="pool_id" fixedLabel="资金账户" rules={[{ required: true }]}><Select aria-label="资金账户" options={poolOptions(pools)} /></CfgItem>
-      <CfgItem hidden name="reconciled_on" label="对账日期" rules={[{ required: true }]} getValueFromEvent={dateValueFromEvent} getValueProps={dateValueProps}><DateField /></CfgItem>
+      <CfgItem hidden name="reconciled_on" label="对账日期" rules={[{ required: true }]}><input type="hidden" /></CfgItem>
       {!mobile && <Form.Item label="对账日期"><time dateTime={date}>{date}</time></Form.Item>}
       <Form.Item label="系统余额"><span className="reconciliation-modal__balance" aria-live="polite">{balance !== undefined ? money(balance) : loadingMessage}</span></Form.Item>
       <CfgItem name="statement_balance" label="账面余额" rules={requiredMoneyRules("账面余额")}><MoneyInput placeholder="填写实际余额" /></CfgItem>
@@ -106,7 +106,7 @@ export function ReconciliationModal({ ctrl }: { ctrl: Pick<FinancePageController
         </div>}
       </div>
       {error ? <Alert className="reconciliation-modal__message" type="error" showIcon message={error} action={<LocalActionButton size="small" onRetry={retry}>重试</LocalActionButton>} /> : null}
-      <Form.Item name="account_label" hidden><Input type="hidden" /></Form.Item>
+      <Form.Item name="account_label" hidden><input type="hidden" /></Form.Item>
       <CfgItem name="reason" label="差异原因" className="reconciliation-modal__reason ui-align-label-to-control" extra="有差异时必填"
         alwaysActive={showReason}><Input.TextArea rows={1} /></CfgItem>
       <CfgItem name="note" label="说明"><Input /></CfgItem>

@@ -10,7 +10,7 @@ import { DailyFundsTrend } from "./DailyFundsTrend";
 import { H5FundsCapital, H5FundsPeriod } from "@h5/finance/overview/H5FundsOverview";
 import { H5FundsAccounts } from "@h5/finance/overview/H5FundsAccounts";
 import { OccupiedOrdersModal, type OccupationKind } from "./OccupiedOrdersModal";
-import { memo, startTransition, useEffect, useContext, useDeferredValue, useId, useLayoutEffect, useState } from "react";
+import { memo, startTransition, useEffect, useContext, useDeferredValue, useId, useLayoutEffect, useRef, useCallback, useState } from "react";
 import { useOverviewPools } from "./useOverviewPools";
 import { Skeleton } from "antd";
 import { SwapOutlined } from "@ant-design/icons";
@@ -95,7 +95,32 @@ function OverviewSkeleton({ mobile = false }: { mobile?: boolean }) {
   return mobile ? panels : <div className="desktop-visuals">{panels}</div>;
 }
 
-export function OverviewTab({ active = true, ctrl, onAccount, onDeposit, prepareAccount, ...periodActions }: OverviewActions & { active?: boolean; ctrl: { refreshingOverview?: FinanceOverview | null } & Pick<FinancePageController["funds"], "pools" | "balances" | "overview" | "totalAvailable" | "totalDeposit" | "openTransfer" | "fundsLoading" | "fundsReady" | "fundsError" | "reloadFunds"> }) {
+type OverviewFunds = { refreshingOverview?: FinanceOverview | null } & Pick<FinancePageController["funds"], "pools" | "balances" | "overview" | "totalAvailable" | "totalDeposit" | "openTransfer" | "fundsLoading" | "fundsReady" | "fundsError" | "reloadFunds">;
+
+// 弹窗和员工加载只改变父级操作函数。保持已提交的最新回调，权限移除时立即撤掉入口。
+function useOverviewAction<Args extends unknown[]>(action?: (...args: Args) => void) {
+  const latest = useRef(action);
+  useLayoutEffect(() => { latest.current = action; }, [action]);
+  const invoke = useCallback((...args: Args) => latest.current?.(...args), []);
+  return action && invoke;
+}
+
+export function OverviewTab({ ctrl, active, ...actions }: OverviewActions & { active?: boolean; ctrl: OverviewFunds }) {
+  return <OverviewContent {...ctrl} active={active}
+    openTransfer={useOverviewAction(ctrl.openTransfer)!}
+    prepareAccount={useOverviewAction(actions.prepareAccount)}
+    onAccount={useOverviewAction(actions.onAccount)}
+    onDeposit={useOverviewAction(actions.onDeposit)}
+    onDay={useOverviewAction(actions.onDay)}
+    onInflow={useOverviewAction(actions.onInflow)}
+    onOutflow={useOverviewAction(actions.onOutflow)}
+    onPending={useOverviewAction(actions.onPending)} />;
+}
+
+const OverviewContent = memo(function OverviewContent({
+  active = true, onAccount, onDeposit, prepareAccount, onDay, onInflow, onOutflow, onPending, ...ctrl
+}: OverviewActions & OverviewFunds & { active?: boolean }) {
+  const periodActions = { onDay, onInflow, onOutflow, onPending };
   // 重新加载账户会短暂卸载资金构成，订单详情和返回路径在此期间仍需保留。
   const [kind, setKind] = useState<OccupationKind>();
   useLayoutEffect(() => { if (!active) setKind(undefined); }, [active]);
@@ -243,4 +268,4 @@ export function OverviewTab({ active = true, ctrl, onAccount, onDeposit, prepare
     </section>}
     {occupation}
   </div>;
-}
+});

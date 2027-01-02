@@ -1,3 +1,4 @@
+import * as overviewPools from "@/finance/overview/useOverviewPools";
 import { today } from "@/shared/lib/format";
 import { setupFinancePage, customReceipt, depositRows, deepDeposits as deposits, modalContent, pickSelect, ui } from "@fixtures/finance/financePageSetup";
 import { screen, waitFor, within } from "@testing-library/react";
@@ -38,6 +39,7 @@ describe("FinancePage：资金写路径深覆盖", () => {
     document.body.append(host);
     vi.stubGlobal("CSS", Object.assign(Object.create(window.CSS), { supports: () => true }));
     const peek = vi.spyOn(orderFormFieldsApi, "peekList").mockReturnValue([]);
+    const renders = vi.spyOn(overviewPools, "useOverviewPools");
     const measured = new Set<Element>();
     const readWidth = Object.getOwnPropertyDescriptor(Element.prototype, "scrollWidth")!.get!;
     const widthRead = vi.spyOn(Element.prototype, "scrollWidth", "get").mockImplementation(function (this: Element) {
@@ -48,14 +50,19 @@ describe("FinancePage：资金写路径深覆盖", () => {
     try {
       renderLight(<FinancePage />, { user: "admin" });
       await waitFor(() => expect(orderFormFieldsApi.list).toHaveBeenCalledWith("FUNDTRANSFER", true));
-      await ui.click(await screen.findByRole("button", { name: /^划转$/ }));
+      const trigger = await screen.findByRole("button", { name: /^划转$/ });
+      await screen.findByRole("button", { name: "从经营主池划转" });
+      renders.mockClear();
+      await ui.click(trigger);
       const amount = await screen.findByLabelText("划转金额");
       expect(host.contains(amount)).toBe(width === 0);
       expect(measured.size).toBe(1);
+      expect(renders).not.toHaveBeenCalled();
       await ui.keyboard("{Escape}");
       await waitFor(() => expect(amount).not.toBeInTheDocument());
       expect(host).toBeEmptyDOMElement();
     } finally {
+      renders.mockRestore();
       peek.mockRestore();
       widthRead.mockRestore();
       size.mockRestore();

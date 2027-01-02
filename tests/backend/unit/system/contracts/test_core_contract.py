@@ -502,6 +502,44 @@ class TestDatabaseLifecycle:
             finally:
                 engine.dispose()
 
+    def test_local_startup_schema_guard(self, v1_engine, monkeypatch, caplog):
+        """本地启动只读核对可见表列，缺项阻止启动，生产跳过且连接异常不泄露地址。"""
+        from types import SimpleNamespace
+
+        from sqlalchemy.exc import OperationalError
+
+        from app import main
+
+        config = SimpleNamespace(is_development=True)
+        monkeypatch.setattr(main, "get_settings", lambda: config)
+        main.check_local_schema(v1_engine)
+        # 独立连接只看临时模式，模拟未升级的库，不改变共享表。
+        engine = create_engine(v1_engine.url, connect_args={"options": "-c search_path=pg_temp"})
+        try:
+            with engine.begin() as connection:
+                connection.execute(text("CREATE TEMP TABLE payroll_items (id integer)"))
+            with pytest.raises(RuntimeError) as error:
+                main.check_local_schema(engine)
+            message = str(error.value)
+            assert "缺表" in message and "orders" in message
+            assert "缺字段" in message and "payroll_items.recognized_on" in message
+            assert "payroll_items.id" not in message and "orders.id" not in message
+            assert "alembic" in message and "备份" in message
+            assert engine.pool.checkedout() == 0
+        finally:
+            engine.dispose()
+
+        def unavailable():
+            raise OperationalError("private-url", {}, Exception("private-url"))
+
+        offline = SimpleNamespace(connect=unavailable)
+        config.is_development = False
+        main.check_local_schema(offline)
+        assert "结构检查未完成" not in caplog.text
+        config.is_development = True
+        main.check_local_schema(offline)
+        assert "结构检查未完成" in caplog.text and "private-url" not in caplog.text
+
     def test_get_db_commits_and_rolls_back(self, v1_engine, monkeypatch):
         factory = sessionmaker(
             bind=v1_engine, autoflush=False, autocommit=False, future=True

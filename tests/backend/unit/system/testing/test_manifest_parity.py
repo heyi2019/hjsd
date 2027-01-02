@@ -642,6 +642,7 @@ def test_case_library_regenerates_only_automated_section(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("body,expected", [
+    ('expect.soft(count).toBe(1); expect.soft(ok).toBeTruthy();', 'expect.soft(count).toBe(1)（共 2 处断言）'),
     ('await screen.findByText("保存成功");', 'findByText("保存成功")'),
     ('expectTypeOf(changePassword).parameter(0).toEqualTypeOf<string>();', 'expectTypeOf(changePassword)'),
 ])

@@ -271,7 +271,7 @@ RAISES_RE = re.compile(
     r'(?:\s*,\s*match\s*=\s*[rf]?["\']([^"\']*)["\'])?'
 )
 ASSERT_HEAD_RE = re.compile(r'^[ \t]*assert[ \t]+(?!=)', re.M)
-EXPECT_RE = re.compile(r'\bexpect\s*\(')
+EXPECT_RE = re.compile(r'\bexpect(?:\.soft)?\s*\(')
 TYPE_EXPECT_RE = re.compile(r'\bexpectTypeOf\s*\(')
 AWAIT_FIND_RE = re.compile(r'\bawait\s+(?:[\w$]+\.)?(?:findBy|findAllBy)\w*\s*\(')
 WEAK_CRITERIA = "未提取到直接断言（需复核辅助函数和失败条件）"

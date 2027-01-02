@@ -290,7 +290,7 @@ def test_inventory_csv_escapes_formula_like_account_text(monkeypatch):
     assert row["成本"] == "-12.50"
 
 
-def test_inventory_csv_keeps_other_batches_when_one_detail_fails(monkeypatch):
+def test_inventory_csv_keeps_other_batches_when_one_detail_fails(monkeypatch, caplog):
     account = SimpleNamespace(source_order_no="", business_mode="SELF", inventory_type="RECOVERY", game_type="", game_account=None,
                               camp_account="", stock_no="KU", actual_cost=Decimal("0"), inventory_status="IN_STOCK",
                               inventory_age_days=0, created_by="pytest", channel_region="", bound_phone="",
@@ -321,6 +321,8 @@ def test_inventory_csv_keeps_other_batches_when_one_detail_fails(monkeypatch):
     assert batches == [500, 500, 1]
     assert len(rows) == 1001
     assert failed == 501
+    assert caplog.messages.count("库存导出逐单回退：批量异常 RuntimeError，批次 500，逐单异常 1") == 1
+    assert "批量读取失败" not in caplog.text and "单条读取失败" not in caplog.text
     assert all(row["总收入"] == "不可用" for row in rows[500:1000])
     assert rows[0]["总收入"] == "8"
     assert rows[1]["总收入"] == "不可用"
@@ -654,7 +656,7 @@ def test_inventory_export_falls_back_per_row_when_batch_prefetch_fails(seeded_cl
 
 
 @pytest.mark.parametrize("persistent", [False, True], ids=["batch-only", "single-also-fails"])
-def test_inventory_export_isolates_failed_order_and_recovers_batch_errors(seeded_client, headers, seeded_db, monkeypatch, persistent):
+def test_inventory_export_isolates_failed_order_and_recovers_batch_errors(seeded_client, headers, seeded_db, monkeypatch, persistent, caplog):
     orders = []
     for i in range(2):
         account = create_account(seeded_db, game_account=f"inventory-export-row-failure-{i}", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
@@ -676,6 +678,10 @@ def test_inventory_export_isolates_failed_order_and_recovers_batch_errors(seeded
     response = seeded_client.get("/api/stocks/inventory/ledger/export.csv", headers=headers, params={"mode": "full"})
     assert response.status_code == 200, response.text
     assert failures
+    warnings = [m for m in caplog.messages if m.startswith("库存导出逐单回退")]
+    assert len(warnings) == 1
+    assert warnings[0].endswith(f"逐单异常 {int(persistent)}")
+    assert "SELECT 1/0" not in warnings[0]
     assert response.headers["X-Inventory-Detail-Failures"] == ("1" if persistent else "0")
     rows = {row["订单号"]: row for row in csv.DictReader(io.StringIO(response.text.lstrip("\ufeff")))}
     assert rows[orders[0].order_no]["支出笔数"] == ("不可用" if persistent else "1")

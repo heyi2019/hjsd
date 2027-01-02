@@ -1056,6 +1056,14 @@ test("字段实距、分层和可见标签按控件逐对核对", { tag: "@mock-
 });
 
 test("插画卡按实际行宽分列，独立移动卡拦截微小金额", {tag:"@mock-ui"}, async ({page}) => {
+  await page.setViewportSize({width:1024,height:900});
+  await page.goto("/#/workbench");
+  const overview = page.locator(".workbench-page:not(.h5-workbench) .ui-stat-row--overview > .ui-stat");
+  await expect(overview).toHaveCount(4);
+  for (const card of await overview.all()) {
+    await expect(card).toHaveCSS("min-height","110px");
+    await expect(card).toHaveCSS("padding","15px 20px");
+  }
   await page.setViewportSize({width:1200,height:900});
   for (const [n,width,cols] of [[4,403,1],[4,404,2],[4,821,2],[4,822,4],[3,537,1],[3,538,3]]) {
     const item = '<div class="ui-stat" style="padding:15px 20px;min-height:110px;border-radius:16px"><svg width="20" height="20" class="desktop-metric-icon"></svg></div>';

@@ -218,7 +218,6 @@
     & .workbench-dock button { flex-basis: 20%; gap: 5px; }
     & .dock-icon { width: 40px; height: 40px; border-radius: 12px; }
     & .ui-stat-row { grid-auto-rows: auto; }
-    & .ui-stat-row .ui-stat { min-height: 84px; padding: 12px; }
   }
   .workbench-inbox:has(.workbench-tasks) { grid-template-columns: minmax(0,1fr); }
   .task-inventory .task-art { max-width: 160px; }

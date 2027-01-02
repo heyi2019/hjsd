@@ -21,6 +21,39 @@ export function mergeReport(source, text, full) {
   return source.replace(manual, () => "\n" + block + "\n" + manual);
 }
 
+// 仅处理本次实际采到的指标。局部巡检不得移除其他入口的警告。
+export function updateWarnings(source, gate, sampledAt, path) {
+  if (!gate?.observed) return source;
+  const start = "<!-- performance:active -->", end = "<!-- /performance:active -->";
+  const left = source.indexOf(start), right = source.indexOf(end);
+  if ((left < 0) !== (right < 0) || (left >= 0 && right <= left) || !source.includes(manual))
+    throw Error("当前警告区边界异常");
+  const entries = new Map();
+  if (left >= 0) {
+    for (const line of source.slice(left, right).split("\n")) {
+      if (!line.startsWith("- ")) continue;
+      const name = line.split(" ｜ ")[0].slice(2);
+      entries.set(name,line);
+    }
+  }
+  const resolved = [];
+  for (const name of gate.observed) {
+    const change = gate.changes[name];
+    if (change && change.after > change.limit) {
+      entries.set(name, "- " + name + " ｜ " + change.state + " ｜ " +
+        (change.before ?? "—") + " → " + change.after + "，目标 ≤ " + change.limit + " ｜ " + sampledAt);
+    } else if (entries.delete(name)) resolved.push(name);
+  }
+  const lines = [start, "### 开发门禁当前警告", "", ...entries.values()];
+  if (!entries.size) lines.push("暂无未关闭的采样警告。");
+  const archive = left < 0 ? [] : source.slice(left,right).split("\n").filter(line=>line.startsWith("* "));
+  lines.push("", "#### 同项复测达标记录", "", ...archive,
+    ...resolved.map(name=>"* " + sampledAt + " ｜ " + name + " ｜ " + path), end);
+  const block = lines.join("\n");
+  return left < 0 ? source.replace(manual, () => manual + "\n" + block + "\n")
+    : source.slice(0,left) + block + source.slice(right + end.length);
+}
+
 export async function publish(out, file = attachment) {
   const { config, rows, samples = [], sampledAt, candidate } = JSON.parse(await readFile(resolve(out,"audit.json"),"utf8"));
   if (config.rounds !== 1 || config.lag || config.version !== 4) return;
@@ -37,9 +70,10 @@ export async function publish(out, file = attachment) {
   const scope = config.targets.map(id => centers[id][0] + (config.pages?.[id] ? "（" + config.pages[id].join("、") + "）" : "")).join("、");
   const path = relative(repo,resolve(out,"audit.json"));
   const evidence = path.startsWith("outputs/performance/") ? path : "自定义目录的 audit.json";
+  let gate;
   let identity = candidate ?? "工作区";
   if (path.startsWith("outputs/performance/gate-") && path.endsWith("/after/audit.json")) {
-    const gate = JSON.parse(await readFile(resolve(out,"../gate.json"),"utf8"));
+    gate = JSON.parse(await readFile(resolve(out,"../gate.json"),"utf8"));
     identity = "基线 " + gate.base.slice(0,9) + " · 候选 " + gate.candidate.slice(0,12);
   }
   const heading = "## " + (full ? "全站单轮巡检" : "最近一次局部巡检") + "\n\n" + sampledAt + " · " + scope +
@@ -58,7 +92,10 @@ export async function publish(out, file = attachment) {
   const slow = [...pages,...requests].filter(r => r.excess > 0).length;
   const sql = requests.filter(r => r.warnings.length).length;
   const summary = "本轮耗时超标 " + slow + " 次，数据库诊断警告涉及 " + sql + " 次请求，两类可能重叠。\n\n";
-  const result = mergeReport(source, heading + todo + summary + body, full);
+  const decision = gate?.observed ? "新增严重退化阻断 " + gate.blocking.length +
+    " 项，比较样本 " + (gate.reference ?? "暂无同条件记录") + "。\n\n" : "";
+  const result = updateWarnings(mergeReport(source, heading + todo + summary + decision + body, full),
+    gate, sampledAt, evidence);
   if (source === result) return;
   const temp = file + "." + process.pid + ".tmp";
   try {

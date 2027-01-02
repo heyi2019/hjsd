@@ -15,10 +15,16 @@ from math import isfinite
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+if str(ROOT / "scripts/ops") not in sys.path:
+    sys.path.insert(0, str(ROOT / "scripts/ops"))
+import performance_history as history  # noqa: E402
+import performance_runtime as runtime  # noqa: E402
+
 PERFORMANCE = ROOT / "frontend/scripts/testing/performance"
 CENTERS = {key: scene[0] for key, scene in json.loads((PERFORMANCE / "scenes.json").read_text()).items()}
 POLICY = json.loads((PERFORMANCE / "metrics.json").read_text())
 INPUTS = ["frontend", "desktop/workbench", "backend/app", "backend/scripts/performance_server.py", "backend/alembic",
+          "backend/scripts/e2e_db.py", "backend/scripts/test_example_seed.py", "backend/scripts/performance_seed.py",
           "backend/requirements.txt", "backend/requirements.lock.txt", "VERSION", "docs/版本管理.md",
           "package.json", "package-lock.json", "patches"]
 AUDIT = "frontend/scripts/testing/performance/audit.mjs"
@@ -153,6 +159,13 @@ def sample(folder, targets, rounds, out, baseline=None, *, pages=None, dist=None
     elif build:
         env["ERP_GATE_BUILD_DIR"] = str(build)
     print(f"{folder.name} · {rounds} 轮 · {out}", flush=True)
+    with runtime.isolated_database(folder, env):
+        env["ERP_PERF_SERIAL"] = "1" if rounds == 1 and runtime.busy() else "0"
+        run_sampler(args, folder, env, targets, rounds, out)
+    return json.loads((out / "audit.json").read_text())["rows"]
+
+
+def run_sampler(args, folder, env, targets, rounds, out):
     with subprocess.Popen(args, cwd=folder, env=env, start_new_session=True) as child:
         try:
             code = child.wait(timeout=240 + 100 * len(targets) * rounds)
@@ -165,7 +178,6 @@ def sample(folder, targets, rounds, out, baseline=None, *, pages=None, dist=None
             raise ValueError("采样超时或取消，未通过") from exc
         if code:
             raise ValueError(f"{folder.name} 巡检失败，检查 {out} 和上方错误")
-    return json.loads((out / "audit.json").read_text())["rows"]
 
 
 def measurements(rows, targets, rounds, candidate=True):
@@ -270,7 +282,9 @@ def cache_keys(folder, base, targets, pages):
     # 快照中的依赖目录是符号链接，不遍历 node_modules。安装变化和环境变化均失效。
     env = {k: v for k, v in os.environ.items() if k.startswith(("ERP_", "VITE_", "NODE_", "PLAYWRIGHT_"))}
     env["node"] = subprocess.check_output(["node", "--version"], text=True).strip()
-    env["gate"] = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
+    env["gate"] = digest_files(ROOT, ["scripts/ops/performance_gate.py", "scripts/ops/performance_runtime.py",
+                                      "scripts/ops/performance_history.py"])
+    env["date"] = time.strftime("%Y-%m-%d")
     env["python"] = os.getenv("ERP_AUDIT_PYTHON", "/Users/aries/Applications/Python_3.13/bin/python3")
     for name in [".env", "frontend/.env", "frontend/.env.local", "node_modules/.package-lock.json",
                  "dependencies/python313-runtime", "node_modules", "frontend/node_modules"]:
@@ -309,6 +323,11 @@ def warn_daily(issues):
         print(f"日常耗时警告 {name}：{detail['after']}ms，目标 ≤ {detail['limit']}ms", file=sys.stderr)
 
 
+def seed_version():
+    return digest_files(ROOT, ["backend/scripts/performance_seed.py", "backend/scripts/e2e_db.py",
+                               "backend/scripts/test_example_seed.py"])
+
+
 def wait_for_lower_load():
     """给刚结束的计算任务留出恢复时间，避免持续忙碌时无限等待。"""
     cores = os.cpu_count() or 1
@@ -324,9 +343,15 @@ def wait_for_lower_load():
         time.sleep(5)
 
 
+def scope_id(targets, pages):
+    return hashlib.sha256(json.dumps([targets, pages], sort_keys=True).encode()).hexdigest()[:16]
+
+
 def daily(folder, parent, base, targets, pages, fresh):
     assets, key = cache_keys(folder, base, targets, pages)
-    pointer = parent / "daily-cache.json"
+    scope = scope_id(targets, pages)
+    pointer = parent / f"daily-cache-{scope}.json"
+    baseline = parent / f"daily-history-{scope}.json"
     try:
         cache = json.loads(pointer.read_text())
         if not isinstance(cache, dict):
@@ -344,7 +369,7 @@ def daily(folder, parent, base, targets, pages, fresh):
     pointer.unlink(missing_ok=True)
     out = Path(tempfile.mkdtemp(prefix="gate-", dir=parent))
     print("性能证据", out, flush=True)
-    dist = parent / "daily-dist"
+    dist = parent / ("daily-dist-" + scope)
     built = False
     if not fresh and cache.get("assets") == assets and (dist / "index.html").is_file():
         built = cache.get("bundle") == digest_files(dist, [str(p.relative_to(dist)) for p in dist.rglob("*") if p.is_file()])
@@ -352,11 +377,20 @@ def daily(folder, parent, base, targets, pages, fresh):
     build = folder.parent / "built"
     rows = sample(folder, targets, 1, out / "after", pages=pages, dist=dist if built else None, build=build)
     issues = findings({}, measurements(rows, targets, 1))
-    diagnostics = json.loads((out / "after/audit.json").read_text()).get("diagnostics", [])
+    audit = json.loads((out / "after/audit.json").read_text())
+    diagnostics = audit.get("diagnostics", [])
+    profile = [time.strftime("%Y-%m-%d"), audit.get("config", {}), seed_version()]
+    baseline = baseline.with_suffix(".serial.json") if audit.get("config", {}).get("serial") else baseline
+    previous = history.history(baseline, profile)
+    changes, blocking = history.compare(rows, POLICY, previous.get("metrics", {}))
     evidence = dict(base=base, diagnostics=diagnostics, candidate=key, targets=targets, pages=pages, rounds=1,
-                    reused_build=built, issues=issues, warnings=list(issues) + [item["id"] for item in diagnostics], blocking=[])
+                    reused_build=built, issues=issues, warnings=list(issues) + [item["id"] for item in diagnostics],
+                    observed=list(history.metrics(rows, POLICY)), changes=changes, reference=previous.get("folder"), blocking=blocking)
     (out / "gate.json").write_text(json.dumps(evidence, ensure_ascii=False, indent=2))
     warn_daily(issues)
+    if blocking:
+        return out
+    history.update_history(baseline, out, profile, rows, POLICY, previous)
     if not built:
         if dist.exists():
             shutil.move(dist, folder.parent / "previous")
@@ -427,20 +461,22 @@ def main():
             if issues:
                 raise ValueError("正式性能验收未通过：" + json.dumps(issues, ensure_ascii=False))
         else:
-            # 并发开发巡检共用一个本机只读探针，排队后再次核对缓存。
-            import fcntl
-            with (parent / ".daily.lock").open("a") as lock:
-                fcntl.flock(lock, fcntl.LOCK_EX)
+            scope = scope_id(targets, pages)
+            with runtime.lock(parent / f".daily-{scope}.lock"), runtime.schedule(parent):
                 out = daily(new, parent, base, targets, pages, args.fresh)
-                diagnostics = json.loads((out / "gate.json").read_text()).get("diagnostics", [])
-                if diagnostics:
+                evidence = json.loads((out / "gate.json").read_text())
+                if diagnostics := evidence.get("diagnostics"):
                     print(f"接口或诊断警告 {len(diagnostics)} 项，详见 {out}/after/report.md", file=sys.stderr)
-                subprocess.run(["node", str(PERFORMANCE / "publish.mjs"),
-                                str(out / "after")], cwd=ROOT, check=True)
+                with runtime.lock(parent / ".publish.lock"):
+                    subprocess.run(["node", str(PERFORMANCE / "publish.mjs"),
+                                    str(out / "after")], cwd=ROOT, check=True)
+                if evidence.get("blocking"):
+                    raise ValueError("新增严重退化：" + "、".join(evidence["blocking"]))
 
 
 if __name__ == "__main__":
+    signal.signal(signal.SIGTERM, signal.default_int_handler)
     try:
         main()
-    except (ValueError, OSError, subprocess.CalledProcessError) as exc:
+    except (ValueError, OSError, subprocess.SubprocessError) as exc:
         sys.exit(f"性能检查未通过：{exc}")

@@ -855,12 +855,28 @@ def test_daily_performance_gate_reuses_only_verified_candidate(tmp_path, monkeyp
     app.write_text('two')
     daily(*args, False)
     assert calls[-1] == (1, True)
-    cached = json.loads((out / 'daily-cache.json').read_text())
+    cached = json.loads((out / f"daily-cache-{gate['scope_id'](['funds'], {})}.json").read_text())
     (out / cached['folder'] / 'after/audit.json').write_text('{}')
     daily(*args, False)
     assert calls == [(1, False), (1, True), (1, True)]
     valid = json.loads((out / cached['folder'] / 'gate.json').read_text())
     assert valid['issues']['PC/资金/资金/进入']['after'] == 750
+    assert not valid['blocking']
+    # 既有超标保留，已达标后再次超过不及格线时，不能被缓存洗成历史问题。
+    history = gate['history']
+    policy = gate['POLICY']
+    request = dict(path='/api/example', serverMs=320, sql=21, slowestMs=80)
+    row = dict(device='PC', center='资金', label='资金', phase='进入', data=751, requests=[request])
+    values = history.metrics([row], policy)
+    changes, blocking = history.compare([row], policy, {name: limit for name, (_, limit) in values.items()})
+    assert len(blocking) == 3 and len(changes) == 4
+    assert not history.compare([row], policy, {})[1]
+    assert not history.compare([row], policy, {k: v for k, (v, _) in values.items()})[1]
+    previous = dict(profile=['same'], metrics={k: cap for k, (_, cap) in values.items()})
+    state = tmp_path / 'history.json'
+    history.update_history(state, out, ['same'], [dict(row, data=501, requests=[])], policy, previous)
+    assert history.history(state, ['different']) == {}
+    assert len(history.compare([row], policy, history.history(state, ['same'])['metrics'])[1]) == 3
     rows = [
         dict(device=d, center='资金', label='资金', phase='进入', round=1, data=30,
              shell=10, errors=[], requests=[]) for d in ('PC', 'H5')]
@@ -870,7 +886,7 @@ def test_daily_performance_gate_reuses_only_verified_candidate(tmp_path, monkeyp
         monkeypatch.setitem(env, 'sample', lambda *a, **kw: bad)
         with pytest.raises(ValueError, match='缺少双端入口|失败或缺测'):
             daily(*args, True)
-        assert not (out / 'daily-cache.json').exists()
+        assert not (out / f"daily-cache-{gate['scope_id'](['funds'], {})}.json").exists()
 
 
 def test_performance_report_grades_coverage_and_merge():
@@ -882,7 +898,11 @@ def test_performance_report_grades_coverage_and_merge():
         import { evaluate, policy, sqlWarnings, stats } from './metrics.mjs';
         import { report, analyze } from './report.mjs';
         import { gaps, centers } from './coverage.mjs';
-        import { mergeReport } from './publish.mjs';
+        import { mergeReport, updateWarnings } from './publish.mjs';
+        const change = {before:50,after:320,limit:200,state:'新增严重退化'};
+        const warn = updateWarnings('\\n## 待优化\\n', {observed:['a','b'],changes:{a:change,b:change}},'time','path');
+        const fixed = updateWarnings(warn,{observed:['a'],changes:{}},'later','path');
+        assert.ok(!fixed.includes('- a ｜') && fixed.includes('- b ｜') && fixed.includes('* later ｜ a'));
         const docs = readFileSync('../../../../docs/性能场景清单.md','utf8');
         for (const [center,path,labels] of Object.values(centers))
           assert.ok(docs.includes([center,'#/'+path,labels.join('、')].join(' | ')));
@@ -969,7 +989,16 @@ def test_performance_gate_task_files_and_type_only_changes(monkeypatch, tmp_path
     monkeypatch.setitem(env, 'daily', record)
     monkeypatch.setattr(env['subprocess'], 'run', lambda *args, **kwargs: None)
     gate['main']()
-    assert (tmp_path / 'outputs/performance/gate.json').exists()
+    gate_file = tmp_path / 'outputs/performance/gate.json'
+    assert gate_file.exists()
+
+    def blocked(*args):
+        gate_file.write_text(json.dumps({'blocking': ['PC/订单台账']}))
+        return gate_file.parent
+
+    monkeypatch.setitem(env, 'daily', blocked)
+    with pytest.raises(ValueError, match='新增严重退化'):
+        gate['main']()
 
 
 def test_performance_gate_page_selection_and_formal_coverage(tmp_path, monkeypatch):

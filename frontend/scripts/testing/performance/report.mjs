@@ -195,7 +195,7 @@ export function report(rows, baseline, config, samples = []) {
   const data = analyze(rows), prior = baseline && analyze(baseline);
   const checks = config.version === 4 ? experienceChecks(samples, config) : [];
   return ["# ERP 双端性能巡检", "",
-    "本机只读开发库 · Chromium PC " + (config.version === 1 ? 1440 : 1366) + "×844 / H5 390×844 模拟 · 附加延迟 " + config.lag + " ms · " + config.rounds + " 轮",
+    (config.isolated ? "万单隔离库 · " + (config.serial ? "串行" : "并行") : "本机只读开发库") + " · Chromium PC " + (config.version === 1 ? 1440 : 1366) + "×844 / H5 390×844 模拟 · 附加延迟 " + config.lag + " ms · " + config.rounds + " 轮",
     "", "业务标记、保留内容和可编辑控件分别计时。未覆盖真机、其他角色、写入及专项交互，预览不能证明最新数据就绪。", "",
     ...experienceReport(rows, config, samples, checks),
     ...(config.rounds === 1 ? dailyReport(data,prior,checks) : formalReport(data,prior,config.rounds)), ""].join("\n");

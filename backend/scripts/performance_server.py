@@ -55,9 +55,13 @@ def instrument_checkout(engine, current):
 def serve():
     settings = get_settings()
     url = make_url(settings.alembic_url)
-    if (not settings.is_development or url.database != "heijin_erp_dev"
+    isolated = os.getenv("ERP_PERFORMANCE_GATE") == "1"
+    if isolated and (url.host != "127.0.0.1" or str(url.port) != os.getenv("ERP_PERF_PORT")):
+        raise RuntimeError("门禁必须连接本轮临时端口")
+    expected = "heijin_perf_e2e" if isolated else "heijin_erp_dev"
+    if (not settings.is_development or url.database != expected
             or url.host not in {"localhost", "127.0.0.1", "::1"} or url.query):
-        raise RuntimeError("巡检仅支持本机开发库 heijin_erp_dev，禁止远程地址和连接参数")
+        raise RuntimeError("巡检仅支持指定本机库，禁止远程地址和连接参数")
     os.environ["PGOPTIONS"] = "-c default_transaction_read_only=on"
     engine = get_engine()
     with engine.connect() as db:

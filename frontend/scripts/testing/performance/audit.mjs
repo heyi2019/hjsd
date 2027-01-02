@@ -31,7 +31,7 @@ if (!Number.isSafeInteger(rounds) || rounds < 1 || !Number.isSafeInteger(lag) ||
     targets.some(id => !Object.hasOwn(centers, id))) throw Error("请检查轮数、板块或延迟参数");
 const baseline = values.baseline && JSON.parse(await readFile(resolve(values.baseline), "utf8"));
 const pages = process.env.ERP_PERFORMANCE_GATE === "1" ? JSON.parse(process.env.ERP_GATE_PAGES ?? "{}") : {};
-const config = { ...(Object.keys(pages).length ? { pages } : {}), version: 4, policy, rounds, lag, targets };
+const config = { ...(process.env.ERP_PERFORMANCE_GATE === "1" ? { isolated: true, serial: process.env.ERP_PERF_SERIAL === "1" } : {}), ...(Object.keys(pages).length ? { pages } : {}), version: 4, policy, rounds, lag, targets };
 if (baseline && JSON.stringify(baseline.config) !== JSON.stringify(config)) throw Error("基线的版本、轮数、延迟和板块顺序必须一致");
 const out = resolve(values.out ?? `outputs/performance/${Date.now()}`);
 const dist = values.dist && resolve(values.dist);
@@ -67,7 +67,11 @@ try {
   const options = { variants: rounds > 1 ? new Map() : null, targets, pages, lag, origin, secret, api: await startup };
   browser = await chromium.launch();
   for (let round = 1; round <= rounds; round++) {
-    await Promise.all([false, true].map(mobile => sweep(browser, options, mobile, round, rows, samples)));
+    const run = mobile => sweep(browser, options, mobile, round, rows, samples);
+    if (config.serial) {
+      await run(false);
+      await run(true);
+    } else await Promise.all([false, true].map(run));
     console.log(`第 ${round}/${rounds} 轮，累计 ${rows.length} 次观察`);
     const missing = gaps(rows, { ...config, rounds: round });
     const { pages: observations, requests } = analyze(rows);

@@ -70,6 +70,9 @@ def delete_item(db: Session, *, item_id: int, actor: str) -> None:
         raise Validation("工资已锁定，不可更改")
     if item is None or item.deleted_at is not None:
         raise NotFound("工资项目明细不存在")
+    # 等待核算锁期间，项目可能已从原草稿迁入另一张工资单，旧单的锁定状态不再适用。
+    if item.statement_id != statement.id:
+        raise Validation("工资项目归属已变更，请刷新后重试")
     item.deleted_at, item.updated_by = now_second(), actor
     record_audit(db, action="PAYROLL_ITEM_DELETE", entity_type="payroll_item", entity_id=item.id,
                  actor=actor, before={"amount": str(item.amount), "name": item.project_name, "note": item.note})
@@ -143,6 +146,9 @@ def _lock_draft(db: Session, period: CommissionPeriod, user_id: int, actor: str,
     check_revision(expected_revision, row.pop("revision"), "工资明细")
     if row["pending_orders"] or view["unidentified_pending_orders"]:
         raise Validation("存在未配置或待调整的分润，请先处理")
+    # 删除或迁走最后一个项目后仍可能保留草稿。零分润订单和奖扣相抵仍需结算。
+    if not row["order_ids"] and not row["items"] and Decimal(row["carry"]) == ZERO:
+        raise Validation("没有可结算的工资")
     if Decimal(row["payable"]) > 0:
         raise Validation("正数工资请先统一核算")
     if end <= PAYROLL_START_DATE and Decimal(row["next_carry"]) > 0 and db.scalar(

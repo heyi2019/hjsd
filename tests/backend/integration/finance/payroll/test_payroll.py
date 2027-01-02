@@ -2200,3 +2200,70 @@ def test_legacy_settlement_followed_by_batch_defers_late_share_once(seeded_db):
     for key in (month, "2026-12-16"):
         old, = period_commissions(db, key)["items"]
         assert old["order_ids"] == []
+
+
+def test_delete_item_rechecks_owner_after_batch_moves_items(v1_engine, monkeypatch):
+    """删除读完旧草稿后，另一连接统一核算，奖金和扣款都不能从已锁工资和利润中消失。"""
+    import pytest
+    from sqlalchemy import text
+    from sqlalchemy.orm import sessionmaker
+    from app.core.errors import Validation
+    from app.domain.base import Base
+    from app.domain.users import User
+    from app.finance.cashflow.reads.studio_reporting import _manual_costs
+    from app.finance.payroll import writes
+
+    schema = "payroll_delete_" + uuid4().hex
+    with v1_engine.begin() as conn:
+        conn.execute(text(f'CREATE SCHEMA "{schema}"'))
+    isolated = v1_engine.execution_options(schema_translate_map={None: schema})
+    factory = sessionmaker(bind=isolated, autoflush=False)
+    try:
+        Base.metadata.create_all(isolated)
+        with factory.begin() as db:
+            db.add(User(id=1, username="employee", display_name="员工", password_hash="unused"))
+            db.flush()
+            bonus = _dated_salary_item(db, "BONUS", "2026-12-03", 100)
+            deduction = _dated_salary_item(db, "DEDUCTION", "2026-12-04", 20)
+            db.flush()
+            ids = [bonus.id, deduction.id]
+
+        original = writes._lock_employee_period
+
+        def confirm_before_lock(*args, **kwargs):
+            monkeypatch.setattr(writes, "_lock_employee_period", original)
+            with factory.begin() as other:
+                _confirm_salary(other, "2026-12-01", date(2026, 12, 5))
+            return original(*args, **kwargs)
+
+        monkeypatch.setattr(writes, "_lock_employee_period", confirm_before_lock)
+        for item_id, reason in zip(ids, ("归属已变更", "已统一核算"), strict=True):
+            with pytest.raises(Validation, match=reason), factory.begin() as db:
+                writes.delete_item(db, item_id=item_id, actor="pytest")
+        with factory() as db:
+            row, = period_commissions(db, "2026-12-01")["items"]
+            assert Decimal(row["payable"]) == 80
+            assert _manual_costs(db, None, None) == {date(2026, 12, 3): 100, date(2026, 12, 4): -20}
+    finally:
+        with v1_engine.begin() as conn:
+            conn.execute(text(f'DROP SCHEMA "{schema}" CASCADE'))
+
+
+def test_empty_salary_cannot_reserve_dates_but_balanced_items_can_settle(seeded_client, seeded_db, headers):
+    """删光项目后拒绝空单占期，补登等额奖扣仍可按真实零工资结算。"""
+    month = "2026-11-16"
+    endpoint = f"/api/payroll/periods/{month}/employees/1/settle"
+    item = _dated_salary_item(seeded_db, "BONUS", "2026-11-20", 100)
+    assert seeded_client.delete(f"/api/payroll/items/{item.id}", headers=headers).status_code == 204
+    empty = seeded_client.post(endpoint, headers=headers)
+    assert empty.status_code == 422
+    assert empty.json()["message"] == "没有可结算的工资"
+    assert seeded_client.get("/api/payroll/batches", headers=headers).json() == []
+
+    _dated_salary_item(seeded_db, "BONUS", "2026-11-21", 100)
+    _dated_salary_item(seeded_db, "DEDUCTION", "2026-11-22", 100)
+    settled = seeded_client.post(endpoint, headers=headers)
+    assert settled.status_code == 200, settled.text
+    assert settled.json()["status"] == "SETTLED"
+    assert Decimal(settled.json()["payable"]) == 0
+    assert len(settled.json()["items"]) == 2

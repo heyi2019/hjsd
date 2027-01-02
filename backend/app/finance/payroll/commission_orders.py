@@ -91,7 +91,8 @@ def _draft_destination(starts: list[date], original: date, lines: list[Allocatio
 
 
 def shares_by_period(session: Session, starts: list[date], end: date, *, last_only: bool = False,
-                     last_locks: dict[int, date] | None = None) -> dict[date, PeriodShares]:
+                     last_locks: dict[int, date] | None = None,
+                     batch_starts: frozenset[date] = frozenset()) -> dict[date, PeriodShares]:
     """发薪前置校验取全部期次，单期查询只取最后一期及可能顺延至该期的草稿。"""
     if not starts:
         return {}
@@ -100,12 +101,14 @@ def shares_by_period(session: Session, starts: list[date], end: date, *, last_on
             PayrollStatement.user_id, func.max(PayrollStatement.month),
         ).where(PayrollStatement.locked_at.is_not(None), PayrollStatement.month >= starts[0])
           .group_by(PayrollStatement.user_id)).all())
+    # 全员批次只覆盖选中的日期，不把此前未选的空档视为员工已结算。
+    last_locks = {uid: month for uid, month in last_locks.items() if month not in batch_starts}
     target_months = starts[-1:] if last_only else starts
     periods = {start: PeriodShares() for start in target_months}
     draft_start = starts[0]
     if last_only and len(starts) > 1:
         # 顺延只进入最近锁薪之后的第一期，无人的最近锁薪落在上期时可跳过全部旧草稿。
-        if not any(starts[-2] <= month < starts[-1] for month in last_locks.values()):
+        if starts[-2] not in batch_starts and not any(starts[-2] <= month < starts[-1] for month in last_locks.values()):
             draft_start = starts[-1]
     original_period = {}
     orders: dict[int, AllocationCandidate] = {}
@@ -132,8 +135,18 @@ def shares_by_period(session: Session, starts: list[date], end: date, *, last_on
             rows[oid].append(AllocationLine(*line))
 
     # 未确认的订单仍在原期提示，不能提前排除本期草稿。
-    destinations = {oid: _draft_destination(starts, original_period[oid], rows.get(oid, []), last_locks)
-                    for oid in sale_dates}
+    # 已封存日期补录的整单顺延到首个未核算区间，包括原批次没有工资单的员工。
+    next_open = {}
+    destination = None
+    for day in reversed(starts):
+        if day in batch_starts:
+            next_open[day] = destination
+        else:
+            destination = day
+    destinations = {}
+    for oid in sale_dates:
+        target = _draft_destination(starts, original_period[oid], rows.get(oid, []), last_locks)
+        destinations[oid] = next_open.get(target, target)
     if last_only:
         sale_dates = {oid: day for oid, day in sale_dates.items()
                       if original_period[oid] in periods or destinations[oid] in periods}

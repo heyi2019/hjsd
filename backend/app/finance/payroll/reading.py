@@ -87,13 +87,11 @@ def _assemble_period(session: Session, period: CommissionPeriod, current: dict[i
     start, end = period.start, period.end
     statement = current.get(employee_id) if employee_id is not None else None
     # 个人或单人明细只需已锁工资及其订单方向。全员和发放校验仍须识别未归属分润。
-    if employee_id is None and any((s.snapshot or {}).get("batch_end") for s in current.values()):
+    batch_confirmed = start in period.calendar.batches
+    if batch_confirmed and (employee_id is None or not statement or not statement.locked_at):
         # 后补订单和新草稿不能进入已确认全员快照。
         current = {uid: s for uid, s in current.items() if s.locked_at}
         shares, prior = PeriodShares(), {}
-    elif selected_items is not None:
-        shares = shares_by_period(session, [start], end, last_locks={})[start]
-        prior = prior_carry(session, start, None)
     elif viewer is not None and statement is not None and statement.locked_at:
         shares = PeriodShares(directions=locked_directions(session, period, statement.snapshot))
         prior = {}
@@ -101,8 +99,13 @@ def _assemble_period(session: Session, period: CommissionPeriod, current: dict[i
         starts = [*period.earlier, start]
         # 个人明细只读自己的结转额，分润顺延仍需全员锁定月份。
         latest = latest_locked_statements(session) if employee_id is None else None
-        locks = {uid: month for uid, month, _ in latest if month >= starts[0]} if latest is not None else None
-        shares = shares_by_period(session, starts, end, last_only=True, last_locks=locks)[start]
+        # 自选日期允许补核算空档，后期锁薪不能把本次选中的新订单推到区间外。
+        locks = None
+        if latest is not None:
+            locks = {uid: month for uid, month, _ in latest
+                     if month >= starts[0] and (selected_items is None or month < start)}
+        shares = shares_by_period(session, starts, end, last_only=True, last_locks=locks,
+                                  batch_starts=frozenset(period.calendar.batches))[start]
         prior = prior_carry(session, start, employee_id, latest=latest)
     items_by_statement = defaultdict(list)
     draft_ids = [row.id for row in current.values() if not row.locked_at]
@@ -170,7 +173,7 @@ def _assemble_period(session: Session, period: CommissionPeriod, current: dict[i
     personal = viewer is not None and not viewer.has(PERM_PAYROLL_READ_ALL)
     return {
         "month": period.key, "period_start": start.isoformat(), "accounting_start": accounting_day.isoformat(),
-        "batch_confirmed": any((row.snapshot or {}).get("batch_end") for row in current.values()),
+        "batch_confirmed": batch_confirmed,
         "period_end": (end - timedelta(days=1)).isoformat(), "items": items,
         "unidentified_pending_orders": [] if personal else shares.unidentified,
     }

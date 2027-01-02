@@ -37,16 +37,27 @@ describe("FinancePage：资金写路径深覆盖", () => {
     host.id = "funds-dialog-host";
     document.body.append(host);
     vi.stubGlobal("CSS", Object.assign(Object.create(window.CSS), { supports: () => true }));
+    const peek = vi.spyOn(orderFormFieldsApi, "peekList").mockReturnValue([]);
+    const measured = new Set<Element>();
+    const readWidth = Object.getOwnPropertyDescriptor(Element.prototype, "scrollWidth")!.get!;
+    const widthRead = vi.spyOn(Element.prototype, "scrollWidth", "get").mockImplementation(function (this: Element) {
+      if (this.matches(".responsible-employee-select .ant-select-selection-search-mirror")) measured.add(this);
+      return readWidth.call(this);
+    });
     const size = vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(window.innerWidth - width);
     try {
       renderLight(<FinancePage />, { user: "admin" });
+      await waitFor(() => expect(orderFormFieldsApi.list).toHaveBeenCalledWith("FUNDTRANSFER", true));
       await ui.click(await screen.findByRole("button", { name: /^划转$/ }));
       const amount = await screen.findByLabelText("划转金额");
       expect(host.contains(amount)).toBe(width === 0);
+      expect(measured.size).toBe(1);
       await ui.keyboard("{Escape}");
       await waitFor(() => expect(amount).not.toBeInTheDocument());
       expect(host).toBeEmptyDOMElement();
     } finally {
+      peek.mockRestore();
+      widthRead.mockRestore();
       size.mockRestore();
       vi.unstubAllGlobals();
       host.remove();

@@ -11,19 +11,24 @@ export function ChartRegion({ loading, height = 320, children, bypass }: {
   useLayoutEffect(() => {
     const node = root.current;
     if (!node) return;
-    const update = () => {
-      const width = node.offsetWidth;
+    if (loading) {
+      node.style.setProperty("--chart-loading-height", height + "px");
+      // 首屏还没有可复用的高度，无需读取布局或观察宽度。
+      if (!measured.current.width) return;
+    }
+    const update = (box?: ResizeObserverSize) => {
+      const width = box ? Math.round(box.inlineSize) : node.offsetWidth;
       if (!width) return;
       if (loading) {
         const last = measured.current;
         node.style.setProperty("--chart-loading-height", (last.width === width ? last.height : height) + "px");
-      } else if (node.offsetHeight) {
-        measured.current = { width, height: node.offsetHeight };
+      } else {
+        const actual = box ? Math.round(box.blockSize) : node.offsetHeight;
+        if (actual) measured.current = { width, height: actual };
       }
     };
-    update();
-    if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(update);
+    if (typeof ResizeObserver === "undefined") return update();
+    const observer = new ResizeObserver(entries => update(entries[0]?.borderBoxSize?.[0]));
     observer.observe(node);
     return () => observer.disconnect();
   }, [loading, height, bypass]);

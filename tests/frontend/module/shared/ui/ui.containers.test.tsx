@@ -6,6 +6,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/shared/render";
+import { ChartRegion } from "@/shared/ui/charts/ChartRegion";
 import { LocalActionButton } from "@/shared/ui/LocalActionButton";
 import { FixedForm, IdentityLogoutButton, IdentitySubmitButton } from "@/shared/ui/FixedForm";
 import { ListFilterTag } from "@/shared/ui/filters/ListFilterTag";
@@ -703,4 +704,35 @@ describe("手机台账卡片", () => {
     expect(renderLedgerActions(fields, row)).toBeNull();
     expect(action).not.toHaveBeenCalled();
   });
+});
+
+it("图表首屏不强制测宽，刷新只复用同宽实测高度", () => {
+  let resize!: ResizeObserverCallback;
+  const disconnect = vi.fn();
+  vi.stubGlobal("ResizeObserver", class {
+    constructor(callback: ResizeObserverCallback) { resize = callback; }
+    observe() {}
+    disconnect = disconnect;
+  });
+  const width = vi.spyOn(HTMLElement.prototype, "offsetWidth", "get");
+  try {
+    const panel = (loading: boolean) => <ChartRegion loading={loading} height={199}><div /></ChartRegion>;
+    const { container, rerender, unmount } = render(panel(true));
+    const height = () => (container.firstChild as HTMLElement).style.getPropertyValue("--chart-loading-height");
+    const measure = (inlineSize: number) => resize([{ borderBoxSize: [{ inlineSize, blockSize: 246 }] } as unknown as ResizeObserverEntry], {} as ResizeObserver);
+    expect(height()).toBe("199px");
+    rerender(panel(false));
+    measure(720);
+    rerender(panel(true));
+    measure(720);
+    expect(height()).toBe("246px");
+    measure(390);
+    expect(height()).toBe("199px");
+    expect(width).not.toHaveBeenCalled();
+    unmount();
+    expect(disconnect).toHaveBeenCalledTimes(2);
+  } finally {
+    width.mockRestore();
+    vi.unstubAllGlobals();
+  }
 });

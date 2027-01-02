@@ -31,6 +31,27 @@ vi.mock("@/shared/api/transfers.api");
 vi.mock("@/shared/api/studioExpenses.api");
 
 describe("FinancePage：资金写路径深覆盖", () => {
+  it.each([0, 15])("划转按视口滚动条宽度 %i 选择容器，关闭后释放", async (width) => {
+    const host = document.createElement("div");
+    host.id = "funds-dialog-host";
+    document.body.append(host);
+    vi.stubGlobal("CSS", Object.assign(Object.create(window.CSS), { supports: () => true }));
+    const size = vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(window.innerWidth - width);
+    try {
+      renderLight(<FinancePage />, { user: "admin" });
+      await ui.click(await screen.findByRole("button", { name: /^划转$/ }));
+      const amount = await screen.findByLabelText("划转金额");
+      expect(host.contains(amount)).toBe(width === 0);
+      await ui.keyboard("{Escape}");
+      await waitFor(() => expect(amount).not.toBeInTheDocument());
+      expect(host).toBeEmptyDOMElement();
+    } finally {
+      size.mockRestore();
+      vi.unstubAllGlobals();
+      host.remove();
+    }
+  });
+
   it("资金账户划转展示并提交配置的自定义字段", async () => {
     customReceipt("FUNDTRANSFER");
     resolveMockOnce(vi.mocked(transfersApi.create), { transfer_id: "TRF-200" });

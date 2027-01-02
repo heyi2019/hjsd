@@ -6,6 +6,9 @@
   font-size: var(--fs-subheadline);
 }
 
+/* 无需滚动条宽度补偿时由容器生命周期锁滚，避免每次开窗插入测量节点。 */
+body:has(> #funds-dialog-host:not(:empty)) { overflow-y: hidden; }
+
 .desktop-business-modal.funds-action-modal .ant-form-item-control-input-content {
   font-size: var(--field-font-size, var(--fs-subheadline));
 }

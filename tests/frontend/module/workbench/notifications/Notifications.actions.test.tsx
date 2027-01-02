@@ -91,6 +91,18 @@ it("订单详情失败可重试并可打开客户和合作方", async () => {
     expect(navigate).toHaveBeenCalledWith("/customers?counterparty_id=8");
   });
 
+it("待办按资金独立请求首屏并提供有权限的直接办理入口", async () => {
+  const row = { id: 402, title: "提醒", message: "押金待退", notification_type: "DEPOSIT_OUTSTANDING",
+    entity_type: "deposit", entity_id: "2", deposit_ledger: "BUSINESS" as const, read_at: null };
+  vi.mocked(notificationsApi.list).mockImplementation(async ({ todo_group }) => ({
+    items: todo_group === "funds" ? [row] : [], next_cursor: null,
+  }));
+  renderLight(<TodoNotifications counts={{ sale: 0, funds: 1, contract: 0 }} />, { user: "admin" });
+  fireEvent.click(screen.getByRole("tab", { name: "资金 1" }));
+  expect(await screen.findByRole("button", { name: "去退押金" })).toBeVisible();
+  expect(notificationsApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ category: "todo", todo_group: "funds" }));
+});
+
 it("待办移入待处理事项，独立查询并保留已读待办，完成后返回待办显示空态", async () => {
   const item = { id: 302, title: "提醒", message: "待退押金", notification_type: "DEPOSIT_OUTSTANDING",
     entity_type: "deposit", entity_id: "1", read_at: null };
@@ -115,6 +127,6 @@ it("待办移入待处理事项，独立查询并保留已读待办，完成后�
   finished = true;
   fireEvent.click(toggle);
   fireEvent.click(toggle);
-  expect(await screen.findByText("暂无待办")).toBeVisible();
+  expect(await screen.findByText("当前待办已全部处理")).toBeVisible();
 });
 });

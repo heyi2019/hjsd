@@ -26,7 +26,7 @@ class InboxCursor:
 
     @classmethod
     def parse(cls, category: str, cursor: str | None) -> InboxCursor:
-        phases = OVERVIEW_PHASES if category in OVERVIEW_CATEGORIES else READ_PHASES
+        phases = OVERVIEW_PHASES if category in OVERVIEW_CATEGORIES or category.startswith("todo:") else READ_PHASES
         phases = (*phases, "personal")
         if not cursor:
             return cls(datetime.now(), phases[0])

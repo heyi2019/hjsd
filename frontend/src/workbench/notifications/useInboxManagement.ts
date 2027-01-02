@@ -57,7 +57,7 @@ function subscribeRevision(key: string, notify: Listener) {
   };
 }
 
-export function useInboxManagement(scope: string, active: boolean, disabled: boolean, refresh: () => void) {
+export function useInboxManagement(scope: string, active: boolean, disabled: boolean, refresh: (managed?: boolean) => void) {
   const session = useRequestSession(scope);
   const busy = useRef(false);
   const [pending, setPending] = useState(false);
@@ -89,7 +89,7 @@ export function useInboxManagement(scope: string, active: boolean, disabled: boo
     try {
       await notificationsApi.manage(action, ids);
       if (!session.isCurrent(token)) return false;
-      latest.current();
+      latest.current(true);
       return true;
     } catch (cause) {
       if (session.isCurrent(token)) setError(normalizeError(cause).message);

@@ -12,8 +12,9 @@ export type ManageInbox = {
   run: (action: InboxAction, ids: number[]) => Promise<boolean>;
 };
 
-export function InboxRowControls({ item, children, controls, mobile, preview, batch, toggle }: {
+export function InboxRowControls({ item, children, controls, mobile, preview, batch, toggle, quick }: {
   item: NotificationItem; children: ReactNode; controls: ManageInbox; mobile?: boolean; preview?: boolean;
+  quick?: { label: string; run: () => void };
   batch?: number[]; toggle?: () => void;
 }) {
   const pin = item.is_pinned ? "取消置顶" : "置顶";
@@ -30,6 +31,7 @@ export function InboxRowControls({ item, children, controls, mobile, preview, ba
         <PermissionButton permission="notification.read" type="text" disabled={disabled} onClick={() => run("delete")}>删除</PermissionButton>
       </div>
     </div> : children}
+    {quick && !batch && <LocalActionButton type="link" disabled={disabled} onView={quick.run}>{quick.label}</LocalActionButton>}
     {!mobile && !batch && <Dropdown trigger={["click"]} disabled={disabled} menu={{
       items: [{ key: item.is_pinned ? "unpin" : "pin", label: pin, icon: <PushpinOutlined /> },
         { key: "delete", label: "删除", danger: true, icon: <DeleteOutlined /> }],

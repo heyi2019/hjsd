@@ -75,18 +75,11 @@
 .desktop-layout-editor .layout-metric .workbench-layout-button:hover:enabled {
   background: var(--brand-soft);
 }
-.desktop-layout-editor .layout-shortcuts { padding: 8px 0; }
-.desktop-layout-editor .layout-shortcuts > .ant-typography { min-width: 48px; }
-.desktop-layout-editor .layout-shortcuts > .ant-space {
-  display: grid;
-  flex: 1;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
 .desktop-layout-editor .ant-checkbox-wrapper {
   font: var(--font-body-s);
   align-items: center;
 }
-.desktop-layout-editor .layout-shortcuts .ant-checkbox-wrapper > span:last-child {
+.desktop-layout-editor .layout-shortcut-group .ant-checkbox-wrapper > span:last-child {
   display: inline-flex;
   align-items: center;
   gap: 8px;

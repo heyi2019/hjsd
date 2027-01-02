@@ -148,3 +148,27 @@ def test_page_entity_ids_only_match_canonical_integer_keys():
             ("1", "1", "01", " 2", "3.0", "４", "bad", "", "2147483648", "9" * 100, "2147483647")]
     rows.append(SimpleNamespace(notification_type="B", entity_id="5"))
     assert _page_entity_ids(rows, {"A"}) == [1, 2147483647]
+
+
+def test_todo_counts_and_filtered_cursor(seeded_client, seeded_db, headers):
+    """待办汇总与独立分页一致，不能跨分类复用游标。"""
+    for suffix in ("a1", "a2"):
+        order = _order(seeded_db, suffix)
+        _buy(seeded_db, order)
+        _sell(seeded_db, order, operator_ids=[1])
+    endpoint = "/api/notifications/inbox"
+    counts = seeded_client.get("/api/notifications/todo-counts", headers=headers)
+    assert counts.json() == {"sale": 2, "contract": 0, "funds": 0}
+    params = {"category": "todo", "todo_group": "sale", "limit": 1}
+    first = seeded_client.get(endpoint, params=params, headers=headers).json()
+    assert first["next_cursor"] and len(first["items"]) == 1
+    params["cursor"] = first["next_cursor"]
+    second = seeded_client.get(endpoint, params=params, headers=headers).json()
+    assert second["next_cursor"] is None
+    assert first["items"][0]["id"] != second["items"][0]["id"]
+    params["todo_group"] = "contract"
+    assert seeded_client.get(endpoint, params=params, headers=headers).status_code == 422
+    del params["cursor"]
+    assert not seeded_client.get(endpoint, params=params, headers=headers).json()["items"]
+    params["category"] = "latest"
+    assert seeded_client.get(endpoint, params=params, headers=headers).status_code == 422

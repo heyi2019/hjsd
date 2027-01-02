@@ -2,12 +2,12 @@ import { InventoryMetricArt } from "@/shared/ui/statistics/InventoryMetricArt";
 import { ContractMetricArt } from "@/shared/ui/statistics/ContractMetricArt";
 import { OrderMetricArt } from "@/shared/ui/statistics/OrderMetricArt";
 import { IndicatorArt } from "@/shared/ui/statistics/IndicatorArt";
+import { useWorkbenchDisclosure } from "../preferences/useWorkbenchDisclosure";
 import { H5Disclosure } from "@h5/shared/ui/H5Disclosure";
 import type { ComponentProps } from "react";
 import { defaultLayout, orderedMetrics, type WorkbenchLayout } from "../preferences/workbenchLayout";
 import { StatRow } from "../../shared/ui/statistics/StatCard";
 import { money } from "../../shared/lib/format";
-import { overdueContractMetric, overdueInventoryMetric } from "./overdueMetrics";
 import receipt from "@/shared/ui/statistics/OrderReceipt.svg";
 import coins from "@/shared/ui/statistics/EarningsCoins.svg";
 import "@h5/workbench/overview/H5BusinessOverview.css";
@@ -15,14 +15,12 @@ import "@h5/workbench/overview/H5BusinessOverview.css";
 type StatItem = ComponentProps<typeof StatRow>["items"][number];
 
 export function BusinessOverview({
-  layout = defaultLayout,
+  preferenceKey, layout = defaultLayout,
   mobile = false,
   showEarnings = true,
   orderCount,
   inventoryCount,
-  inventoryOverdueCount,
   installmentCount,
-  overdueInstallmentCount,
   loading,
   preview,
   personalOrders,
@@ -35,17 +33,14 @@ export function BusinessOverview({
   onInventoryClick,
   onOrdersClick,
   onInstallmentsClick,
-  onOverdueInstallmentsClick,
-  onInventoryOverdueClick,
 }: {
+  preferenceKey?: string;
   layout?: WorkbenchLayout;
   mobile?: boolean;
   showEarnings?: boolean;
   orderCount: number | null;
   inventoryCount: number | null;
-  inventoryOverdueCount: number | null;
   installmentCount: number | null;
-  overdueInstallmentCount: number | null;
   loading: boolean;
   preview?: (number | null)[];
   personalOrders: number | null;
@@ -58,12 +53,10 @@ export function BusinessOverview({
   onInventoryClick?: () => void;
   onOrdersClick?: () => void;
   onInstallmentsClick?: () => void;
-  onOverdueInstallmentsClick?: () => void;
-  onInventoryOverdueClick?: () => void;
 }) {
   // 预览只替换数量，加载期间不允许从旧统计下钻或展示旧收益。
+  const disclosure = useWorkbenchDisclosure(preferenceKey);
   const count = (live: number | null, index: number) => loading ? preview?.[index] ?? null : live;
-  const amount = (value: number | null) => loading ? null : value;
   const whenAvailable = (value: number | null, onClick?: () => void) => loading || value === null ? undefined : onClick;
   const orderStat: StatItem = {
     label: "我的订单",
@@ -98,8 +91,6 @@ export function BusinessOverview({
     { label: "订单总量", kind: "count", amount: count(orderCount, 2), onClick: whenAvailable(orderCount, onOrdersClick), icon: <OrderMetricArt kind="total" />, testId: "workbench-orders" },
     customerStat,
     { label: "分期合约", kind: "count", amount: count(installmentCount, 4), onClick: whenAvailable(installmentCount, onInstallmentsClick), icon: <ContractMetricArt kind="total" />, testId: "workbench-installments" },
-    { ...overdueContractMetric(amount(overdueInstallmentCount), whenAvailable(overdueInstallmentCount, onOverdueInstallmentsClick)), testId: "workbench-overdue-installments" },
-    { ...overdueInventoryMetric(amount(inventoryOverdueCount), whenAvailable(inventoryOverdueCount, onInventoryOverdueClick)), testId: "workbench-inventory-overdue" },
   ];
   const byId = new Map(items.map(item => [item.testId, item]));
   const visible = orderedMetrics(layout, mobile, showEarnings)
@@ -116,7 +107,7 @@ export function BusinessOverview({
         <span className={mobile ? "muted" : "ui-visually-hidden"} role="status">正在更新业务指标…</span>}
       {!visible.length ? <span className="muted">已隐藏全部指标，可在“自定义工作台”中恢复。</span> : <StatRow className="ui-stat-row--overview" items={visible.slice(0, mobile ? 2 : 4)} />}
       {!mobile && visible.length > 4 && <StatRow className="workbench-secondary" items={visible.slice(4)} />}
-      {mobile && visible.length > 2 && <H5Disclosure className="workbench-disclosure" summary="查看业务总览">
+      {mobile && visible.length > 2 && <H5Disclosure defaultOpen={disclosure.open} onOpenChange={disclosure.change} className="workbench-disclosure" summary="查看业务总览">
         <StatRow className="ui-stat-row--overview" items={visible.slice(2)} />
       </H5Disclosure>}
     </section>

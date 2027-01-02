@@ -350,7 +350,11 @@ describe("WorkbenchPage.deep：失败路径/计数/未覆盖入口", () => {
     expect(within(earningsCard).queryByText("999.99")).toBeNull();
   });
 
-  it("业务总览卡片跳转到对应明细并携带当前周期与状态", async () => {
+  it("业务总览和异常概览跳转对应明细并携带当前周期与状态", async () => {
+    vi.mocked(workbenchApi.summary).mockResolvedValue(workbenchSummary({
+      inventory: { account_count: 1, aging_count: 1, overdue_count: 1 },
+      installments: { total_count: 1, overdue_count: 1 },
+    }));
     const onWorkbenchNavigate = vi.fn();
     renderLight(<WorkbenchPage onWorkbenchNavigate={onWorkbenchNavigate} />, { user: "admin" });
 
@@ -364,8 +368,8 @@ describe("WorkbenchPage.deep：失败路径/计数/未覆盖入口", () => {
     await ui.click(screen.getByText("订单总量").closest(".ui-stat") as HTMLElement);
     await ui.click(screen.getByText("我的客户数").closest(".ui-stat") as HTMLElement);
     await ui.click(screen.getByText("分期合约").closest(".ui-stat") as HTMLElement);
-    await ui.click(screen.getByText("逾期合约").closest(".ui-stat") as HTMLElement);
-    await ui.click(screen.getByText("在库超期账号").closest(".ui-stat") as HTMLElement);
+    await ui.click(screen.getByRole("button", { name: /查看逾期合约/ }));
+    await ui.click(screen.getByRole("button", { name: /查看库存/ }));
 
     expect(onWorkbenchNavigate.mock.calls).toEqual([
       ["/business/ledger?mine=true&trade_date_from=2026-11-01&trade_date_to=2026-11-16"],

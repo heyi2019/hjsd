@@ -28,16 +28,17 @@ const shortcuts = {
   acquisition: AiAcquisitionPage, artwork: ArtworkPage, describe: ArtworkPage, weibo: WeiboPublisherPage,
 };
 
-export function QuickAccess({ warmupEnabled = true, onNavigate, onWorkbenchNavigate, onCreated, hidden = [], mobile = false }: {
+export function QuickAccess({ warmupEnabled = true, onNavigate, onWorkbenchNavigate, onCreated, hidden = [], layout, mobile = false }: {
   warmupEnabled?: boolean;
   hidden?: string[];
+  layout?: import("../preferences/workbenchLayout").WorkbenchLayout;
   mobile?: boolean;
   onNavigate?: (key: string, tab?: BusinessCenterEntryTab) => void;
   onCreated?: () => void | Promise<void>;
   onWorkbenchNavigate?: (path: string) => void;
 }) {
   const { can, dataOwnerKey } = useSession();
-  const groups = shortcutGroups(can, mobile)
+  const groups = shortcutGroups(can, mobile, layout)
     .map(group => ({ ...group, items: group.items.filter(item => !hidden.includes(item.id)) }))
     .filter(group => group.items.length);
   useShortcutWarmup(warmupEnabled ? groups.flatMap(group => group.items.map(item => item.id)).join(",") : "", dataOwnerKey, shortcuts);

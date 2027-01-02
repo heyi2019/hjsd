@@ -3,6 +3,7 @@ import { prepareDictionaryEntry } from "../settings/business_dictionary/business
 import { preparePayrollEntry } from "../finance/payroll/payrollEntry";
 import { prepareAccountCheckEntry } from "../finance/reconciliation/accountCheckEntry";
 import { prepareOverviewEntry } from "../finance/overview/overviewEntry";
+import { isWorkbenchOpen } from "../workbench/preferences/useWorkbenchDisclosure";
 import { prepareInboxEntry } from "../workbench/notifications/inboxEntry";
 import { prepareSummaryEntry, summaryHeadStart } from "../workbench/overview/summaryEntry";
 import { captureApiSession, captureReadScope } from "../shared/api/client";
@@ -91,7 +92,7 @@ function AppContent() {
     if (pathname === "/workbench") {
       // 复用入口已有的汇总请求，消息最多让行 300ms，慢汇总不会阻塞消息。
       const clearSummary = !search ? prepareSummaryEntry() : undefined;
-      const clearInbox = can("notification.read") ? prepareInboxEntry(mobile, captureApiSession()) : undefined;
+      const clearInbox = can("notification.read") ? prepareInboxEntry(!isWorkbenchOpen("workbench.layout.v1." + (mobile ? "mobile." : "desktop.") + dataOwnerKey + ".messages"), captureApiSession()) : undefined;
       return () => { clearSummary?.(); clearInbox?.(); };
     }
   }, [signedIn, key, dataOwnerKey, mobile, pathname, search, can]);

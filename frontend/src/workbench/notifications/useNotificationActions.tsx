@@ -27,7 +27,11 @@ type Options = Parameters<typeof useNotifications>[0] & {
 };
 
 export function useNotificationActions(props: Options, inbox: Inbox, displayMessage: (item: NotificationItem) => string) {
-  const { category, openNotification, ownerIsCurrent, selected, setSelected, notificationDetails, setReload } = inbox;
+  const { category, openNotification, ownerIsCurrent, selected, setSelected, notificationDetails } = inbox;
+  const changed = () => {
+    props.onInboxChange?.("write");
+    inbox.reloadInbox();
+  };
   const [editOrder, setEditOrder] = useState<{ orderId: number; accountId: number; owner: string }>();
   const { can, dataOwnerKey } = useSession();
   const [detailOrder, setDetailOrder] = useState<{ id: number; owner: string; allocation?: boolean }>();
@@ -82,12 +86,12 @@ export function useNotificationActions(props: Options, inbox: Inbox, displayMess
 
   const dialogs = props.active !== false && ownerIsCurrent && <>
     {detailOrder && detailOrder.owner === dataOwnerKey && can("order.read") &&
-      <OrderDetail focusAllocation={detailOrder.allocation} orderId={detailOrder.id} onClose={() => setDetailOrder(undefined)} onChanged={() => setReload(n => n + 1)} onPartyNavigate={props.onPartyNavigate} />}
+      <OrderDetail focusAllocation={detailOrder.allocation} orderId={detailOrder.id} onClose={() => setDetailOrder(undefined)} onChanged={() => changed()} onPartyNavigate={props.onPartyNavigate} />}
     {task?.owner === dataOwnerKey && task &&
       actionsFor(task.item).some(entry => entry.action === task.action) && <TaskDialog key={task.item.id + task.action} item={task.item} action={task.action}
-        onClose={() => { setTask(undefined); setReload(n => n + 1); }} />}
+        onClose={() => { setTask(undefined); changed(); }} />}
     {editOrder?.owner === dataOwnerKey && editOrder && <EditOrder {...editOrder}
-      onClose={() => setEditOrder(undefined)} onSaved={() => { setEditOrder(undefined); setReload(n => n + 1); }} />}
+      onClose={() => setEditOrder(undefined)} onSaved={() => { setEditOrder(undefined); changed(); }} />}
     {selected?.notification_type === "PROFIT_ALLOCATED" && <ProfitNotificationModal
       mobile={props.mobile}
       selected={selected}
@@ -130,5 +134,11 @@ export function useNotificationActions(props: Options, inbox: Inbox, displayMess
       )}
     </FeatureModal>}
   </>;
-  return { actionLabel, openRow, dialogs };
+  const quickAction = (item: NotificationItem) => {
+    const primary = actionsFor(item)[0];
+    if (primary) return { label: primary.label, run: () => void openNotification(item, primary.run) };
+    const label = isPendingAllocation(item) && actionLabel(item);
+    return label ? { label, run: () => openRow(item) } : undefined;
+  };
+  return { actionLabel, openRow, quickAction, dialogs };
 }

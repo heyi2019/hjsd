@@ -95,15 +95,24 @@ def profit_notification_details(
     return profit_details_for_notifications(db, notifications, user)
 
 
+@router.get("/notifications/todo-counts", response_model=schemas.TodoCounts)
+def notification_todo_counts(
+    db: Session = Depends(get_db),
+    user: CurrentUser = require_permissions(PERM_NOTIFICATION_READ),
+) -> schemas.TodoCounts:
+    return query.todo_counts(db, user)
+
+
 @router.get("/notifications/inbox", response_model=schemas.NotificationInboxOut)
 def notification_inbox(
+    todo_group: str | None = Query(default=None, pattern="^(sale|contract|funds)$"),
     category: str = Query(default="latest", pattern="^(" + "|".join(get_args(schemas.NotificationCategory)) + ")$"),
     cursor: str | None = Query(default=None, max_length=1024),
     limit: int = Query(default=10, ge=1, le=50),
     db: Session = Depends(get_db),
     user: CurrentUser = require_permissions(PERM_NOTIFICATION_READ),
 ) -> schemas.NotificationInboxOut:
-    items, next_cursor = query.inbox_page(db, recipient_user_id=user.id, category=category, cursor=cursor, limit=limit, user=user)
+    items, next_cursor = query.inbox_page(db, recipient_user_id=user.id, category=category, cursor=cursor, limit=limit, user=user, todo_group=todo_group)
     creators = actor_display_names(db, [item.created_by for item in items if item.created_by])
     return schemas.NotificationInboxOut(items=[
         item.model_copy(update={

@@ -1,7 +1,7 @@
 import { canSellInventory } from "@/shared/lib/inventory/inventoryPermissions";
 
 export const defaultLayout = { metrics: [] as string[], hidden: [] as string[] };
-export type WorkbenchLayout = typeof defaultLayout;
+export type WorkbenchLayout = typeof defaultLayout & { groups?: string[]; shortcuts?: string[] };
 export const defaultMobileLayout: WorkbenchLayout = { metrics: [], hidden: ["studio", "deposit"] };
 
 function workbenchMetrics(mobile: boolean, earnings: boolean) {
@@ -21,7 +21,7 @@ function workbenchMetrics(mobile: boolean, earnings: boolean) {
     .map(key => ({ id: "workbench-" + key, label: labels[key] }));
 }
 
-export function shortcutGroups(can: (permission: string) => boolean, mobile: boolean) {
+export function shortcutGroups(can: (permission: string) => boolean, mobile: boolean, layout?: Pick<WorkbenchLayout, "groups" | "shortcuts">) {
   const sell = canSellInventory(can);
   const groups = [
     { id: "sell", label: sell ? "售出" : "库存", items: [
@@ -46,7 +46,11 @@ export function shortcutGroups(can: (permission: string) => boolean, mobile: boo
       ...(!mobile ? [{ id: "weibo", label: "微博铺货", permission: "weibo.use" }] as const : []),
     ] },
   ] as const;
-  return groups.map(group => ({ ...group, items: [...group.items].filter(item => can(item.permission) || (item.id === "deposit" && can("deposit.post.studio"))) }))
+  const rank = (ids?: string[]) => (a: { id: string }, b: { id: string }) => {
+    const position = (id: string) => ids?.includes(id) ? ids.indexOf(id) : Number.MAX_SAFE_INTEGER;
+    return position(a.id) - position(b.id);
+  };
+  return [...groups].sort(rank(layout?.groups)).map(group => ({ ...group, items: [...group.items].sort(rank(layout?.shortcuts)).filter(item => can(item.permission) || (item.id === "deposit" && can("deposit.post.studio"))) }))
     .filter(group => group.items.length);
 }
 
@@ -66,7 +70,7 @@ export function readWorkbenchLayout(key: string, mobile: boolean): WorkbenchLayo
     if (mobile && !saved?.financeShortcutsConfigured) {
       return { metrics: ids(saved?.metrics), hidden: [...new Set([...hidden, ...defaultMobileLayout.hidden])] };
     }
-    return { metrics: ids(saved?.metrics), hidden };
+    return { metrics: ids(saved?.metrics), hidden, ...(saved?.groups && { groups: ids(saved.groups) }), ...(saved?.shortcuts && { shortcuts: ids(saved.shortcuts) }) };
   } catch {
     return mobile ? defaultMobileLayout : defaultLayout;
   }

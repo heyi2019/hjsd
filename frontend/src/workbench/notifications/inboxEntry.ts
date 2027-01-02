@@ -42,9 +42,9 @@ export function prepareInboxEntry(preview: boolean, current: () => boolean) {
   };
 }
 
-export function readInboxPage(preview: boolean, category: NotificationCategory, cursor?: string) {
+export function readInboxPage(preview: boolean, category: NotificationCategory, cursor?: string, group?: import("@/shared/api/notifications.api").TodoGroup) {
   const limit = preview ? LATEST_PREVIEW_SIZE : PAGE_SIZE;
-  const load = () => notificationsApi.list({ limit, category, ...(cursor ? { cursor } : {}) });
+  const load = () => notificationsApi.list({ limit, category, ...(group ? { todo_group: group } : {}), ...(cursor ? { cursor } : {}) });
   if (category !== "latest" || cursor) return load();
   return (preview ? previewEntry : fullEntry).read(load);
 }

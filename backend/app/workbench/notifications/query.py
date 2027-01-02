@@ -21,7 +21,7 @@ from app.shared.reminder_config import parse_reminder_config, read_reminder_conf
 from .inventory import mask_inventory_costs
 from .preferences import DELETE, PIN, UNPIN, personal_state, not_deleted
 from .pagination import InboxCursor, older_than, page_rows
-from .schemas import NotificationOut
+from .schemas import NotificationOut, TodoCounts
 from .service import (
     CATEGORY_TYPES, OVERVIEW_CATEGORIES, RESTRICTED_TYPES, INSTALLMENT_MISSED, INSTALLMENT_FOLLOWUP,
     DEPOSIT_OUTSTANDING, INSTALLMENT_DUE, INSTALLMENT_OVERDUE, INVENTORY_AGING, inbox_message,
@@ -151,12 +151,41 @@ def _latest_phases(session: Session, base, config: dict[str, Any], user=None, *,
     return base, case((or_(pending, pinned), 1), else_=2)
 
 
-def inbox_page(session: Session, *, recipient_user_id: int, category: str, cursor: str | None, limit: int, user: CurrentUser | None = None) -> tuple[list[NotificationOut], str | None]:
+TODO_TYPES = {
+    "sale": (PROFIT_PENDING,),
+    "contract": (INSTALLMENT_MISSED, INSTALLMENT_FOLLOWUP),
+    "funds": (DEPOSIT_OUTSTANDING, "PROOF_NOTIFY"),
+}
+
+
+def todo_counts(session: Session, user: CurrentUser) -> TodoCounts:
+    """与列表共用可见性、完成状态和去重条件，只聚合类型，不读取正文和明细。"""
+    config, present = _overview_context(session, user.id)
+    state = personal_state(user.id)
+    base, _ = _latest_phases(session, _notification_query(user.id, category="todo"), config, user,
+                             todo=True, recipient_user_id=user.id, allocation_by_number={},
+                             present=present, manual=state.c.action == PIN)
+    if base is None:
+        return TodoCounts()
+    kind = Notification.notification_type
+    stmt = (base.outerjoin(state, state.c.notice == Notification.id)
+            .where(state.c.action.is_distinct_from(DELETE))
+            .with_only_columns(kind, func.count()).group_by(kind))
+    counts = dict(session.execute(stmt).all())
+    return TodoCounts(**{group: sum(counts.get(k, 0) for k in kinds) for group, kinds in TODO_TYPES.items()})
+
+
+def inbox_page(session: Session, *, recipient_user_id: int, category: str, cursor: str | None, limit: int, user: CurrentUser | None = None, todo_group: str | None = None) -> tuple[list[NotificationOut], str | None]:
     """按分页开始时的已读状态排序，期间状态变化不造成漏项或重复。"""
-    position = InboxCursor.parse(category, cursor)
+    if todo_group is not None and (category != "todo" or todo_group not in TODO_TYPES):
+        raise Validation("待办分类无效")
+    cursor_key = f"todo:{todo_group}" if todo_group else category
+    position = InboxCursor.parse(cursor_key, cursor)
     overview = category in OVERVIEW_CATEGORIES
     base = _notification_query(recipient_user_id, category=category)
     config, present = _overview_context(session, recipient_user_id) if overview else (read_reminder_config(session), None)
+    if todo_group:
+        present = present.intersection(TODO_TYPES[todo_group])
     if user is not None and category != "todo":
         base = base.where(visibility_filter(session, user, config=config, category=category, present=present))
     allocation_by_number = {}
@@ -168,6 +197,9 @@ def inbox_page(session: Session, *, recipient_user_id: int, category: str, curso
         if base is None:
             return [], None
         priority = case((state.c.action == UNPIN, 2), else_=priority)
+        if category == "todo":
+            # 手工置顶仍最优先。失约与已到提醒时间的跟进共用紧急组。
+            priority = case((Notification.notification_type.in_(TODO_TYPES["contract"]), 0), else_=priority)
     else:
         unread = or_(Notification.read_at.is_(None), Notification.read_at > position.snapshot)
         priority = case((unread, 0), else_=1)
@@ -175,7 +207,7 @@ def inbox_page(session: Session, *, recipient_user_id: int, category: str, curso
     rows = page_rows(session, base, case((manual, -1), else_=priority), position, limit, overview=overview,
                      personal=case((manual, state.c.sequence), else_=0))
     items = [NotificationOut.model_validate(item).model_copy(update={
-        "is_pinned": group in ("personal", "pending", "pinned"), "message": inbox_message(item),
+        "is_pinned": group in ("personal", "pinned") or (category != "todo" and group == "pending"), "message": inbox_message(item),
     }) for group, item, _ in rows[:limit]]
     if user is not None and items:
         describe_tasks(session, user, items, todo=category == "todo", allocation_by_number=allocation_by_number)
@@ -187,5 +219,5 @@ def inbox_page(session: Session, *, recipient_user_id: int, category: str, curso
             item.hide_after_read = False
         elif item.notification_type == PROFIT_PENDING and item.completed_label:
             item.hide_after_read = True
-    next_cursor = position.encode(category, *rows[limit - 1]) if len(rows) > limit else None
+    next_cursor = position.encode(cursor_key, *rows[limit - 1]) if len(rows) > limit else None
     return items, next_cursor

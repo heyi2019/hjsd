@@ -91,7 +91,7 @@ export function BusinessReminderSettingsPanel({ section, navigate }: {
   const title = !section || section === "business-reminders" ? "消息通知设置"
     : SETTINGS_ITEMS.find(item => item.key === section)?.label;
   return (
-    <Card className="glass business-reminder-settings" title={<h3 className="ui-card-heading">{title}</h3>}
+    <Card className="glass business-reminder-settings ui-list-card--summary ui-card-heading-gap-14" title={<h3 className="ui-card-heading">{title}</h3>}
       extra={!editing && <PermissionButton permission="option-set.reminders" id={triggerId("reminders")} type="primary"
         icon={<EditOutlined aria-hidden />} disabled={loading || !loadedConfig || Boolean(error)}
         onClick={() => { setModified(false); setEditing(true); }}>编辑</PermissionButton>}>

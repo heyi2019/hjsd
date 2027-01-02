@@ -149,7 +149,7 @@ export function WorkbenchPage({ onNavigate, onWorkbenchNavigate, onWorkbenchRead
         {mobile && renderMessages()}
         {/* 消息详情只限制后台预热，不能阻塞独立的当期汇总。 */}
         <RetainedPanel active={active} viewOnly>
-        <Card className="glass workbench-overview" extra={!mobile && picker}
+        <Card className="glass workbench-overview ui-list-card--summary ui-card-heading-gap-14" extra={!mobile && picker}
           title={<h3 className="ui-card-heading">{mobile && <SignalFilled aria-hidden />}我的业务总览
             <LocalActionButton type="text" size="small" aria-label="刷新业务总览"
               icon={<ReloadOutlined spin={summaryLoading} />} disabled={summaryLoading || !!periodState.error}

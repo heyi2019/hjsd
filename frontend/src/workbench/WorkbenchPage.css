@@ -288,3 +288,6 @@
   & .workbench-tasks strong[data-alert="true"] { color: var(--warning-ink); }
 }
 .workbench-page .task-list .notifications__scroll { max-height: 20rem; }
+.page-content--desktop .workbench-overview.ui-card-heading-gap-14:has(> .ant-card-head .ant-card-extra) {
+  --card-body-top: var(--space-2);
+}

@@ -1,13 +1,15 @@
 """已保存业务、支付凭证的编辑范围与原子替换。"""
 import re
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.errors import Conflict, PermissionDenied, Validation
 from app.core.security import CurrentUser
 from app.domain.attachments import Attachment
+from app.domain.trade_models.cashflow import Cashflow
 from . import deletion, reads, service
-from .access import assert_permission, load_target
+from .access import assert_permission, assert_visible, load_target
 
 
 def proof_name(item: Attachment) -> str:
@@ -46,3 +48,24 @@ def replace(session: Session, attachment_id: int, content: str, user: CurrentUse
         )
         deletion.delete_attachment(session, item.id, user=user)
     return replacement
+
+
+def append_payment(session: Session, number: str, content: str, user: CurrentUser) -> Attachment:
+    target = load_target(session, "cashflow", number)
+    assert_permission(user, target, write=False)
+    assert_permission(user, target, write=True)
+    assert_visible(session, user, target)
+    flow = session.scalar(select(Cashflow).where(Cashflow.flow_no == number).with_for_update()
+                          .execution_options(populate_existing=True))
+    if flow is None or flow.deleted_at is not None:
+        raise Conflict("流水已删除")
+    names = session.scalars(select(Attachment.file_name).where(
+        Attachment.entity_type == "cashflow", Attachment.entity_id == number, Attachment.deleted_at.is_(None),
+    ))
+    used = [int(match[1]) for name in names if (match := re.fullmatch(r"支付凭证-([1-9]\d*)\..+", name))]
+    if len(used) >= 3:
+        raise Validation("每笔流水最多保存 3 个支付凭证")
+    return service.create_attachment(session, entity_type="cashflow", entity_id=number,
+                                     file_name=f"支付凭证-{max(used, default=0) + 1}", user=user,
+                                     content_type="application/octet-stream", content_base64=content,
+                                     validate_proof_media=True, allow_duplicate=True)

@@ -41,8 +41,8 @@ def _locked(session: Session, order_id: int, flow_id: int, user: CurrentUser) ->
     return flow, None
 
 
-def _assert_expected(session: Session, flow: Cashflow, rebate: RebateRecord | None, expected) -> dict:
-    current = detail_outputs(session, [(flow, rebate)])[0]
+def _assert_expected(session: Session, flow: Cashflow, rebate: RebateRecord | None, expected, user: CurrentUser) -> dict:
+    current = detail_outputs(session, [(flow, rebate)], user)[0]
     if ((expected.pool_id is not None and current["pool_id"] != expected.pool_id)
             or (expected.direction is not None and current["direction"] != expected.direction)
             or Decimal(str(current["amount"])) != expected.amount or current["created_at"] != expected.created_at
@@ -60,7 +60,7 @@ def update_detail(session: Session, order_id: int, flow_id: int, payload, actor:
         assert_pool_usable(session, payload.pool_id)
     flow, locked = _locked(session, order_id, flow_id, user)
     rebate = locked.record if locked else None
-    before = _assert_expected(session, flow, rebate, payload.expected)
+    before = _assert_expected(session, flow, rebate, payload.expected, user)
     if payload.created_at.tzinfo is not None:
         raise Validation("创建时间不能包含时区")
     if rebate and payload.note is not None:
@@ -88,7 +88,7 @@ def update_detail(session: Session, order_id: int, flow_id: int, payload, actor:
         flow.created_at = payload.created_at.replace(microsecond=0)
         flow.occurred_on = payload.created_at.date()
     session.flush()
-    after = detail_outputs(session, [(flow, rebate)])[0]
+    after = detail_outputs(session, [(flow, rebate)], user)[0]
     def audit_values(row):
         return {"flow_no": flow.flow_no, "pool_id": row["pool_id"], "order_id": order_id,
                 "direction": flow.direction, "entry_source": "FINANCE", "amount": str(row["amount"]), "created_at": row["created_at"].isoformat(),

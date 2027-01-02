@@ -2106,3 +2106,49 @@ test("资金明细支付凭证和订单业务凭证在双端可取消、替换�
     }
   }
 });
+
+test("订单编辑资金明细可补第一张和追加支付凭证", { tag: "@mock-ui" }, async ({ page }) => {
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aGhgAAAAASUVORK5CYII=", "base64");
+  for (const width of [1366, 390]) {
+    const files: { id: number; file_name: string; entity_id: string }[] = [];
+    await page.setViewportSize({ width, height: 844 });
+    await page.route("**/api/**", async route => {
+      const path = new URL(route.request().url()).pathname.slice(5);
+      if (path === "orders/11/cashflow-details") {
+        const detail = uiResponse(path, new URLSearchParams()) as { items: { flow_no: string }[] };
+        return route.fulfill({ json: { ...detail, items: detail.items.map((row: { flow_no: string }) =>
+          ({ ...row, can_edit_proof: row.flow_no === "SR00007" })) } });
+      }
+      if (path === "attachments/cashflow/SR00007/proof") {
+        expect(route.request().postDataJSON().content_base64).toContain("data:image/png;base64,");
+        files.push({ id: 900 + files.length, file_name: "支付凭证-" + (files.length + 1) + ".png", entity_id: "SR00007" });
+        return route.fulfill({ status: 201, json: files[files.length - 1] });
+      }
+      if (path === "attachments/proofs") return route.fulfill({ json: { items: files, total: files.length } });
+      if (path.endsWith("/thumbnail")) return route.fulfill({ contentType: "image/png", body: png });
+      return route.fallback();
+    });
+    await page.goto("/#/business");
+    await page.getByRole("tab", { name: "订单台账" }).click();
+    if (width === 390) {
+      await page.goto("/#/business/ledger/11");
+      await page.locator(".orders-ledger-h5-detail").getByRole("button", { name: "操作" }).first().click();
+    } else {
+      await page.getByRole("row").filter({ has: page.getByRole("cell", { name: "HS0009", exact: true }) })
+        .getByRole("button", { name: "更多" }).click();
+    }
+    await page.getByRole("menuitem", { name: "编辑", exact: true }).click();
+    const add = page.getByRole("button", { name: "添加图片", exact: true });
+    await expect(add).toHaveCount(1);
+    for (const count of [1, 2]) {
+      await add.click();
+      const dialog = page.getByRole("dialog", { name: "添加支付凭证" });
+      await dialog.getByLabel("选择支付凭证").setInputFiles({ name: "凭证.png", mimeType: "image/png", buffer: png });
+      await dialog.getByRole("button", { name: "保存凭证" }).click();
+      await expect(dialog).toBeHidden();
+      await expect(page.getByRole("button", { name: "编辑支付凭证" })).toHaveCount(count);
+    }
+    await page.goto("about:blank");
+    await page.unroute("**/api/**");
+  }
+});

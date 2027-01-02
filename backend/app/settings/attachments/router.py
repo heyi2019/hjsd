@@ -131,6 +131,12 @@ def download_attachment(
     )
 
 
+@router.post("/attachments/cashflow/{number}/proof", response_model=schemas.AttachmentOut, status_code=201)
+def add_payment_proof(number: str, payload: schemas.ProofReplacement,
+                      db: Session = Depends(get_db), user: CurrentUser = Depends(get_current_user)):
+    return schemas.AttachmentOut.model_validate(proof_edits.append_payment(db, number, payload.content_base64, user))
+
+
 @router.get("/attachments/{attachment_id}/proof", response_model=schemas.SavedProofOut)
 def saved_proof(attachment_id: int, db: Session = Depends(get_db), user: CurrentUser = Depends(get_current_user)):
     item = reads.get_attachment(db, attachment_id, user)

@@ -196,6 +196,7 @@ class OrderCashflowDetailOut(BaseModel):
     pool_name: str
     flow_no: str
     amount_only: bool = False
+    can_edit_proof: bool = False
     editable_details: bool = False
     kind: Literal["MANUAL", "REBATE", "OTHER"]
     category: str = "OTHER"

@@ -162,6 +162,16 @@ def test_saved_proof_replacement_is_atomic_and_keeps_audit(seeded_client, seeded
                                 AuditLog.entity_type == kind, AuditLog.entity_id == number))
     assert {entry.after_json["attachment_id"] for entry in deleted} == {original["id"], replacement["id"]}
 
+    if kind == "cashflow":
+        add = f"/api/attachments/cashflow/{number}/proof"
+        payload = {"content_base64": content}
+        assert seeded_client.post(add, json=payload, headers={"X-Dev-User": "viewer"}).status_code == 403
+        for index in range(1, 4):
+            response = seeded_client.post(add, json=payload, headers=headers)
+            assert response.status_code == 201, response.text
+            assert response.json()["file_name"] == f"支付凭证-{index}.png"
+        assert seeded_client.post(add, json=payload, headers=headers).status_code == 422
+
 
 def test_attachment_requires_existing_entity_and_read_permission(seeded_client, headers):
     missing = seeded_client.post(

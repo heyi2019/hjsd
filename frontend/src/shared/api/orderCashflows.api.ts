@@ -11,6 +11,7 @@ export type OrderCashflowDetail = {
   kind: "MANUAL" | "REBATE" | "OTHER";
   amount_only?: boolean;
   editable_details?: boolean;
+  can_edit_proof?: boolean;
   category?: string;
   rebate_id: number | null;
   note: string;

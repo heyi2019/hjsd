@@ -214,7 +214,7 @@
   --preview-wrap: 0px;
   @media (max-width: 380px) { --preview-wrap: var(--sz-20); }
   @media (max-width: 350px) { --preview-wrap: calc(3 * var(--sz-20) + var(--space-2)); }
-  min-block-size: calc(3 * (var(--sz-52) + var(--sz-24) + var(--border-w)) + var(--preview-wrap));
+  min-block-size: calc(3 * (var(--sz-52) + var(--sz-24) + var(--border-w)) + var(--preview-wrap) + var(--border-w));
   display: grid;
   align-content: start;
   &:has(> .h5-latest-messages__notice:only-child) { align-content: center; }

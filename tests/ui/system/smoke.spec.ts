@@ -72,9 +72,28 @@ test("PC 和 H5 工作室运营图标齐全且与文字分开，工资操作保�
     await expectSingleIcon(create.locator("svg"), mobile ? 12 : 13);
     await expect(create.locator('svg[data-icon="plus"]')).toBeVisible();
     if (mobile) {
-      await expect(toolbar.getByRole("button")).toHaveCount(3);
+      const actions = ["核算工资", "登记奖金/扣款", "新增工资项目", "发薪日设置"];
+      await expect(toolbar.getByRole("button")).toHaveCount(actions.length);
+      for (const name of actions) {
+        await expect(toolbar.getByRole("button", { name, exact: true })).toBeVisible();
+      }
       expect(await create.evaluate(el => Math.round(parseFloat(getComputedStyle(el).fontSize)))).toBe(14);
-      expect(await toolbar.evaluate(el => el.clientHeight)).toBe(36);
+      // 四个入口可整项换行，保持单个按钮高度和完整文案。
+      const layout = await toolbar.evaluate(el => {
+        const bounds = el.getBoundingClientRect();
+        const buttons = Array.from(el.querySelectorAll("button"));
+        const rects = buttons.map(button => button.getBoundingClientRect());
+        return {
+          rows: new Set(rects.map(rect => Math.round(rect.top))).size,
+          height: el.clientHeight,
+          fits: rects.every((rect, i) => Math.round(rect.height) === 36
+            && rect.left >= bounds.left && rect.right <= bounds.right
+            && buttons[i].scrollWidth <= buttons[i].clientWidth && buttons[i].scrollHeight <= buttons[i].clientHeight),
+        };
+      });
+      expect(layout.rows).toBeLessThanOrEqual(2);
+      expect(layout.height).toBe(36 * layout.rows);
+      expect(layout.fits).toBe(true);
     }
   }
 });

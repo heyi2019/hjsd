@@ -15,7 +15,6 @@
   border-radius: 11px;
   cursor: pointer;
   &:focus-within { outline: 2px solid var(--color-primary); }
-  @media (min-width: 641px) { width: 78px; }
 }
 
 .fund-proof-add {

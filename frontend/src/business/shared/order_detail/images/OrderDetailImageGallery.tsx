@@ -5,6 +5,9 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useKeyedLatestRequest, useRequestSession } from "@/shared/hooks/useLatestRequest";
 import { useFileReadSignal } from "@/shared/hooks/useFileReadSignal";
 import { readImageDataUrl } from "@/shared/lib/readImageDataUrl";
+import { ConfirmDialog } from "@/shared/ui/modals/ConfirmDialog";
+import { EvidenceRemoveButton } from "@/shared/forms/evidence/EvidenceRemoveButton";
+import "./OrderDetailImageGallery.css";
 import { EvidenceAdd } from "@/shared/forms/evidence/EvidenceAdd";
 import { HelpHint } from "@/shared/ui/HelpHint";
 import { evidenceAccept, evidenceFileLimit, evidenceHint, isEvidenceVideo, readEvidence } from "@/shared/forms/evidence/accountEvidence";
@@ -34,6 +37,7 @@ export function OrderDetailImageGallery({ images, altPrefix, limit = evidenceFil
   const readSignal = useFileReadSignal(editKey, "parallel");
   const readFile = (file: File) => (allowVideo ? readEvidence : readImageDataUrl)(file, readSignal());
   const visibleImages = images.slice(0, limit);
+  const [removeId, setRemoveId] = useState<number>();
   const [previewSource, setPreviewSource] = useState("");
   const [previewLoading, setPreviewLoading] = useState(false);
   const [imageError, setImageError] = useState("");
@@ -45,7 +49,7 @@ export function OrderDetailImageGallery({ images, altPrefix, limit = evidenceFil
   if (currentImages.current === null) currentImages.current = images.map((src) => ({ id: ++nextImageId.current, src }));
   const session = useRequestSession(editKey);
   const replacements = useKeyedLatestRequest<number>();
-  useLayoutEffect(() => { setImageError(""); }, [ownerKey, editing]);
+  useLayoutEffect(() => { setImageError(""); setRemoveId(undefined); }, [ownerKey, field, editing]);
   useLayoutEffect(() => {
     const previous = previewTarget.current;
     previewTarget.current = { ownerKey, field, editing, images };
@@ -158,6 +162,13 @@ export function OrderDetailImageGallery({ images, altPrefix, limit = evidenceFil
     }
   };
 
+  const removeEntry = (id: number) => {
+    const entries = currentImages.current ?? [];
+    if (!entries.some(entry => entry.id === id)) return;
+    replacements.invalidate(id);
+    currentImages.current = entries.filter(entry => entry.id !== id);
+    onChange?.(currentImages.current.map(entry => entry.src));
+  };
   const upload = editing && images.length < limit ? (
     <label className={allowVideo ? "order-detail__evidence-add" : "order-detail__image-upload"}>
       {allowVideo ? <EvidenceAdd /> : <><PlusOutlined /><span>上传图片</span></>}
@@ -181,7 +192,7 @@ export function OrderDetailImageGallery({ images, altPrefix, limit = evidenceFil
         {editing && allowVideo && <HelpHint label="凭证上传">{evidenceHint(limit)}</HelpHint>}
         {allowVideo && upload}
         {visibleImages.map((src, index) => (
-          <span key={`${altPrefix}-${index}`} className="order-detail__image-card">
+          <span key={`${altPrefix}-${index}`} className={allowVideo ? "account-proof-tile" : "order-detail__image-card"}>
             {isVideo(src)
               ? <span className="account-evidence-caption">视频 {index + 1}</span>
               : <OrderThumbnail key={src.startsWith("deferred-image:") ? src : index} src={src} field={field} index={index} alt={`${altPrefix} ${index + 1}`} onClick={() => { if (!previewLoading) void openPreview(index); }} />}
@@ -210,20 +221,20 @@ export function OrderDetailImageGallery({ images, altPrefix, limit = evidenceFil
                       }}
                     />
                   </label>
-                  <button
+                  {allowVideo ? <EvidenceRemoveButton label={`删除${altPrefix} ${index + 1}`} onClick={() => {
+                    const entry = currentImages.current?.[index];
+                    if (entry) setRemoveId(entry.id);
+                  }} /> : <button
                     type="button"
                     className="order-detail__image-action"
                     aria-label={`删除${altPrefix} ${index + 1}`}
                     onClick={() => {
-                      const removed = currentImages.current?.[index];
-                      if (removed) replacements.invalidate(removed.id);
-                      const next = (currentImages.current ?? []).filter((_, imageIndex) => imageIndex !== index);
-                      currentImages.current = next;
-                      onChange?.(next.map((entry) => entry.src));
+                      const entry = currentImages.current?.[index];
+                      if (entry) setRemoveId(entry.id);
                     }}
                   >
                     <DeleteOutlined />
-                  </button>
+                  </button>}
                 </>
               ) : null}
             </span>
@@ -232,6 +243,9 @@ export function OrderDetailImageGallery({ images, altPrefix, limit = evidenceFil
         {!allowVideo && upload}
         {editing && !allowVideo && !visibleImages.length ? <span className="order-detail__image-empty">暂无图片</span> : null}
       </Space>
+      {editing && removeId !== undefined && <ConfirmDialog open danger title="移除附件" okText="确认移除"
+        description="保存订单后，此附件将从账号资料中移除。" onCancel={() => setRemoveId(undefined)}
+        onConfirm={async () => { removeEntry(removeId); setRemoveId(undefined); }} />}
       {imageError ? <div role="alert"><Typography.Text type="danger">{imageError}</Typography.Text></div> : null}
     </>
   );

@@ -2055,7 +2055,12 @@ test("资金明细支付凭证和订单业务凭证在双端可取消、替换�
             category:"BUY",source_type:"ORDER_EVENT",amount:"12",occurred_on:"2026-12-01",proof_files:files,has_proof:!!files.length,can_edit_proof:editable}]}});
         if (path === "finance/overview/occupied-orders") return route.fulfill({json:{items:[{order_id:11,order_no:"HS0009",amount:"12"}],total_amount:"12"}});
         if (path === "attachments") return route.fulfill({json:{items:files,total:files.length}});
-        if (path === "attachments/proofs") return route.fulfill({json:{items:[],total:0}});
+        if (path === "orders/11/cashflow-details") {
+          const detail = uiResponse(path, new URLSearchParams()) as { items: { flow_no: string }[] };
+          return route.fulfill({ json: { ...detail, items: detail.items.map(row => ({ ...row, can_edit_proof: row.flow_no === "SR00007" && editable })) } });
+        }
+        if (path === "attachments/proofs") return route.fulfill({ json: { items: files.map(file => ({ ...file, entity_id: "SR00007" })), total: files.length } });
+        if (path.endsWith("/download")) return route.fulfill({contentType:"image/png",body:png});
         if (path.endsWith("/thumbnail")) return route.fulfill({contentType:"image/png",body:png});
         if (/^attachments\/70[12]\/proof$/.test(path)) {
           if (request.method()==="GET") return route.fulfill({json:{...files[0],can_edit:editable}});
@@ -2085,6 +2090,24 @@ test("资金明细支付凭证和订单业务凭证在双端可取消、替换�
       expect([bounds?.width, bounds?.height]).toEqual([98, 98]);
       const edit = page.getByRole("button", { name: "替换" + label, exact: true });
       const remove = page.getByRole("button", { name: "删除" + label, exact: true });
+      if (label === "支付凭证") {
+        await expect(edit).toHaveCount(0);
+        await expect(remove).toHaveCount(0);
+        await preview.click();
+        const enlarged = page.locator(".ant-image-preview-img:visible");
+        await expect(enlarged).toBeVisible();
+        await enlarged.click();
+        if (width === 390) {
+          await page.goto("/#/business/ledger/11");
+          await page.locator(".orders-ledger-h5-detail").getByRole("button", { name: "操作" }).first().click();
+        } else {
+          await page.goto("/#/business");
+          await page.getByRole("tab", { name: "订单台账" }).click();
+          await page.getByRole("row").filter({ has: page.getByRole("cell", { name: "HS0009", exact: true }) })
+            .getByRole("button", { name: "更多" }).click();
+        }
+        await page.getByRole("menuitem", { name: "编辑", exact: true }).click();
+      }
       const dialog = page.getByRole("dialog").filter({ has: page.getByText(label + "-1.png", { exact: true }) });
       await remove.click();
       await dialog.getByRole("button",{name:"取消"}).click();
@@ -2102,7 +2125,7 @@ test("资金明细支付凭证和订单业务凭证在双端可取消、替换�
       expect(writes).toEqual(["replace","delete"]);
       if (label==="支付凭证") {
         editable=false;files=[{id:701,file_name:label+"-1.png"}];
-        await page.reload();
+        await open();
         await expect(page.getByRole("button",{name:"放大查看凭证1"})).toBeVisible();
         await expect(edit).toHaveCount(0);
       }
@@ -2143,6 +2166,31 @@ test("订单编辑资金明细可补第一张和追加支付凭证", { tag: "@mo
         .getByRole("button", { name: "更多" }).click();
     }
     await page.getByRole("menuitem", { name: "编辑", exact: true }).click();
+    for (const label of ["二次图片", "钱包实名图片"]) {
+      const input = page.getByLabel("上传" + label, { exact: true });
+      const gallery = page.locator(".order-detail__image-gallery").filter({ has: input });
+      await input.setInputFiles({ name: "附件.png", mimeType: "image/png", buffer: png });
+      const tile = gallery.locator(".account-proof-tile").last();
+      const upload = gallery.locator(".order-detail__evidence-add");
+      await expect(tile).toBeVisible();
+      const a = await upload.boundingBox(), b = await tile.boundingBox();
+      expect([a!.width, a!.height, b!.width, b!.height]).toEqual([98, 98, 98, 98]);
+      expect(b!.x).toBeGreaterThanOrEqual(a!.x + a!.width);
+      const replace = await tile.locator("label.order-detail__image-action").boundingBox();
+      const remove = await tile.getByRole("button", { name: "删除" + label + " 1" }).boundingBox();
+      expect(Math.abs(replace!.x - b!.x)).toBeLessThan(3);
+      expect(Math.abs(replace!.y + replace!.height - b!.y - b!.height)).toBeLessThan(3);
+      expect(Math.abs(remove!.x + remove!.width / 2 - b!.x - b!.width)).toBeLessThan(8);
+      expect(Math.abs(remove!.y + remove!.height / 2 - b!.y)).toBeLessThan(8);
+      const removeButton = tile.getByRole("button", { name: "删除" + label + " 1" });
+      await removeButton.click();
+      const confirm = page.getByRole("dialog", { name: "移除附件" });
+      await confirm.getByRole("button", { name: "取消" }).click();
+      await expect(tile).toBeVisible();
+      await removeButton.click();
+      await confirm.getByRole("button", { name: "确认移除" }).click();
+      await expect(tile).toHaveCount(0);
+    }
     const add = page.getByRole("button", { name: "添加图片", exact: true });
     await expect(add).toHaveCount(1);
     for (const count of [1, 2]) {

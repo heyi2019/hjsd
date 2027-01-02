@@ -1,0 +1,20 @@
+.account-proof-tile {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: var(--proof-tile-size);
+  height: var(--proof-tile-size);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+
+  & > .ant-image, & > .ant-image img {
+    width: 100%;
+    height: 100%;
+    border-radius: inherit;
+    object-fit: cover;
+  }
+  & .fund-proof-remove { pointer-events: auto; }
+  & label.order-detail__image-action { position: absolute; bottom: 0; left: 0; }
+}

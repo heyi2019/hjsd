@@ -314,7 +314,7 @@ export function CashflowTab({ active = true, ctrl, periodState, detailTitle, per
         ? <span>押金损失 <MoneyText value={v} />（不重复扣款）</span> : <MoneyText value={v} tone={mobile || !isVisible("direction") ? "plain" : row.direction === "IN" ? "income" : "expense"} /> },
     { title: "支付凭证", dataIndex: "proof_files", width: mobile ? undefined : 128,
       render: (_, row) => row.has_proof === false ? "—" :
-        <CashflowProof number={row.flow_no} studio={row.ledger_type === "STUDIO"} files={row.proof_files} editable={row.can_edit_proof === true} onChanged={fetchCashflows} /> },
+        <CashflowProof number={row.flow_no} studio={row.ledger_type === "STUDIO"} files={row.proof_files} /> },
     { title: "来源", dataIndex: "source", render: (v: string | null | undefined, row) => row.entry_source === "PAYROLL" ? `工资发放${row.payroll_month ? ` · ${row.payroll_month} · ${row.payroll_user_name}` : ""}` : row.source_type === "INSTALLMENT" && row.category === "REFUND" ? "分期退款" : configurableLabel("FUND_FLOW_SOURCE", v, FUND_FLOW_SOURCE_LABEL) },
     { title: "操作人", dataIndex: "operator", render: (v: string | null | undefined) => v || "—" },
     { title: "备注", dataIndex: "note", shouldCellUpdate: (row, prev) => row.note !== prev.note, width: mobile ? undefined : 200,

@@ -7,6 +7,7 @@ from app.business.inventory.account_create import create_account
 from app.business.orders.creation.create import create_order
 from app.business.orders.event_processing.events import post_event
 from app.business.profit_allocation.write import set_allocations
+from app.finance.payroll.batches import calculate_batch
 from app.finance.payroll.reading import period_commissions
 from integration.shared.query_counts import count_selects
 
@@ -557,12 +558,18 @@ def test_salary_deduction_posts_income_and_payment_flows_cannot_be_voided(seeded
     assert len(flows) == 2
 
 
+def _confirm_salary(db, month, end):
+    start = date.fromisoformat(month)
+    preview = calculate_batch(db, start, end)
+    return calculate_batch(db, start, end, actor="pytest", revision=preview["revision"])
+
+
 def test_payroll_writes_share_one_calendar_and_keep_employee_revisions(seeded_db):
     """工资登记、结算和首发各读取一次日历，使用全员摘要版本核对指定员工。"""
     from app.core.security import CurrentUser
     from app.domain.payroll import PayrollProject
     from app.finance.payroll.reading import payroll_overview
-    from app.finance.payroll.writes import add_item, pay, settle_nonpositive
+    from app.finance.payroll.writes import add_item, pay
 
     month = "2026-12-16"
     user = CurrentUser.build(id=1, username="admin", roles=["ADMIN"])
@@ -576,15 +583,17 @@ def test_payroll_writes_share_one_calendar_and_keep_employee_revisions(seeded_db
             add_item(seeded_db, month=month, user_id=uid, project_id=project.id, amount=Decimal(amount),
                      note=None, actor="pytest")
         counts.append(sum(n for (sql, _), n in queries.items() if "payroll_period_policies" in sql))
+    start, end = date.fromisoformat(month), date(2026, 12, 31)
+    preview = calculate_batch(seeded_db, start, end)
+    with count_selects(seeded_db) as queries:
+        batch = calculate_batch(seeded_db, start, end, actor="pytest", revision=preview["revision"])
+    assert next(row for row in batch["items"] if row["user_id"] == 2)["next_carry"] == "3.00"
+    counts.append(sum(n for (sql, _), n in queries.items() if "payroll_period_policies" in sql))
     summary = payroll_overview(seeded_db, month, summary_only=True)
     revisions = {row["user_id"]: row["revision"] for row in summary["items"]}
     with count_selects(seeded_db) as queries:
-        settled = settle_nonpositive(seeded_db, month=month, user_id=2, actor="pytest", expected_revision=revisions[2])
-    assert settled["next_carry"] == "3.00"
-    counts.append(sum(n for (sql, _), n in queries.items() if "payroll_period_policies" in sql))
-    with count_selects(seeded_db) as queries:
         payment = pay(seeded_db, month=month, user_id=1, amount=Decimal("20"), pool_id=1,
-                      occurred_on=date(2026, 12, 17), actor="pytest", user=user, note=None, expected_revision=revisions[1])
+                      occurred_on=date(2027, 1, 1), actor="pytest", user=user, note=None, expected_revision=revisions[1])
     assert payment["remaining"] == "0.00"
     counts.append(sum(n for (sql, _), n in queries.items() if "payroll_period_policies" in sql))
     assert counts == [1, 1, 1, 1, 1]
@@ -609,6 +618,7 @@ def test_locked_salary_payment_batches_deductions_and_reuses_order_snapshot(seed
     seeded_db.add(project)
     seeded_db.flush()
     add_item(seeded_db, month=month, user_id=1, project_id=project.id, amount=Decimal("10"), note=None, actor="pytest")
+    _confirm_salary(seeded_db, month, date(2026, 12, 15))
     counts = []
     for index in range(5):
         with count_selects(seeded_db) as reads:
@@ -619,7 +629,7 @@ def test_locked_salary_payment_batches_deductions_and_reuses_order_snapshot(seed
             assert row["revision"] == period_commissions(seeded_db, month)["items"][0]["revision"]
         seeded_db.expunge_all()
         with count_selects(seeded_db) as queries:
-            result = pay(seeded_db, month=month, user_id=1, pool_id=1, occurred_on=day, amount=Decimal("10"),
+            result = pay(seeded_db, month=month, user_id=1, pool_id=1, occurred_on=date(2026, 12, 16), amount=Decimal("10"),
                          actor="pytest", user=user, note=None, expected_revision=row["revision"])
         if index:
             counts.append(sum(n for (sql, _), n in queries.items() if "FROM payroll_payments" in sql or "FROM cashflow " in sql))
@@ -646,6 +656,13 @@ def test_locked_payroll_payment_counts_historical_refund_only_voucher(seeded_db)
     seeded_db.flush()
     add_item(seeded_db, month=month, user_id=1, project_id=project.id, amount=Decimal("100"), note=None, actor="pytest")
     request = dict(month=month, user_id=1, pool_id=1, occurred_on=date(2026, 11, 17), actor="pytest", user=user, note=None)
+    import pytest
+    from app.core.errors import Validation
+
+    with pytest.raises(Validation, match="先统一核算"):
+        pay(seeded_db, **request, amount=Decimal("10"))
+    assert not seeded_db.scalar(select(PayrollStatement.locked_at))
+    _confirm_salary(seeded_db, month, date(2026, 11, 15))
     first = pay(seeded_db, **request, amount=Decimal("10"))
     statement = seeded_db.scalar(select(PayrollStatement).where(PayrollStatement.user_id == 1))
     statement.snapshot = {**statement.snapshot, "deduction_adjustment": "20.00"}

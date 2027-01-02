@@ -22,6 +22,7 @@ from app.domain.trade_models.account import Account
 from app.domain.trade_models.order import Order
 
 from .payroll_costs import personnel_costs
+from .profit_amounts import order_net_profit
 from .rebate_totals import active_rebate_totals_by_order
 from .._shared import (
     ZERO,
@@ -165,7 +166,7 @@ def _profit_items(session, dated_orders, cashflow_by_order, rebate_by_order):
                 "rebate": rebate,
                 "net_profit": income - expense,
                 "personnel_cost": personnel.get(order.id, ZERO),
-                "order_net_profit": income - expense - personnel.get(order.id, ZERO),
+                "order_net_profit": order_net_profit(income - expense, personnel.get(order.id, ZERO)),
                 "extra_values": extra_values,
                 "option_label_snapshot": snapshots,
             }

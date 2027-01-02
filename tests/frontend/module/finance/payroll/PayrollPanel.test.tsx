@@ -13,6 +13,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLightWithPeriod as renderLight } from "@fixtures/shared/render";
 import { FinancePage } from "@/finance/FinancePage";
 import { PayrollPanel } from "@/finance/payroll/PayrollPanel";
+import { payrollRowActions } from "@/finance/payroll/payrollRowActions";
 import { payrollApi, type PayrollRow } from "@/shared/api/payroll.api";
 import { employeesApi } from "@/shared/api/org.api";
 import { renderLight as renderPanel } from "@fixtures/shared/render";
@@ -855,6 +856,21 @@ describe("工资发放", () => {
     expect(vi.mocked(payrollApi.addItem).mock.calls[0][2].recognized_on).toBe("2026-10-16");
     expect(vi.mocked(payrollApi.addItem).mock.calls[0][3]).toBe(vi.mocked(payrollApi.addItem).mock.calls[1][3]);
   });
+});
+
+it("工资批次草稿不能发放，已核算只允许有权限的员工续发余款", () => {
+  const permissions = { canManage: true, canPay: true, canConfirm: true };
+  const row = { payable: "100", remaining: "40", locked_at: null };
+  const draft = payrollRowActions(false, permissions);
+  expect(draft.canEditRow(row)).toBe(true);
+  expect(draft.canPayRow(row)).toBe(false);
+  expect(draft.canSettleRow({ ...row, payable: "0" })).toBe(false);
+  const locked = { ...row, locked_at: "2027-01-01T10:00:00" };
+  const batch = payrollRowActions(true, permissions);
+  expect(batch.canEditRow(locked)).toBe(false);
+  expect(batch.canPayRow(locked)).toBe(true);
+  expect(batch.canPayRow({ ...locked, remaining: "0" })).toBe(false);
+  expect(payrollRowActions(true, { ...permissions, canPay: false }).showActions).toBe(false);
 });
 
 it("工作室核算默认上月，预览不付款，确认后选择原核算记录", async () => {

@@ -19,6 +19,7 @@ import type { Pool, PoolBalance } from "../../shared/api/types/finance";
 import { useEmployeeOptions } from "../../shared/hooks/useEmployeeOptions";
 import { actionColumnWidth } from "@/shared/lib/lists/actionColumnWidth";
 import { PayrollEmployeeDetails } from "./PayrollEmployeeDetails";
+import { payrollRowActions } from "./payrollRowActions";
 import { PayrollDetailView } from "./PayrollDetailView";
 import { DataTableLoadingProvider } from "@/shared/ui/lists/DataTableLoading";
 import { ListPanelCard } from "@/shared/ui/lists/ListPanelCard";
@@ -87,12 +88,11 @@ export function PayrollPanel({ active = true, pools, balances = {}, fundsReady, 
   const canManage = allEmployees && can("payroll.manage");
   const canPay = allEmployees && can("payroll.pay");
   const canConfirm = allEmployees && can("payroll.confirm");
-  const legacy = salary?.batch_confirmed === undefined;
-  const showActions = (canManage && !salary?.batch_confirmed) || canPay || (legacy && canConfirm);
-  const payable = (row: PayrollDisplayRow) => (legacy || !!row.locked_at) && Number(row.payable) > 0 && Number(row.remaining) > 0;
-  const canSettleRow = (row: PayrollDisplayRow) => legacy && !row.placeholder && !row.locked_at && Number(row.payable) === 0;
+  const { showActions, canEditRow, canPayRow, canSettleRow } = payrollRowActions(
+    salary?.batch_confirmed, { canManage, canPay, canConfirm },
+  );
   const actionWidth = mobile ? undefined : actionColumnWidth(displayRows, row => [
-    canManage && !row.locked_at && 76, canPay && payable(row) && 72, canConfirm && canSettleRow(row) && 72,
+    canEditRow(row) && 76, canPayRow(row) && 72, canSettleRow(row) && 72,
   ]);
   const { arrange, view: listView } = useListViewColumns("PAYROLL", !mobile);
   const moneyCell = { width: mobile ? undefined : 124, align: "right" as const, render: (value: string) => <MoneyText value={value} /> };
@@ -124,9 +124,9 @@ export function PayrollPanel({ active = true, pools, balances = {}, fundsReady, 
       return <StatusTag status={value} color={color} label={label} />;
     } },
     { title: "操作", key: "actions", width: actionWidth, render: (_: unknown, row: PayrollDisplayRow) => <Space wrap size={8}>
-      {canManage && !salary?.batch_confirmed && !row.locked_at && <PermissionButton permission="payroll.manage" size="small" disabled={actionsBlocked} onClick={() => open("item", row)}>奖金/扣款</PermissionButton>}
-      {canPay && payable(row) && <PermissionButton permission="payroll.pay" size="small" type={mobile ? "primary" : "default"} disabled={!fundsReady || actionsBlocked || (!row.locked_at && Boolean((row.pending_order_count ?? row.pending_orders.length) || unknownOrders.length))} onClick={() => open("payment", row)}>登记发放</PermissionButton>}
-      {canConfirm && canSettleRow(row) && <PermissionButton permission="payroll.confirm" size="small" disabled={actionsBlocked || Boolean((row.pending_order_count ?? row.pending_orders.length) || unknownOrders.length)} onClick={() => void actions.settle(row)} loading={write.pending}>确认结算</PermissionButton>}
+      {canEditRow(row) && <PermissionButton permission="payroll.manage" size="small" disabled={actionsBlocked} onClick={() => open("item", row)}>奖金/扣款</PermissionButton>}
+      {canPayRow(row) && <PermissionButton permission="payroll.pay" size="small" type={mobile ? "primary" : "default"} disabled={!fundsReady || actionsBlocked || (!row.locked_at && Boolean((row.pending_order_count ?? row.pending_orders.length) || unknownOrders.length))} onClick={() => open("payment", row)}>登记发放</PermissionButton>}
+      {canSettleRow(row) && <PermissionButton permission="payroll.confirm" size="small" disabled={actionsBlocked || Boolean((row.pending_order_count ?? row.pending_orders.length) || unknownOrders.length)} onClick={() => void actions.settle(row)} loading={write.pending}>确认结算</PermissionButton>}
     </Space> },
   ];
 

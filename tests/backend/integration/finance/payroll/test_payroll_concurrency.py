@@ -76,9 +76,14 @@ def test_salary_payment_serializes_with_order_allocation(v1_engine, concurrency_
 
         with factory() as first, ThreadPoolExecutor(max_workers=1) as executor:
             from app.finance.payroll.periods import payroll_period
-            month = payroll_period(first, day)[0].isoformat()
+            from app.finance.payroll.batches import calculate_batch
+            start, end = payroll_period(first, day)
+            month = start.isoformat()
+            preview = calculate_batch(first, start, end)
+            calculate_batch(first, start, end, actor="pytest", revision=preview["revision"])
+            payday = date(2026, 12, 16)
             user = CurrentUser.build(id=user_id, username="payrollrace", roles=["ADMIN"])
-            pay(first, month=month, user_id=user_id, pool_id=pool_id, occurred_on=day,
+            pay(first, month=month, user_id=user_id, pool_id=pool_id, occurred_on=payday,
                 amount="100", note=None, actor="pytest", user=user)
             future = executor.submit(rewrite)
             try:
@@ -93,7 +98,7 @@ def test_salary_payment_serializes_with_order_allocation(v1_engine, concurrency_
         # 续发不再占用订单行锁，两笔同版本的余款仍只能成功一笔。
         with factory() as first, factory() as second:
             row, = period_commissions(first, month, employee_id=user_id)["items"]
-            request = dict(month=month, user_id=user_id, pool_id=pool_id, occurred_on=day,
+            request = dict(month=month, user_id=user_id, pool_id=pool_id, occurred_on=payday,
                            amount="100", note=None, actor="pytest", user=user, expected_revision=row["revision"])
             assert pay(first, **request)["remaining"] == "100.00"
             assert second.scalar(select(Order.id).where(Order.id == order_id).with_for_update(nowait=True)) == order_id

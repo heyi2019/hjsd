@@ -5,9 +5,9 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.orm import Session, load_only
 
-from app.business.profit_allocation.rules.distribution import distribution_for_rule
+from app.business.profit_allocation.rules.distribution import personnel_distribution
 from app.business.profit_allocation.rules.matching import rules_for_orders
-from app.business.profit_allocation.terms import AllocationLine, company_rate_for_order
+from app.business.profit_allocation.terms import AllocationLine
 from app.core.errors import Validation
 from app.domain.payroll import PayrollOrderLock
 from app.domain.trade_models.cashflow import OrderProfitAllocation
@@ -48,14 +48,9 @@ def lock_orders(session: Session, order_ids: list[int], *, month, actor: str,
         rows = rows_by_order[order.id]
         profit = profits.get(order.id, Decimal("0.00"))
         rule = rules.get(order.id)
-        rate = company_rate_for_order(profit, rule=rule, allocations=rows)
-        rows, amounts, rates, pending = distribution_for_rule(rows, profit, rate, rule)
+        rows, rate, amounts, rates, pending, by_user = personnel_distribution(rows, profit, rule)
         if not rows or rate is None or pending:
             raise Validation("存在未配置或待调整的分润，请先处理")
-        by_user = defaultdict(lambda: Decimal("0.00"))
-        for row in rows:
-            if row.user_id is not None:
-                by_user[row.user_id] += amounts[row.id]
         order.profit_rule_id = rule.id
         snapshot = {
             **({"deferred_from": deferred[order.id]} if deferred and order.id in deferred else {}),

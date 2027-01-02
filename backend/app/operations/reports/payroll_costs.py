@@ -4,9 +4,9 @@ from decimal import Decimal
 
 from sqlalchemy import and_, select
 
-from app.business.profit_allocation.rules.distribution import distribution_for_rule
+from app.business.profit_allocation.rules.distribution import personnel_distribution
 from app.business.profit_allocation.rules.matching import rules_for_orders
-from app.business.profit_allocation.terms import AllocationCandidate, AllocationLine, company_rate_for_order
+from app.business.profit_allocation.terms import AllocationCandidate, AllocationLine
 from app.core.money import ZERO
 from app.domain.payroll import PayrollOrderLock
 from app.domain.trade_models.account import Account
@@ -50,10 +50,7 @@ def personnel_costs(session, days, cashflows):
                              entry_dates=entries, profits=profits, lock_snapshots={})
     for oid, allocations in lines.items():
         rule = rules.get(oid)
-        rate = company_rate_for_order(profits[oid], rule=rule, allocations=allocations)
-        if rate is None:
-            continue
-        _, amounts, _, pending = distribution_for_rule(allocations, profits[oid], rate, rule)
-        if not pending:
-            costs[oid] = sum((amounts[row.id] for row in allocations if row.user_id is not None), ZERO)
+        result = personnel_distribution(allocations, profits[oid], rule)
+        if result.company_rate is not None and not result.pending:
+            costs[oid] = sum(result.by_user.values(), ZERO)
     return costs

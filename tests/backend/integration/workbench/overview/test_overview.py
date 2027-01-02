@@ -234,8 +234,8 @@ def test_workbench_order_counts_preserve_scope_in_one_aggregate(seeded_db):
         seeded_db, user=user, trade_date_from=date(2026, 11, 1), trade_date_to=date(2026, 11, 30),
     ).compile(connection)).lower().split())
     assert count_sql.count("from orders ") == 1
-    assert count_queries[0].count("left outer join order_events") == 1
-    assert "distinct on (orders.id)" in count_queries[0]
+    assert "left outer join order_events" not in count_sql
+    assert "from order_events" in count_sql and "limit " in count_sql
     assert "join orders " not in count_sql
     assert result["personal_customers"] == 0
 

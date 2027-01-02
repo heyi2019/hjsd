@@ -10,8 +10,7 @@ from app.business.profit_allocation.terms import AllocationCandidate
 from app.core.security import PERM_CUSTOMER_READ, CurrentUser
 from app.domain.parties import Customer, OrderCustomerRole
 from app.domain.trade_models.account import Account
-from app.domain.trade_models.order import Order, OrderEvent
-from app.shared.orders.order_sale import with_latest_posted_sale
+from app.domain.trade_models.order import Order
 from app.shared.orders.order_filters import mine_order_condition, scope_orders
 from app.shared.scope import owner_scope_filter
 from .filters import order_list_statement
@@ -66,12 +65,10 @@ def workbench_order_counts_query(
     user: CurrentUser,
 ) -> Select:
     """复用同一批可见订单。客户在独立子查询中去重，避免多角色放大订单数。"""
-    # 按可见订单选最新售出，避免对全库历史售出排序。无售出记录的订单也要各保留一行。
-    mine = mine_order_condition(user.id, sale_operators=OrderEvent.operator_user_ids)
-    stmt = select(Order.id, mine.label("mine"))
-    scoped = scope_orders(stmt, session, user=user, mine=False,
-                          trade_date_from=trade_date_from, trade_date_to=trade_date_to)
-    visible = with_latest_posted_sale(scoped).cte("visible_orders")
+    # 本人已参与订单或已有售出操作人覆盖时，数据库可跳过售出事件查询。
+    stmt = select(Order.id, mine_order_condition(user.id).label("mine"))
+    visible = scope_orders(stmt, session, user=user, mine=False,
+                           trade_date_from=trade_date_from, trade_date_to=trade_date_to).cte("visible_orders")
     counts = select(func.count(visible.c.id).label("order_count"),
                     func.count(visible.c.id).filter(visible.c.mine).label("personal_orders"))
     if not user.has(PERM_CUSTOMER_READ):

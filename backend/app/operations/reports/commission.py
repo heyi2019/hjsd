@@ -55,9 +55,11 @@ def _commission_query(
     stmt = select(
         Order.id, Order.order_no, Order.order_type, Order.status, Order.profit_rule_id, Order.account_id, Order.trade_date,
     )
-    # 全员查询末尾已经内连接分配表。仅本人查询需要额外限定候选订单，尾差仍按整单算。
+    # 归期查询会物化候选订单。提前排除无分配的订单，尾差仍按整单计算。
     if person_id is not None:
         stmt = stmt.where(Order.id.in_(select(line.order_id).where(line.user_id == person_id)))
+    elif require_complete_amounts:
+        stmt = stmt.where(select(line.id).where(line.order_id == Order.id).exists())
     if order_id is not None:
         stmt = stmt.where(Order.id == order_id)
     # 分润按人员及订单归属授权，独立于整单资金报表。本人通知也沿用此范围。

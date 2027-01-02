@@ -12,6 +12,7 @@ from app.core.write_revision import check_revision, write_revision
 from app.domain.payroll import PayrollItem, PayrollStatement
 from app.shared.audit import record_audit
 
+from .calculation import PAYROLL_START_DATE
 from .order_locks import lock_orders
 from .periods import CommissionPeriod, batch_period
 from .reading import _assemble_period
@@ -84,7 +85,8 @@ def _save_statements(db, start, end, rows, by_key, affected, actor):
 def calculate_batch(db, start, end, *, actor=None, revision=None):
     period = batch_period(db, start, end, confirm=bool(actor))
     if actor:
-        _lock_month_orders(db, start, period.end)
+        # 先按订单号锁住可能顺延的往期订单，再复算并校验预览版本。
+        _lock_month_orders(db, min(start, PAYROLL_START_DATE), period.end)
     by_key, entries, affected = _draft_items(db, period)
     view = _assemble_period(db, period, {}, employee_id=None, viewer=None, selected_items=entries)
     rows = _validated_rows(db, view, end)
@@ -96,7 +98,10 @@ def calculate_batch(db, start, end, *, actor=None, revision=None):
     if not revision:
         raise Validation("请先预览工资")
     check_revision(revision, version, "核算范围或工资")
-    lock_orders(db, sorted({oid for row in rows for oid in row["order_ids"]}), month=start, actor=actor)
+    deferred = {item["order_id"]: item["deferred_from"] for row in rows
+                for item in row["orders"] if item.get("deferred_from")}
+    lock_orders(db, sorted({oid for row in rows for oid in row["order_ids"]}),
+                month=start, actor=actor, deferred=deferred)
 
     _save_statements(db, start, end, rows, by_key, affected, actor)
     record_audit(db, action="PAYROLL_SETTLE", entity_type="payroll_statement", actor=actor,

@@ -1,4 +1,5 @@
 /* 页面控制权限和搜索时机，ListFilterBar 负责展开与收起。 */
+.ui-h5-list-query:not(:empty) { min-block-size: var(--ui-control-height); }
 .ui-h5-list-query {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;

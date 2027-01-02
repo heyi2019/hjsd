@@ -67,6 +67,7 @@
 }
 .ui-stat__label { font: var(--font-caption); }
 .ui-stat__value {
+  min-block-size: 1lh;
   font-family: var(--font-sans);
   font-size: var(--fs-title-2);
   font-weight: 600;

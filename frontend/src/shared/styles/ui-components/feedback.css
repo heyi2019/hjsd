@@ -19,6 +19,18 @@
   min-height: 8rem;
 }
 .ui-datatable { position: relative; }
+.ui-table-loading:has(.ui-table-skeleton) {
+  /* 首屏预留三行空间，长列表仍由内容自然撑开。 */
+  min-block-size: calc(3 * var(--sz-48));
+}
+/* 横滚容器测宽后会插入固定包装层，避免它再加一层内边距。 */
+.ui-datatable .ant-table-placeholder > td > .ant-table-expanded-row-fixed:has(> .ui-table-loading) {
+  margin: 0;
+  padding: 0;
+}
+.ui-datatable:not(.ui-datatable--records) .ant-table-layout-fixed .ant-table-row > td {
+  overflow-wrap: anywhere;
+}
 .ui-table-refresh {
   display: flex;
   align-items: center;

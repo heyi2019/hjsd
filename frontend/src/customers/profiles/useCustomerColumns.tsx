@@ -112,24 +112,24 @@ export function useCustomerColumns({ mobile, fieldConfigResource, fieldDefs, ope
   const { arrange } = useListViewColumns("CUSTOMER");
   const columns: ColumnsType<Customer> = [
     {
-      title: "客户编号",
+      title: "客户编号", width: 208,
       dataIndex: "customer_no",
       render: (_, row) => <CustomerIdentity row={row} actions={actions} />,
     },
-    { title: "名字", dataIndex: "display_name" },
-    { title: "手机", key: "phone", render: (_v, row) => renderContact(row, "phone") },
-    { title: "微信", key: "wechat", render: (_v, row) => renderContact(row, "wechat") },
-    { title: "QQ", key: "qq", render: (_v, row) => renderContact(row, "qq") },
-    { title: "累计利润", dataIndex: "cumulative_profit", align: "right",
+    { title: "名字", width: 160, dataIndex: "display_name" },
+    { title: "手机", width: 144, key: "phone", render: (_v, row) => renderContact(row, "phone") },
+    { title: "微信", width: 168, key: "wechat", render: (_v, row) => renderContact(row, "wechat") },
+    { title: "QQ", width: 144, key: "qq", render: (_v, row) => renderContact(row, "qq") },
+    { title: "累计利润", width: 152, dataIndex: "cumulative_profit", align: "right",
       render: (_, row) => row.cumulative_profit == null ? "—" : <CustomerProfit value={row.cumulative_profit} /> },
-    { title: "状态", dataIndex: "status", className: "profile-status",
+    { title: "状态", width: 108, dataIndex: "status", className: "profile-status",
       render: (v: string) => <CustomerStatus status={v} optionSet="CUSTOMER_STATUS" /> },
-    { title: "建立时间", dataIndex: "created_at",
+    { title: "建立时间", width: 168, dataIndex: "created_at",
       shouldCellUpdate: (row, previous) => row.created_at !== previous.created_at, render: (v: string | null | undefined) => formatDateTimeMinute(v) },
-    { title: "创建操作人", key: "created_by", dataIndex: "creator_display_name",
+    { title: "创建操作人", width: 140, key: "created_by", dataIndex: "creator_display_name",
       shouldCellUpdate: (row, previous) => row.creator_display_name !== previous.creator_display_name, render: operatorDisplayName },
     {
-      title: "扩展字段",
+      title: "扩展字段", width: 260,
       key: "extra_values",
       render: (_v, row) => {
         if (!fieldConfigResource.ready) return fieldConfigResource.error ? "字段配置加载失败" : "字段配置加载中";
@@ -141,7 +141,7 @@ export function useCustomerColumns({ mobile, fieldConfigResource, fieldDefs, ope
       },
     },
     {
-      title: "操作",
+      title: "操作", width: 128,
       key: "actions",
       render: (_v, row) => <CustomerActions row={row} actions={actions} />,
     },

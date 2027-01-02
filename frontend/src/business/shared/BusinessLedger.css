@@ -162,6 +162,11 @@
   min-width: 0;
 }
 .desktop-ledger .inventory-type-filter--desktop > .ui-help-label { gap: 4px; }
+/* 分类计数从占位切换到数字时，后面的时序、导出按钮保持原位。 */
+.desktop-ledger .inventory-type-filter--desktop .ant-segmented-item-label {
+  min-inline-size: calc(2.5em + 3ch + 2 * clamp(10px, 1.35cqi, 18px));
+  font-variant-numeric: tabular-nums;
+}
 .ledger-categories .ant-segmented {
   max-width: 100%;
   padding: 3px;
@@ -186,6 +191,9 @@
   }
 }
 .ledger-metrics .ui-money:not(.ui-money--yuan)::before { content: "¥"; }
+.desktop-ledger .inventory-table .ant-table-layout-fixed {
+  --ledger-cell-padding: var(--space-2);
+}
 /* 只调整台账主表的单元格，展开后的订单明细沿用各自密度。 */
 .desktop-ledger .inventory-table :is(.ant-table-thead > tr, .ant-table-row):not(.ant-table-expanded-row *) > .ant-table-cell {
   padding-inline: var(--ledger-cell-padding, clamp(8px, calc(10cqi - 92px), 21px)) !important;

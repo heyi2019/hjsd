@@ -142,10 +142,6 @@
 .login-hero { display: flex; align-items: center; gap: var(--space-3); }
 .login-actions { display: grid; gap: var(--space-3); }
 
-@media (prefers-reduced-motion: no-preference) {
-  .login-shell:not(.login-shell--scene) .login-card { animation: ui-page-rise var(--dur-spring) var(--ease-spring) both; }
-}
-
 @media (max-width: 800px) {
   .login-shell { grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--space-px28); padding: var(--space-px28) var(--space-px20) var(--space-px36); overflow: visible; }
   .login-aside { min-height: 0; }

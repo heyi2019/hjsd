@@ -302,7 +302,7 @@ export function SignedInShell({ mobile }: { mobile: boolean }) {
           {/* 路由化 + keep-alive：
               1) 落点由 URL 决定（深链/刷新/前进后退可用），见 navigateTo。
               2) 访问过的页面持续挂载，仅非激活态 display:none，避免切导航重挂载丢状态（原 key={active} 的副作用）。
-              3) PageSlot 激活时从隐藏态切换为 page-enter，自然触发入场动画。 */}
+              3) PageSlot 激活时从隐藏态切换为 page-enter，原位显示内容。 */}
           {[...visited, active, ...prepared].filter((k, i, a) => a.indexOf(k) === i).map((key) => {
             const isActive = key === active;
             const PageComponent = PAGES[key];

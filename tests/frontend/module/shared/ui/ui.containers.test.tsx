@@ -388,6 +388,20 @@ describe("DataTable：三态一致（加载 / 空 / 有数据）", () => {
     expect(screen.queryByRole("status", { name: "正在更新数据" })).toBeNull();
   });
 
+  it("配置列宽的桌面分页表从加载到首行保持固定布局，显式滚动仍由调用方控制", () => {
+    const props = { controlledPaging: true as const, page: 1, pageSize: 10, total: 12, onPageChange: vi.fn(),
+      columns: tableColumns.map(column => ({ ...column, width: 160 })), showHeaderWhileLoading: true };
+    const { container, rerender } = render(<DataTable {...props} rows={[]} loading />);
+    const widths = () => [...container.querySelectorAll("col")].map(col => col.style.width);
+    expect(container.querySelector("table")?.style.tableLayout).toBe("fixed");
+    expect(widths()).toEqual(["160px", "160px"]);
+    rerender(<DataTable {...props} rows={tableRows} />);
+    expect(container.querySelector("table")?.style.tableLayout).toBe("fixed");
+    expect(widths()).toEqual(["160px", "160px"]);
+    rerender(<DataTable {...props} rows={tableRows} scroll={{ x: "max-content" }} />);
+    expect(container.querySelector("table")?.style.width).toBe("max-content");
+  });
+
   it("空表禁用滚动并支持默认和自定义文案", () => {
     const { container, rerender } = render(
       <DataTable

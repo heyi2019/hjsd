@@ -77,7 +77,7 @@ function DataTableView<T>(props: {
   emptyText?: ReactNode;
   /** 需要展开行（如分期期次明细）时透传，其余场景不必传。 */
   expandable?: TableProps<T>["expandable"];
-  /** 横向滚动默认已开（x:"max-content"）：内容超出容器时自动可滑动；传此 prop 可覆盖默认值。 */
+  /** 横向滚动默认已开：内容超出容器时自动可滑动；传此 prop 可覆盖默认值。 */
   scroll?: TableProps<T>["scroll"];
   /** 需要隐藏或自定义分页时透传给 antd；未传时保持统一默认分页。 */
   pagination?: TableProps<T>["pagination"];
@@ -212,7 +212,12 @@ function DataTableView<T>(props: {
         },
       };
   const pagination: NonNullable<TableProps<T>["pagination"]> = props.pagination ?? defaultPagination;
-  const tableScroll = displayedRows.length > 0 && !recordLayout ? (props.scroll ?? { x: "max-content" }) : undefined;
+  // 有完整列宽的桌面分页表在骨架和数据阶段共用 colgroup，避免按首批内容重排列头。
+  const fixedColumns = !mobile && controlled && !props.scroll && columns.length > 0
+    && columns.every(column => typeof column.width === "number" && !("children" in column));
+  const tableScroll = fixedColumns && (initialLoading || displayedRows.length)
+    ? { x: "100%" }
+    : displayedRows.length && !recordLayout ? (props.scroll ?? { x: "max-content" }) : undefined;
   const renderDesktopDetails = mobile ? undefined : props.expandable?.expandedRowRender;
   let expandable = props.expandable;
   if (renderDesktopDetails) {
@@ -250,14 +255,12 @@ function DataTableView<T>(props: {
           size={props.size ?? "small"}
           columns={columns}
           showHeader={!recordLayout || Boolean(props.rowSelection)}
-          tableLayout={recordLayout ? "fixed" : undefined}
+          tableLayout={recordLayout || fixedColumns ? "fixed" : undefined}
           dataSource={displayedRows}
           rowKey={props.rowKey ?? defaultRowKey}
           expandable={expandable}
           rowSelection={recordLayout && props.rowSelection ? { columnWidth: 36, ...props.rowSelection } : props.rowSelection}
           onRow={props.onRow}
-          // 有数据时横向滚动为默认标准；空数据不启用滚动容器，避免 antd 空态被固定高度或
-          // max-content 撑高。调用方传 scroll 仍只对有数据的表格生效。
           scroll={tableScroll}
           pagination={mobile && pagination !== false ? h5PaginationOptions(loading || pagination.disabled,
             props.h5HideSinglePage ? { ...pagination, hideOnSinglePage: true } : pagination) : pagination}

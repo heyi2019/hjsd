@@ -1,6 +1,6 @@
 import useModalStyle from "antd/es/modal/style";
 import useFormStyle from "antd/es/form/style";
-import useInputStyle from "antd/es/input/style";
+import useInputStyle, { useSharedStyle as useSharedInputStyle } from "antd/es/input/style";
 import useSelectStyle from "antd/es/select/style";
 import useUploadStyle from "antd/es/upload/style";
 import { useColStyle, useRowStyle } from "antd/es/grid/style";
@@ -30,6 +30,8 @@ export function TransferStyles() {
   const upload = getPrefixCls("upload");
   useModalStyle(modal, useCSSVarCls(modal));
   useFormStyle(form, useCSSVarCls(form));
+  // 与 Input 的注册顺序一致，避免首次测量操作人搜索框时再解析输入框共享样式。
+  useSharedInputStyle(input);
   useInputStyle(input, useCSSVarCls(input));
   useSelectStyle(select, useCSSVarCls(select));
   useUploadStyle(upload, `${upload}-wrapper`);

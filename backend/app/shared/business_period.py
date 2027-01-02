@@ -86,13 +86,32 @@ class PayrollCalendar:
         return start, end
 
 
+FIRST_PAYROLL_KEY = date(2026, 7, 16)
+
+
 def accounting_start(session: Session, start: date) -> date:
-    """首期历史工资覆盖开业至首个结算日，工资单主键保留原期次。"""
-    if start != date(2026, 7, 16):
+    """保留首期旧键。已确认优先用快照，草稿从最早订单或已核算段的次日开始。"""
+    if start != FIRST_PAYROLL_KEY:
         return start
-    first = select(func.min(PayrollStatement.month)).scalar_subquery()
-    earliest = session.scalar(select(func.min(Order.trade_date)).where(first == start))
-    return min(start, earliest) if earliest else start
+    statement = PayrollStatement
+    snapshot = statement.snapshot
+    locked = session.execute(select(
+        statement.month, snapshot["batch_start"].as_string(), snapshot["period_start"].as_string(),
+        snapshot["batch_end"].as_string(),
+    ).where(statement.locked_at.is_not(None), statement.month <= start).distinct()).all()
+    lower = date.min
+    for key, frozen, old_start, end in locked:
+        if key == start:
+            if frozen:
+                return date.fromisoformat(frozen)
+            if old_start and date.fromisoformat(old_start) < start:
+                return date.fromisoformat(old_start)
+        elif end:
+            lower = max(lower, date.fromisoformat(end) + timedelta(days=1))
+        else:
+            lower = start
+    earliest = session.scalar(select(func.min(Order.trade_date)))
+    return min(start, max(lower, earliest or start))
 
 
 def payroll_calendar(session: Session) -> PayrollCalendar:

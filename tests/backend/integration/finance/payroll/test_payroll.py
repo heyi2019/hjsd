@@ -1941,3 +1941,69 @@ def test_multiple_backfills_merge_with_remaining_salary_debt(seeded_db):
     assert (Decimal(row["carry"]), Decimal(row["next_carry"])) == (60, 20)
     _dated_salary_item(db, "BONUS", "2026-12-19", 100, "2026-12-16")
     assert Decimal(_confirm_salary(db, "2026-12-16", date(2026, 12, 31))["total"]) == 80
+
+
+def _first_salary_studio(db):
+    create_order(db, order_type="TH", form_extra={"business_responsible_ids": [1]},
+                 trade_date=date(2026, 6, 10), actor="pytest")
+    return "2026-07-16"
+
+
+def test_first_salary_accepts_early_item_before_any_statement(seeded_db):
+    """首笔项目可以直接登记开业日奖金，不依赖七月工资草稿。"""
+    db = seeded_db
+    key = _first_salary_studio(db)
+    assert period_commissions(db, key)["accounting_start"] == "2026-06-10"
+    _dated_salary_item(db, "BONUS", "2026-06-10", 50, key)
+    assert Decimal(_confirm_salary(db, key, date(2026, 8, 15))["total"]) == 50
+
+
+def test_first_salary_split_keeps_unselected_items(seeded_db):
+    """按核算日拆分首期，早段和尾段项目可分别核算一次。"""
+    from app.finance.payroll.periods import occupied_dates
+
+    db = seeded_db
+    key = _first_salary_studio(db)
+    _dated_salary_item(db, "BONUS", "2026-08-01", 100, key)
+    _dated_salary_item(db, "BONUS", "2026-06-18", 50, key)
+    _dated_salary_item(db, "BONUS", "2026-07-03", 10, key)
+    assert Decimal(_confirm_salary(db, "2026-06-10", date(2026, 6, 30))["total"]) == 50
+    assert Decimal(_confirm_salary(db, key, date(2026, 8, 15))["total"]) == 110
+    assert [row["start"] for row in occupied_dates(db)] == [date(2026, 6, 10), date(2026, 7, 1)]
+
+
+def test_first_salary_lock_cannot_shrink_or_expand(seeded_db):
+    """锁定首期后，其他月份入口不能重复登记，新增更早订单不改变已核算范围。"""
+    import pytest
+    from app.core.errors import Validation
+    from app.finance.payroll.periods import occupied_dates
+
+    db = seeded_db
+    key = _first_salary_studio(db)
+    _dated_salary_item(db, "BONUS", "2026-08-01", 100, key)
+    _dated_salary_item(db, "BONUS", "2026-06-18", 50, key)
+    _confirm_salary(db, key, date(2026, 8, 15))
+    original = occupied_dates(db)
+    with pytest.raises(Validation, match="已核算"):
+        _dated_salary_item(db, "BONUS", "2026-06-18", 50, "2026-06-16")
+    create_order(db, order_type="TH", form_extra={"business_responsible_ids": [1]},
+                 trade_date=date(2026, 5, 10), actor="pytest")
+    _dated_salary_item(db, "BONUS", "2026-05-20", 10, "2026-05-16")
+    assert occupied_dates(db) == original
+    with pytest.raises(Validation, match="已核算"):
+        calculate_batch(db, date(2026, 6, 16), date(2026, 7, 15))
+    assert Decimal(_confirm_salary(db, "2026-05-16", date(2026, 6, 9))["total"]) == 10
+    assert occupied_dates(db)[-1] == original[0]
+
+
+def test_first_salary_middle_then_tail_keeps_early_gap(seeded_db):
+    """先算首期中段再算尾段，开业日到中段之前的奖金仍能独立补算。"""
+    db = seeded_db
+    key = _first_salary_studio(db)
+    _dated_salary_item(db, "BONUS", "2026-06-12", 30, key)
+    _dated_salary_item(db, "BONUS", "2026-06-25", 40, key)
+    _dated_salary_item(db, "BONUS", "2026-08-01", 50, key)
+    for start, end, amount in [("2026-06-20", date(2026, 6, 30), 40),
+                               (key, date(2026, 8, 15), 50),
+                               ("2026-06-10", date(2026, 6, 19), 30)]:
+        assert Decimal(_confirm_salary(db, start, end)["total"]) == amount

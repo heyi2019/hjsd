@@ -13,7 +13,7 @@ from app.domain.payroll import PayrollItem, PayrollOrderLock, PayrollPayment, Pa
 from app.settings.field_definitions.pools import assert_pool_usable
 from app.domain.trade_models.order import Order
 from app.domain.users import User
-from app.shared.business_period import accounting_start
+from app.shared.business_period import FIRST_PAYROLL_KEY, accounting_start
 from app.core.security import CurrentUser
 from app.finance.cashflow.writes.create import create_cashflow
 from app.shared.audit import record_audit
@@ -25,7 +25,7 @@ from .calculation import PAYROLL_START_DATE, calculate_payroll, payment_deductio
 from .payments import payment_totals
 from .reading import draft_for_settlement
 from .snapshots import apply_revision, locked_payment_revision, locked_row, prior_carry
-from .periods import CommissionPeriod, commission_period
+from .periods import CommissionPeriod, commission_period, occupied_dates
 from .commission_orders import shares_by_period
 
 
@@ -80,6 +80,10 @@ def add_item(db: Session, *, month: str, user_id: int, project_id: int, amount: 
     period = _lock_employee_period(db, user_id, month)
     start = period.start
     recognized_on = recognized_on or start
+    if recognized_on < FIRST_PAYROLL_KEY and any(
+        row["start"] <= recognized_on <= row["end"] for row in occupied_dates(db, period.calendar)
+    ):
+        raise Validation("所选日期已核算，不能修改工资")
     if not accounting_start(db, start) <= recognized_on < period.end:
         raise Validation("核算日期必须在所选工资的核算周期内")
     statement = db.scalar(select(PayrollStatement).where(PayrollStatement.month == start,

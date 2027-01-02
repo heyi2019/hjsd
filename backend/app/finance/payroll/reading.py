@@ -183,7 +183,7 @@ def _assemble_period(session: Session, period: CommissionPeriod, current: dict[i
                                  "amount": str(entry.amount), "note": entry.note} for entry in entries],
                       "pending_orders": shares.pending[uid], "paid": "0.00", "remaining": str(result.payable),
                       "status": "DRAFT", "payments": []})
-    accounting_day = accounting_start(session, start) if current else start
+    accounting_day = accounting_start(session, start)
     for item in items:
         apply_revision(period.key, item, shares.directions)
         # 旧快照的显示日期不参与原锁薪版本计算，也不改写快照。

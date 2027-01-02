@@ -17,8 +17,8 @@ def occupied_dates(db, calendar=None):
     calendar = calendar or payroll_calendar(db)
     starts = db.scalars(select(PayrollStatement.month).where(
         PayrollStatement.locked_at.is_not(None)).distinct().order_by(PayrollStatement.month)).all()
-    return [{"start": accounting_start(db, key) if i == 0 else key, "end": calendar(key)[1], "key": key}
-            for i, key in enumerate(starts)]
+    return [{"start": accounting_start(db, key), "end": calendar(key)[1], "key": key}
+            for key in starts]
 
 
 def batch_period(db: Session, start: date, end: date, *, confirm: bool) -> "CommissionPeriod":

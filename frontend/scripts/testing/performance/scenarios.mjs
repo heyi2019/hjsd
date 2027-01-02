@@ -203,10 +203,11 @@ export async function sweep(browser, options, mobile, round, rows, samples) {
       if (!names.length) throw Error("设置菜单缺失");
       for (const phase of ["首访", "回访"]) for (const [index, name] of names.entries()) {
         if (!wanted(name.trim())) continue;
-        const back = page.getByRole("button", { name: /返回/ }).first();
+        const back = button("返回设置");
         await measure(center, name.trim(), phase, () => open(links.nth(index)), () => back.isVisible());
-        if (await back.isVisible()) await open(back);
+        await open(back);
         await links.first().waitFor();
+        await settle();
       }
       return;
     }

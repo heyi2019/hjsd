@@ -12,21 +12,22 @@ from __future__ import annotations
 
 from collections import Counter, defaultdict
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import Date, and_, cast, or_, select
 from sqlalchemy.orm import Session
 
-from app.business.orders.querying.outbound_time import outbound_time_expression, report_sales
+from app.business.orders.querying.outbound_time import outbound_time_expression, sale_timestamp_expression
 from app.core.money import to_money_or_zero
 from app.core.security import CurrentUser
 from app.domain.enums import AccountStatus, Direction, OrderStatus
 from app.domain.trade_models.account import Account
-from app.domain.trade_models.order import Order
+from app.domain.trade_models.order import Order, OrderEvent
 from app.finance.cashflow.reads.studio_reporting import studio_totals_by_date
 from app.shared.orders.order_profit_recognition import pending_installment_expression, recognized_profit_date_expression
+from app.shared.orders.order_sale import sale_period_candidates, with_latest_posted_sale
 from app.shared.scope import visible_pool_ids
 
 from .period_adjustments import period_adjustments
@@ -64,14 +65,12 @@ def monthly_pnl_report(
 
 
 # 复用不含用户、日期和工作室参数的表达式。历史售出时刻和代挂下架沿用台账校验。
-_daily_sale = report_sales()
 _daily_dates = {
     include_unfinished: (
-        _daily_sale,
         recognized_profit_date_expression(
-            include_unfinished_installments=include_unfinished, sale_date=_daily_sale.c.occurred_on,
+            include_unfinished_installments=include_unfinished, sale_date=OrderEvent.occurred_on,
         ).label("sale_date"),
-        cast(outbound_time_expression(sale_time=_daily_sale.c.sold_at), Date).label("outbound_date"),
+        cast(outbound_time_expression(sale_time=sale_timestamp_expression()), Date).label("outbound_date"),
     )
     for include_unfinished in (False, True)
 }
@@ -100,10 +99,12 @@ def _period_orders(
             include_unfinished_installments=include_sold_cost,
         ))
 
-    sale, recognized, outbound = _daily_dates[include_sold_cost]
-    dated = scoped_order_dates(session, stmt.outerjoin(sale, sale.c.order_id == Order.id).add_columns(
-        recognized, outbound,
-    ), user)
+    # 先缩小候选订单，再从该单所有已入账售出事件选定最新一笔，避免回库再售跨期误算。
+    # 历史售出时刻可被 PostgreSQL 解析为当日 24:00，保留前一天候选并在下方精确裁剪。
+    start = from_date - timedelta(days=1) if from_date and from_date > date.min else from_date
+    candidates = sale_period_candidates(stmt, start, to_date)
+    recognized, outbound = _daily_dates[include_sold_cost]
+    dated = scoped_order_dates(session, with_latest_posted_sale(candidates).add_columns(recognized, outbound), user)
     sold_in_period = and_(*profit_report_filters(dated.c.sale_date, from_date, to_date))
     outbound_in_period = and_(*profit_report_filters(dated.c.outbound_date, from_date, to_date))
     return session.execute(select(

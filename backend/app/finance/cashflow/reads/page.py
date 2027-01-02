@@ -70,10 +70,10 @@ def cashflow_page(
     conditions: Sequence[ColumnElement[bool]] = (),
     include_proof_hint: bool = False,
     include_proof_files: bool = False,
-    sum_direction=Cashflow.direction, sum_amount=None, **filters: Any,
+    sum_direction=Cashflow.direction, sum_amount=None, totals=None, **filters: Any,
 ) -> dict[str, Any]:
-    totals = None
-    if not conditions and sum_direction is Cashflow.direction and sum_amount is None:
+    has_summary = totals is not None
+    if totals is None and not conditions and sum_direction is Cashflow.direction and sum_amount is None:
         totals = _daily_totals(session, filters)
     if sum_amount is None:
         sum_amount = ledger_total_amount()
@@ -104,9 +104,12 @@ def cashflow_page(
             func.sum(matched.c.amount).filter(outgoing).label("expense"),
         ).select_from(matched).subquery("totals")
     order = desc if sort_desc else asc
+    page_ids = select(matched.c.id)
+    if has_summary:
+        # 已有独立汇总时，空分类或翻过末页无需再扫描全部历史明细。
+        page_ids = page_ids.where(select(totals.c.flow_count).scalar_subquery() > offset)
     page = (
-        select(matched.c.id)
-        .order_by(order(matched.c.occurred_on), order(matched.c.id))
+        page_ids.order_by(order(matched.c.occurred_on), order(matched.c.id))
         .limit(limit).offset(offset).subquery("page")
     )
     # 汇总始终有一行，即使当前页为空也能返回正确的笔数和金额。

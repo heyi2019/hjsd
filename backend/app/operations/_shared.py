@@ -18,8 +18,7 @@ from sqlalchemy import ColumnElement, Select, case, func, select
 from sqlalchemy.orm import Session
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.order import Order, OrderEvent
-from app.domain.trade_models.cashflow import Cashflow
-from app.shared.orders.order_amounts import cashflow_buckets_by_order, order_profit_flow_by_order, posted_cashflow_query
+from app.shared.orders.order_amounts import cashflow_buckets_by_order, order_profit_flow_by_order, posted_cashflow_source
 from app.shared.orders.order_noncash import noncash_candidate_ids
 from app.shared.orders.order_profit_recognition import recognized_profit_date_expression
 from app.shared.orders.order_sale import with_latest_posted_sale
@@ -118,7 +117,8 @@ def cashflow_totals_by_order(
 def period_profit_groups(session: Session, period, *, limit=None, offset=0, sort_desc=True, dated=False):
     """普通订单直接分组。仅本页和需要核对非现金凭证的订单返回编号。"""
     orders = period.cte("recognized_orders")
-    cash = posted_cashflow_query().where(Cashflow.order_id.in_(select(orders.c.id))).subquery()
+    posted, order_column = posted_cashflow_source(session)
+    cash = posted.where(order_column.in_(select(orders.c.id))).subquery()
     stmt = select().select_from(orders).outerjoin(cash, cash.c.order_id == orders.c.id)
     special = orders.c.id.in_(noncash_candidate_ids())
     keys = [orders.c.order_type]

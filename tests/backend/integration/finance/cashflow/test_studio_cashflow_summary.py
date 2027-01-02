@@ -941,3 +941,25 @@ def test_studio_omitted_note_preserves_text_but_null_clears(seeded_client, seede
     assert saved.status_code == 200 and saved.json()["note"] == "房租收据"
     cleared = seeded_client.put(url, headers=headers, json={**data, "note": None})
     assert cleared.status_code == 200 and cleared.json()["note"] is None
+
+
+def test_studio_category_rollup_moves_with_edits_and_matches_raw_pagination(seeded_db, monkeypatch):
+    """修改分类后旧科目清零，按科目汇总不受分页影响，缺少日额时明细结果一致。"""
+    from app.domain.trade_models.cashflow_totals import StudioDailyTotal
+    from app.finance.cashflow.reads import studio_rollup
+    from app.finance.cashflow.reads.studio import studio_summary
+
+    flow = _flow(seeded_db, direction="OUT", attribute="OPERATING_EXPENSE", amount="10.20", category="房租")
+    _flow(seeded_db, direction="OUT", attribute="OPERATING_EXPENSE", amount="0.30", category="办公")
+    flow.category = "办公"
+    seeded_db.flush()
+    assert studio_rollup.totals_ready(seeded_db)
+    assert seeded_db.execute(select(StudioDailyTotal.category, StudioDailyTotal.entries)
+                             .where(StudioDailyTotal.entries > 0)).all() == [("办公", 2)]
+    assert studio_summary(seeded_db, category="房租")["count"] == 0
+    query = dict(category="办公", effective_direction="OUT", limit=1, offset=1)
+    page = studio_summary(seeded_db, **query)
+    assert len(page["items"]) == 1 and page["count_out"] == 2
+    assert page["expense"] == Decimal("10.50")
+    monkeypatch.setattr(studio_rollup, "totals_ready", lambda session: False)
+    assert studio_summary(seeded_db, **query) == page

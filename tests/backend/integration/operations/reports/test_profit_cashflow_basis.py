@@ -751,3 +751,32 @@ def test_returned_stock_with_legacy_cancel_status_defers_profit(seeded_db):
     summary = data_center_summary(seeded_db)
     assert summary["account_sale_profit"] == 0
     assert summary["in_transit_cost"] == Decimal("1000")
+
+
+def test_order_cashflow_totals_match_detail_after_reassignment_and_delete(seeded_db):
+    """大批量整单读取与逐单明细一致，改挂和删除不留下旧订单金额。"""
+    from app.shared.cashflow_totals import totals_ready
+    from app.shared.orders.order_amounts import cashflow_buckets_by_order
+
+    assert totals_ready(seeded_db)
+    first, second = [
+        create_order(seeded_db, order_type="HS", form_extra={"business_responsible_ids": [1]},
+                     trade_date=D, actor="pytest").id for _ in range(2)
+    ]
+    _add_flow(seeded_db, first, "OUT", "150.27")
+    row = seeded_db.scalar(select(Cashflow).where(Cashflow.order_id == first))
+
+    def compare():
+        ids = [first, second]
+        batch = cashflow_buckets_by_order(seeded_db, order_ids=ids + list(range(900001, 900033)))
+        assert batch == cashflow_buckets_by_order(seeded_db, order_ids=ids)
+        return batch
+
+    assert compare() == {first: (0, Decimal("150.27"), 0)}
+    row.order_id = second
+    row.category = "BUY"
+    seeded_db.flush()
+    assert compare() == {second: (0, Decimal("150.27"), Decimal("150.27"))}
+    seeded_db.delete(row)
+    seeded_db.flush()
+    assert compare() == {}

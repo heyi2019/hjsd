@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import date
 from decimal import Decimal
 
-from sqlalchemy import and_, case, func, or_, select
+from sqlalchemy import Date, and_, case, cast, null, func, text, or_, select
 from sqlalchemy.orm import Session, aliased
 
 from app.core.money import ZERO
@@ -11,8 +11,11 @@ from app.core.security import CurrentUser
 from app.domain.foundation import Pool
 from app.domain.payroll import PayrollPayment, PayrollStatement
 from app.domain.enums import CashflowSourceType, Direction
-from app.domain.trade_models.cashflow import Cashflow
+from app.domain.trade_models.cashflow import Cashflow, REPORT_SPECIAL_SQL
 from app.domain.trade_models.order import Order
+from app.domain.trade_models.cashflow_totals import StudioDailyTotal
+from app.shared.cashflow_totals import totals_ready
+from app.shared.scope import visible_pool_ids
 from app.domain.users import User
 from app.shared.business_period import payroll_calendar
 
@@ -113,6 +116,24 @@ def _operating_rows(session, occurred_from, occurred_to, user, detail_direction=
         stmt = stmt.where(or_(period >= calendar(occurred_from)[0], and_(period.is_(None), actual >= occurred_from)))
     if occurred_to is not None:
         stmt = stmt.where(func.coalesce(period, actual) <= occurred_to)
+    if payroll_only and totals_ready(session, studio=True):
+        # 发放关联历史无标记流水时保留原查询。冲销可能只在原笔标记工资。
+        stmt = stmt.where(or_(Cashflow.entry_source == "PAYROLL",
+                              Cashflow.source_type == CashflowSourceType.REVERSAL.value))
+    elif (not payroll_only and detail_direction is None and exclude_flow_id is None
+          and totals_ready(session, studio=True)):
+        daily = StudioDailyTotal
+        ordinary = (select(daily.day, cast(null(), Date), daily.direction, func.sum(daily.amount))
+                    .where(daily.entries > 0).group_by(daily.day, daily.direction))
+        pools = visible_pool_ids(user)
+        if pools is not None:
+            ordinary = ordinary.where(daily.pool_id.in_(pools))
+        if occurred_from is not None:
+            ordinary = ordinary.where(daily.day >= occurred_from)
+        if occurred_to is not None:
+            ordinary = ordinary.where(daily.day <= occurred_to)
+        special = or_(Cashflow.entry_source == "PAYROLL", Cashflow.source_type == CashflowSourceType.REVERSAL.value)
+        stmt = stmt.where(special, text(REPORT_SPECIAL_SQL)).union_all(ordinary)
     bounds = {}
     for row in session.execute(stmt):
         day, start = row[:2]

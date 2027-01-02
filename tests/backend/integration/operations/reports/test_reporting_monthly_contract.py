@@ -770,3 +770,27 @@ def test_withdrawal_uses_recognized_order_profit_and_releases_deleted_amount(see
                     expected=StudioCashflowDeleteExpected(pool_id=1, occurred_on=D, direction="OUT", amount=profit))
     create_cashflow(seeded_db, direction="OUT", category="利润提取", amount=profit, **fields)
     assert monthly_pnl_report(seeded_db)["total"]["operating_profit"] == profit
+
+
+def test_operating_totals_follow_amount_day_and_source_changes(seeded_db, monkeypatch):
+    """经营汇总随更正跨日移桶，工资回落明细，禁用汇总的结果与加速路径相同。"""
+    from app.finance.cashflow.reads import studio_reporting
+    from app.operations.reports import period_adjustments
+    from app.shared.cashflow_totals import totals_ready
+
+    assert totals_ready(seeded_db, studio=True)
+    flow = create_cashflow(seeded_db, pool_id=1, occurred_on=D, direction="OUT", ledger_type="STUDIO",
+                           accounting_attribute="OPERATING_EXPENSE", category="RENT", amount="30", actor="pytest")
+    flow.amount = Decimal("42.31")
+    flow.occurred_on = date(2026, 11, 20)
+    seeded_db.flush()
+    assert studio_reporting.studio_totals_by_date(seeded_db) == {flow.occurred_on: (0, Decimal("42.31"))}
+    before = monthly_pnl_report(seeded_db)
+    flow.entry_source = "PAYROLL"
+    seeded_db.flush()
+    assert monthly_pnl_report(seeded_db) == before
+    flow.entry_source = None
+    seeded_db.flush()
+    monkeypatch.setattr(studio_reporting, "totals_ready", lambda *a, **kw: False)
+    monkeypatch.setattr(period_adjustments, "totals_ready", lambda *a, **kw: False)
+    assert monthly_pnl_report(seeded_db) == before

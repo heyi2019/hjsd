@@ -1,8 +1,9 @@
-"""账户日额及流水稳定分页，兼容已试装日额的 0024 副本。"""
+"""按科目汇总经营收支、账户日额及流水稳定分页，兼容已试装日额的 0024 副本。"""
 from alembic import op
 from sqlalchemy import text
 
 from app.domain.trade_models.account_daily import install_daily
+from app.domain.trade_models.cashflow_totals import install_totals
 from app.domain.trade_models.check_days import CHECK_READY, CheckDay
 
 revision = "0025"
@@ -19,6 +20,7 @@ def upgrade() -> None:
     CheckDay.__table__.create(bind, checkfirst=True)
     if not bind.scalar(text("SELECT " + CHECK_READY)):
         raise RuntimeError("独立对账日结结构不完整")
+    install_totals(bind)
 
 
 def _cashflow_page_index():

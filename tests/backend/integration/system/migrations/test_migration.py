@@ -1429,6 +1429,13 @@ def test_0025_upgrades_original_and_trial_daily_schema(migration_db, patched):
             if not patched:
                 conn.execute(text(f"DROP TRIGGER daily_{action} ON cashflow"))
         conn.execute(text("DROP TABLE cashflow_check_days"))
+        conn.execute(text("DROP INDEX ix_cashflow_studio_special"))
+        if not patched:
+            for name in ("order_cashflow_totals", "studio_daily_totals"):
+                for action in ("insert", "delete", "update", "truncate"):
+                    conn.execute(text(f"DROP TRIGGER {name}_{action} ON cashflow"))
+                conn.execute(text(f"DROP TABLE {name}"))
+            conn.execute(text("DROP INDEX ix_cashflow_report_special"))
         if not patched:
             conn.execute(text("DROP TABLE account_daily_parts"))
             conn.execute(text("DROP INDEX ix_cashflow_day_id"))
@@ -1437,7 +1444,13 @@ def test_0025_upgrades_original_and_trial_daily_schema(migration_db, patched):
                               VALUES ('migration_pool','升级','ACTIVE',false,'t','t') RETURNING id"""))
         conn.execute(text("""INSERT INTO cashflow(flow_no,pool_id,occurred_on,direction,amount,category,created_by,updated_by)
                              VALUES ('upgrade_check',:pool,current_date,'IN',123.45,'OTHER','t','t')"""), {"pool": pool})
+        conn.execute(text("""UPDATE cashflow SET ledger_type='STUDIO',source_type='MANUAL',
+                          accounting_attribute='SELF_REVENUE' WHERE flow_no='upgrade_check'"""))
         if patched:
+            conn.execute(text("UPDATE studio_daily_totals SET amount=0"))
+            conn.execute(text("ALTER TABLE studio_daily_totals DROP COLUMN category"))
+            conn.execute(text("""CREATE UNIQUE INDEX ux_studio_daily_total
+                              ON studio_daily_totals(team_id,pool_id,day,direction) NULLS NOT DISTINCT"""))
             conn.execute(text("UPDATE account_daily_parts SET amount=0"))
     for _ in range(2):
         result = _alembic(env, "upgrade", "head")
@@ -1447,6 +1460,11 @@ def test_0025_upgrades_original_and_trial_daily_schema(migration_db, patched):
             indexes = {idx["name"]: idx["column_names"] for idx in inspect(conn).get_indexes("cashflow")}
             assert indexes["ix_cashflow_day_id"] == ["occurred_on", "id"]
             assert "ix_cashflow_occurred_on" not in indexes
+            assert indexes["ix_cashflow_studio_special"] == ["occurred_on", "id"]
+            assert conn.scalar(text("SELECT category FROM studio_daily_totals WHERE pool_id=:p"), {"p": pool}) == "OTHER"
+            assert indexes["ix_cashflow_report_special"] == ["occurred_on"]
+            assert conn.scalar(text("SELECT sum(amount)=123.45 FROM studio_daily_totals WHERE pool_id=:p"), {"p": pool})
+            assert conn.scalar(text("SELECT count(*) FROM order_cashflow_totals")) == 0
             assert conn.scalar(text("SELECT count(*) FROM cashflow WHERE flow_no='upgrade_check' AND amount=123.45")) == 1
             assert conn.scalar(text("SELECT sum(amount)=123.45 FROM account_daily_parts WHERE pool_id=:p"), {"p": pool})
             assert conn.scalar(text("SELECT sum(inflow)=123.45 FROM cashflow_check_days WHERE pool_id=:p"), {"p": pool})

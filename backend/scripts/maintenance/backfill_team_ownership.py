@@ -36,7 +36,7 @@ def assign_history(db: Session, *, apply: bool, approved_0020: bool = False) -> 
         import_module(f"app.domain.{module}")
 
     # 日额由流水变更触发器同步，不能再次直接改派。旧库尚未安装派生表。
-    derived = {"account_daily_parts", "cashflow_check_days"}
+    derived = {"account_daily_parts", "cashflow_check_days", "order_cashflow_totals", "studio_daily_totals"}
     tables = {t.name for t in Base.metadata.tables.values() if "team_id" in t.c} - derived
     actual = db.scalars(text("SELECT table_name FROM information_schema.columns "
                              "WHERE table_schema=current_schema() AND column_name='team_id' ORDER BY table_name")).all()

@@ -1,12 +1,13 @@
 import { mapEvidence } from "@/shared/forms/evidence/evidenceBatch";
 import { DeleteOutlined, EditOutlined, EyeOutlined, PlusOutlined } from "@ant-design/icons";
-import { Image, Space, Typography } from "antd";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Space, Typography } from "antd";
+import { useLayoutEffect, useRef, useState } from "react";
 import { useKeyedLatestRequest, useRequestSession } from "@/shared/hooks/useLatestRequest";
 import { useFileReadSignal } from "@/shared/hooks/useFileReadSignal";
 import { readImageDataUrl } from "@/shared/lib/readImageDataUrl";
 import { ConfirmDialog } from "@/shared/ui/modals/ConfirmDialog";
 import { EvidenceRemoveButton } from "@/shared/forms/evidence/EvidenceRemoveButton";
+import { OrderThumbnail } from "./OrderThumbnail";
 import "./OrderDetailImageGallery.css";
 import { EvidenceAdd } from "@/shared/forms/evidence/EvidenceAdd";
 import { HelpHint } from "@/shared/ui/HelpHint";
@@ -35,7 +36,7 @@ export function OrderDetailImageGallery({ images, altPrefix, limit = evidenceFil
   const isVideo = (src: string) => allowVideo && (isEvidenceVideo(src) || src.startsWith("deferred-video:"));
   const editKey = editing ? ownerKey ?? "editing" : null;
   const readSignal = useFileReadSignal(editKey, "parallel");
-  const readFile = (file: File) => (allowVideo ? readEvidence : readImageDataUrl)(file, readSignal());
+  const readFile = allowVideo ? readEvidence : readImageDataUrl;
   const visibleImages = images.slice(0, limit);
   const [removeId, setRemoveId] = useState<number>();
   const [previewSource, setPreviewSource] = useState("");
@@ -60,13 +61,18 @@ export function OrderDetailImageGallery({ images, altPrefix, limit = evidenceFil
     setPreviewSource("");
   }, [ownerKey, field, editing, images, previewSession]);
   useLayoutEffect(() => {
-    const previous = currentImages.current;
-    if (previous?.length === images.length && previous.every((entry, index) => entry.src === images[index])) return;
-    const remaining = [...(previous ?? [])];
-    currentImages.current = images.map((src) => {
-      const index = remaining.findIndex((entry) => entry.src === src);
-      return index >= 0 ? remaining.splice(index, 1)[0] : { id: ++nextImageId.current, src };
-    });
+    const previous = currentImages.current ?? [];
+    if (previous.length === images.length && previous.every((entry, index) => entry.src === images[index])) return;
+    // 倒序入栈，让相同来源的图片按原先出现的顺序取回各自的 id。
+    const bySource = new Map<string, ImageEntry[]>();
+    for (let i = previous.length - 1; i >= 0; i--) {
+      const entry = previous[i];
+      const matches = bySource.get(entry.src);
+      if (matches) matches.push(entry);
+      else bySource.set(entry.src, [entry]);
+    }
+    currentImages.current = images.map(src =>
+      bySource.get(src)?.pop() ?? { id: ++nextImageId.current, src });
   }, [images]);
   if (!editing && !visibleImages.length) return "-";
 
@@ -101,15 +107,14 @@ export function OrderDetailImageGallery({ images, altPrefix, limit = evidenceFil
     let failed = 0;
     let attempted = 0;
     let firstError: unknown;
-    const selected = Array.from(files);
     const signal = readSignal();
-    while (attempted < selected.length && session.isCurrent(token)) {
+    while (attempted < files.length && session.isCurrent(token)) {
       const slots = limit - (currentImages.current?.length ?? 0) - nextImages.length;
       if (slots <= 0) break;
-      const batch = selected.slice(attempted, attempted + slots);
+      const batch: File[] = Array.prototype.slice.call(files, attempted, attempted + slots);
       const results = await mapEvidence(batch, signal, async file => {
         try {
-          return { src: await readFile(file) };
+          return { src: await readFile(file, signal) };
         } catch (error) {
           return { error };
         }
@@ -146,7 +151,7 @@ export function OrderDetailImageGallery({ images, altPrefix, limit = evidenceFil
     const token = session.current();
     const version = replacements.start(original.id);
     try {
-      const data = await readFile(file);
+      const data = await readFile(file, readSignal());
       if (!session.isCurrent(token) || !replacements.isCurrent(original.id, version)) return;
       const currentIndex = currentImages.current?.findIndex((entry) => entry.id === original.id) ?? -1;
       if (currentIndex < 0) return;
@@ -164,9 +169,10 @@ export function OrderDetailImageGallery({ images, altPrefix, limit = evidenceFil
 
   const removeEntry = (id: number) => {
     const entries = currentImages.current ?? [];
-    if (!entries.some(entry => entry.id === id)) return;
+    const next = entries.filter(entry => entry.id !== id);
+    if (next.length === entries.length) return;
     replacements.invalidate(id);
-    currentImages.current = entries.filter(entry => entry.id !== id);
+    currentImages.current = next;
     onChange?.(currentImages.current.map(entry => entry.src));
   };
   const upload = editing && images.length < limit ? (
@@ -249,44 +255,4 @@ export function OrderDetailImageGallery({ images, altPrefix, limit = evidenceFil
       {imageError ? <div role="alert"><Typography.Text type="danger">{imageError}</Typography.Text></div> : null}
     </>
   );
-}
-
-// 新版按可视范围读取缩略图，旧响应和编辑中的本地图片只延迟解码。
-function OrderThumbnail({ src, field, index, alt, onClick }: {
-  src: string; field?: AccountImageField; index: number; alt: string; onClick: () => void;
-}) {
-  const placeholder = useRef<HTMLSpanElement>(null);
-  const [visible, setVisible] = useState(() => typeof IntersectionObserver === "undefined");
-  const loader = useImageOriginalLoader();
-  const session = useRequestSession(loader);
-  const [thumbnail, setThumbnail] = useState<string>();
-  const [attempt, setAttempt] = useState(0);
-  const deferred = src.startsWith("deferred-image:");
-  useEffect(() => {
-    const node = placeholder.current;
-    if (!node || typeof IntersectionObserver === "undefined") return;
-    const observer = new IntersectionObserver(entries => {
-      if (entries.some(entry => entry.isIntersecting)) {
-        observer.disconnect();
-        setVisible(true);
-      }
-    }, { rootMargin: "160px" });
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, []);
-  useEffect(() => {
-    if (!visible || !deferred || !loader || !field) return;
-    const token = session.start();
-    setThumbnail(undefined);
-    void loader(field, index, true).then(value => {
-      if (session.isCurrent(token)) setThumbnail(value);
-    }).catch(() => {
-      if (session.isCurrent(token)) setThumbnail("");
-    });
-    return session.invalidate;
-  }, [visible, deferred, loader, field, index, session, attempt]);
-  if (deferred && thumbnail === "") return <button type="button" onClick={() => setAttempt(n => n + 1)}>重试缩略图</button>;
-  const source = deferred ? thumbnail : src;
-  return visible && source ? <Image src={source} decoding="async" alt={alt} preview={false} onClick={onClick} />
-    : <span ref={placeholder} className="ant-image" aria-hidden />;
 }

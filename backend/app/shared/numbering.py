@@ -3,7 +3,7 @@
 规则（PRD §2.1.1 / V19）：
 - 纯顺序号、不含日期；主业务按类型独立递增（HS/TH/DG 可并存同号）；
 - 事务内递增，取消不回收，编号永不修改、永不复用；
-- padding 通常为最小位数；通知编号固定 NTF0001–NTF9999。
+- padding 为最小位数，超过后继续递增。
 """
 from __future__ import annotations
 
@@ -18,7 +18,6 @@ from app.domain.enums import Direction, SequenceKey
 from app.domain.foundation import DocumentSequence
 
 DEFAULT_PADDING = 4
-NOTIFICATION_MAX = 9999
 
 # 序号不足位数时补零，超过后继续扩位，且不得为零。
 ORDER_NUMBER_PATTERN = re.compile(r"(HS|TH|DG)(?!0000$)(?:[0-9]{4}|[1-9][0-9]{4,})")
@@ -36,10 +35,6 @@ def match_sequence_number(pattern: re.Pattern[str], number: str) -> re.Match[str
         return None
     digits = number[3:] if number.startswith("KU_") else number[2:]
     return match if len(digits) <= 19 and int(digits) <= MAX_SEQUENCE_VALUE else None
-
-
-def _notification_exhausted() -> Validation:
-    return Validation("通知编号已用尽，请联系管理员处理", details={"sequence_key": SequenceKey.NOTIFICATION.value, "max": NOTIFICATION_MAX})
 
 
 def ensure_sequence(
@@ -91,32 +86,24 @@ def allocate_numbers(session: Session, key: str | SequenceKey, count: int) -> li
         return []
     key_value = key.value if isinstance(key, SequenceKey) else key
     statement = update(DocumentSequence).where(DocumentSequence.sequence_key == key_value)
-    if key_value == SequenceKey.NOTIFICATION.value:
-        statement = statement.where(DocumentSequence.current_value <= NOTIFICATION_MAX - count)
     config = session.execute(
         statement
         .values(current_value=DocumentSequence.current_value + count)
         .returning(DocumentSequence.prefix, DocumentSequence.padding, DocumentSequence.current_value)
     ).first()
     if config is None:
-        if key_value == SequenceKey.NOTIFICATION.value and session.scalar(
-            select(DocumentSequence.id).where(DocumentSequence.sequence_key == key_value)
-        ) is not None:
-            raise _notification_exhausted()
         raise Validation(f"编号序列 {key_value} 尚未初始化，请先执行基础种子", code=ErrorCode.VALIDATION_ERROR, details={"sequence_key": key_value})
     prefix, padding, last = config
     return [f"{prefix}{number:0{padding}d}" for number in range(last - count + 1, last + 1)]
 
 
 def format_next_number(
-    *, sequence_key: str, prefix: str, padding: int, current_value: int
+    *, prefix: str, padding: int, current_value: int
 ) -> str:
     """按序列行字段拼出下一个编号（不碰数据库，纯函数）。
 
     列表页持有序列行时直接格式化，无需逐行回查数据库。
     """
-    if sequence_key == SequenceKey.NOTIFICATION.value and current_value >= NOTIFICATION_MAX:
-        return "已用尽"
     return f"{prefix}{current_value + 1:0{padding}d}"
 
 

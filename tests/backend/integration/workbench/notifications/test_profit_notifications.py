@@ -74,7 +74,7 @@ def test_each_sale_notifies_seller_after_previous_notice_is_read(seeded_db):
 
 
 @pytest.mark.parametrize(("current_number", "operator_ids"), [(9999, [1]), (9998, [1, 2])])
-def test_sale_rolls_back_when_notification_numbers_are_exhausted(v1_engine, app, current_number, operator_ids):
+def test_sale_commits_when_notification_numbers_expand(v1_engine, app, current_number, operator_ids):
     from fastapi.testclient import TestClient
     from sqlalchemy import create_engine
     from sqlalchemy.orm import Session
@@ -119,15 +119,15 @@ def test_sale_rolls_back_when_notification_numbers_are_exhausted(v1_engine, app,
                 "pool_id": 1,
                 "event_type": "SELL", "amount": "800", "occurred_on": TODAY2.isoformat(), "operator_user_ids": operator_ids,
             })
-        assert result.status_code == 422, result.text
-        assert "通知编号已用尽" in result.json()["message"]
+        assert result.status_code == 201, result.text
         with Session(engine) as session:
-            assert session.get(Order, order_id).status == "ACTIVE"
-            assert not session.scalars(select(OrderEvent.id).where(OrderEvent.order_id == order_id, OrderEvent.event_type == "SELL")).all()
-            assert len(session.scalars(select(Cashflow.id).where(Cashflow.order_id == order_id)).all()) == before_flows
-            assert not session.scalars(select(Notification.id)).all()
+            assert session.get(Order, order_id).status == "COMPLETED"
+            assert len(session.scalars(select(OrderEvent.id).where(OrderEvent.order_id == order_id, OrderEvent.event_type == "SELL")).all()) == 1
+            assert len(session.scalars(select(Cashflow.id).where(Cashflow.order_id == order_id)).all()) == before_flows + 1
+            numbers = session.scalars(select(Notification.notification_no)).all()
+            assert set(numbers) == {f"NTF{current_number + i + 1}" for i in range(len(operator_ids))}
             sequence = session.scalar(select(DocumentSequence).where(DocumentSequence.sequence_key == SequenceKey.NOTIFICATION.value))
-            assert sequence.current_value == current_number
+            assert sequence.current_value == current_number + len(operator_ids)
     finally:
         app.dependency_overrides.pop(get_db, None)
         engine.dispose()

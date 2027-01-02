@@ -63,9 +63,7 @@ const columns: ColumnsType<SequenceRow> = [
           ? `${row.display_prefix} + 至少 ${row.padding} 位`
           : "无法识别";
       }
-      return row.sequence_key === "NOTIFICATION"
-        ? `${row.prefix} + ${row.padding} 位（上限 NTF9999）`
-        : `${row.prefix} + 至少 ${row.padding} 位`;
+      return `${row.prefix} + 至少 ${row.padding} 位`;
     },
   },
   { title: "当前序列值", dataIndex: "current_value", key: "current_value", align: "right" },
@@ -87,7 +85,6 @@ export function SequencesPanel() {
   const { data, loading, error, reload } = useSettingsResource(load);
   const loadedRows = data ?? (loading && !error ? sequencesApi.peek() : undefined);
   const rows = (loadedRows ?? []).filter((row) => row.display_prefix !== "pool_type_");
-  const notificationSequence = rows.find((row) => row.sequence_key === "NOTIFICATION" && row.near_exhaustion && row.remaining != null);
   const byKey = new Map(rows.map((row) => [row.sequence_key, row]));
   const coveredKeys = new Set(SEQUENCE_GROUPS.flatMap((group) => group.keys));
 
@@ -126,7 +123,6 @@ export function SequencesPanel() {
   return (
     <ListCard className="sequences-panel" headingLevel={mobile ? undefined : 3} headingLabel="已配置编号序列" title={<HelpHint label="编号序列" text={mobile ? "编号序列" : "已配置编号序列"}>编号由系统自动生成，预计下一编号仅供参考，实际创建时可能变化。编号允许存在间隔。库存编号在新建库存账号时发放，例如普通建单或分期回收形成新库存时。</HelpHint>}>
       <ErrorBanner error={error} onRetry={() => void reload()} retrying={loading} />
-      {notificationSequence && <Typography.Paragraph type="warning">通知编号还剩 {notificationSequence.remaining} 个；用尽后需要生成通知的操作会失败，请联系管理员处理。</Typography.Paragraph>}
       {!error && (
         <>
           <Flex align="center" gap="small" wrap>

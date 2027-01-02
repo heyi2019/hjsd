@@ -60,13 +60,13 @@ describe("SequencesPanel", () => {
     expect(screen.queryByText("FQ0001")).toBeNull();
   });
 
-  it("通知编号接近上限时显示剩余数量和影响", async () => {
+  it("通知编号超过四位时展示完整下一编号", async () => {
     vi.mocked(sequencesApi.list).mockResolvedValue([
-      { sequence_key: "NOTIFICATION", prefix: "NTF", padding: 4, current_value: 9900, next_number: "NTF9901", remaining: 99, near_exhaustion: true },
+      { sequence_key: "NOTIFICATION", prefix: "NTF", padding: 4, current_value: 9999, next_number: "NTF10000" },
     ]);
     renderLight(<SequencesPanel />, { user: "admin" });
-    expect(await screen.findByText(/通知编号还剩 99 个/)).toBeInTheDocument();
-    expect(screen.getByText(/用尽后需要生成通知的操作会失败/)).toBeInTheDocument();
+    expect(await screen.findByText("NTF10000")).toBeInTheDocument();
+    expect(screen.getByText("NTF + 至少 4 位")).toBeInTheDocument();
   });
 
 

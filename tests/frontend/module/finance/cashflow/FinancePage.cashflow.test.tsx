@@ -641,6 +641,14 @@ describe("FinancePage：资金流水", () => {
     }), expect.any(AbortSignal)));
   });
 
+  it("资金明细输入扩位的完整订单号立即查询", async () => {
+    const { result } = renderHook(() => useCashflowResources(true, period));
+    await waitFor(() => expect(result.current.cashflowsReady).toBe(true));
+    vi.mocked(cashflowsApi.list).mockClear();
+    act(() => result.current.setCashflowKeyword("HS10000"));
+    expect(cashflowsApi.list).toHaveBeenCalledWith(expect.objectContaining({ keyword: "HS10000" }), expect.any(AbortSignal));
+  });
+
   it("退出审计定位后清除旧编号，保留用户改写的搜索词", async () => {
     const { result, rerender } = renderHook(
       ({ keyword }: { keyword: string | undefined }) => useCashflowResources(true, period, keyword),

@@ -8,6 +8,8 @@ export { centers };
 export function trackGetRequests() {
   const revisionPath = "/api/notifications/revision";
   const inFlight = new Map();
+  // 冷启动采集期间仍可能到达请求，去重状态只跟随样本存活，不写入报告。
+  const seen = new WeakMap();
   let previousRevision;
   return (entry, key, record, now = performance.now()) => {
     const isRevision = key === revisionPath;
@@ -16,11 +18,13 @@ export function trackGetRequests() {
     const poll = isRevision && !overlap && previousRevision?.status === 200
       && !previousRevision.failed && now - previousRevision.finished >= 4500;
     if (entry) {
-      if ((isRevision && overlap) || (entry.keys.has(key) && !poll)) {
+      const keys = seen.get(entry) ?? new Set();
+      seen.set(entry, keys);
+      if ((isRevision && overlap) || (keys.has(key) && !poll)) {
         entry.duplicates++;
         record.repeated = true;
       } else if (poll) record.poll = true;
-      entry.keys.add(key);
+      keys.add(key);
       entry.requests.push(record);
     }
     inFlight.set(key, (inFlight.get(key) ?? 0) + 1);
@@ -152,7 +156,7 @@ export async function sweep(browser, options, mobile, round, rows, samples) {
   const button = name => page.getByRole("button", { name, exact: true }).first();
   const tab = name => page.getByRole("tab", { name, exact: true }).first();
   async function measure(center, label, phase, action, check, modal = false) {
-    current = { device, round, center, label, phase, errors: [], requests: [], duplicates: 0, keys: new Set() };
+    current = { device, round, center, label, phase, errors: [], requests: [], duplicates: 0 };
     try {
       await page.evaluate(observe, { label, modal, center, phase, click: phase !== "进入" });
       await action();
@@ -163,7 +167,6 @@ export async function sweep(browser, options, mobile, round, rows, samples) {
     finally {
       const result = await page.evaluate(() => window.finishAudit()).catch(() => null);
       if (!result) issue("采样中断");
-      delete current.keys;
       rows.push({ ...current, ...result });
       current = undefined;
     }
@@ -275,7 +278,7 @@ export async function sweep(browser, options, mobile, round, rows, samples) {
   try {
     if (options.targets.includes("workbench")) {
       current = { device, round, center: "工作台", label: "当期订单数", phase: "冷启动",
-        errors: [], requests: [], duplicates: 0, keys: new Set() };
+        errors: [], requests: [], duplicates: 0 };
       await page.addInitScript(observe, { phase: "冷启动" });
       const [response] = await Promise.all([
         page.waitForResponse(r => new URL(r.url()).pathname === "/api/workbench/summary" && r.ok(), { timeout: 30000 }),
@@ -295,7 +298,6 @@ export async function sweep(browser, options, mobile, round, rows, samples) {
         current.startupPaths = await observeStartupRequests(current);
         await settle(0);
       }
-      delete current.keys;
       await capture("冷启动");
       rows.push({ ...current, ...continuity, data });
       current = undefined;

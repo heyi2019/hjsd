@@ -89,7 +89,6 @@ export function createLedger(seed: DemoOrder[]) {
       const game = games.find(g => g.value === code || g.name === code);
       if (!login || !game) throw new Error("请填写游戏和账号");
       if (entries.some(e => e.login === login && !e.soldOn)) throw new Error("该模拟账号已在库存中");
-      if (entries.length >= 9999) throw new Error("体验订单已达上限，请重新进入");
       const name = [...customers].find(([, id]) => id === body.customer_roles?.[0]?.customer_id)?.[0]
         ?? body.customer_input?.display_name ?? body.customer_input?.nickname ?? "";
       const serial = entries.reduce((n, e) => e.type === type ? Math.max(n, Number(e.no.slice(2))) : n, 0) + 1;

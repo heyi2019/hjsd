@@ -4,8 +4,21 @@ from datetime import date, datetime, timedelta
 
 from sqlalchemy import create_engine, insert
 from sqlalchemy.engine import make_url
+from sqlalchemy.orm import Session
 
 from scripts.e2e_db import Base, reset
+
+
+def seed_notification(session):
+    from app.domain.enums import SequenceKey
+    from app.domain.notifications import Notification
+    from app.shared.numbering import allocate_number
+
+    session.add(Notification(
+        notification_no=allocate_number(session, SequenceKey.NOTIFICATION),
+        recipient_user_id=1, notification_type="SYSTEM", title="巡检", message="隔离样本",
+        entity_type="order", entity_id="HS0001", created_by="seeduser1", updated_by="seeduser1",
+    ))
 
 
 def populate(conn, today):
@@ -64,9 +77,8 @@ def populate(conn, today):
                        ("order_events", events), ("cashflow", flows), ("order_profit_allocations", allocations),
                        ("installments", contracts), ("installment_schedules", periods)):
         put(name, rows)
-    put("notifications", [dict(notification_no="NTF0001", recipient_user_id=1, notification_type="SYSTEM",
-                               title="巡检", message="隔离样本", entity_type="order", entity_id="HS0001",
-                               created_by="seeduser1", updated_by="seeduser1")])
+    with Session(bind=conn) as session, session.begin():
+        seed_notification(session)
     conn.exec_driver_sql("ANALYZE")
 
 

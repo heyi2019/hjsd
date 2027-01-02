@@ -5,7 +5,7 @@ import { expect, it } from "vitest";
 it("版本轮询单列，重叠和过快请求仍计为重复", () => {
   const result = execFileSync(process.execPath, ["--input-type=module", "-e", `
     import { trackGetRequests } from "./scenarios.mjs";
-    const row = { keys: new Set(), requests: [], duplicates: 0 };
+    const row = { requests: [], duplicates: 0 };
     const next = trackGetRequests();
     const revision = "/api/notifications/revision";
     function get(path, time, status = 200) {

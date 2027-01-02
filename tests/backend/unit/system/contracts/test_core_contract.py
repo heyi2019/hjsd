@@ -76,7 +76,7 @@ class TestNumberingGuards:
         response = seeded_client.get("/api/sequences", headers=headers)
         assert response.status_code == 200
         assert next(item["next_number"] for item in response.json() if item["sequence_key"] == "FULL_KEY") == "FK10000"
-        assert format_next_number(sequence_key="CASHFLOW_OUT", prefix="ZC", padding=5, current_value=99999) == "ZC100000"
+        assert format_next_number(prefix="ZC", padding=5, current_value=99999) == "ZC100000"
 
     def test_like_contains_escapes_wildcards(self):
         """LIKE 元字符必须转义：下划线是单字符通配、百分号是全量通配。"""

@@ -73,7 +73,7 @@ export function EmployeeSelectControl({ employees, options, onOpenChange, ...pro
 }
 
 /** 多人操作人：优先用当前会话员工默认值，仍允许补充其他在职员工。 */
-export function ResponsibleEmployeeSelect(props: { name: string; label: string; employees: EmployeeOption[]; className?: string }) {
+export function ResponsibleEmployeeSelect(props: { name: string; label: string; employees: EmployeeOption[]; className?: string; initializeOnCreate?: boolean }) {
   const form = Form.useFormInstance();
   const active = isFieldActive(useFieldConfig(), props.name);
   // 按人匹配必须用 username（users.username），不能用 role（ADMIN/OPERATOR 这类系统角色）：
@@ -95,6 +95,7 @@ export function ResponsibleEmployeeSelect(props: { name: string; label: string; 
     <CfgItem
       className={["responsible-employee-select", props.className].filter(Boolean).join(" ")}
       name={props.name}
+      initialValue={props.initializeOnCreate && active && defaultEmployeeId !== undefined ? [defaultEmployeeId] : undefined}
       label={props.label}
       rules={[{ required: true, message: `${props.label}必填` }]}
     >

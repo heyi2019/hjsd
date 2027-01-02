@@ -177,7 +177,7 @@ export function FundsActionModal({
       </>} h5Icon={actionIcon} h5Submit={!customFieldCount && inlineSubmit}>
       <BusinessRegistrationGroup>
       {children}
-      {showOperator ? <ResponsibleEmployeeSelect key={`${openVersion}:${title}`} name="operator_user_ids" label="操作人" employees={employees} /> : null}
+      {showOperator ? <ResponsibleEmployeeSelect initializeOnCreate={scope === "FUNDTRANSFER"} key={`${openVersion}:${title}`} name="operator_user_ids" label="操作人" employees={employees} /> : null}
       {afterOperator}
       {proofField}
       </BusinessRegistrationGroup>

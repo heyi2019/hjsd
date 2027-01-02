@@ -816,6 +816,7 @@ def test_payday_configuration_survives_reload(seeded_client, headers):
 
 
 def test_project_configuration_and_draft_item_removal(seeded_client, headers):
+    assert seeded_client.put("/api/payroll/settings", headers=headers, json={"payday": 20}).status_code == 200
     project = seeded_client.post("/api/payroll/projects", headers=headers,
                                  json={"name": "业绩奖金", "kind": "BONUS"}).json()
     added = seeded_client.post("/api/payroll/periods/2026-11-16/employees/1/items", headers={**headers, "Idempotency-Key": str(uuid4())},
@@ -831,8 +832,12 @@ def test_project_configuration_and_draft_item_removal(seeded_client, headers):
     removed = seeded_client.delete(f"/api/payroll/items/{added.json()['id']}", headers=headers)
     assert removed.status_code == 204, removed.text
     month = seeded_client.get("/api/payroll/periods/2026-11-16", headers=headers).json()
-    employee = next(row for row in month["items"] if row["user_id"] == 1)
-    assert Decimal(employee["bonus"]) == 0
+    assert month["items"] == []
+    assert month["summary"]["payment_due"] is False
+    assert seeded_client.get("/api/payroll/periods/2026-11-16/employees/1", headers=headers).status_code == 404
+    entry = seeded_client.get("/api/payroll/period?on=2026-11-20&include_resources=true", headers=headers).json()
+    assert entry["salary"]["items"] == []
+    assert entry["salary"]["summary"]["payment_due"] is False
 
 
 def test_payroll_item_retry_does_not_duplicate_bonus(seeded_client, headers):
@@ -1101,6 +1106,9 @@ def test_zero_profit_settlement_locks_order_without_payment(seeded_client, seede
                    actor="pytest", pool_id=1)
     allocations = [{"user_id": 1, "role": "OWNER", "allocation_rate": "60"}]
     set_allocations(seeded_db, order.id, items=allocations, actor="pytest")
+    assert seeded_client.put("/api/payroll/settings", headers=headers, json={"payday": 20}).status_code == 200
+    draft = seeded_client.get("/api/payroll/periods/2026-11-16?summary_only=true", headers=headers).json()
+    assert draft["summary"]["payment_due"] is True
     result = seeded_client.post("/api/payroll/periods/2026-11-16/employees/1/settle", headers=headers)
     assert result.status_code == 200, result.text
     assert Decimal(result.json()["payable"]) == 0
@@ -1112,6 +1120,7 @@ def test_zero_profit_settlement_locks_order_without_payment(seeded_client, seede
 
 
 def test_negative_salary_settlement_carries_forward_without_cashflow(seeded_client, seeded_db, headers):
+    from app.finance.payroll.calculation import payroll_summary
     from sqlalchemy import func, select
     from app.domain.trade_models.cashflow import Cashflow
 
@@ -1134,6 +1143,8 @@ def test_negative_salary_settlement_carries_forward_without_cashflow(seeded_clie
     employee = next(row for row in following.json()["items"] if row["user_id"] == 1)
     assert Decimal(employee["carry"]) == Decimal("200.00")
     assert Decimal(employee["next_carry"]) == Decimal("200.00")
+    assert payroll_summary(following.json()["items"], date(2027, 1, 15), payday=20,
+                           today=date(2027, 1, 20))["payment_due"] is True
 
 
 def test_payment_posts_studio_expense_and_locks_entire_order(seeded_client, seeded_db, headers):
@@ -2303,3 +2314,24 @@ def test_empty_previous_draft_allows_later_single_settlement(seeded_client, seed
     settled = seeded_client.post(endpoint, headers=headers)
     assert settled.status_code == 200, settled.text
     assert Decimal(settled.json()["next_carry"]) == 30
+
+
+def test_split_salary_reminds_only_for_actual_unpaid_batch(seeded_client, seeded_db, headers):
+    """奖金迁入分段工资后，原空草稿不显示待结算，实际待发批次仍提醒。"""
+    assert seeded_client.put("/api/payroll/settings", headers=headers, json={"payday": 20}).status_code == 200
+    _dated_salary_item(seeded_db, "BONUS", "2026-12-03", 100)
+    _confirm_salary(seeded_db, "2026-12-01", date(2026, 12, 5))
+    seeded_db.flush()
+
+    def summary(key):
+        response = seeded_client.get(f"/api/payroll/periods/{key}?summary_only=true", headers=headers)
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    original = summary("2026-11-16")
+    assert original["items"] == []
+    assert original["summary"]["payment_due"] is False
+    actual = summary("2026-12-01")
+    row, = actual["items"]
+    assert row["status"] == "UNPAID" and Decimal(row["remaining"]) == 100
+    assert actual["summary"]["payment_due"] is True

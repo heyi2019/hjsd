@@ -175,7 +175,9 @@ def _assemble_period(session: Session, period: CommissionPeriod, current: dict[i
             ).order_by(PayrollItem.id)):
                 entries_by_user[owners[item.statement_id]].append(item)
     paid_by_statement, vouchers = statement_payments(session, locked_ids, viewer, summary_only=summary_only)
-    user_ids = set(shares.amounts) | set(shares.pending) | set(current) | set(entries_by_user) | {
+    # 仅已锁工资单独立成行。草稿按实际来源判断，保留零分润、奖扣相抵和负数结转。
+    locked_users = {uid for uid, statement in current.items() if statement.locked_at}
+    user_ids = set(shares.amounts) | set(shares.pending) | locked_users | set(entries_by_user) | {
         uid for uid, amount in prior.items() if amount > 0
     }
     if selected_items is not None and user_ids:

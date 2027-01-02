@@ -107,7 +107,8 @@ def test_unconfigured_order_blocks_payment(seeded_client, seeded_db, headers):
     assert any(issue["order_id"] == order.id for issue in issues), view
     payment = seeded_client.post("/api/payroll/periods/2026-11-16/employees/1/payments",
                                  headers={**headers, "Idempotency-Key": "pending-order"},
-                                 json={"pool_id": 1, "occurred_on": "2026-12-01", "amount": "100"})
+                                 json={"expected_revision": seeded_client.get('/api/payroll/periods/2026-11-16/employees/1', headers=headers).json()["revision"],
+                                       "pool_id": 1, "occurred_on": "2026-12-01", "amount": "100"})
     assert payment.status_code == 422
 
 
@@ -132,7 +133,7 @@ def test_payroll_period_alias_retries_use_one_item_and_payment(seeded_client, se
     _confirm_group(seeded_client, headers, "2026-11-16", "2026-12-15")
     before = pool_balance(seeded_db, 1)["available"]
     pay_headers = {**headers, "Idempotency-Key": uuid4().hex}
-    payment = {"pool_id": 1, "amount": "30", "occurred_on": date.today().isoformat()}
+    payment = {"expected_revision": seeded_client.get(root, headers=headers).json()["revision"], "pool_id": 1, "amount": "30", "occurred_on": date.today().isoformat()}
     saved = seeded_client.post(compact + "/payments", headers=pay_headers, json=payment)
     assert saved.status_code == 201, saved.text
     seeded_db.commit()
@@ -160,6 +161,7 @@ def test_payroll_retry_recognizes_existing_compact_period_receipt(seeded_client,
     auth = {**headers, "Idempotency-Key": key}
     data = {"pool_id": 1, "amount": "20", "occurred_on": date.today().isoformat()}
     _confirm_group(seeded_client, headers, "2026-11-16", "2026-12-15")
+    data["expected_revision"] = seeded_client.get(root, headers=headers).json()["revision"]
     first = seeded_client.post(root + "/payments", headers=auth, json=data)
     assert first.status_code == 201, first.text
     receipt = seeded_db.scalar(select(IdempotencyRecord).where(IdempotencyRecord.key == key))

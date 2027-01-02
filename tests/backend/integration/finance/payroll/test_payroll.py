@@ -68,7 +68,8 @@ def test_payroll_summary_totals_active_payments_without_loading_vouchers(seeded_
     _confirm_group(seeded_client, headers, "2026-11-16", "2026-12-15")
     for amount in ("30.01", "20.02", "10.00"):
         paid = seeded_client.post(root + "/payments", headers={**headers, "Idempotency-Key": uuid4().hex},
-                                  json={"pool_id": 1, "occurred_on": "2026-12-16", "amount": amount})
+                                  json={"expected_revision": seeded_client.get(root, headers=headers).json()["revision"],
+                                        "pool_id": 1, "occurred_on": "2026-12-16", "amount": amount})
         assert paid.status_code == 201, paid.text
     seeded_db.get(PayrollPayment, paid.json()["id"]).voided_at = now_second()
     seeded_db.flush()
@@ -361,7 +362,8 @@ def test_payroll_period_uses_configured_dates_not_calendar_month(seeded_client, 
     _confirm_group(seeded_client, headers, "2026-11-16", "2026-12-15")
     paid = seeded_client.post("/api/payroll/periods/2026-11-16/employees/1/payments",
                               headers={**headers, "Idempotency-Key": "payroll-period-first"},
-                              json={"pool_id": 1, "occurred_on": "2026-12-21", "amount": "600"})
+                              json={"expected_revision": seeded_client.get('/api/payroll/periods/2026-11-16/employees/1', headers=headers).json()["revision"],
+                                    "pool_id": 1, "occurred_on": "2026-12-21", "amount": "600"})
     assert paid.status_code == 201, paid.text
     locked = seeded_client.get("/api/payroll/periods/2026-11-16", headers=headers).json()
     employee = next(row for row in locked["items"] if row["user_id"] == 1)

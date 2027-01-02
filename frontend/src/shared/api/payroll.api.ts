@@ -57,5 +57,5 @@ export const payrollApi = {
   updateProject: (id: number, name: string, active: boolean) => api.patch(`/payroll/projects/${id}`, { name, active }),
   addItem: (month: string, userId: number, data: { recognized_on: string; project_id: number; amount: string; note?: string }, key: string) => api.post(`/payroll/periods/${month}/employees/${userId}/items`, data, { headers: { "Idempotency-Key": key } }),
   removeItem: (id: number) => api.delete(`/payroll/items/${id}`),
-  pay: (month: string, userId: number, data: { proof_images?: string[]; expected_revision?: string; pool_id: number; occurred_on: string; amount: string; note?: string }, key: string) => postWithConfirmation<{ id: number }>(`/payroll/periods/${month}/employees/${userId}/payments`, data, key),
+  pay: (month: string, userId: number, data: { proof_images?: string[]; expected_revision: string; pool_id: number; occurred_on: string; amount: string; note?: string }, key: string) => postWithConfirmation<{ id: number }>(`/payroll/periods/${month}/employees/${userId}/payments`, data, key),
 };

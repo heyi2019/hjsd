@@ -76,7 +76,12 @@ export function usePayrollActions({ period, pools, fundsReady, reloadFunds }: Pa
         form.setFields([{ name: "amount", errors: ["发放金额不能超过待发金额"] }]);
         return;
       }
-      return execute(() => payrollApi.pay(month, target.user_id, { ...proofImagesPayload(values), expected_revision: target.revision, pool_id: values.pool_id, amount: values.amount, note: values.note, occurred_on: values.occurred_on.format("YYYY-MM-DD") }, draft.get().key), true);
+      const revision = target.revision;
+      if (!revision) {
+        await write.run(async () => { throw new Error("工资版本未就绪，请刷新后重新登记"); });
+        return;
+      }
+      return execute(() => payrollApi.pay(month, target.user_id, { ...proofImagesPayload(values), expected_revision: revision, pool_id: values.pool_id, amount: values.amount, note: values.note, occurred_on: values.occurred_on.format("YYYY-MM-DD") }, draft.get().key), true);
     }
     if (action === "project") return execute(() => projectEdit ? payrollApi.updateProject(projectEdit.id, values.name, projectEdit.active) : payrollApi.createProject(values.name, values.kind));
     if (action === "settings") return execute(() => payrollApi.saveSettings(values.payday));

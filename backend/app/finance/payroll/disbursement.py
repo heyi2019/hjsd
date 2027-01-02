@@ -22,7 +22,7 @@ from .periods import lock_employee_period
 
 
 def pay(db: Session, *, month: str, user_id: int, pool_id: int, occurred_on: date,
-        amount: Decimal, note: str | None, actor: str, user: CurrentUser, expected_revision: str | None = None,
+        amount: Decimal, note: str | None, actor: str, user: CurrentUser, expected_revision: str,
         proof_images: list[str] | None = None) -> dict:
     validate_payment_proof(db, "FUNDPAYROLL", proof_images)
     period = lock_employee_period(db, user_id, month, allow_closed_period=True)
@@ -36,9 +36,10 @@ def pay(db: Session, *, month: str, user_id: int, pool_id: int, occurred_on: dat
     if occurred_on < period.end:
         raise Validation("发放日期必须晚于核算结束日期")
     paid, credited = payment_totals(db, statement.id)
-    if expected_revision is not None:
-        revision = locked_payment_revision(db, period, statement.snapshot, paid, credited)
-        check_revision(expected_revision, revision, "工资明细")
+    if not expected_revision:
+        raise Validation("请刷新工资明细后再登记发放")
+    revision = locked_payment_revision(db, period, statement.snapshot, paid, credited)
+    check_revision(expected_revision, revision, "工资明细")
     payable = Decimal(statement.snapshot["payable"])
     remaining = payable - paid
     money = to_money(amount)

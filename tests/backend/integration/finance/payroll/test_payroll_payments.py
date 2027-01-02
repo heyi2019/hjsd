@@ -21,7 +21,8 @@ def test_previous_salary_can_be_manually_recorded_after_newer_month(seeded_clien
         _confirm_group(seeded_client, headers, month, "2026-12-15" if month == "2026-11-16" else "2026-10-15")
         paid = seeded_client.post(f"/api/payroll/periods/{month}/employees/1/payments",
                                   headers={**headers, "Idempotency-Key": f"historic-{month}"},
-                                  json={"pool_id": 1, "occurred_on": "2026-12-16", "amount": amount})
+                                  json={"expected_revision": seeded_client.get(f'/api/payroll/periods/{month}/employees/1', headers=headers).json()["revision"],
+                                        "pool_id": 1, "occurred_on": "2026-12-16", "amount": amount})
         assert paid.status_code == 201, paid.text
 
 
@@ -53,7 +54,8 @@ def test_historical_period_salary_is_manual_and_posts_account_expense(seeded_cli
     _confirm_group(seeded_client, headers, "2026-09-16", "2026-10-15")
     paid = seeded_client.post("/api/payroll/periods/2026-09-16/employees/1/payments",
                               headers={**headers, "Idempotency-Key": "historical-period-payment"},
-                              json={"pool_id": 1, "occurred_on": "2026-10-16", "amount": "100"})
+                              json={"expected_revision": seeded_client.get('/api/payroll/periods/2026-09-16/employees/1', headers=headers).json()["revision"],
+                                    "pool_id": 1, "occurred_on": "2026-10-16", "amount": "100"})
     assert paid.status_code == 201, paid.text
     flow = seeded_db.get(Cashflow, paid.json()["cashflow_id"])
     assert flow.pool_id == 1 and flow.direction == "OUT" and Decimal(flow.amount) == 100
@@ -94,6 +96,7 @@ def test_salary_deduction_posts_income_and_payment_flows_cannot_be_voided(seeded
     _confirm_group(seeded_client, headers, "2026-11-16", "2026-12-15")
     url = "/api/payroll/periods/2026-11-16/employees/1/payments"
     data = {"pool_id": 1, "occurred_on": "2026-12-16", "amount": "900"}
+    data["expected_revision"] = seeded_client.get(url.removesuffix("/payments"), headers=headers).json()["revision"]
     missing = seeded_client.post(url, headers={**headers, "Idempotency-Key": "missing-proof"}, json=data)
     assert missing.status_code == 422 and "发放凭证" in missing.text
     png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
@@ -235,10 +238,12 @@ def test_locked_payroll_payment_counts_historical_refund_only_voucher(seeded_db)
     from app.core.errors import Validation
 
     with pytest.raises(Validation, match="先统一核算"):
-        pay(seeded_db, **request, amount=Decimal("10"))
+        pay(seeded_db, **request, amount=Decimal("10"), expected_revision="0" * 64)
     assert not seeded_db.scalar(select(PayrollStatement.locked_at))
     _confirm_salary(seeded_db, month, date(2026, 11, 15))
-    first = pay(seeded_db, **request, amount=Decimal("10"))
+    from app.finance.payroll.reading import period_commissions
+    revision = period_commissions(seeded_db, month)["items"][0]["revision"]
+    first = pay(seeded_db, **request, amount=Decimal("10"), expected_revision=revision)
     statement = seeded_db.scalar(select(PayrollStatement).where(PayrollStatement.user_id == 1))
     statement.snapshot = {**statement.snapshot, "deduction_adjustment": "20.00"}
     seeded_db.get(Cashflow, first["cashflow_id"]).category = "工资扣款退回"
@@ -262,7 +267,8 @@ def test_split_salary_prorates_deduction_with_exact_final_total(seeded_client, s
     for index in range(2):
         paid = seeded_client.post("/api/payroll/periods/2026-11-16/employees/1/payments",
                                   headers={**headers, "Idempotency-Key": f"deduction-split-{index}"},
-                                  json={"pool_id": 1, "occurred_on": "2026-12-16", "amount": "450"})
+                                  json={"expected_revision": seeded_client.get('/api/payroll/periods/2026-11-16/employees/1', headers=headers).json()["revision"],
+                                        "pool_id": 1, "occurred_on": "2026-12-16", "amount": "450"})
         assert paid.status_code == 201, paid.text
     flows = list(seeded_db.scalars(select(Cashflow).where(Cashflow.entry_source == "PAYROLL")))
     assert sorted((flow.direction, Decimal(flow.amount)) for flow in flows) == [
@@ -283,7 +289,8 @@ def test_salary_operating_period_keeps_actual_cashflow_dates(seeded_client, seed
     _confirm_group(seeded_client, headers, "2026-11-16", "2026-12-15")
     for paid_on in (date(2026, 12, 17), date(2026, 12, 16)):
         paid = seeded_client.post(base + "/payments", headers={**headers, "Idempotency-Key": str(uuid4())},
-                                  json={"pool_id": 1, "occurred_on": paid_on.isoformat(), "amount": "450"})
+                                  json={"expected_revision": seeded_client.get(base, headers=headers).json()["revision"],
+                                        "pool_id": 1, "occurred_on": paid_on.isoformat(), "amount": "450"})
         assert paid.status_code == 201, paid.text
         assert seeded_db.get(Cashflow, paid.json()["cashflow_id"]).occurred_on == paid_on
         actual = monthly_pnl_report(seeded_db, from_date=paid_on, to_date=paid_on)["total"]
@@ -318,7 +325,8 @@ def test_repay_with_historical_voids_does_not_create_deduction_refund(seeded_cli
     for index in range(5):
         paid = seeded_client.post("/api/payroll/periods/2026-10-16/employees/1/payments",
                                   headers={**headers, "Idempotency-Key": f"rounding-pay-{index}"},
-                                  json={"pool_id": 1, "occurred_on": "2026-12-01", "amount": "0.01"})
+                                  json={"expected_revision": seeded_client.get('/api/payroll/periods/2026-10-16/employees/1', headers=headers).json()["revision"],
+                                        "pool_id": 1, "occurred_on": "2026-12-01", "amount": "0.01"})
         assert paid.status_code == 201, paid.text
         ids.append(paid.json()["id"])
     for index in (0, 1, 3, 4):
@@ -337,7 +345,8 @@ def test_repay_with_historical_voids_does_not_create_deduction_refund(seeded_cli
     seeded_db.flush()
     paid = seeded_client.post("/api/payroll/periods/2026-10-16/employees/1/payments",
                               headers={**headers, "Idempotency-Key": "rounding-repay"},
-                              json={"pool_id": 1, "occurred_on": "2026-12-01", "amount": "0.01"})
+                              json={"expected_revision": seeded_client.get('/api/payroll/periods/2026-10-16/employees/1', headers=headers).json()["revision"],
+                                    "pool_id": 1, "occurred_on": "2026-12-01", "amount": "0.01"})
     assert paid.status_code == 201, paid.text
     flow = seeded_db.get(Cashflow, paid.json()["cashflow_id"])
     assert flow.direction == "OUT" and flow.category == "工资" and flow.amount == Decimal("0.01")
@@ -345,7 +354,8 @@ def test_repay_with_historical_voids_does_not_create_deduction_refund(seeded_cli
     for index in range(3):
         result = seeded_client.post("/api/payroll/periods/2026-10-16/employees/1/payments",
                                     headers={**headers, "Idempotency-Key": f"rounding-final-{index}"},
-                                    json={"pool_id": 1, "occurred_on": "2026-12-01", "amount": "0.01"})
+                                    json={"expected_revision": seeded_client.get('/api/payroll/periods/2026-10-16/employees/1', headers=headers).json()["revision"],
+                                          "pool_id": 1, "occurred_on": "2026-12-01", "amount": "0.01"})
         assert result.status_code == 201, result.text
     from app.finance.cashflow.reads.studio_reporting import studio_totals_by_date
     from app.operations.reports.monthly_pnl import monthly_pnl_report
@@ -396,7 +406,8 @@ def test_salary_can_post_when_account_balance_is_insufficient(seeded_client, hea
     _confirm_group(seeded_client, headers, "2026-11-16", "2026-12-15")
     payment = seeded_client.post("/api/payroll/periods/2026-11-16/employees/1/payments",
                                  headers={**headers, "Idempotency-Key": "negative-pool"},
-                                 json={"pool_id": 1, "occurred_on": "2026-12-16", "amount": "100"})
+                                 json={"expected_revision": seeded_client.get('/api/payroll/periods/2026-11-16/employees/1', headers=headers).json()["revision"],
+                                       "pool_id": 1, "occurred_on": "2026-12-16", "amount": "100"})
     assert payment.status_code == 201, payment.text
 
 
@@ -411,7 +422,8 @@ def test_salary_payment_does_not_require_studio_manual_form_fields(seeded_client
     _confirm_group(seeded_client, headers, "2026-11-16", "2026-12-15")
     payment = seeded_client.post("/api/payroll/periods/2026-11-16/employees/1/payments",
                                  headers={**headers, "Idempotency-Key": "salary-form"},
-                                 json={"pool_id": 1, "occurred_on": "2026-12-16", "amount": "100"})
+                                 json={"expected_revision": seeded_client.get('/api/payroll/periods/2026-11-16/employees/1', headers=headers).json()["revision"],
+                                       "pool_id": 1, "occurred_on": "2026-12-16", "amount": "100"})
     assert payment.status_code == 201, payment.text
     cancelled = seeded_client.post(f"/api/payroll/payments/{payment.json()['id']}/void", headers=headers,
                                    json={"reason": "误登记", "reversed_on": "2026-12-01"})
@@ -433,7 +445,8 @@ def test_salary_may_be_paid_in_parts_from_different_accounts(seeded_client, seed
     for index, (pool, amount) in enumerate(zip(pools, ("70", "30"))):
         response = seeded_client.post("/api/payroll/periods/2026-11-16/employees/1/payments",
                                       headers={**headers, "Idempotency-Key": f"split-{index}"},
-                                      json={"pool_id": pool.id, "occurred_on": "2026-12-16", "amount": amount})
+                                      json={"expected_revision": seeded_client.get('/api/payroll/periods/2026-11-16/employees/1', headers=headers).json()["revision"],
+                                            "pool_id": pool.id, "occurred_on": "2026-12-16", "amount": amount})
         assert response.status_code == 201, response.text
         results.append(response.json())
     assert [seeded_db.get(Cashflow, item["cashflow_id"]).pool_id for item in results] == [pool.id for pool in pools]
@@ -474,7 +487,8 @@ def test_remaining_locked_salary_can_be_paid_after_next_period_is_settled(seeded
     def pay(period, amount, key):
         return seeded_client.post(f"/api/payroll/periods/{period}/employees/1/payments",
                                   headers={**headers, "Idempotency-Key": key},
-                                  json={"pool_id": 1, "occurred_on": "2026-12-21", "amount": amount})
+                                  json={"expected_revision": seeded_client.get(f'/api/payroll/periods/{period}/employees/1', headers=headers).json()["revision"],
+                                        "pool_id": 1, "occurred_on": "2026-12-21", "amount": amount})
     _confirm_group(seeded_client, headers, "2026-11-16", "2026-12-15")
     assert pay("2026-11-16", "40", "old-part").status_code == 201
     partial = seeded_client.get("/api/payroll/periods/2026-11-16", headers=headers).json()
@@ -512,6 +526,11 @@ def test_partial_pay_checks_confirmed_salary_revision(seeded_client, seeded_db, 
     draft = {"pool_id": 1, "occurred_on": "2026-12-16", "amount": "20", "expected_revision": before["revision"]}
     submit = lambda: seeded_client.post(employee + "/payments", headers={**headers, "Idempotency-Key": uuid4().hex}, json=draft)
     auth = {**headers, "Idempotency-Key": uuid4().hex}
+    for invalid in ({}, {"expected_revision": None}, {"expected_revision": ""}, {"expected_revision": "invalid"}):
+        payload = {k: v for k, v in draft.items() if k != "expected_revision"}
+        rejected = seeded_client.post(employee + "/payments", headers=auth, json={**payload, **invalid})
+        assert rejected.status_code == 422
+    assert seeded_client.get(employee, headers=headers).json()["payments"] == []
     first = seeded_client.post(employee + "/payments", headers=auth, json=draft)
     assert first.status_code == 201, first.text
     seeded_db.commit()

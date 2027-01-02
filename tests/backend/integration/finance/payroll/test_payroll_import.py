@@ -31,7 +31,8 @@ def test_historical_payroll_import_idempotency_and_payment(seeded_client, seeded
     _confirm_group(seeded_client, headers, "2026-10-16", "2026-11-15")
     paid = seeded_client.post("/api/payroll/periods/2026-10-16/employees/1/payments",
                               headers={**headers, "Idempotency-Key": uuid4().hex},
-                              json={"pool_id": 1, "occurred_on": "2026-11-16", "amount": "100.25"})
+                              json={"expected_revision": seeded_client.get('/api/payroll/periods/2026-10-16/employees/1', headers=headers).json()["revision"],
+                                    "pool_id": 1, "occurred_on": "2026-11-16", "amount": "100.25"})
     assert paid.status_code == 201, paid.text
     assert seeded_db.scalar(select(func.count(Cashflow.id))) == before + 1
 

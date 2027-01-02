@@ -29,7 +29,7 @@ class ProjectEdit(BaseModel):
 
 
 class PaymentIn(PaymentProofInput):
-    expected_revision: str | None = None
+    expected_revision: str = Field(pattern=r"^[a-f0-9]{64}$")
     pool_id: int
     occurred_on: date
     amount: Decimal = Field(gt=0, max_digits=18, decimal_places=2)

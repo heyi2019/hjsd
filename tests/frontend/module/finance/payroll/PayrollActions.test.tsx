@@ -256,7 +256,7 @@ describe("工资发放", () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     const row = { user_id: 1, user_name: "小王", profit: "100.00", bonus: "0.00", deduction: "0.00",
       carry: "0.00", adjustment: "0.00", gross: "100.00", result: "100.00", payable: "100.00", next_carry: "0.00",
-      paid: "0.00", remaining: "100.00", status: "UNPAID", locked_at: "2026-11-16",
+      paid: "0.00", remaining: "100.00", revision: "a".repeat(64), status: "UNPAID", locked_at: "2026-11-16",
       pending_orders: [], pending_adjustments: [], items: [], orders: [], adjustments: [], payments: [] } as PayrollRow;
     vi.mocked(payrollApi.month).mockResolvedValue({ month: "2026-10-16", period_start: "2026-10-16", period_end: "2026-11-15", summary: { ...payrollSummary(row), payday: 10 }, items: [row], unidentified_pending_orders: [] });
     vi.mocked(payrollApi.projects).mockResolvedValue([]);
@@ -276,18 +276,19 @@ describe("工资发放", () => {
     expect(screen.getByText("该账户可用余额不足，登记后余额可能为负。")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "确认登记发放" }));
     await waitFor(() => expect(payrollApi.pay).toHaveBeenCalledWith(expect.any(String), 1,
-      expect.objectContaining({ pool_id: 1, amount: "100.00" }), expect.any(String)));
+      expect.objectContaining({ pool_id: 1, amount: "100.00", expected_revision: "a".repeat(64) }), expect.any(String)));
   });
 
   it.each([
     ["0.00", "金额必须大于 0"],
+    ["90.00", "工资版本未就绪，请刷新后重新登记"],
     ["100.01", "发放金额不能超过待发金额"],
     ["100.00", "付款账户已不可用，请重新选择"],
   ])("发放 %s 时提示%s", async (amount, error) => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     const row = { user_id: 1, user_name: "小王", profit: "100.00", bonus: "0.00", deduction: "0.00", carry: "0.00",
       gross: "100.00", result: "100.00", payable: "100.00", next_carry: "0.00", paid: "0.00", remaining: "100.00",
-      status: "UNPAID", locked_at: "2026-11-16", pending_orders: [], items: [], orders: [], payments: [] } as PayrollRow;
+      revision: amount === "90.00" ? undefined : "a".repeat(64), status: "UNPAID", locked_at: "2026-11-16", pending_orders: [], items: [], orders: [], payments: [] } as PayrollRow;
     vi.mocked(payrollApi.month).mockResolvedValue({ month: "2026-10-16", period_start: "2026-10-16", period_end: "2026-11-15", summary: payrollSummary(row), items: [row], unidentified_pending_orders: [] });
     vi.mocked(payrollApi.projects).mockResolvedValue([]);
     vi.mocked(employeesApi.list).mockResolvedValue([]);
@@ -304,7 +305,7 @@ describe("工资发放", () => {
       view.rerender(<PayrollPanel pools={pools.map(pool => ({ ...pool, status: "DISABLED" }))} fundsReady reloadFunds={reloadFunds} />);
     }
     await user.click(screen.getByRole("button", { name: "确认登记发放" }));
-    expect(await screen.findByText(error)).toBeVisible();
+    expect(await within(screen.getByRole("dialog", { name: "登记工资发放" })).findByText(error)).toBeVisible();
     expect(payrollApi.pay).not.toHaveBeenCalled();
   });
 
@@ -312,7 +313,7 @@ describe("工资发放", () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     const row = { user_id: 1, user_name: "小王", profit: "100.00", bonus: "0.00", deduction: "0.00", carry: "0.00",
       gross: "100.00", result: "100.00", payable: "100.00", next_carry: "0.00", paid: "0.00", remaining: "100.00",
-      status: "UNPAID", locked_at: "2026-11-16", pending_orders: [], items: [], orders: [], payments: [] } as PayrollRow;
+      revision: "a".repeat(64), status: "UNPAID", locked_at: "2026-11-16", pending_orders: [], items: [], orders: [], payments: [] } as PayrollRow;
     vi.mocked(payrollApi.month).mockResolvedValue({ month: "2026-10-16", period_start: "2026-10-16", period_end: "2026-11-15", summary: payrollSummary(row), items: [row], unidentified_pending_orders: [] });
     vi.mocked(payrollApi.projects).mockResolvedValue([]);
     vi.mocked(employeesApi.list).mockResolvedValue([]);
@@ -335,7 +336,7 @@ describe("工资发放", () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     const row = { user_id: 1, user_name: "小王", profit: "100.00", bonus: "0.00", deduction: "0.00", carry: "0.00",
       gross: "100.00", result: "100.00", payable: "100.00", next_carry: "0.00", paid: "0.00", remaining: "100.00",
-      status: "UNPAID", locked_at: "2026-11-16", pending_orders: [], items: [], orders: [], payments: [] } as PayrollRow;
+      revision: "a".repeat(64), status: "UNPAID", locked_at: "2026-11-16", pending_orders: [], items: [], orders: [], payments: [] } as PayrollRow;
     let finish!: (value: never) => void;
     vi.mocked(payrollApi.month).mockResolvedValue({ month: "2026-10-16", period_start: "2026-10-16", period_end: "2026-11-15", summary: payrollSummary(row), items: [row], unidentified_pending_orders: [] });
     vi.mocked(payrollApi.projects).mockResolvedValue([]);

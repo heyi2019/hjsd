@@ -21,7 +21,8 @@ def test_locked_salary_remainder_is_not_blocked_by_new_prior_period_order(seeded
     def pay(period, amount, key):
         return seeded_client.post(f"/api/payroll/periods/{period}/employees/1/payments",
                                   headers={**headers, "Idempotency-Key": key},
-                                  json={"pool_id": 1, "occurred_on": "2026-12-21", "amount": amount})
+                                  json={"expected_revision": seeded_client.get(f'/api/payroll/periods/{period}/employees/1', headers=headers).json()["revision"],
+                                        "pool_id": 1, "occurred_on": "2026-12-21", "amount": amount})
     _confirm_group(seeded_client, headers, "2026-11-16", "2026-12-15")
     assert pay("2026-11-16", "100", "late-prior").status_code == 201
     _confirm_group(seeded_client, headers, "2026-12-16", "2026-12-20")
@@ -55,13 +56,15 @@ def test_later_month_cannot_lock_before_unmaterialized_previous_salary(seeded_cl
     assert added.status_code == 201
     later = seeded_client.post("/api/payroll/periods/2026-12-16/employees/1/payments",
                                headers={**headers, "Idempotency-Key": "prior-month-guard"},
-                               json={"pool_id": 1, "occurred_on": "2026-12-06", "amount": "100"})
+                               json={"expected_revision": seeded_client.get('/api/payroll/periods/2026-12-16/employees/1', headers=headers).json()["revision"],
+                                     "pool_id": 1, "occurred_on": "2026-12-06", "amount": "100"})
     assert later.status_code == 422, later.text
     assert "统一核算" in later.json()["message"]
     _confirm_group(seeded_client, headers, "2026-11-16", "2026-12-15")
     previous = seeded_client.post("/api/payroll/periods/2026-11-16/employees/1/payments",
                                   headers={**headers, "Idempotency-Key": "prior-month-pay"},
-                                  json={"pool_id": 1, "occurred_on": "2026-12-16", "amount": "300"})
+                                  json={"expected_revision": seeded_client.get('/api/payroll/periods/2026-11-16/employees/1', headers=headers).json()["revision"],
+                                        "pool_id": 1, "occurred_on": "2026-12-16", "amount": "300"})
     assert previous.status_code == 201, previous.text
 
 
@@ -138,8 +141,10 @@ def test_payment_posts_studio_expense_and_locks_entire_order(seeded_client, seed
                    {"user_id": 2, "role": "OWNER", "allocation_rate": "40"}]
     set_allocations(seeded_db, order.id, items=allocations, actor="pytest")
     _confirm_group(seeded_client, headers, "2026-11-16", "2026-12-15")
+    original_revision = seeded_client.get("/api/payroll/periods/2026-11-16/employees/1", headers=headers).json()["revision"]
     response = seeded_client.post("/api/payroll/periods/2026-11-16/employees/1/payments", headers={**headers, "Idempotency-Key": "payroll-test-1"},
-                                  json={"pool_id": 1, "occurred_on": "2026-12-16", "amount": "70.00", "note": "私密工资备注"})
+                                  json={"expected_revision": original_revision,
+                                        "pool_id": 1, "occurred_on": "2026-12-16", "amount": "70.00", "note": "私密工资备注"})
     assert response.status_code == 201, response.text
     flow = seeded_db.scalar(select(Cashflow).where(Cashflow.id == response.json()["cashflow_id"]))
     assert flow.ledger_type == "STUDIO"
@@ -189,7 +194,7 @@ def test_payment_posts_studio_expense_and_locks_entire_order(seeded_client, seed
     seeded_db.flush()
     replay = seeded_client.post("/api/payroll/periods/2026-11-16/employees/1/payments",
                                 headers={**headers, "Idempotency-Key": "payroll-test-1"},
-                                json={"pool_id": 1, "occurred_on": "2026-12-16", "amount": "70.00", "note": "私密工资备注"})
+                                json={"expected_revision": original_revision, "pool_id": 1, "occurred_on": "2026-12-16", "amount": "70.00", "note": "私密工资备注"})
     assert replay.json()["cashflow_id"] == flow.id
     with pytest.raises(Validation, match="锁定"):
         set_allocations(seeded_db, order.id, items=allocations, actor="pytest")
@@ -241,7 +246,8 @@ def test_system_offsale_profit_excluded_from_payroll_and_order_locks(seeded_clie
     assert Decimal(employee["profit"]) == Decimal(employee["payable"]) == Decimal("300")
     _confirm_group(seeded_client, headers, "2026-11-16", "2026-12-15")
     paid = seeded_client.post(f"{url}/employees/1/payments", headers={**headers, "Idempotency-Key": uuid4().hex},
-                              json={"pool_id": 1, "occurred_on": "2026-12-16", "amount": "300"})
+                              json={"expected_revision": seeded_client.get(f'{url}/employees/1', headers=headers).json()["revision"],
+                                    "pool_id": 1, "occurred_on": "2026-12-16", "amount": "300"})
     assert paid.status_code == 201, paid.text
     assert Decimal(paid.json()["remaining"]) == 0
     seeded_db.flush()
@@ -257,7 +263,8 @@ def test_late_confirmed_order_appears_once_after_employee_lock(seeded_client, se
                               json={"project_id": project["id"], "amount": "10"}).status_code == 201
     _confirm_group(seeded_client, headers, "2026-12-16", "2026-12-20")
     assert seeded_client.post(root + "/payments", headers={**headers, "Idempotency-Key": uuid4().hex},
-                              json={"pool_id": 1, "amount": "10", "occurred_on": "2026-12-21"}).status_code == 201
+                              json={"expected_revision": seeded_client.get(root, headers=headers).json()["revision"],
+                                    "pool_id": 1, "amount": "10", "occurred_on": "2026-12-21"}).status_code == 201
     for index, day in enumerate([date(2026, 11, 19), date(2026, 12, 17)]):
         stock = create_account(seeded_db, game_account=f"late-{index}", business_mode="SELF",
                                inventory_type="RECOVERY", actor="pytest")
@@ -302,7 +309,8 @@ def test_historical_payroll_carry_reaches_next_period_and_expires(seeded_client,
     _confirm_group(seeded_client, headers, "2026-11-16", "2026-12-15")
     paid = seeded_client.post("/api/payroll/periods/2026-11-16/employees/1/payments",
                               headers={**headers, "Idempotency-Key": uuid4().hex},
-                              json={"pool_id": 1, "occurred_on": "2026-12-16", "amount": "50"})
+                              json={"expected_revision": seeded_client.get('/api/payroll/periods/2026-11-16/employees/1', headers=headers).json()["revision"],
+                                    "pool_id": 1, "occurred_on": "2026-12-16", "amount": "50"})
     assert paid.status_code == 201, paid.text
     add("2026-12-16", "BONUS", "100")
     assert Decimal(row("2026-12-16")["payable"]) == 100
@@ -323,7 +331,8 @@ def test_backfill_does_not_reuse_carry_consumed_by_later_salary(seeded_client, s
     def pay(month, amount):
         paid = seeded_client.post(f"/api/payroll/periods/{month}/employees/1/payments",
                                   headers={**headers, "Idempotency-Key": uuid4().hex},
-                                  json={"pool_id": 1, "occurred_on": date.today().isoformat(), "amount": amount})
+                                  json={"expected_revision": seeded_client.get(f'/api/payroll/periods/{month}/employees/1', headers=headers).json()["revision"],
+                                        "pool_id": 1, "occurred_on": date.today().isoformat(), "amount": amount})
         assert paid.status_code == 201, paid.text
 
     add("2026-09-16", "DEDUCTION", "50")
@@ -363,7 +372,8 @@ def test_unsettled_historical_deduction_blocks_later_lock(seeded_client, seeded_
     def pay(amount):
         return seeded_client.post(root + "2026-11-16/employees/1/payments",
                                   headers={**headers, "Idempotency-Key": uuid4().hex},
-                                  json={"pool_id": 1, "amount": amount, "occurred_on": date.today().isoformat()})
+                                  json={"expected_revision": seeded_client.get(root + '2026-11-16/employees/1', headers=headers).json()["revision"],
+                                        "pool_id": 1, "amount": amount, "occurred_on": date.today().isoformat()})
 
     blocked = pay("100")
     assert blocked.status_code == 422 and "统一核算" in blocked.text
@@ -401,7 +411,7 @@ def test_backfilled_negative_salary_is_consumed_once(seeded_db):
     assert period_commissions(db, "2026-12-16")["items"] == []
     assert pool_balance(db, 1)["available"] == balance
     for amount in (20, 30):
-        pay(db, month="2026-12-06", user_id=1, pool_id=1, occurred_on=date(2026, 12, 18),
+        pay(db, expected_revision=period_commissions(db, "2026-12-06")["items"][0]["revision"], month="2026-12-06", user_id=1, pool_id=1, occurred_on=date(2026, 12, 18),
             amount=Decimal(amount), actor="pytest", user=CurrentUser.build(id=1, username="admin", roles=["ADMIN"]), note=None)
     assert pool_balance(db, 1)["available"] == balance - 50
     assert profits() == expected

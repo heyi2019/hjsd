@@ -22,7 +22,9 @@ def test_first_salary_report_uses_earliest_order(seeded_db):
     assert Decimal(row["payable"]) == 150
     assert row["period_start"] == day.isoformat()
     assert {item["recognized_on"] for item in row["items"]} == {"2026-06-18", "2026-08-01"}
-    pay(db, month=day.isoformat(), user_id=1, pool_id=1, occurred_on=date(2026, 8, 22), amount=Decimal(150),
+    from app.finance.payroll.reading import period_commissions
+    revision = period_commissions(db, day.isoformat())["items"][0]["revision"]
+    pay(db, expected_revision=revision, month=day.isoformat(), user_id=1, pool_id=1, occurred_on=date(2026, 8, 22), amount=Decimal(150),
         actor="pytest", user=CurrentUser.build(id=1, username="admin", roles=["ADMIN"]), note=None)
     payment, = studio_payroll_payments(db, occurred_from=None, occurred_to=None, user=None)
     assert (payment["period_start"], payment["period_end"]) == (day, date(2026, 8, 15))

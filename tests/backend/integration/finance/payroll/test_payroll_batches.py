@@ -45,7 +45,8 @@ def test_workspace_batch_locks_exact_dates_and_all_employees_once(seeded_client,
     assert len(view["items"]) == 2 and all(row["locked_at"] for row in view["items"])
     for amount, remaining in [("15", "25"), ("25", "0")]:
         result = seeded_client.post(path + "/employees/1/payments", headers={**headers, "Idempotency-Key": uuid4().hex},
-                                    json={"pool_id": 1, "amount": amount, "occurred_on": "2026-12-07"})
+                                    json={"expected_revision": seeded_client.get(path + '/employees/1', headers=headers).json()["revision"],
+                                          "pool_id": 1, "amount": amount, "occurred_on": "2026-12-07"})
         assert result.status_code == 201, result.text
         assert Decimal(result.json()["remaining"]) == Decimal(remaining)
 
@@ -89,7 +90,8 @@ def test_batch_carry_split_payment_only_changes_cash_balance(seeded_client, seed
     assert profits() == expected
     for paid_on, amount, remaining in (("2026-12-02", 15, 20), ("2027-01-01", 20, 0)):
         paid = seeded_client.post(path + "/employees/1/payments", headers={**headers, "Idempotency-Key": uuid4().hex},
-                                  json={"pool_id": 1, "occurred_on": paid_on, "amount": str(amount)})
+                                  json={"expected_revision": seeded_client.get(path + '/employees/1', headers=headers).json()["revision"],
+                                        "pool_id": 1, "occurred_on": paid_on, "amount": str(amount)})
         assert paid.status_code == 201, paid.text
         assert Decimal(paid.json()["remaining"]) == remaining
         assert pool_balance(seeded_db, 1)["available"] == balance - (35 - remaining)

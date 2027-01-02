@@ -544,7 +544,8 @@ def test_payroll_expenses_do_not_change_profit_for_split_payments(seeded_db, see
                               json={**dates, "revision": preview["revision"]}).status_code == 200
     for day, amount in (("2026-12-16", "450"), ("2026-12-17", "225")):
         paid = seeded_client.post(root + "/payments", headers={**headers, "Idempotency-Key": uuid4().hex},
-                                  json={"pool_id": 1, "occurred_on": day, "amount": amount})
+                                  json={"expected_revision": seeded_client.get(root, headers=headers).json()["revision"],
+                                        "pool_id": 1, "occurred_on": day, "amount": amount})
         assert paid.status_code == 201, paid.text
         ids.append(paid.json()["id"])
     assert net("2026-11-19") == -900

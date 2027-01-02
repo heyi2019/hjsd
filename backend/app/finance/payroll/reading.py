@@ -49,7 +49,7 @@ def period_commissions(session: Session, period: str | CommissionPeriod, *, empl
     if viewer is not None and not viewer.has(PERM_PAYROLL_READ_ALL):
         employee_id = viewer.id
     if isinstance(period, str):
-        period = commission_period(session, period)
+        period = commission_period(session, period, display=True)
     names = None
     if employee_id is None:
         statements = select(PayrollStatement).where(PayrollStatement.month == period.start)
@@ -67,10 +67,3 @@ def period_commissions(session: Session, period: str | CommissionPeriod, *, empl
         current = {employee_id: employee.PayrollStatement} if employee and employee.PayrollStatement else {}
     return assemble_period(session, period, current, employee_id=employee_id, viewer=viewer,
                             summary_only=summary_only, names=names)
-
-
-def draft_for_settlement(session: Session, period: CommissionPeriod, employee_id: int,
-                         statement: PayrollStatement | None) -> dict:
-    """工资单已由发放或结算方加锁，保留未归属分润校验，不重复读取工资单。"""
-    current = {employee_id: statement} if statement is not None else {}
-    return assemble_period(session, period, current, employee_id=employee_id, single_settlement=True)

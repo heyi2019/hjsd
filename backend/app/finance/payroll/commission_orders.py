@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
 
-from sqlalchemy import and_, case, func, or_, select
+from sqlalchemy import and_, case, or_, select
 from sqlalchemy.orm import Session, load_only
 
 from app.business.profit_allocation.candidates import allocation_candidates_by_order
@@ -14,7 +14,8 @@ from app.business.profit_allocation.rules.matching import rules_for_orders
 from app.business.profit_allocation.terms import AllocationCandidate, AllocationLine
 from app.core.money import ZERO
 from app.domain.enums import InstallmentStatus, OrderStatus
-from app.domain.payroll import PayrollOrderLock, PayrollStatement
+from app.shared.business_period import payroll_calendar
+from app.domain.payroll import PayrollOrderLock
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.cashflow import OrderProfitAllocation
 from app.domain.trade_models.installment import Installment
@@ -84,42 +85,24 @@ def _commission_orders(locked_months: list[date], draft_start: date, end: date):
     )
 
 
-def _draft_destination(starts: list[date], original: date, lines: list[AllocationLine],
-                       last_locks: dict[int, date]) -> date | None:
-    """整单顺延至参与人最近锁薪后的首期，超出查询范围时返回 None。"""
-    latest = max((last_locks[line.user_id] for line in lines if line.user_id in last_locks), default=None)
-    if latest is None or latest < original:
-        return original
-    index = bisect_right(starts, latest)
-    return starts[index] if index < len(starts) else None
-
-
 def shares_by_period(session: Session, starts: list[date], end: date, *, last_only: bool = False, drafts_only: bool = False,
-                     last_locks: dict[int, date] | None = None,
-                     batch_starts: frozenset[date] = frozenset()) -> dict[date, PeriodShares]:
+                     batch_starts: frozenset[date] | None = None) -> dict[date, PeriodShares]:
     """发薪前置校验取全部期次，单期查询只取最后一期及可能顺延至该期的草稿。"""
     if not starts:
         return {}
-    # 全员批次只封存选中日期。先排除批次再取每人最近的单人结算，避免旧锁被后续批次遮住。
-    # 手动补算空档只看选区之前的单人结算，负工资结转仍使用全部锁薪记录。
-    if last_locks is None or any(month in batch_starts or (drafts_only and month >= starts[-1])
-                                 for month in last_locks.values()):
-        month = PayrollStatement.month
-        query = select(PayrollStatement.user_id, func.max(month)).where(
-            PayrollStatement.locked_at.is_not(None), month >= starts[0],
-        )
-        if batch_starts:
-            query = query.where(month.not_in(batch_starts))
-        if drafts_only:
-            query = query.where(month < starts[-1])
-        last_locks = dict(session.execute(query.group_by(PayrollStatement.user_id)).all())
+    if batch_starts is None:
+        batch_starts = frozenset(payroll_calendar(session).batches)
     target_months = starts[-1:] if last_only else starts
     periods = {start: PeriodShares() for start in target_months}
-    draft_start = starts[0]
-    if last_only and len(starts) > 1:
-        # 顺延只进入最近锁薪之后的第一期，无人的最近锁薪落在上期时可跳过全部旧草稿。
-        if starts[-2] not in batch_starts and not any(starts[-2] <= month < starts[-1] for month in last_locks.values()):
-            draft_start = starts[-1]
+    draft_start = starts[-1]
+    # 只需追溯与目标期相邻的连续封存段。
+    if last_only:
+        for day in reversed(starts[:-1]):
+            if day not in batch_starts:
+                break
+            draft_start = day
+    else:
+        draft_start = starts[0]
     original_period = {}
     orders: dict[int, AllocationCandidate] = {}
     locked = {}
@@ -144,7 +127,6 @@ def shares_by_period(session: Session, starts: list[date], end: date, *, last_on
         if line[0] is not None:
             rows[oid].append(AllocationLine(*line))
 
-    # 未确认的订单仍在原期提示，不能提前排除本期草稿。
     # 已封存日期补录的整单顺延到首个未核算区间，包括原批次没有工资单的员工。
     next_open = {}
     destination = None
@@ -155,7 +137,7 @@ def shares_by_period(session: Session, starts: list[date], end: date, *, last_on
             destination = day
     destinations = {}
     for oid in sale_dates:
-        target = _draft_destination(starts, original_period[oid], rows.get(oid, []), last_locks)
+        target = original_period[oid]
         destinations[oid] = next_open.get(target, target)
     if last_only:
         sale_dates = {oid: day for oid, day in sale_dates.items()
@@ -190,7 +172,7 @@ def shares_by_period(session: Session, starts: list[date], end: date, *, last_on
         rule = rules.get(oid)
         result = personnel_distribution(configured, profit, rule)
         if not configured or result.company_rate is None or result.pending:
-            if original not in periods or (profit_start and sale_dates[oid] < profit_start):
+            if destinations[oid] not in periods or (profit_start and sale_dates[oid] < profit_start):
                 continue
             people = {row.user_id for row in configured if row.user_id is not None}
             reason = "待调整" if result.pending else "未配置"
@@ -220,7 +202,7 @@ def shares_by_period(session: Session, starts: list[date], end: date, *, last_on
         )).all()
         candidates = allocation_candidates_by_order(session, sources)
     for order, reason, people, unresolved in issues:
-        shares = periods[original_period[order.id]]
+        shares = periods[destinations[order.id]]
         if not people:
             people = {uid for group in candidates[order.id].values() for uid in group}
         issue = {"order_id": order.id, "order_no": order.order_no, "reason": reason}

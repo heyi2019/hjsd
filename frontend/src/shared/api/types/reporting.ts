@@ -40,16 +40,16 @@ export interface InvestmentReportData {
 }
 
 export interface MonthlyPnlRow {
-  recognized_income?: string;
-  recognized_expense?: string;
+  recognized_income: string;
+  recognized_expense: string;
   month: string;
   net_profit: string;
   order_profit: string;
   sales_income: string;
   studio_other_income: string;
-  studio_expense?: string;
-  order_net_profit?: string;
-  studio_net?: string;
+  studio_expense: string;
+  order_net_profit: string;
+  studio_net: string;
   cost: string;
   operating_expense: string;
   rebate_income: string;
@@ -64,7 +64,7 @@ export interface MonthlyPnlReport {
 }
 
 export interface DailyPnlRow {
-  operating_profit?: string;
+  operating_profit: string;
   date: string;
   order_count: number;
   recognized_order_count: number;
@@ -72,8 +72,8 @@ export interface DailyPnlRow {
   inbound_occupied: string;
   outbound_order_count: number;
   outbound_profit: string;
-  order_net_profit?: string;
-  studio_net?: string;
+  order_net_profit: string;
+  studio_net: string;
   new_customer_count?: number | null;
   new_lead_count?: number | null;
   recognized_income: string;
@@ -151,8 +151,8 @@ export interface DataCenterSummary {
 }
 
 export interface OrderProfitRow {
-  personnel_cost?: string;
-  order_net_profit?: string;
+  personnel_cost: string;
+  order_net_profit: string;
   order_id: number;
   order_no: string;
   order_type: string;

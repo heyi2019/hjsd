@@ -307,3 +307,9 @@ export function overviewMetrics(inTransitCost = "0.00") {
     },
   };
 }
+
+export const emptyMonthlyAmounts = {
+  recognized_income: "0", recognized_expense: "0", net_profit: "0", order_profit: "0", sales_income: "0",
+  studio_other_income: "0", studio_expense: "0", order_net_profit: "0", studio_net: "0", cost: "0",
+  operating_expense: "0", rebate_income: "0", operating_profit: "0",
+};

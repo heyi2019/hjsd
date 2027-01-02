@@ -28,11 +28,8 @@ class ProjectEdit(BaseModel):
     active: bool
 
 
-class SettlementIn(BaseModel):
+class PaymentIn(PaymentProofInput):
     expected_revision: str | None = None
-
-
-class PaymentIn(SettlementIn, PaymentProofInput):
     pool_id: int
     occurred_on: date
     amount: Decimal = Field(gt=0, max_digits=18, decimal_places=2)

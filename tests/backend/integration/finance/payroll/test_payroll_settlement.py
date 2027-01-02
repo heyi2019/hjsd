@@ -7,7 +7,6 @@ from app.business.orders.event_processing.events import post_event
 from app.business.profit_allocation.write import set_allocations
 from app.finance.payroll.batches import calculate_batch
 from app.finance.payroll.reading import period_commissions
-from integration.shared.query_counts import count_selects
 from integration.finance.payroll.payroll_fixtures import _confirm_group, _confirm_salary, _dated_salary_item
 
 
@@ -82,12 +81,12 @@ def test_zero_profit_settlement_locks_order_without_payment(seeded_client, seede
     assert seeded_client.put("/api/payroll/settings", headers=headers, json={"payday": 20}).status_code == 200
     draft = seeded_client.get("/api/payroll/periods/2026-11-16?summary_only=true", headers=headers).json()
     assert draft["summary"]["payment_due"] is True
-    result = seeded_client.post("/api/payroll/periods/2026-11-16/employees/1/settle", headers=headers)
+    _confirm_group(seeded_client, headers, "2026-11-16", "2026-12-15")
+    result = seeded_client.get("/api/payroll/periods/2026-11-16/employees/1", headers=headers)
     assert result.status_code == 200, result.text
     assert Decimal(result.json()["payable"]) == 0
     assert result.json()["status"] == "SETTLED"
     assert result.json()["orders"][0]["recognized_on"] == day.isoformat()
-    assert result.json() == seeded_client.get("/api/payroll/periods/2026-11-16/employees/1", headers=headers).json()
     with pytest.raises(Validation, match="锁定"):
         set_allocations(seeded_db, order.id, items=allocations, actor="pytest")
 
@@ -104,11 +103,11 @@ def test_negative_salary_settlement_carries_forward_without_cashflow(seeded_clie
     added = seeded_client.post("/api/payroll/periods/2026-11-16/employees/1/items", headers={**headers, "Idempotency-Key": str(uuid4())},
                                json={"project_id": project.json()["id"], "amount": "200.00", "note": "迟到"})
     assert added.status_code == 201, added.text
-    settled = seeded_client.post("/api/payroll/periods/2026-11-16/employees/1/settle", headers=headers)
+    _confirm_group(seeded_client, headers, "2026-11-16", "2026-12-15")
+    settled = seeded_client.get("/api/payroll/periods/2026-11-16/employees/1", headers=headers)
     assert settled.status_code == 200, settled.text
     assert Decimal(settled.json()["next_carry"]) == Decimal("200.00")
     assert settled.json()["status"] == "SETTLED"
-    assert settled.json() == seeded_client.get("/api/payroll/periods/2026-11-16/employees/1", headers=headers).json()
     assert settled.json()["locked_at"] is not None
     assert seeded_db.scalar(select(func.count(Cashflow.id))) == before
     following = seeded_client.get("/api/payroll/periods/2026-12-16", headers=headers)
@@ -250,28 +249,6 @@ def test_system_offsale_profit_excluded_from_payroll_and_order_locks(seeded_clie
     assert seeded_db.scalars(locks).all() == [sold.id]
 
 
-def test_previous_payroll_check_batches_periods_and_preserves_carry(seeded_db):
-    """跨期发薪校验只取一次售出日，负数结转阻止跳过下一个未结算期。"""
-    from datetime import datetime
-    import pytest
-    from app.core.errors import Validation
-    from app.domain.payroll import PayrollStatement
-    from app.finance.payroll.periods import commission_period
-    from app.finance.payroll.settlement import _assert_earlier_statements_settled
-
-    period = commission_period(seeded_db, "2027-03-16")
-    with count_selects(seeded_db) as queries:
-        _assert_earlier_statements_settled(seeded_db, 1, period)
-    assert sum(sql.lower().count("order_events.occurred_on desc") * n for (sql, _), n in queries.items()) == 1
-    seeded_db.add(PayrollStatement(
-        month=date(2026, 11, 16), user_id=1, locked_at=datetime(2026, 12, 20),
-        snapshot={"next_carry": "35.00"}, created_by="pytest", updated_by="pytest",
-    ))
-    seeded_db.flush()
-    with pytest.raises(Validation, match="2026-12"):
-        _assert_earlier_statements_settled(seeded_db, 1, period)
-
-
 def test_late_confirmed_order_appears_once_after_employee_lock(seeded_client, seeded_db, headers):
     project = seeded_client.post("/api/payroll/projects", headers=headers,
                                  json={"name": "晚到分润", "kind": "BONUS"}).json()
@@ -319,8 +296,8 @@ def test_historical_payroll_carry_reaches_next_period_and_expires(seeded_client,
     add("2026-11-16", "BONUS", "100")
     for month, carry, remaining in [("2026-09-16", 0, 80), ("2026-10-16", 80, 50)]:
         assert Decimal(row(month)["carry"]) == carry
-        settled = seeded_client.post(f"/api/payroll/periods/{month}/employees/1/settle", headers=headers)
-        assert settled.status_code == 200 and Decimal(settled.json()["next_carry"]) == remaining
+        _confirm_group(seeded_client, headers, month, "2026-10-15" if carry == 0 else "2026-11-15")
+        assert Decimal(row(month)["next_carry"]) == remaining
     assert Decimal(row("2026-11-16")["payable"]) == 50
     _confirm_group(seeded_client, headers, "2026-11-16", "2026-12-15")
     paid = seeded_client.post("/api/payroll/periods/2026-11-16/employees/1/payments",
@@ -329,22 +306,6 @@ def test_historical_payroll_carry_reaches_next_period_and_expires(seeded_client,
     assert paid.status_code == 201, paid.text
     add("2026-12-16", "BONUS", "100")
     assert Decimal(row("2026-12-16")["payable"]) == 100
-
-
-def test_historical_negative_settlement_cannot_skip_locked_payroll(seeded_client, headers):
-    """历史负工资不能越过已锁工资结转，普通历史补发仍可处理。"""
-    project = seeded_client.post("/api/payroll/projects", headers=headers,
-                                 json={"name": "历史扣款", "kind": "DEDUCTION"}).json()
-    for period, expected in [("2026-10-16", 200), ("2026-09-16", 422)]:
-        url = f"/api/payroll/periods/{period}/employees/1"
-        result = seeded_client.post(url + "/items", headers={**headers, "Idempotency-Key": uuid4().hex},
-                                    json={"project_id": project["id"], "amount": "50"})
-        assert result.status_code == 201
-        settled = seeded_client.post(url + "/settle", headers=headers)
-        assert settled.status_code == expected, settled.text
-    assert "结转" in settled.text
-    view = seeded_client.get("/api/payroll/periods/2026-11-16", headers=headers).json()
-    assert Decimal(view["items"][0]["carry"]) == 50
 
 
 def test_backfill_does_not_reuse_carry_consumed_by_later_salary(seeded_client, seeded_db, headers):
@@ -366,7 +327,8 @@ def test_backfill_does_not_reuse_carry_consumed_by_later_salary(seeded_client, s
         assert paid.status_code == 201, paid.text
 
     add("2026-09-16", "DEDUCTION", "50")
-    settled = seeded_client.post("/api/payroll/periods/2026-09-16/employees/1/settle", headers=headers)
+    _confirm_group(seeded_client, headers, "2026-09-16", "2026-10-15")
+    settled = seeded_client.get("/api/payroll/periods/2026-09-16/employees/1", headers=headers)
     assert settled.status_code == 200 and Decimal(settled.json()["next_carry"]) == 50
     add("2026-11-16", "BONUS", "100")
     _confirm_group(seeded_client, headers, "2026-11-16", "2026-12-15")
@@ -395,7 +357,7 @@ def test_unsettled_historical_deduction_blocks_later_lock(seeded_client, seeded_
     add("2026-10-16", "DEDUCTION", "50")
     add("2026-11-16", "BONUS", "100")
     root = "/api/payroll/periods/"
-    blocked = seeded_client.post(root + "2026-11-16/employees/1/settle", headers=headers)
+    blocked = seeded_client.get("/api/payroll/batches/preview", headers=headers, params={"start": "2026-11-16", "end": "2026-12-15"})
     assert blocked.status_code == 422 and "2026-10" in blocked.text
 
     def pay(amount):
@@ -406,7 +368,7 @@ def test_unsettled_historical_deduction_blocks_later_lock(seeded_client, seeded_
     blocked = pay("100")
     assert blocked.status_code == 422 and "统一核算" in blocked.text
     assert pool_balance(seeded_db, 1)["available"] == 0
-    assert seeded_client.post(root + "2026-10-16/employees/1/settle", headers=headers).status_code == 200
+    _confirm_group(seeded_client, headers, "2026-10-16", "2026-11-15")
     _confirm_group(seeded_client, headers, "2026-11-16", "2026-12-15")
     assert pay("50").json()["remaining"] == "0.00"
     assert pool_balance(seeded_db, 1)["available"] == -50
@@ -464,57 +426,23 @@ def test_multiple_backfills_merge_with_remaining_salary_debt(seeded_db):
 def test_empty_salary_cannot_reserve_dates_but_balanced_items_can_settle(seeded_client, seeded_db, headers):
     """删光项目后拒绝空单占期，补登等额奖扣仍可按真实零工资结算。"""
     month = "2026-11-16"
-    endpoint = f"/api/payroll/periods/{month}/employees/1/settle"
+    endpoint = f"/api/payroll/periods/{month}/employees/1"
+    assert seeded_client.post(endpoint + "/settle", headers=headers).status_code == 404
     item = _dated_salary_item(seeded_db, "BONUS", "2026-11-20", 100)
     assert seeded_client.delete(f"/api/payroll/items/{item.id}", headers=headers).status_code == 204
-    empty = seeded_client.post(endpoint, headers=headers)
+    empty = seeded_client.get("/api/payroll/batches/preview", headers=headers, params={"start": month, "end": "2026-12-15"})
     assert empty.status_code == 422
-    assert empty.json()["message"] == "没有可结算的工资"
+    assert "没有可核算" in empty.text
     assert seeded_client.get("/api/payroll/batches", headers=headers).json() == []
 
     _dated_salary_item(seeded_db, "BONUS", "2026-11-21", 100)
     _dated_salary_item(seeded_db, "DEDUCTION", "2026-11-22", 100)
-    settled = seeded_client.post(endpoint, headers=headers)
+    _confirm_group(seeded_client, headers, month, "2026-12-15")
+    settled = seeded_client.get(endpoint, headers=headers)
     assert settled.status_code == 200, settled.text
     assert settled.json()["status"] == "SETTLED"
     assert Decimal(settled.json()["payable"]) == 0
     assert len(settled.json()["items"]) == 2
-
-
-def test_empty_other_employee_draft_allows_single_settlement(seeded_client, seeded_db, headers):
-    """同月其他员工的真实零工资仍须统一核算，删光项目后的空单不再阻塞单人结算。"""
-    from app.finance.payroll.items import add_item
-
-    bonus = _dated_salary_item(seeded_db, "BONUS", "2026-11-20", 100)
-    deduction = _dated_salary_item(seeded_db, "DEDUCTION", "2026-11-21", 100)
-    add_item(seeded_db, month="2026-11-16", user_id=2, project_id=deduction.project_id,
-             amount=Decimal("30"), recognized_on=date(2026, 11, 22), actor="pytest", note=None)
-    endpoint = "/api/payroll/periods/2026-11-16/employees/2/settle"
-    blocked = seeded_client.post(endpoint, headers=headers)
-    assert blocked.status_code == 422 and "统一核算" in blocked.json()["message"]
-    for item in (bonus, deduction):
-        assert seeded_client.delete(f"/api/payroll/items/{item.id}", headers=headers).status_code == 204
-    settled = seeded_client.post(endpoint, headers=headers)
-    assert settled.status_code == 200, settled.text
-    assert Decimal(settled.json()["next_carry"]) == 30
-
-
-def test_empty_previous_draft_allows_later_single_settlement(seeded_client, seeded_db, headers):
-    """往期真实项目阻断后期结算，末项删除后不再要求先结算空单。"""
-    from app.domain.payroll import PayrollPeriodPolicy
-
-    for start, day in [(date.min, 16), (date(2027, 1, 1), 1)]:
-        seeded_db.add(PayrollPeriodPolicy(effective_from=start, start_day=day, created_by="pytest", updated_by="pytest"))
-    seeded_db.flush()
-    bonus = _dated_salary_item(seeded_db, "BONUS", "2026-11-20", 100)
-    _dated_salary_item(seeded_db, "DEDUCTION", "2026-12-20", 30, month="2026-12-16")
-    endpoint = "/api/payroll/periods/2026-12-16/employees/1/settle"
-    blocked = seeded_client.post(endpoint, headers=headers)
-    assert blocked.status_code == 422 and "未结算的往期工资" in blocked.json()["message"]
-    assert seeded_client.delete(f"/api/payroll/items/{bonus.id}", headers=headers).status_code == 204
-    settled = seeded_client.post(endpoint, headers=headers)
-    assert settled.status_code == 200, settled.text
-    assert Decimal(settled.json()["next_carry"]) == 30
 
 
 def test_open_salary_gap_nets_across_months_without_moving_profit(seeded_db):

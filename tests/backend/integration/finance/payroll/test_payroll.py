@@ -387,8 +387,7 @@ def test_first_period_carry_uses_start_date_even_when_period_starts_in_october(s
                               headers={**headers, "Idempotency-Key": "first-period-deduction"},
                               json={"project_id": project["id"], "amount": "50"})
     assert item.status_code == 201, item.text
-    settled = seeded_client.post("/api/payroll/periods/2026-10-25/employees/1/settle", headers=headers)
-    assert settled.status_code == 200, settled.text
+    _confirm_group(seeded_client, headers, "2026-10-25", "2026-11-24")
     next_period = seeded_client.get("/api/payroll/periods/2026-11-25", headers=headers).json()
     employee = next(row for row in next_period["items"] if row["user_id"] == 1)
     assert Decimal(employee["carry"]) == 50

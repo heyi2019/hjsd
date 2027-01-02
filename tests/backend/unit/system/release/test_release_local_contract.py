@@ -1717,7 +1717,7 @@ def test_finance_module_scope_excludes_shared_write_and_preserves_dependencies(m
         assert plan['e2e_core'] == path.startswith('frontend/')
         assert 'tests/e2e/cross/finance-write-ui.spec.ts' in plan['e2e_paths']
     for path in ('backend/app/finance/payroll/items.py', 'backend/app/finance/payroll/projects.py',
-                 'backend/app/finance/payroll/settlement.py', 'backend/app/finance/payroll/disbursement.py',
+                 'backend/app/finance/payroll/disbursement.py',
                  'backend/app/finance/payroll/assembly.py', 'backend/app/finance/payroll/periods.py', 'backend/app/finance/payroll/order_locks.py',
                  'backend/app/finance/cashflow/writes/create.py', 'backend/app/finance/overview/balances.py'):
         monkeypatch.setattr(module, 'release_diff_paths', lambda *_, p=path: [p])

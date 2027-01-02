@@ -1,27 +1,23 @@
 """工资周期计算：配置变更按生效日衔接，不重叠、不漏日。"""
-from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, timedelta
 from functools import cached_property
 
-from sqlalchemy import select, text
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.core.errors import NotFound, Validation
 from app.domain.users import User
-from app.domain.payroll import PayrollStatement
 from app.shared.business_period import (
-    PAYROLL_PERIOD_LOCK, PayrollCalendar, accounting_start, payroll_calendar,
+    FIRST_PAYROLL_KEY, PAYROLL_PERIOD_LOCK, PayrollCalendar, accounting_start, payroll_calendar,
 )
 from .calculation import PAYROLL_START_DATE
 
 
 def occupied_dates(db, calendar=None):
     calendar = calendar or payroll_calendar(db)
-    starts = db.scalars(select(PayrollStatement.month).where(
-        PayrollStatement.locked_at.is_not(None)).distinct().order_by(PayrollStatement.month)).all()
     return [{"start": accounting_start(db, key), "end": calendar(key)[1], "key": key}
-            for key in starts]
+            for key in sorted(calendar.batches)]
 
 
 def batch_period(db: Session, start: date, end: date, *, confirm: bool) -> "CommissionPeriod":
@@ -41,16 +37,23 @@ def batch_period(db: Session, start: date, end: date, *, confirm: bool) -> "Comm
 
 
 def payroll_period(session: Session, day: date, *, previous: bool = False) -> tuple[date, date]:
-    return _bounds(payroll_calendar(session), day, previous)
+    return _bounds(session, payroll_calendar(session), day, previous)
 
 
-def _bounds(calendar: Callable[[date], tuple[date, date]], day: date, previous: bool) -> tuple[date, date]:
+def _bounds(session: Session, calendar: PayrollCalendar, day: date, previous: bool) -> tuple[date, date]:
     start, end = calendar(day)
+    if day < FIRST_PAYROLL_KEY and start not in calendar.batches:
+        first = accounting_start(session, FIRST_PAYROLL_KEY)
+        if day >= first:
+            start, end = calendar(FIRST_PAYROLL_KEY)
+        elif end >= first:
+            end = first - timedelta(days=1)
     if not previous:
         return start, end
-    if start == date.min:
+    first_day = accounting_start(session, start)
+    if first_day == date.min:
         raise Validation("上一工资月份超出日期范围，请调整查询日期")
-    return calendar(start - timedelta(days=1))
+    return _bounds(session, calendar, first_day - timedelta(days=1), False)
 
 
 @dataclass(frozen=True)
@@ -94,15 +97,17 @@ def locked_payroll_calendar(session: Session) -> PayrollCalendar:
 def commission_period_for_day(session: Session, day: date, *, previous: bool) -> CommissionPeriod:
     """先取得期次配置共享锁，选期和工资计算共用同一份日历。"""
     calendar = locked_payroll_calendar(session)
-    start, end = _bounds(calendar, day, previous)
+    start, end = _bounds(session, calendar, day, previous)
     return CommissionPeriod.from_inclusive(start, end, calendar)
 
 
-def commission_period(session: Session, key: str) -> CommissionPeriod:
+def commission_period(session: Session, key: str, *, display: bool = False) -> CommissionPeriod:
     day = period_day(key)
     calendar = locked_payroll_calendar(session)
     start, end = calendar(day)
-    if start != day:
+    if display and day < FIRST_PAYROLL_KEY:
+        start, end = _bounds(session, calendar, day, False)
+    elif start != day:
         raise Validation("请选择有效的工资月份起始日期")
     return CommissionPeriod.from_inclusive(start, end, calendar)
 
@@ -114,8 +119,6 @@ def lock_employee_period(db: Session, user_id: int, month: str, *, allow_locked_
                {"namespace": 197805, "key": user_id})
     if db.get(User, user_id) is None:
         raise NotFound("员工不存在")
-    if not allow_locked_payment and db.scalar(select(PayrollStatement.id).where(
-        PayrollStatement.month == start, PayrollStatement.snapshot["batch_end"].as_string().is_not(None),
-    ).limit(1)):
+    if not allow_locked_payment and start in period.calendar.batches:
         raise Validation("所选日期已统一核算，不能修改工资")
     return period

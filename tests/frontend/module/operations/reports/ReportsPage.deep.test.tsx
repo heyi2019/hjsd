@@ -1,3 +1,4 @@
+import { emptyMonthlyAmounts } from "@fixtures/shared/api/api-responses";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -49,7 +50,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(reportsApi.analysis).mockResolvedValue([]);
   vi.mocked(optionSetsApi.get).mockResolvedValue({ options: [{ value: "start_day", label: "16" }] } as never);
-  resolveMock(vi.mocked(reportsApi.monthlyPnl), reportResponse([], {}));
+  resolveMock(vi.mocked(reportsApi.monthlyPnl), reportResponse([], emptyMonthlyAmounts));
   resolveMock(vi.mocked(reportsApi.commission), commissionResponse([], { order_count: 0, profit_base: "0" }));
   vi.mocked(employeesApi.list).mockResolvedValue([]);
   resolveMock(vi.mocked(reportsApi.businessPnl), reportResponse([], {}));
@@ -217,10 +218,10 @@ describe("ReportsPage：其余报表 Tab 渲染与导出成功分支", () => {
   it("FE-270：月度损益和业务损益历史空区间清空旧明细", async () => {
     vi.mocked(reportsApi.monthlyPnl).mockImplementation((params) => Promise.resolve(
       params?.from === "2026-10-01" && params?.to === "2026-10-31"
-        ? reportResponse([], { sales_income: "0", operating_profit: "0" })
+        ? reportResponse([], { ...emptyMonthlyAmounts, sales_income: "0", operating_profit: "0" })
         : reportResponse(
-            [{ month: "2026-11", sales_income: "100", cost: "50", operating_expense: "0", rebate_income: "0", operating_profit: "50" }],
-            { sales_income: "100", operating_profit: "50" },
+            [{ ...emptyMonthlyAmounts, month: "2026-11", sales_income: "100", cost: "50", operating_expense: "0", rebate_income: "0", operating_profit: "50" }],
+            { ...emptyMonthlyAmounts, sales_income: "100", operating_profit: "50" },
           ),
     ) as never);
     vi.mocked(reportsApi.businessPnl).mockImplementation((params) => Promise.resolve(
@@ -248,7 +249,7 @@ describe("ReportsPage：其余报表 Tab 渲染与导出成功分支", () => {
       params?.from === "2026-10-01" && params?.to === "2026-10-31"
         ? reportResponse([], { income: "0", cost: "0", rebate: "0", net_profit: "0" })
         : reportResponse(
-            [{ order_no: "HS-FE272", order_type: "HS", trade_date: "2026-11-01", status: "DONE", income: "100", cost: "60", rebate: "0", net_profit: "40" }],
+            [{ order_no: "HS-FE272", order_type: "HS", trade_date: "2026-11-01", status: "DONE", income: "100", cost: "60", rebate: "0", net_profit: "40", personnel_cost: "0", order_net_profit: "40" }],
             { income: "100", cost: "60", rebate: "0", net_profit: "40" },
           ),
     ) as never);

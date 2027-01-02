@@ -113,7 +113,7 @@ export function PayrollPanel({ active = true, pools, balances = {}, fundsReady, 
     ? <Input type="month" aria-label="选择工资月份" value={month.slice(0, 7)} disabled={periodLocked} onChange={event => chooseMonth(event.target.value)} />
     : <DateField picker="month" format="YYYY-MM" className="ui-control-width-140" value={periodDate} allowClear={false} disabled={periodLocked} aria-label="选择工资月份" onChange={value => value && chooseMonth(value.format("YYYY-MM"))} />;
   const shortcuts = <>
-    <PermissionButton permission="payroll.read" disabled={!month || periodLocked} onClick={() => void selectPeriod(dayjs(month).subtract(1, "day").format("YYYY-MM-DD"))}>上月</PermissionButton>
+    <PermissionButton permission="payroll.read" disabled={!month || periodLocked} onClick={() => void selectPeriod(dayjs(salary?.accounting_start ?? month).subtract(1, "day").format("YYYY-MM-DD"))}>上月</PermissionButton>
     <PermissionButton permission="payroll.read" disabled={!periodEnd || periodLocked} onClick={() => void selectPeriod(dayjs(periodEnd).add(1, "day").format("YYYY-MM-DD"))}>下月</PermissionButton>
     <PermissionButton permission="payroll.read" disabled={periodLocked} onClick={() => void selectPeriod()}>本月</PermissionButton>
   </>;

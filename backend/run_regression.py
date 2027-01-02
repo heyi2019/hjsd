@@ -672,7 +672,7 @@ STRUCTURAL_PREFIXES = (
     "backend/app/business/installments/", "backend/app/business/shared/recovered_sale.py",
     "backend/app/business/profit_allocation/", "backend/app/business/shared/",
     "backend/app/auth/", "backend/app/finance/overview/", "backend/app/finance/payroll/items", "backend/app/finance/payroll/projects",
-    "backend/app/finance/payroll/settlement", "backend/app/finance/payroll/disbursement",
+    "backend/app/finance/payroll/disbursement",
     "backend/app/finance/payroll/assembly", "backend/app/finance/payroll/periods",
     "backend/app/finance/payroll/order_locks", "backend/app/finance/payroll/commission_orders",
     "frontend/src/settings/auth/", "frontend/H5/settings/auth/",

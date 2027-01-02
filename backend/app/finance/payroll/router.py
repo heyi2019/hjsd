@@ -20,11 +20,10 @@ from .periods import commission_period_for_day, occupied_dates, payroll_period, 
 from .reading import payroll_entry, payroll_overview, period_commissions
 from .schemas import (
     BatchIn, BatchOut, BatchPreviewOut, BatchRangeOut, ItemIn, ItemOut, PaymentIn, PaymentOut, PayrollMonthOut, PayrollRowOut, PeriodOut,
-    ProjectEdit, ProjectIn, ProjectOut, SettingsIn, SettingsOut, SettlementIn,
+    ProjectEdit, ProjectIn, ProjectOut, SettingsIn, SettingsOut,
 )
 from .items import add_item, delete_item
 from .disbursement import pay
-from .settlement import is_empty_salary_draft, settle_nonpositive
 from .projects import create_project, save_payday, update_project
 
 router = APIRouter(tags=["工资发放"])
@@ -150,20 +149,6 @@ def add_payroll_item(month: str, user_id: int, payload: ItemIn,
     result = ItemOut(id=item.id)
     complete_idempotency(record, result)
     return result
-
-
-@router.post("/payroll/periods/{month}/employees/{user_id}/settle", response_model=PayrollRowOut)
-def settle_payroll(month: str, user_id: int, db: Session = Depends(get_db),
-                   user: CurrentUser = payroll_confirm, payload: SettlementIn | None = None):
-    # 旧版单人结算仅允许全工作室只有这一位待结算员工的情形。
-    view = period_commissions(db, month)
-    if date.fromisoformat(view["period_end"]) >= date.today() or any(
-        row["user_id"] != user_id and not is_empty_salary_draft(row) for row in view["items"]
-    ):
-        raise Validation("请按已结束的日期范围统一核算全工作室工资")
-    row = settle_nonpositive(db, month=month, user_id=user_id, actor=user.username,
-                             expected_revision=payload.expected_revision if payload else None)
-    return _with_order_dates(db, row)
 
 
 @router.post("/payroll/periods/{month}/employees/{user_id}/payments", status_code=201, response_model=PaymentOut)

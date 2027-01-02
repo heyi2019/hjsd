@@ -114,7 +114,7 @@ def test_finance_action_permissions_apply_to_existing_session(seeded_client: Tes
         ("POST", "reconciliations"), ("POST", "reconciliations/99/resolve"),
         ("GET", "reconciliations/99/calibration-preview"), ("POST", "reconciliations/99/calibrate"),
         ("POST", "reconciliations/99/corrections"), ("POST", "transfers"),
-        ("POST", "payroll/periods/2026-10/employees/99/settle"),
+        ("POST", "payroll/batches"),
         ("POST", "payroll/periods/2026-10/employees/99/payments"),
     ]:
         result = client.request(method, f"/api/{path}", headers=auth, json={})
@@ -176,7 +176,7 @@ def test_finance_action_permissions_apply_to_existing_session(seeded_client: Tes
     assert loss.status_code == 200, loss.text
     configure("payroll.read", "payroll.confirm", "payroll.pay")
     payroll = f"/api/payroll/periods/2026-10-16/employees/{user['id']}"
-    assert client.post(payroll + "/settle", headers=auth).status_code == 403
+    assert client.post("/api/payroll/batches", headers=auth).status_code == 403
     assert client.post(payroll + "/payments", headers=auth, json={}).status_code == 403
 
 

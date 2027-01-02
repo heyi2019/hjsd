@@ -1,3 +1,4 @@
+import { emptyMonthlyAmounts } from "@fixtures/shared/api/api-responses";
 import { AnalysisReport } from "@/operations/reports/AnalysisReport";
 import { ReportExportButton } from "@/operations/reports/ReportExportButton";
 import { DailyPnl } from "@/operations/reports/daily/DailyPnlReport";
@@ -118,7 +119,7 @@ beforeEach(() => {
   vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
   vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:mock");
   vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
-  resolveMock(vi.mocked(reportsApi.monthlyPnl), reportResponse([], {}));
+  resolveMock(vi.mocked(reportsApi.monthlyPnl), reportResponse([], emptyMonthlyAmounts));
   resolveMock(vi.mocked(reportsApi.commission), commissionResponse([], { order_count: 0, profit_base: "0" }));
   vi.mocked(employeesApi.list).mockResolvedValue([
     { id: 7, username: "operator", display_name: "业务同事", is_active: true },
@@ -358,7 +359,7 @@ describe("ReportsPage：经营中心报表", () => {
     }
   });
   it.each(["订单利润", "分润对账"])("%s 中修改资金明细后刷新报表", async (report) => {
-    const profitRows = [{ order_id: 42, order_no: "HS0042", order_type: "HS", sale_date: "2026-11-01", status: "COMPLETED", income: "100", cost: "50", rebate: "0", net_profit: "50" }];
+    const profitRows = [{ order_id: 42, order_no: "HS0042", order_type: "HS", sale_date: "2026-11-01", status: "COMPLETED", income: "100", cost: "50", rebate: "0", net_profit: "50", personnel_cost: "0", order_net_profit: "50" }];
     const commissionRows = [{ order_id: 42, order_no: "HS0042", inventory_date: "2026-10-01", outbound_date: "2026-11-01", profit_base: "50", orders: [] }];
     if (report === "订单利润") {
       vi.mocked(reportsApi.orderProfit).mockResolvedValueOnce(reportResponse(profitRows, { income: "100", cost: "50", rebate: "0", net_profit: "50" }) as never)
@@ -385,7 +386,7 @@ describe("ReportsPage：经营中心报表", () => {
     resolveMockOnce(vi.mocked(reportsApi.analysis), analysis("50"));
     resolveMock(vi.mocked(reportsApi.analysis), analysis("80"));
     const amounts = { income: "100", cost: "50", rebate: "0", net_profit: "50" };
-    resolveMock(vi.mocked(reportsApi.orderProfit), reportResponse([{ order_id: 42, order_no: "HS0042", ...amounts }], amounts));
+    resolveMock(vi.mocked(reportsApi.orderProfit), reportResponse([{ order_id: 42, order_no: "HS0042", ...amounts, personnel_cost: "0", order_net_profit: "50" }], amounts));
     vi.mocked(ordersApi.executionDetail).mockResolvedValue({ account: { id: 1 }, orders: [] } as never);
     renderLight(dimension === "business" ? <BusinessPnl range={range} /> : <AnalysisReport dimension={dimension} range={range} />, { user: "admin" });
     await ui.click(await screen.findByRole("button", { name: "50.00" }));
@@ -442,7 +443,7 @@ describe("ReportsPage：经营中心报表", () => {
   });
 
   it("核算支出原单修改后月报与已打开的明细同步更新", async () => {
-    const month = (amount: string) => reportResponse([{ month: "2026-11", recognized_expense: amount }], {});
+    const month = (amount: string) => reportResponse([{ ...emptyMonthlyAmounts, month: "2026-11", recognized_expense: amount }], emptyMonthlyAmounts);
     const details = (amount: string) => ({
       items: [{ id: 42, number: "HS0042", day: "2026-11-01", amount }], total: amount, by_source: {},
     });
@@ -475,7 +476,7 @@ describe("ReportsPage：经营中心报表", () => {
   it("未关联库存的历史订单也能查看详情", async () => {
     resolveMock(vi.mocked(reportsApi.orderProfit), reportResponse([{
       order_id: 44, order_no: "HS0044", order_type: "HS", sale_date: "2026-11-01",
-      status: "COMPLETED", income: "100", cost: "50", rebate: "0", net_profit: "50",
+      status: "COMPLETED", income: "100", cost: "50", rebate: "0", net_profit: "50", personnel_cost: "0", order_net_profit: "50",
     }], { income: "100", cost: "50", rebate: "0", net_profit: "50" }));
     vi.mocked(ordersApi.executionDetail)
       .mockRejectedValueOnce({ isAxiosError: true, response: { status: 503 } })
@@ -494,7 +495,7 @@ describe("ReportsPage：经营中心报表", () => {
   it("关闭订单详情后旧请求失败不再查询订单", async () => {
     resolveMock(vi.mocked(reportsApi.orderProfit), reportResponse([{
       order_id: 45, order_no: "HS0045", order_type: "HS", sale_date: "2026-11-01",
-      status: "COMPLETED", income: "100", cost: "50", rebate: "0", net_profit: "50",
+      status: "COMPLETED", income: "100", cost: "50", rebate: "0", net_profit: "50", personnel_cost: "0", order_net_profit: "50",
     }], { income: "100", cost: "50", rebate: "0", net_profit: "50" }));
     let rejectDetail!: (reason: Error) => void;
     vi.mocked(ordersApi.executionDetail).mockReturnValue(new Promise((_resolve, reject) => { rejectDetail = reject; }));
@@ -582,6 +583,9 @@ describe("ReportsPage：经营中心报表", () => {
 
   it.each([
     ["经营损益", MonthlyPnl, "monthlyPnl", { items: [{}], total: {} }, "所选区间无数据"],
+    ["月度净利润汇总异常", MonthlyPnl, "monthlyPnl", { items: [], total: { ...emptyMonthlyAmounts, net_profit: "0.001" } }, "所选区间无数据"],
+    ["月度工作室净收支缺失", MonthlyPnl, "monthlyPnl", { items: [{ ...emptyMonthlyAmounts, month: "2026-11", studio_net: null }], total: emptyMonthlyAmounts }, "所选区间无数据"],
+    ["每单净利润缺失", OrderProfit, "orderProfit", { items: [{ income: "100", cost: "20", rebate: "0", net_profit: "80", personnel_cost: "10" }], total: { income: "100", cost: "20", rebate: "0", net_profit: "80" } }, "所选区间无订单"],
     ["业务分析", BusinessPnl, "businessPnl", { items: null, total: {} }, "所选区间无业务数据"],
     ["订单利润汇总金额缺失", OrderProfit, "orderProfit", { items: [], total: { income: "0", cost: "0", rebate: "0" } }, "所选区间无订单"],
     ["订单利润明细金额异常", OrderProfit, "orderProfit", { items: [{ order_id: 1, income: "100", cost: "20", rebate: "0", net_profit: "异常" }], total: { income: "100", cost: "20", rebate: "0", net_profit: "80" } }, "所选区间无订单"],
@@ -632,7 +636,7 @@ describe("ReportsPage：经营中心报表", () => {
     const query = vi.mocked(reportsApi.dailyPnl).mockResolvedValue({
       items: ["2027-01-15", "2026-12-27", "2026-12-16", "2026-12-15"].map(date => ({
         date, order_count: 1, recognized_order_count: 1, inbound_order_count: 1, outbound_order_count: 1,
-        inbound_occupied: "10", outbound_profit: "9", recognized_income: "19", recognized_expense: "10", net_profit: "9",
+        inbound_occupied: "10", outbound_profit: "9", order_net_profit: "9", studio_net: "0", operating_profit: "9", recognized_income: "19", recognized_expense: "10", net_profit: "9",
       })),
     });
     const range = { params: { from: "2026-12-16", to: "2027-01-15" }, picker: null };
@@ -657,7 +661,7 @@ describe("ReportsPage：经营中心报表", () => {
       items: params?.to && params.to !== "2026-12-15" ? Array.from({ length: 60 }, (_, i) => ({
         date: dayjs(params.to).subtract(i, "day").format("YYYY-MM-DD"),
         order_count: 1, recognized_order_count: 1, inbound_order_count: 2, outbound_order_count: 1,
-        inbound_occupied: "30.00", outbound_profit: String(60 - i), recognized_income: "80.00",
+        inbound_occupied: "30.00", outbound_profit: String(60 - i), order_net_profit: String(60 - i), studio_net: "0", operating_profit: String(60 - i), recognized_income: "80.00",
         recognized_expense: "20.00", net_profit: "60.00",
       })) : [],
     }));
@@ -731,7 +735,7 @@ describe("ReportsPage：经营中心报表", () => {
     }));
     const date = currentReportPeriod().from;
     vi.mocked(reportsApi.dailyPnl).mockResolvedValue({ items: [{ date, order_count: 1, recognized_order_count: 1,
-      inbound_order_count: 1, inbound_occupied: "50", outbound_order_count: 1, outbound_profit: "50",
+      inbound_order_count: 1, inbound_occupied: "50", outbound_order_count: 1, outbound_profit: "50", order_net_profit: "50", studio_net: "0", operating_profit: "50",
       recognized_income: "100", recognized_expense: "50", net_profit: "50" }] });
     function Daily() {
       const state = useBusinessPeriod();
@@ -750,7 +754,7 @@ describe("ReportsPage：经营中心报表", () => {
   it("每日明细隐藏期间切换统计周期，返回后退出旧日期的已核算订单", async () => {
     const date = "2026-11-20";
     vi.mocked(reportsApi.dailyPnl).mockResolvedValue({ items: [{ date, order_count: 1, recognized_order_count: 1,
-      inbound_order_count: 1, inbound_occupied: "50", outbound_order_count: 1, outbound_profit: "50",
+      inbound_order_count: 1, inbound_occupied: "50", outbound_order_count: 1, outbound_profit: "50", order_net_profit: "50", studio_net: "0", operating_profit: "50",
       recognized_income: "100", recognized_expense: "50", net_profit: "50" }] });
     const daily = (day: string) => <DailyCenter range={{ params: { from: day, to: day }, picker: null }} />;
     const view = renderLight(daily(date), { user: "admin" });
@@ -808,10 +812,14 @@ describe("ReportsPage：经营中心报表", () => {
     expect(query.mock.lastCall?.[0]?.from).toBeTruthy();
   });
 
-  it("每日经营重试后可区分明细缺失和当天无记录", async () => {
+  it.each([
+    { items: null },
+    { items: [{ date: "2026-11-20", inbound_occupied: "0", outbound_profit: "20", order_net_profit: "18",
+      operating_profit: "20", studio_net: "0", recognized_income: "20", recognized_expense: "2", net_profit: "异常" }] },
+  ])("每日经营重试后可区分明细不完整和当天无记录 %#", async invalid => {
     let detailRequests = 0;
     vi.mocked(reportsApi.dailyPnl).mockImplementation(async params => {
-      if (!params?.from && ++detailRequests === 1) return { items: null } as never;
+      if (!params?.from && ++detailRequests === 1) return invalid as never;
       return { items: [] };
     });
     renderLight(<DailyPnl range={{ params: {}, picker: null }} teamId={null} teamFilter={null} onSelectDay={vi.fn()} />, { user: "admin" });
@@ -963,7 +971,7 @@ describe("ReportsPage：经营中心报表", () => {
     expect(screen.queryByText("全员分润", { selector: ".ant-segmented-item-label" })).not.toBeInTheDocument();
     await ui.click(screen.getByRole("button", { name: "导出" }));
     await waitFor(() => expect(reportsApi.exportCsv).toHaveBeenCalledWith("commission", expect.objectContaining({ mine: true })));
-    vi.mocked(reportsApi.dailyPnl).mockResolvedValue({ items: [{ date: "2026-11-20", order_count: 1, recognized_order_count: 1, inbound_order_count: 1, inbound_occupied: "50", outbound_order_count: 1, outbound_profit: "50", recognized_income: "100", recognized_expense: "50", net_profit: "50" }] });
+    vi.mocked(reportsApi.dailyPnl).mockResolvedValue({ items: [{ date: "2026-11-20", order_count: 1, recognized_order_count: 1, inbound_order_count: 1, inbound_occupied: "50", outbound_order_count: 1, outbound_profit: "50", order_net_profit: "50", studio_net: "0", operating_profit: "50", recognized_income: "100", recognized_expense: "50", net_profit: "50" }] });
     await gotoTab("每日经营");
     await gotoTab("分润排行榜");
     expect(await screen.findByText(/全员分润排行榜仅对有全员数据权限的用户开放/)).toBeVisible();
@@ -1173,12 +1181,12 @@ describe("ReportsPage：经营中心报表", () => {
     const today = dayjs().format("YYYY-MM-DD");
     const trendFrom = dayjs().subtract(29, "day").format("YYYY-MM-DD");
     const rows = [
-      { date: "2026-11-20", order_count: 2, recognized_order_count: 1, inbound_order_count: 2, inbound_occupied: "100.00", outbound_order_count: 1, outbound_profit: "100.00", recognized_income: "200.00", recognized_expense: "100.00", net_profit: "100.00", new_customer_count: 2, new_lead_count: 3 },
-      { date: "2026-11-19", order_count: 1, recognized_order_count: 1, inbound_order_count: 1, inbound_occupied: "60.00", outbound_order_count: 1, outbound_profit: "40.00", recognized_income: "100.00", recognized_expense: "60.00", net_profit: "40.00" },
+      { date: "2026-11-20", order_count: 2, recognized_order_count: 1, inbound_order_count: 2, inbound_occupied: "100.00", outbound_order_count: 1, outbound_profit: "100.00", order_net_profit: "100.00", studio_net: "0", operating_profit: "100.00", recognized_income: "200.00", recognized_expense: "100.00", net_profit: "100.00", new_customer_count: 2, new_lead_count: 3 },
+      { date: "2026-11-19", order_count: 1, recognized_order_count: 1, inbound_order_count: 1, inbound_occupied: "60.00", outbound_order_count: 1, outbound_profit: "40.00", order_net_profit: "40.00", studio_net: "0", operating_profit: "40.00", recognized_income: "100.00", recognized_expense: "60.00", net_profit: "40.00" },
     ];
     vi.mocked(reportsApi.dailyPnl).mockImplementation(async (params) => {
       if (params?.team_id === 2) return { items: rows };
-      return { items: [{ ...rows[0], date: today, outbound_profit: "-20.00" }, { ...rows[0], outbound_profit: "" }, rows[1]] };
+      return { items: [{ ...rows[0], date: today, outbound_profit: "-20.00" }, { ...rows[0], outbound_profit: "0" }, rows[1]] };
     });
     resolveMock(vi.mocked(reportsApi.commission), { ...commissionResponse([], { order_count: 3, profit_base: "60.00" }), people: [{ user_id: 1, user_name: "甲", is_active: true }, { user_id: 2, user_name: "乙", is_active: true }, { user_id: 3, user_name: "丙", is_active: true }],
       people_summary: [{ user_id: 1, user_name: "甲", order_count: 1, profit_base: "50.00" }, { user_id: 2, user_name: "乙", order_count: 1, profit_base: "30.00", months: [{ month: "2026-11", amount: "30.00", count: 1 }] }, { user_id: 3, user_name: "丙", order_count: 1, profit_base: "-20.00" }], pending_order_count: 1, unconfigured_order_count: 0 });
@@ -1220,8 +1228,8 @@ describe("ReportsPage：经营中心报表", () => {
     await ui.unhover(help);
     const trend = await screen.findByRole("img", { name: "近30日已核算订单利润趋势" });
     expect(screen.getByLabelText("趋势截止日")).toBeVisible();
-    expect(trend.querySelectorAll("circle")).toHaveLength(29);
-    expect(trend.querySelector("desc")).toHaveTextContent("2026-11-20：数据缺失");
+    expect(trend.querySelectorAll("circle")).toHaveLength(30);
+    expect(trend.querySelector("desc")).toHaveTextContent("2026-11-20：0.00");
     expect(trend.querySelector("desc")).toHaveTextContent(`${today}：-20.00`);
     expect(trend.querySelector("desc")).toHaveTextContent(`${trendFrom}：0.00`);
     vi.spyOn(trend, "getBoundingClientRect").mockReturnValue({ left: 0, width: 1000 } as DOMRect);
@@ -1414,8 +1422,8 @@ describe("ReportsPage：各报表渲染与错误态", () => {
 
   it("单月损益简化显示构成，查账限定到所选期间", async () => {
     resolveMock(vi.mocked(reportsApi.monthlyPnl), reportResponse([
-      { month: "2026-11", recognized_income: "40.05", recognized_expense: "80.10", net_profit: "-40.05" },
-    ], {}));
+      { ...emptyMonthlyAmounts, month: "2026-11", recognized_income: "40.05", recognized_expense: "80.10", net_profit: "-40.05" },
+    ], emptyMonthlyAmounts));
     resolveMock(vi.mocked(reportsApi.monthlyDetails), { items: [], total: "80.10", by_source: {} });
     renderLight(<MonthlyPnl range={{ params: { from: "2026-11-03", to: "2026-11-19" }, picker: null }} />, { user: "admin" });
     await ui.click(await screen.findByText("核算收支", { exact: true }));
@@ -1427,10 +1435,10 @@ describe("ReportsPage：各报表渲染与错误态", () => {
 
   it("经营损益与业务分析分别展示月度和业务数据", async () => {
     resolveMockOnce(vi.mocked(reportsApi.monthlyPnl), reportResponse([
-      { month: "2026-09", net_profit: "1475.00", sales_income: "2000.00", studio_other_income: "75.00", cost: "500.00", operating_expense: "100.00", rebate_income: "50.00", operating_profit: "1475.00" },
-      { month: "2026-10", net_profit: "-40.00", sales_income: "0", studio_other_income: "0", cost: "40.00", operating_expense: "0", rebate_income: "0", operating_profit: "-40.00" },
-      { month: "2027-01", net_profit: "10.00", sales_income: "10.00", studio_other_income: "0", cost: "0", operating_expense: "0", rebate_income: "0", operating_profit: "10.00" },
-    ], {}));
+      { ...emptyMonthlyAmounts, month: "2026-09", net_profit: "1475.00", sales_income: "2000.00", studio_other_income: "75.00", cost: "500.00", operating_expense: "100.00", rebate_income: "50.00", operating_profit: "1475.00" },
+      { ...emptyMonthlyAmounts, month: "2026-10", net_profit: "-40.00", sales_income: "0", studio_other_income: "0", cost: "40.00", operating_expense: "0", rebate_income: "0", operating_profit: "-40.00" },
+      { ...emptyMonthlyAmounts, month: "2027-01", net_profit: "10.00", sales_income: "10.00", studio_other_income: "0", cost: "0", operating_expense: "0", rebate_income: "0", operating_profit: "10.00" },
+    ], emptyMonthlyAmounts));
     resolveMock(vi.mocked(reportsApi.businessPnl), reportResponse([
       { order_type: "HS", main_income: "800.00", cost: "300.00", main_profit: "500.00" },
     ], {}));
@@ -1462,7 +1470,7 @@ describe("ReportsPage：各报表渲染与错误态", () => {
 
   it("P1/FE-169：订单利润只展示统一成本口径且不展示旧口径说明", async () => {
     vi.mocked(reportsApi.orderProfit).mockResolvedValueOnce(reportResponse([{
-      order_id: 11, order_no: "HS-2026-0011", order_type: "HS", trade_date: "2026-11-01", status: "COMPLETED", income: "600.00", cost: "450.00", rebate: "10.00", net_profit: "160.00",
+      order_id: 11, order_no: "HS-2026-0011", order_type: "HS", trade_date: "2026-11-01", status: "COMPLETED", income: "600.00", cost: "450.00", rebate: "10.00", net_profit: "160.00", personnel_cost: "0", order_net_profit: "160.00",
     }], { income: "600.00", cost: "450.00", rebate: "10.00", net_profit: "160.00" }) as never);
     renderLight(<ReportsPage />, { user: "admin" });
     await gotoTab("订单利润");

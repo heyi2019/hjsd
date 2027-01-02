@@ -67,8 +67,7 @@ def _check_open_wages(session, period, periods, users):
 
 def assemble_period(session: Session, period: CommissionPeriod, current: dict[int, PayrollStatement], *,
                      employee_id: int | None, viewer: CurrentUser | None = None, summary_only: bool = False,
-                     names: dict[int, str] | None = None, selected_items: dict | None = None,
-                     single_settlement: bool = False) -> dict:
+                     names: dict[int, str] | None = None, selected_items: dict | None = None) -> dict:
     """读取与首次锁薪使用相同的核算过程；写入方传入已加行锁的工资单。"""
     start, end = period.start, period.end
     statement = current.get(employee_id) if employee_id is not None else None
@@ -86,14 +85,9 @@ def assemble_period(session: Session, period: CommissionPeriod, current: dict[in
         starts = [*period.earlier, start]
         # 个人明细只读自己的结转额，分润顺延仍需全员锁定月份。
         latest = latest_locked_statements(session) if employee_id is None else None
-        # 自选日期允许补核算空档，后期锁薪不能把本次选中的新订单推到区间外。
-        locks = None
-        if latest is not None:
-            locks = {uid: month for uid, month, _ in latest
-                     if month >= starts[0]}
         batch = selected_items is not None
         periods = shares_by_period(session, starts, end, last_only=not batch, drafts_only=batch,
-                                   last_locks=locks, batch_starts=frozenset(period.calendar.batches))
+                                   batch_starts=frozenset(period.calendar.batches))
         shares = periods[start]
         prior = prior_carry(session, start, employee_id, latest=latest)
     accounting_day = start if selected_items is not None else accounting_start(session, start)
@@ -102,11 +96,6 @@ def assemble_period(session: Session, period: CommissionPeriod, current: dict[in
         entries_by_user = selected_items
     elif start <= FIRST_PAYROLL_KEY and not batch_confirmed:
         entries_by_user = _early_draft_items(session, accounting_day, end, employee_id)
-        if single_settlement and any(
-            statement is None or item.statement_id != statement.id
-            for entries in entries_by_user.values() for item in entries
-        ):
-            raise Validation("项目跨工资单，请按核算日期统一核算全工作室工资")
     else:
         entries_by_user = defaultdict(list)
         owners = {row.id: uid for uid, row in current.items() if not row.locked_at}

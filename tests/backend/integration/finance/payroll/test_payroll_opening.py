@@ -243,3 +243,15 @@ def test_legacy_first_batch_preserves_frozen_opening_date(seeded_db):
     assert occupied_dates(db) == [{"key": key, "start": date(2026, 6, 10), "end": date(2026, 8, 15)}]
     with pytest.raises(Validation, match="已核算"):
         _dated_salary_item(db, "BONUS", "2026-06-18", 50, "2026-06-16")
+
+
+def test_first_salary_remaining_range_has_one_display_period(seeded_db):
+    """首期前段已核算后，剩余日期查询和上月导航不重复展示奖扣。"""
+    from app.finance.payroll.periods import payroll_period
+    db = seeded_db
+    key = _first_salary_studio(db)
+    for day, amount in [("2026-06-18", 50), ("2026-07-03", 80), ("2026-08-01", 100)]:
+        _dated_salary_item(db, "BONUS", day, amount, key)
+    _confirm_salary(db, "2026-06-10", date(2026, 6, 30))
+    assert period_commissions(db, "2026-07-01") == period_commissions(db, key)
+    assert payroll_period(db, date.fromisoformat(key), previous=True) == (date(2026, 6, 10), date(2026, 6, 30))

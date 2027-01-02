@@ -104,8 +104,7 @@ def accounting_start(session: Session, start: date) -> date:
         if key == start:
             if frozen:
                 return date.fromisoformat(frozen)
-            if old_start and date.fromisoformat(old_start) < start:
-                return date.fromisoformat(old_start)
+            return min(start, date.fromisoformat(old_start)) if old_start else start
         elif end:
             lower = max(lower, date.fromisoformat(end) + timedelta(days=1))
         else:
@@ -120,11 +119,13 @@ def payroll_calendar(session: Session) -> PayrollCalendar:
     base = partial(period_for_date, initial_start_day=policies[0].start_day if policies else period_start_day(session),
                    changes=[(item.effective_from, item.start_day) for item in policies[1:]])
     # 工作室核算后整批范围不可拆开。其余日期仍按原日历截取尚未覆盖的区间。
-    end_field = PayrollStatement.snapshot["batch_end"].as_string()
-    batches = {start: date.fromisoformat(end) for start, end in session.execute(
-        select(PayrollStatement.month, end_field).where(PayrollStatement.locked_at.is_not(None),
-                                                       end_field.is_not(None)).distinct()
-    )}
+    snapshot = PayrollStatement.snapshot
+    batches = {}
+    for start, end in session.execute(select(
+        PayrollStatement.month, func.coalesce(snapshot["batch_end"].as_string(), snapshot["period_end"].as_string()),
+    ).where(PayrollStatement.locked_at.is_not(None)).distinct()):
+        last = date.fromisoformat(end) if end else base(start)[1]
+        batches[start] = max(batches.get(start, last), last)
     return PayrollCalendar(base, batches)
 
 

@@ -23,7 +23,7 @@ import "./FinancePage.css";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { H5PayrollLoading } from "@h5/finance/payroll/H5PayrollLoading";
 import { Tabs } from "antd";
-import { memo, startTransition, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
+import { memo, startTransition, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { ErrorBanner } from "../shared/ui";
 import { DataTableLoadingProvider } from "../shared/ui/lists/DataTableLoading";
 import { useFinanceBaseResources } from "./controller/useFinanceResources";
@@ -35,10 +35,18 @@ import { visibleFundsTabs } from "../app/navigation";
 import { useSession } from "../shared/state/session";
 
 const TransferModal = preloadablePage(() => import("./transfers/TransferModal").then(module => ({ default: module.TransferModal })));
-async function warmTransfer() {
-  if (!navigator.onLine || !canWarmModules(false)) return;
-  prepareFundsForm("FUNDTRANSFER");
-  await TransferModal.preload();
+// 复用授权后的空闲队列，只注册样式，不挂载隐藏表单或订阅业务数据。
+function TransferWarmup({ enabled }: { enabled: boolean }) {
+  const [Styles, setStyles] = useState<() => null>();
+  const warmTransfer = useCallback(async () => {
+    if (!navigator.onLine || !canWarmModules(false)) return;
+    prepareFundsForm("FUNDTRANSFER");
+    await TransferModal.preload();
+    const { TransferStyles } = await import("./transfers/TransferModal");
+    startTransition(() => setStyles(() => TransferStyles));
+  }, []);
+  useIdlePreload(enabled, [warmTransfer]);
+  return enabled && Styles ? <Styles /> : null;
 }
 const CapitalPanel = preloadablePage(() => import("./studio/CapitalPanel").then(module => ({ default: module.CapitalPanel })));
 const StudioExpensePanel = preloadablePage(() => import("./studio/StudioExpensePanel").then(module => ({ default: module.StudioExpensePanel })));
@@ -237,8 +245,8 @@ function FinanceContent({ mobile, active, activeTab, requestedTab, allowed, reso
     if (prepareFlowColumns) void readListDefaults("CASHFLOW");
   }, [prepareFlowColumns]);
   // 只预读可操作的划转表单。员工和实时余额仍沿用点击时的读取与校验。
-  useIdlePreload(active && activeTab === "overview" && funds.fundsReady && !funds.fundsLoading
-    && !funds.fundsError && can("finance.transfer") && activePoolList(funds.pools).length >= 2, [warmTransfer]);
+  const warmTransfer = active && activeTab === "overview" && funds.fundsReady && !funds.fundsLoading
+    && !funds.fundsError && can("finance.transfer") && activePoolList(funds.pools).length >= 2;
   // 总览刚可操作时，先给用户点开的占用明细留出连接。
   const [overviewIdle, setOverviewIdle] = useState(false);
   useEffect(() => {
@@ -285,6 +293,7 @@ function FinanceContent({ mobile, active, activeTab, requestedTab, allowed, reso
   if (!activeTab) return <p role="status">暂无可查看的资金页面</p>;
   return (
     <DataTableLoadingProvider preparing={waitingForPeriod}>
+    <TransferWarmup enabled={warmTransfer} />
     <section className={mobile ? "ui-stack h5-finance h5-report-layout" : "ui-stack desktop-center finance-desktop"}>
       <ErrorBanner error={funds.fundsError} onRetry={() => void funds.reloadFunds()} retrying={funds.fundsLoading} />
       <ErrorBanner error={periodState.error ? { message: periodState.error } : null} onRetry={periodState.retry} />

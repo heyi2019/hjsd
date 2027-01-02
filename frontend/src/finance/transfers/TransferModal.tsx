@@ -1,17 +1,42 @@
+import useModalStyle from "antd/es/modal/style";
+import useFormStyle from "antd/es/form/style";
+import useInputStyle from "antd/es/input/style";
+import useSelectStyle from "antd/es/select/style";
+import useUploadStyle from "antd/es/upload/style";
+import { useColStyle, useRowStyle } from "antd/es/grid/style";
+import useCSSVarCls from "antd/es/config-provider/hooks/useCSSVarCls";
 import { H5TransferPreview } from "@h5/finance/transfers/H5TransferPreview";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { SwapOutlined } from "@ant-design/icons";
-import { Form, Input } from "antd";
+import { ConfigProvider, Form, Input } from "antd";
 import { PermissionButton, MoneyInput, Select } from "../../shared/ui";
 import { CfgItem } from "../../shared/forms/configurable-field/items";
 import { today, money } from "../../shared/lib/format";
 import { requiredPositiveMoneyRules } from "../../shared/lib/validators";
 import type { FinancePageController } from "../controller/useFinancePageController";
 import { TransferAccountPreview } from "./TransferAccountPreview";
-import { useMemo } from "react";
+import { useContext, useMemo } from "react";
 import { FundsActionModal } from "../shared/FundsActionModal";
 import { distinguishPools } from "../shared/poolOptions";
 import { FundEvidenceField } from "../../business/shared/forms/EvidenceImagesField";
+
+// 使用与实际控件相同的主题、前缀和样式缓存。未赶上空闲阶段时仍由控件自行注册。
+export function TransferStyles() {
+  const { getPrefixCls } = useContext(ConfigProvider.ConfigContext);
+  const modal = getPrefixCls("modal");
+  const form = getPrefixCls("form");
+  const input = getPrefixCls("input");
+  const select = getPrefixCls("select");
+  const upload = getPrefixCls("upload");
+  useModalStyle(modal, useCSSVarCls(modal));
+  useFormStyle(form, useCSSVarCls(form));
+  useInputStyle(input, useCSSVarCls(input));
+  useSelectStyle(select, useCSSVarCls(select));
+  useUploadStyle(upload, `${upload}-wrapper`);
+  useRowStyle(getPrefixCls("row"));
+  useColStyle(getPrefixCls("col"));
+  return null;
+}
 
 function excludePool(options: { value: number; label: string; disabled: boolean }[], other?: number) {
   return other == null ? options : options.map(option => option.value === other ? { ...option, disabled: true } : option);

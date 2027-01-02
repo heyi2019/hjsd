@@ -128,7 +128,7 @@ export function WorkbenchPage({ onNavigate, onWorkbenchNavigate, onWorkbenchRead
   };
   const renderMessages = () => can("notification.read") && (
     <Notifications
-      key={layoutKey} preferenceKey={layoutKey + ".messages"} {...inbox.props(false)} {...notificationProps}
+      key={layoutKey + ".messages"} preferenceKey={layoutKey + ".messages"} {...inbox.props(false)} {...notificationProps}
       onInboxReady={inboxReady ? undefined : () => startTransition(() => setInboxReady(true))}
       active={active}
     />
@@ -187,12 +187,12 @@ export function WorkbenchPage({ onNavigate, onWorkbenchNavigate, onWorkbenchRead
         />
         </Card>
         </RetainedPanel>
-        {mobile && <PendingTasks key={layoutKey} preferenceKey={layoutKey + ".todo"} total={inbox.total} todo={todo} mobile inventory={inventoryDue} contracts={contractsDue}
+        {mobile && <PendingTasks key={layoutKey + ".todo"} preferenceKey={layoutKey + ".todo"} total={inbox.total} todo={todo} mobile inventory={inventoryDue} contracts={contractsDue}
           metricOrder={orderedMetrics(layout, true, can("report.read")).filter(({ id }) => id.includes("overdue") && !layout.hidden.includes(id)).map(({ id }) => id)}
           onInventory={openInventoryDue} onContracts={openContractsDue} />}
         {!mobile && <div className="workbench-inbox" id="workbench-inbox" tabIndex={-1}>
           {renderMessages()}
-          <PendingTasks key={layoutKey} preferenceKey={layoutKey + ".todo"} total={inbox.total} todo={todo} inventory={inventoryDue} contracts={contractsDue}
+          <PendingTasks key={layoutKey + ".todo"} preferenceKey={layoutKey + ".todo"} total={inbox.total} todo={todo} inventory={inventoryDue} contracts={contractsDue}
             onInventory={openInventoryDue} onContracts={openContractsDue} />
         </div>}
       </div>

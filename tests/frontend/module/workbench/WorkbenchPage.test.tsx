@@ -51,6 +51,24 @@ async function saveLayout() {
 }
 
 describe("WorkbenchPage：动作入口（数据已迁数据中心）", () => {
+  it("手机和桌面切换时消息与待办不残留重复区域", async () => {
+    const viewport = new EventTarget();
+    const base = window.matchMedia("");
+    let mobile = true;
+    vi.spyOn(window, "matchMedia").mockImplementation(query => ({
+      ...base, media: query, get matches() { return mobile && query.includes("max-width: 640px"); },
+      addEventListener: viewport.addEventListener.bind(viewport),
+      removeEventListener: viewport.removeEventListener.bind(viewport),
+    }));
+    const { container } = renderLight(<WorkbenchPage />, { user: "admin" });
+    await waitFor(() => expect(container.querySelectorAll(".h5-latest-messages:not(.h5-pending-tasks)")).toHaveLength(1));
+    for (const next of [false, true, false]) {
+      act(() => { mobile = next; viewport.dispatchEvent(new Event("change")); });
+      expect(container.querySelectorAll(".workbench-summary > .notifications--expanded")).toHaveLength(next ? 1 : 0);
+      expect(container.querySelectorAll(".workbench-inbox > .notifications--expanded")).toHaveLength(next ? 0 : 1);
+    }
+  });
+
   it("本机电脑仅获微博铺货权限可进入工具，并能在个人布局中隐藏和恢复", async ({ onTestFinished }) => {
     const url = location.href;
     const prior = ROLE_PERMISSIONS.viewer;

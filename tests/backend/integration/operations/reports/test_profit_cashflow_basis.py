@@ -820,7 +820,6 @@ def test_salary_snapshot_survives_sale_before_payroll_start(seeded_db, seeded_cl
     if locked:
         calculate_batch(db, start, end, actor="pytest", revision=preview["revision"])
     if paid:
-        from app.finance.payroll.reading import period_commissions
         revision = period_commissions(db, start.isoformat(), employee_id=1)["items"][0]["revision"]
         pay(db, expected_revision=revision, month=start.isoformat(), user_id=1, pool_id=1, occurred_on=date(2026, 12, 3),
             amount=Decimal(60), actor="pytest", user=CurrentUser.build(id=1, username="admin", roles=["ADMIN"]), note=None)

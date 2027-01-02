@@ -8,7 +8,7 @@ from app.domain.base import Base, TeamOwnershipMixin
 from app.domain.enums import SALE_RETURN_ORDER_TYPES
 from .account import Account
 from .installment import Installment
-from .order import Order, OrderEvent
+from .order import OrderEvent
 
 
 class OrderReportDate(Base, TeamOwnershipMixin):

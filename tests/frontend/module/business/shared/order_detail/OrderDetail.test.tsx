@@ -425,7 +425,8 @@ describe("OrderDetail", () => {
     vi.spyOn(ordersApi, "proofFiles").mockResolvedValue([{ id: 88, file_name: "业务凭证-1.png" }, { id: 89, file_name: "业务凭证-2.mp4" }]);
     const read = vi.spyOn(ordersApi, "proofDownload").mockResolvedValue(new Blob(["image"], { type: "image/png" }));
     fireEvent.click(screen.getByRole("button", { name: "查看业务凭证" }));
-    expect(await screen.findByText("下载业务凭证-1.png")).toBeVisible();
+    expect(await screen.findByRole("button", { name: "预览业务凭证-1.png" })).toBeVisible();
+    expect(screen.queryByText("下载业务凭证-1.png")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "播放业务凭证-2.mp4" })).toBeVisible();
     expect(read).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "预览业务凭证-1.png" }));

@@ -2059,7 +2059,10 @@ test("资金明细支付凭证和订单业务凭证在双端可取消、替换�
           const detail = uiResponse(path, new URLSearchParams()) as { items: { flow_no: string }[] };
           return route.fulfill({ json: { ...detail, items: detail.items.map(row => ({ ...row, can_edit_proof: row.flow_no === "SR00007" && editable })) } });
         }
-        if (path === "attachments/proofs") return route.fulfill({ json: { items: files.map(file => ({ ...file, entity_id: "SR00007" })), total: files.length } });
+        if (path === "attachments/proofs") {
+          const items = label === "支付凭证" ? files.map(file => ({ ...file, entity_id: "SR00007" })) : [];
+          return route.fulfill({ json: { items, total: items.length } });
+        }
         if (path.endsWith("/download")) return route.fulfill({contentType:"image/png",body:png});
         if (path.endsWith("/thumbnail")) return route.fulfill({contentType:"image/png",body:png});
         if (/^attachments\/70[12]\/proof$/.test(path)) {
@@ -2090,24 +2093,23 @@ test("资金明细支付凭证和订单业务凭证在双端可取消、替换�
       expect([bounds?.width, bounds?.height]).toEqual([98, 98]);
       const edit = page.getByRole("button", { name: "替换" + label, exact: true });
       const remove = page.getByRole("button", { name: "删除" + label, exact: true });
-      if (label === "支付凭证") {
-        await expect(edit).toHaveCount(0);
-        await expect(remove).toHaveCount(0);
-        await preview.click();
-        const enlarged = page.locator(".ant-image-preview-img:visible");
-        await expect(enlarged).toBeVisible();
-        await enlarged.click();
-        if (width === 390) {
-          await page.goto("/#/business/ledger/11");
-          await page.locator(".orders-ledger-h5-detail").getByRole("button", { name: "操作" }).first().click();
-        } else {
-          await page.goto("/#/business");
-          await page.getByRole("tab", { name: "订单台账" }).click();
-          await page.getByRole("row").filter({ has: page.getByRole("cell", { name: "HS0009", exact: true }) })
-            .getByRole("button", { name: "更多" }).click();
-        }
-        await page.getByRole("menuitem", { name: "编辑", exact: true }).click();
+      await expect(edit).toHaveCount(0);
+      await expect(remove).toHaveCount(0);
+      await preview.click();
+      const enlarged = page.locator(".ant-image-preview-img:visible");
+      await expect(enlarged).toBeVisible();
+      await enlarged.click();
+      if (width === 390) {
+        await page.goto("/#/business/ledger/11");
+        await page.locator(".orders-ledger-h5-detail").getByRole("button", { name: "操作" }).first().click();
+      } else {
+        await page.goto("/#/business");
+        await page.getByRole("tab", { name: "订单台账" }).click();
+        await page.getByRole("row").filter({ has: page.getByRole("cell", { name: "HS0009", exact: true }) })
+          .getByRole("button", { name: "更多" }).click();
       }
+      await page.getByRole("menuitem", { name: "编辑", exact: true }).click();
+      if (label === "业务凭证") await page.getByRole("button", { name: "查看业务凭证" }).first().click();
       const dialog = page.getByRole("dialog").filter({ has: page.getByText(label + "-1.png", { exact: true }) });
       await remove.click();
       await dialog.getByRole("button",{name:"取消"}).click();

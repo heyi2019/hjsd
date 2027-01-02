@@ -195,6 +195,7 @@ export function OrderDetailView({
         <div key={orderKey} ref={editRef} className={`${detailClass} order-detail--editing`}>
           {(mobile || expanded) && <ErrorBanner error={saveError} />}
           <fieldset className="order-detail__editable" disabled={saving || cashflowBusy}>
+            {!expanded && meta.sourceOrderNo && <OrderProofFiles key={meta.sourceOrderNo} orderNo={meta.sourceOrderNo} inline editing />}
             <OrderDetailProfileSection meta={meta} detail={detail} account={editing} editing onProfileChange={onProfileChange} orderDrafts={orderDrafts} employees={employees} />
             {mobile ? <div className="h5-detail-group h5-order-sections">{sections}</div> : sections}
           </fieldset>

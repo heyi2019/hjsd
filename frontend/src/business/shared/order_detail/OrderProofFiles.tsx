@@ -12,7 +12,7 @@ import { useRequestSession } from "../../../shared/hooks/useLatestRequest";
 import { useSession } from "../../../shared/state/session";
 import { ErrorBanner, PermissionButton } from "../../../shared/ui";
 
-export function OrderProofFiles({ orderNo, inline = false }: { orderNo: string; inline?: boolean }) {
+export function OrderProofFiles({ orderNo, inline = false, editing = false }: { orderNo: string; inline?: boolean; editing?: boolean }) {
   const [files, setFiles] = useState<Awaited<ReturnType<typeof ordersApi.proofFiles>>>();
   const [preview, setPreview] = useState<{ orderNo: string; url: string; video: boolean }>();
   const currentUrl = useRef<string>();
@@ -55,9 +55,9 @@ export function OrderProofFiles({ orderNo, inline = false }: { orderNo: string; 
         <span className="proof-gallery"><span className="proof-gallery__item">
           <SavedProofThumbnail file={file} label={(video ? "播放" : "预览") + file.file_name} pending={action.pending}
             onOpen={() => void openFile(file, video ? "video" : "image")} />
-          {(can("order.update") || can("order.event.post")) && <SavedProofEditor file={file} onSaved={() => { void load(); }} />}
+          {editing && (can("order.update") || can("order.event.post")) && <SavedProofEditor file={file} onSaved={() => { void load(); }} />}
         </span></span>
-        {!video && <PermissionButton permission={permission} disabled={action.pending}
+        {editing && !video && <PermissionButton permission={permission} disabled={action.pending}
           onClick={() => openFile(file, "download")}>下载{file.file_name}</PermissionButton>}
       </Fragment>;
     })}

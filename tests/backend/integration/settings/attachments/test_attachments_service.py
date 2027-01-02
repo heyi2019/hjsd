@@ -466,3 +466,29 @@ def test_attachment_upload_rechecks_order_while_holding_reference(seeded_db, mon
     with pytest.raises(NotFound):
         _upload_for_transaction(seeded_db, order)
     assert not list(tmp_path.iterdir())
+
+
+def test_attachment_close_failure_removes_untracked_file(seeded_db, tmp_path, monkeypatch):
+    """落盘关闭失败时保留原异常，清理尚未登记的文件。"""
+    from unittest.mock import MagicMock
+
+    create = files.tempfile.NamedTemporaryFile
+
+    def failed_close(**kwargs):
+        handle = create(**kwargs)
+        wrapped = MagicMock(wraps=handle)
+        wrapped.name = handle.name
+        wrapped.__enter__.return_value = wrapped
+
+        def close(*args):
+            handle.close()
+            raise OSError("flush failed")
+
+        wrapped.__exit__.side_effect = close
+        return wrapped
+
+    monkeypatch.setattr(files, "_storage_root", lambda: tmp_path)
+    monkeypatch.setattr(files.tempfile, "NamedTemporaryFile", failed_close)
+    with pytest.raises(OSError, match="flush failed"):
+        files.store_file(seeded_db, b"receipt")
+    assert not list(tmp_path.iterdir())

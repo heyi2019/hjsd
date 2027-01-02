@@ -344,14 +344,17 @@ def test_recovery_retains_distinct_days_and_calendar_weeks(recovery):
     assert recovery.expired(sparse) == set(sparse[11:])
 
 
-def test_recovery_failure_keeps_prior_backup_and_retries(recovery, tmp_path, monkeypatch):
+def test_recovery_failure_keeps_prior_backup_and_retries(recovery, mac_pull, tmp_path, monkeypatch):
     """恢复演练失败保留旧备份，成功后同日再跑不能替换已验证的恢复点。"""
     day = date(2026, 12, 29)
     def capture(stage, previous):
         (stage / "partial").write_text("incomplete")
         raise ValueError("restore failed")
     def success(stage, previous):
-        return dict(files=1, attachment=1, artwork=0, revision="0023")
+        import json
+        _mac_snapshot(mac_pull, day.isoformat(), stage)
+        record = json.loads((stage / "verified.json").read_bytes())
+        return dict(record, attachment=1, artwork=0, unreferenced=0, revision="0023")
     monkeypatch.setattr(recovery, "capture", success)
     recovery.daily(tmp_path, day)
     monkeypatch.setattr(recovery, "capture", capture)
@@ -366,7 +369,10 @@ def test_recovery_verifies_attachment_digest_and_artwork_preview(recovery):
     """附件丢失、同尺寸内容损坏和作图缩略图缺失都必须阻止发布备份。"""
     files = {"a": [10, "abc"], "artwork/b": [12, "def"], "artwork/b.jpg": [3, "ghi"]}
     rows = [("attachment", "a", 10, "abc"), ("artwork", "b", 12, "def")]
-    assert recovery.match_files(files, rows) == {"attachment": 1, "artwork": 1}
+    assert recovery.match_files(files, rows) == {"attachment": 1, "artwork": 1, "unreferenced": 0}
+    extra = dict(files, retained=[2, "xyz"])
+    assert recovery.match_files(extra, rows)["unreferenced"] == 1
+    assert "retained" in extra
     for key in files:
         incomplete = files.copy()
         incomplete.pop(key)
@@ -483,3 +489,76 @@ def test_mac_backup_detects_database_and_manifest_changes(mac_pull, tmp_path):
         with pytest.raises(ValueError, match="checksum"):
             mac_pull.checked_folder(tmp_path, day)
         path.write_bytes(original)
+
+
+def test_mac_current_detects_damaged_attachment(mac_pull, tmp_path, monkeypatch):
+    """同日验证记录不能掩盖同尺寸附件损坏。"""
+    day = "2026-12-29"
+    folder = tmp_path / day
+    folder.mkdir()
+    _mac_snapshot(mac_pull, day, folder)
+    mac_pull.receipt(day).write_text(mac_pull.digest(folder / "verified.json"))
+    (folder / "attachments/img").write_bytes(b"no")
+    monkeypatch.setattr(mac_pull.subprocess, "check_output", lambda *a, **kw: pytest.fail("无需联网"))
+    with pytest.raises(ValueError, match="attachment checksum"):
+        mac_pull.sync(mac_pull.datetime.fromisoformat(day + "T04:00"))
+
+
+def test_recovery_rechecks_same_day_before_skipping(recovery, mac_pull, tmp_path, monkeypatch):
+    """恢复点已发布但数据库包损坏，重启后不得宣告成功。"""
+    day = date(2026, 12, 29)
+    folder = tmp_path / day.isoformat()
+    folder.mkdir()
+    _mac_snapshot(mac_pull, day.isoformat(), folder)
+    next(folder.glob("*.dump")).write_bytes(b"broken")
+    monkeypatch.setattr(recovery, "capture", lambda *args: pytest.fail("禁止覆盖"))
+    with pytest.raises(ValueError, match="checksum"):
+        recovery.daily(tmp_path, day)
+
+
+def test_mac_rotation_keeps_old_backup_when_retained_day_is_damaged(mac_pull, tmp_path, monkeypatch):
+    """中间日期缺附件时，先阻止轮换，不能提前删除最早可用副本。"""
+    days = ["2026-12-26", "2026-12-27", "2026-12-28", "2026-12-29"]
+    for day in days:
+        folder = tmp_path / day
+        folder.mkdir()
+        _mac_snapshot(mac_pull, day, folder)
+        mac_pull.receipt(day).write_text(mac_pull.digest(folder / "verified.json"))
+    (tmp_path / days[1] / "attachments/img").unlink()
+    monkeypatch.setattr(mac_pull.subprocess, "check_output", lambda *a, **kw: "./" + days[-1])
+    with pytest.raises(FileNotFoundError):
+        mac_pull.sync(mac_pull.datetime.fromisoformat(days[-1] + "T04:00"))
+    assert mac_pull.managed() == days
+    assert mac_pull.checked_folder(tmp_path / days[0], days[0]) == 1
+
+
+def test_mac_interrupted_download_retries_with_bounded_status(mac_pull, tmp_path, monkeypatch):
+    """下载中断仅回收本次暂存文件，重试后原子替换状态并保留历史残留供核对。"""
+    import json
+
+    day = mac_pull.datetime.now(mac_pull.TZ).date().isoformat()
+    prior = tmp_path / ".incoming-prior"
+    prior.mkdir()
+    (prior / "keep").write_bytes(b"retain")
+    monkeypatch.setattr(mac_pull.subprocess, "check_output", lambda *a, **kw: "./" + day)
+    monkeypatch.setattr(mac_pull.os, "umask", lambda mode: None)
+
+    def interrupted(day, stage):
+        (stage / "partial").write_bytes(b"x")
+        raise OSError("interrupted")
+
+    monkeypatch.setattr(mac_pull, "download", interrupted)
+    assert mac_pull.main() == 1
+    status = tmp_path / ".status.json"
+    failed = json.loads(status.read_text())
+    assert failed["error"] == "OSError" and failed["pending"] == 1
+    assert not mac_pull.managed()
+    monkeypatch.setattr(mac_pull, "download", lambda day, stage: _mac_snapshot(mac_pull, day, stage))
+    assert mac_pull.main() == 0
+    assert json.loads(status.read_text())["status"] == "downloaded"
+    assert mac_pull.main() == 0
+    current = json.loads(status.read_text())
+    assert current["status"] == "current" and "error" not in current
+    assert current["retained"] == [day] and current["pending"] == 1
+    assert (prior / "keep").read_bytes() == b"retain"
+    assert not (tmp_path / ".status.tmp").exists()

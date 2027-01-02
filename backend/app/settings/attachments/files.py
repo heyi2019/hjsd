@@ -1,6 +1,7 @@
 """附件文件落盘与安全路径解析。"""
 from __future__ import annotations
 
+import logging
 import tempfile
 from pathlib import Path
 
@@ -29,16 +30,17 @@ def attachment_path(item: Attachment) -> Path:
 
 
 def store_file(session: Session, payload: bytes) -> Path:
-    with tempfile.NamedTemporaryFile(prefix="attachment-", dir=_storage_root(), delete=False) as output:
-        path = Path(output.name)
-        try:
-            output.write(payload)
-        except Exception:
-            path.unlink(missing_ok=True)
-            raise
+    output = tempfile.NamedTemporaryFile(prefix="attachment-", dir=_storage_root(), delete=False)
+    path = Path(output.name)
     try:
+        # 缓冲区可能在关闭时才报错，关闭成功后才能交给事务管理。
+        with output:
+            output.write(payload)
         track_file(session, path)
-    except Exception:
-        path.unlink(missing_ok=True)
+    except BaseException:
+        try:
+            path.unlink(missing_ok=True)
+        except OSError:
+            logging.getLogger(__name__).exception("未能清理写入失败的附件 %s", path.name)
         raise
     return path

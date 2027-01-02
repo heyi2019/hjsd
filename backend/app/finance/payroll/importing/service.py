@@ -1,5 +1,5 @@
 """历史工资批量预检与登记，复用工资写入和审计，不生成发放流水。"""
-from datetime import timedelta
+from datetime import date, timedelta
 from decimal import Decimal
 
 from pydantic import BaseModel
@@ -32,6 +32,7 @@ class PreviousPayroll(PreviousImport):
 class ImportRow(BaseModel):
     row: int
     month: str
+    recognized_on: date
     employee: str
     project: str
     kind: str
@@ -54,16 +55,20 @@ def _references(db: Session):
     # 历史工资允许选择离职员工，编号用于消除同名歧义。
     employees = {f"{item.employee_code} · {item.display_name}": item for item in db.scalars(select(User).order_by(User.id))}
     projects = {f"{item.id} · {item.name}": item for item in db.scalars(select(PayrollProject).where(PayrollProject.active.is_(True)).order_by(PayrollProject.id))}
+    calendar = locked_payroll_calendar(db)
+    periods = _month_starts(calendar.base)
+    return periods, employees, projects, calendar, occupied_dates(db, calendar)
+
+
+def _month_starts(bounds):
     periods = {}
     end = PAYROLL_START_DATE - timedelta(days=1)
-    # 月份键只按原日历解析。分段产生的新起点不能覆盖旧键，否则另存同一表会改变防重签名。
-    calendar = locked_payroll_calendar(db)
     for _ in range(120):
-        start, last = calendar.base(end)
+        start, last = bounds(end)
         if last < PAYROLL_START_DATE:
             periods[start.isoformat()[:7]] = start
         end = start - timedelta(days=1)
-    return periods, employees, projects, calendar, occupied_dates(db, calendar)
+    return periods
 
 
 def _closed(day, occupied):
@@ -87,11 +92,16 @@ def prepare_import(db: Session, user: CurrentUser, content: bytes, *, for_update
     periods, employees, projects, calendar, occupied = _references(db)
     result = ImportPreview(rows=[], errors=[])
     entries = []
+    # 旧版按拆段日历解释年月。仅查重时重建旧签名，不更改实际核算日或明确填写的日期。
+    legacy_months = _month_starts(calendar) if calendar.batches else {}
+    legacy_dates = {}
     for number, cells in read_rows(content):
         try:
             value = str(cells[0]).strip()
             day = periods[value] if value in periods else occurred_on(cells[0])
             month = day.isoformat()
+            if value in periods and legacy_months.get(value, day) != day:
+                legacy_dates[number] = legacy_months[value].isoformat()
             if _closed(day, occupied):
                 raise Validation(f"{month} 所属日期已核算，不可导入")
             start, last = calendar(day)
@@ -112,13 +122,18 @@ def prepare_import(db: Session, user: CurrentUser, content: bytes, *, for_update
             except (ValueError, ArithmeticError) as exc:
                 raise Validation(str(exc)) from exc
             note = str(cells[4]).strip() if cells[4] is not None else None
-            result.rows.append(ImportRow(row=number, month=month[:7], employee=str(cells[1]).strip(), project=str(cells[2]).strip(), kind=project.kind, amount=amount, note=note))
+            result.rows.append(ImportRow(row=number, month=month[:7], recognized_on=day,
+                                         employee=str(cells[1]).strip(), project=str(cells[2]).strip(), kind=project.kind, amount=amount, note=note))
             entries.append(dict(row=number, month=month, user_id=employee.id, project_id=project.id, amount=amount, note=note))
         except AppError as exc:
             result.errors.append(ImportIssue(row=number, message=exc.message))
     if entries and not result.errors:
+        legacy = _signature([
+            {**entry, "month": legacy_dates.get(entry["row"], entry["month"])} for entry in entries
+        ]) if legacy_dates else None
         previous = check_batch(db, user, content, scope=SCOPE, entity_type="payroll_import",
-                               signature=_signature(entries), count=len(entries), for_update=for_update)
+                               signature=_signature(entries), count=len(entries), for_update=for_update,
+                               legacy_signature=legacy)
         if previous:
             kinds = {project.id: project.kind for project in projects.values()}
             totals = {"BONUS": ZERO, "DEDUCTION": ZERO}
@@ -144,7 +159,7 @@ def write_import(db: Session, user: CurrentUser, content: bytes) -> int:
     record_audit(
         db, action="PAYROLL_IMPORT", entity_type="payroll_import", entity_id=_signature(entries),
         actor=user.username, reason="已核实为另一批工资，确认再次导入" if preview.duplicate else None,
-        after={"count": len(entries), "item_ids": item_ids,
+        after={"count": len(entries), "item_ids": item_ids, "signature_version": 2,
                "previous_import": preview.duplicate.reference if preview.duplicate else None},
     )
     return len(entries)

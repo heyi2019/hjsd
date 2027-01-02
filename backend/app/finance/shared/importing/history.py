@@ -3,7 +3,7 @@ from datetime import datetime
 from hashlib import sha256
 
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.errors import Conflict, ErrorCode
@@ -32,10 +32,16 @@ class PreviousImport(BaseModel):
     reference: str = Field(exclude=True)
 
 
-def _previous(db: Session, scope: str, entity_type: str, signature: str, content: bytes) -> tuple[str, datetime, str] | None:
+def _previous(db: Session, scope: str, entity_type: str, signature: str, content: bytes,
+              legacy_signature: str | None) -> tuple[str, datetime, str] | None:
     team = current_team(db)
+    match = AuditLog.entity_id == signature
+    if legacy_signature and legacy_signature != signature:
+        # 新版明确填入的日期只按实际签名核对，旧规则仅用于未标版本的历史记录。
+        match = or_(match, and_(AuditLog.entity_id == legacy_signature,
+                                AuditLog.after_json["signature_version"].as_string().is_(None)))
     audit = db.scalar(select(AuditLog).where(
-        AuditLog.team_id == team, AuditLog.entity_type == entity_type, AuditLog.entity_id == signature,
+        AuditLog.team_id == team, AuditLog.entity_type == entity_type, match,
     ).order_by(AuditLog.id.desc()).limit(1))
     if audit:
         return f"audit:{audit.id}", audit.occurred_at, audit.actor
@@ -52,11 +58,12 @@ def _previous(db: Session, scope: str, entity_type: str, signature: str, content
 
 
 def check_batch(db: Session, user: CurrentUser, content: bytes, *, scope: str, entity_type: str,
-                signature: str, count: int, for_update: bool) -> PreviousImport | None:
+                signature: str, count: int, for_update: bool,
+                legacy_signature: str | None = None) -> PreviousImport | None:
     if for_update:
         # 先等同一批的其他事务完成，再以新快照检查最近成功记录。预检始终只读。
         db.execute(select(func.pg_advisory_xact_lock(int(signature[:15], 16))))
-    previous = _previous(db, scope, entity_type, signature, content)
+    previous = _previous(db, scope, entity_type, signature, content, legacy_signature)
     if previous is None:
         return None
     reference, imported_at, actor = previous

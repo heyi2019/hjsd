@@ -2441,3 +2441,73 @@ def test_historical_import_checks_closed_dates_for_employee_outside_batch(seeded
                                 headers={**headers, "Idempotency-Key": uuid4().hex})
     assert result.status_code == 422 and issue["message"] in result.json()["message"]
     assert seeded_db.scalar(select(func.count(PayrollItem.id))) == 1
+
+
+def test_legacy_payroll_import_resave_checks_previous_split_date(seeded_client, seeded_db, headers):
+    """旧版按拆段起日登记的整批工资，另存重排后仍需确认，防止重复扣减净利润。"""
+    from io import BytesIO
+    from openpyxl import load_workbook
+    from app.finance.payroll.importing.service import SCOPE
+    from app.core.write_revision import write_revision
+    from app.shared.audit import record_audit
+    from app.operations.reports.monthly_pnl import monthly_pnl_report
+    from app.finance.payroll.writes import add_item
+
+    db = seeded_db
+    _dated_salary_item(db, "BONUS", "2026-10-03", 10, "2026-09-16")
+    _confirm_salary(db, "2026-09-25", date(2026, 10, 5))
+    db.flush()
+    files = _historical_import_file(seeded_client, headers, [("2026-10", 60), ("2026-10", 40)])
+    book = load_workbook(BytesIO(files["file"][1]))
+    sheet = book["历史工资"]
+    project_id = int(sheet["C2"].value.split(" · ")[0])
+    items = [add_item(db, month="2026-10-06", user_id=1, project_id=project_id, amount=Decimal(amount),
+                      actor="pytest", note=sheet["E2"].value) for amount in (40, 60)]
+    # 旧审计只记录解析后的起日、项目明细编号和整批签名。
+    signature = write_revision(SCOPE, sorted(
+        write_revision("2026-10-06", 1, project_id, item.amount, item.note) for item in items
+    ))
+    record_audit(db, action="PAYROLL_IMPORT", entity_type="payroll_import", entity_id=signature,
+                 actor="pytest", after={"count": 2, "item_ids": [item.id for item in items]})
+    db.flush()
+    preview = seeded_client.post("/api/payroll-imports/preview", files=files, headers=headers).json()
+    assert preview["duplicate"]["actor"] == "pytest"
+    assert {row["recognized_on"] for row in preview["rows"]} == {"2026-10-16"}
+    auth = {**headers, "Idempotency-Key": uuid4().hex}
+    assert seeded_client.post("/api/payroll-imports/execute", files=files, headers=auth).status_code == 409
+    daily = {r["month"]: r["net_profit"] for r in monthly_pnl_report(db, group_by_day=True)["items"]}
+    assert daily["2026-10-06"] == -100 and daily.get("2026-10-16", 0) == 0
+    auth.update({"Idempotency-Key": uuid4().hex, "X-Duplicate-Confirmation": preview["duplicate"]["confirmation"]})
+    assert seeded_client.post("/api/payroll-imports/execute", files=files, headers=auth).status_code == 200
+    assert Decimal(period_commissions(db, "2026-10-16")["items"][0]["bonus"]) == 100
+
+
+def test_payroll_import_preview_distinguishes_same_month_dates(seeded_client, seeded_db, headers):
+    """同月两段显示各自核算日期，明确指定的起日不按月份合并。"""
+    _dated_salary_item(seeded_db, "BONUS", "2026-10-03", 10, "2026-09-16")
+    _confirm_salary(seeded_db, "2026-09-25", date(2026, 10, 5))
+    seeded_db.flush()
+    files = _historical_import_file(seeded_client, headers, [("2026-10-06", 37), ("2026-10-16", 37)])
+    preview = seeded_client.post("/api/payroll-imports/preview", files=files, headers=headers).json()
+    assert [(r["month"], r["recognized_on"]) for r in preview["rows"]] == [
+        ("2026-10", "2026-10-06"), ("2026-10", "2026-10-16"),
+    ]
+
+    # 新版显式登记 6 日以后，同金额的月份输入按 16 日识别，不误用旧版规则。
+    from io import BytesIO
+    from openpyxl import load_workbook
+    book = load_workbook(BytesIO(files["file"][1]))
+    sheet = book["历史工资"]
+    sheet.delete_rows(3)
+
+    def upload():
+        output = BytesIO()
+        book.save(output)
+        return {"file": ("核算日期.xlsx", output.getvalue())}
+
+    auth = {**headers, "Idempotency-Key": uuid4().hex}
+    assert seeded_client.post("/api/payroll-imports/execute", files=upload(), headers=auth).status_code == 200
+    sheet["A2"] = "2026-10"
+    monthly = seeded_client.post("/api/payroll-imports/preview", files=upload(), headers=headers).json()
+    assert monthly["rows"][0]["recognized_on"] == "2026-10-16"
+    assert monthly["duplicate"] is None

@@ -3544,6 +3544,52 @@ def test_web_incremental_preserves_unaffected_files_and_cases(tmp_path, monkeypa
     def restored():
         return web['previous_web_hits'](candidate, receipt, now, tree, identity, calendar_graph, None, None)
     assert restored() == {first: now[first]}
+    # 公共初始化继续绑定，普通夹具及工具只改变实际调用方；动态读盘保持保守。
+    fixture = 'tests/fixtures/shared/helper.ts'
+    tool = 'frontend/scripts/testing/typecheck.mjs'
+    owner = web['SCOPED_CHECKS'][tool]
+    reader = 'tests/frontend/read.test.ts'
+    scoped = {**tree, fixture: 'a', tool: 'old', owner: 'owner', reader: 'reader'}
+    deps = {**graph['deps'], owner: [owner], reader: [reader]}
+    traced = dict(graph, local=[*tree, owner, reader], imports=deps, deps=deps, externalTests=[reader], fixtures=[fixture],
+                  fixtureDeps={first: [fixture], second: [], owner: []})
+    base = keys(scoped, traced, identity)[0]
+    def changed_files(path):
+        updated = keys({**scoped, path: 'updated'}, traced, identity)[0]
+        return {p for p in base if base[p] != updated[p]}
+    assert changed_files(fixture) == {first, reader}
+    assert changed_files(tool) == {owner, reader}
+    assert changed_files('tests/config/setup.ts') == set(base)
+    # 旧公共键只按真实父树还原，访问新增夹具的用例必须重跑。
+    with monkeypatch.context() as patch:
+        patch.setattr(subprocess, 'check_output', lambda args, **kw: 'abc\n' if args[1] == 'log' else '')
+        blobs = {**scoped, fixture: '100644 blob abc', tool: '100644 blob def'}
+        legacy = list(web['legacy_frontend_scopes'](tmp_path, 'HEAD', blobs, traced, identity))
+        assert set(legacy[-1]) == {second}
+    # 真正的 TypeScript 导入图，公共初始化、间接夹具与业务日期分别检查。
+    graph_root = tmp_path / 'fixture-project'
+    for path, text in {
+        'frontend/tsconfig.json': '{"include":["../tests"]}',
+        first: 'import "../fixtures/helper";',
+        second: 'export const value = true;',
+        'tests/fixtures/helper.ts': 'import "./shared/helper";',
+        fixture: 'export const day = new Date();',
+        'tests/config/setup.ts': 'import "../fixtures/boot";',
+        'tests/fixtures/boot.ts': 'export const boot = true;',
+    }.items():
+        file = graph_root / path
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(text)
+    graph_result = json.loads(subprocess.check_output(
+        ['node', str(_repo.REPO_ROOT / web['GRAPH_TOOL']), str(graph_root), '--warm-dependencies'],
+        input=json.dumps([first, second]), text=True, timeout=30))
+    assert fixture in graph_result['fixtureDeps'][first]
+    assert not graph_result['fixtureDeps'][second]
+    assert 'tests/fixtures/boot.ts' not in graph_result['fixtures']
+    assert graph_result['calendarFree'] == [second]
+    web['save'](cache_module(), receipt, {second: now[second]})
+    assert not restored()  # 当日已执行不能用昨日结果覆盖撤回记录。
+    receipt.unlink()
     candidate.backend_calendar['previous'] = ['other-env']
     assert not restored()
     candidate.backend_calendar['previous'] = ['yesterday']

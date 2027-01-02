@@ -289,6 +289,15 @@ function readsExternalInputs(text) {
   return /["'](?:node:)?(?:fs|child_process|worker_threads)(?:\/|["'])|\breadFileSync|import\.meta\.glob|\?raw|["'\x60](?:\.\.\/)*(?:docs|scripts\/ops|tests\/backend|scripts\/testing)\//.test(remaining);
 }
 
+// 这四份已核验源码中的时钟只用于 TTL、耗时和诊断。源码变化即撤回豁免，
+// 不影响测试文件、公共初始化、其他依赖的自然日判定，也不省略源码指纹。
+const elapsedOnly = new Map([
+  ["frontend/src/shared/api/getCache.ts", "72af912268e736428dad733712b7cc4cb562a24a33343c1fab40838a33378670"],
+  ["frontend/src/shared/api/sessionCounts.ts", "af790884be6172b4c9d30652529254f8e061d4c14ef60326c859da86c826a2dd"],
+  ["frontend/src/shared/api/writeDraft.ts", "c7a14d6ab54e50ec0f6d5b4153096ed5bbc3f921480f144727c472b7b40fe351"],
+  ["frontend/src/shared/api/connectionDiagnostics.ts", "a27d8c6f19e53f27d509794d19d0870743aeceeeea71605a8cb44ac5e450fc3e"],
+]);
+
 // 仅按静态可追踪的依赖允许跨日复用。时间戳用作唯一后缀时不依赖自然日。
 function readsCalendar(text) {
   let source = text.replace(/\$\{Date\.now\(\)\}/g, "");
@@ -362,15 +371,18 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     const broad = new Set();
     const dynamic = new Set();
     const external = new Set();
+    const fixtureMocks = new Set();
     const clocks = new Set(), calendarFree = [], auditReaders = new Set(), auditTests = [];
     for (const [child, parents] of reverseImports(root, unresolved)) {
       const name = relative(root, child);
       if (!graph.has(name)) graph.set(name, []);
       if (/\.tsx?$/.test(child)) {
         const text = readFileSync(child, "utf8");
-        if (readsCalendar(text)) clocks.add(name);
+        if (readsCalendar(text) && (!elapsedOnly.has(name)
+            || elapsedOnly.get(name) !== createHash("sha256").update(text).digest("hex"))) clocks.add(name);
         if (/\bAUDIT_ACTION_LABEL\b/.test(text) && !name.endsWith("/shared/lib/labels.ts")) auditReaders.add(name);
         if (readsExternalInputs(text)) external.add(name);
+        if (/\b(?:vi|vitest)\s*\.\s*(?:mock|doMock|importActual|importMock|unmock)\s*\(\s*["'`][^"'`]*fixtures\//.test(text)) fixtureMocks.add(name);
         if (/readFileSync|import\.meta\.glob|\.css\?/.test(text)) styleReaders.add(name);
         if (/vi\.(?:doMock|mock|importActual)\s*\(\s*[^"'\s]/.test(text)) dynamic.add(name);
         if (/(?:["'](?:node:)?fs|readFile|import\.meta\.glob|\?raw|vi\.(?:doMock|mock|importActual)\s*\(\s*[^"'\s])/.test(text)) broad.add(name);
@@ -391,6 +403,9 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     const setup = closure([...graph.keys()].filter(p => p.startsWith("tests/config/")));
     const local = [...graph.keys()].filter(p => !setup.has(p) && !sensitive.test(p) &&
       ((businessFile.test(p) && /(?<!\.d)\.tsx?$/.test(p)) || /^tests\/frontend\/.*\.(test|spec)\.tsx?$/.test(p)));
+    // 初始化夹具仍在所有文件的公共输入内。读盘、动态引用及未解析的依赖不缩小范围。
+    const fixtures = [...graph.keys()].filter(p => /^tests\/fixtures\/.*(?<!\.d)\.tsx?$/.test(p) && !setup.has(p));
+    const fixtureDeps = {};
     const deps = {};
     const imports = {};
     const externalTests = [];
@@ -433,6 +448,10 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
         scopedDeps[test] = scoped.filter(p => files.has(p));
         apiDeps[test] = api.filter(p => files.has(p));
       }
+      if (!sharedReader && !externalTests.includes(test)
+          && ![...files, ...setup].some(p => broad.has(p) || dynamic.has(p) || fixtureMocks.has(p))) {
+        fixtureDeps[test] = fixtures.filter(p => files.has(p));
+      }
       const traced = local.filter(p => files.has(p));
       if (apiDeps[test] && ![...files].some(p => broad.has(p))) {
         const split = testBodies(test, readFileSync(resolve(root, test), "utf8"));
@@ -445,7 +464,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
         deps[test] = traced;
       }
     }
-    process.stdout.write(JSON.stringify({ local, deps, imports, bodies, externalTests, calendarFree, auditTests, styles, styleDeps, preview, previewDeps, scoped, scopedDeps, api, apiDeps }));
+    process.stdout.write(JSON.stringify({ local, deps, imports, fixtures, fixtureDeps, bodies, externalTests, calendarFree, auditTests, styles, styleDeps, preview, previewDeps, scoped, scopedDeps, api, apiDeps }));
   } else if (args[0] === "--pages") {
     const { smokeTests } = await import("./test-layers.mjs");
     const suites = sharedUiImpact(process.argv[2], new Set(), new Set(args.slice(1)), true);

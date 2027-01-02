@@ -101,7 +101,7 @@ def assemble_period(session: Session, period: CommissionPeriod, current: dict[in
                 PayrollItem.statement_id.in_(list(owners)), PayrollItem.deleted_at.is_(None),
             ).order_by(PayrollItem.id)):
                 entries_by_user[owners[item.statement_id]].append((item, item.recognized_on or start))
-    paid_by_statement, vouchers = statement_payments(session, locked_ids, viewer, summary_only=summary_only)
+    paid_by_statement, vouchers, credited_by_statement = statement_payments(session, locked_ids, viewer, summary_only=summary_only)
     # 仅已锁工资单独立成行。草稿按实际来源判断，保留零分润、奖扣相抵和负数结转。
     locked_users = {uid for uid, statement in current.items() if statement.locked_at}
     user_ids = set(shares.amounts) | set(shares.pending) | locked_users | set(entries_by_user) | {
@@ -149,7 +149,8 @@ def assemble_period(session: Session, period: CommissionPeriod, current: dict[in
                       "pending_orders": shares.pending[uid], "paid": "0.00", "remaining": str(result.payable),
                       "status": "DRAFT", "payments": []})
     for item in items:
-        apply_revision(period.key, item, shares.directions)
+        credited = credited_by_statement[current[item["user_id"]].id] if item.get("locked_at") else None
+        apply_revision(period.key, item, shares.directions, credited=credited)
         # 旧快照的显示日期不参与原锁薪版本计算，也不改写快照。
         if item.get("locked_at"):
             item["period_start"] = accounting_day.isoformat()

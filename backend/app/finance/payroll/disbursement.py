@@ -37,7 +37,7 @@ def pay(db: Session, *, month: str, user_id: int, pool_id: int, occurred_on: dat
         raise Validation("发放日期必须晚于核算结束日期")
     paid, credited = payment_totals(db, statement.id)
     if expected_revision is not None:
-        revision = locked_payment_revision(db, period, statement.snapshot, paid)
+        revision = locked_payment_revision(db, period, statement.snapshot, paid, credited)
         check_revision(expected_revision, revision, "工资明细")
     payable = Decimal(statement.snapshot["payable"])
     remaining = payable - paid

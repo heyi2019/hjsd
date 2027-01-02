@@ -579,7 +579,7 @@ def test_payroll_expenses_do_not_change_profit_for_split_payments(seeded_db, see
     first = seeded_db.get(PayrollPayment, ids[0])
     reverse_cashflow(seeded_db, first.deduction_cashflow_id, reversed_on=date(2026, 12, 20),
                      actor="pytest", reason="历史冲销")
-    paid, vouchers = statement_payments(seeded_db, [first.statement_id], None, summary_only=False)
+    paid, vouchers, _ = statement_payments(seeded_db, [first.statement_id], None, summary_only=False)
     voucher = vouchers[first.statement_id][0]
     assert (voucher["amount"], voucher["deduction_amount"]) == ("450.00", "50.00")
     assert Decimal(voucher["effective_amount"]) == 500
@@ -831,11 +831,11 @@ def test_payroll_refund_without_source_matches_vouchers(seeded_db, seeded_client
     assert report["total"] == {"gross": "30.00", "deduction": "-30.00", "net": "60.00"}
     assert payment_totals(seeded_db, statement.id) == (Decimal("60"), Decimal("-30"))
     for summary_only in (True, False):
-        paid, _ = statement_payments(seeded_db, [statement.id], None, summary_only=summary_only)
+        paid, _, _ = statement_payments(seeded_db, [statement.id], None, summary_only=summary_only)
         assert paid[statement.id] == Decimal("60")
     ledger = seeded_client.get("/api/cashflows", headers=headers).json()["items"]
     assert {row["payroll_user_name"] for row in ledger if row["entry_source"] == "PAYROLL"} == {"历史员工"}
-    _, vouchers = statement_payments(seeded_db, [statement.id], None, summary_only=False)
+    _, vouchers, _ = statement_payments(seeded_db, [statement.id], None, summary_only=False)
     assert [v["amount"] for v in vouchers[statement.id] if v["voided_at"]] == ["40.00"]
     orphan = create_cashflow(seeded_db, pool_id=1, occurred_on=date(2026, 12, 23), direction="OUT",
                             ledger_type="STUDIO", category="工资", amount="13", entry_source="PAYROLL",

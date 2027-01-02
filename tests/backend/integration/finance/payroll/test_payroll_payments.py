@@ -563,3 +563,50 @@ def test_legacy_payment_revision_and_frozen_end(seeded_client, seeded_db, header
         assert pay("2026-12-21", row["revision"]).status_code == 409
     db.expire_all()
     assert statement.snapshot == snapshot
+
+
+def test_unchanged_net_pay_requires_new_revision_after_deduction_changes(seeded_client, seeded_db, headers):
+    """实发相互抵消的历史冲销仍会改变续发的扣款和支出，旧版禁止登记。"""
+    from sqlalchemy import select
+    from app.domain.payroll import PayrollPayment
+    from app.domain.trade_models.cashflow import Cashflow
+    from integration.shared.historical_reversal import historical_reversal
+
+    period = "/api/payroll/periods/2026-11-16"
+    employee = period + "/employees/1"
+
+    def post(path, body):
+        return seeded_client.post(path, headers={**headers, "Idempotency-Key": uuid4().hex}, json=body)
+
+    for kind, amount in (("BONUS", "200"), ("DEDUCTION", "100")):
+        project = post("/api/payroll/projects", {"name": kind, "kind": kind}).json()
+        assert post(employee + "/items", {"project_id": project["id"], "amount": amount}).status_code == 201
+    _confirm_group(seeded_client, headers, "2026-11-16", "2026-12-15")
+
+    def pay(amount, row):
+        return post(employee + "/payments", {"pool_id": 1, "occurred_on": "2026-12-16",
+                                              "amount": amount, "expected_revision": row["revision"]})
+
+    def detail():
+        return seeded_client.get(employee, headers=headers).json()
+
+    for amount in ("25", "50"):
+        assert pay(amount, detail()).status_code == 201
+    old = detail()
+    first, second = seeded_db.scalars(select(PayrollPayment).order_by(PayrollPayment.id)).all()
+    for flow_id in (first.cashflow_id, second.deduction_cashflow_id):
+        historical_reversal(seeded_db, flow_id, reversed_on=date(2026, 12, 17), actor="pytest", reason="历史冲销")
+
+    fresh = detail()
+    assert fresh["paid"] == old["paid"] == "75.00"
+    assert fresh["remaining"] == old["remaining"] == "25.00"
+    assert fresh["revision"] != old["revision"]
+    summary = seeded_client.get(period, headers=headers, params={"summary_only": True}).json()
+    assert summary["items"][0]["revision"] == fresh["revision"]
+    stale = pay("25", old)
+    assert stale.status_code == 409 and stale.json()["code"] == "VERSION_CONFLICT"
+    accepted = pay("25", fresh)
+    assert accepted.status_code == 201, accepted.text
+    payment = seeded_db.get(PayrollPayment, accepted.json()["id"])
+    assert seeded_db.get(Cashflow, payment.cashflow_id).amount == Decimal("100.00")
+    assert seeded_db.get(Cashflow, payment.deduction_cashflow_id).amount == Decimal("75.00")

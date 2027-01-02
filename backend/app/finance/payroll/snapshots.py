@@ -6,7 +6,7 @@ from sqlalchemy import Date, Numeric, cast, func, select
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import Session
 
-from app.core.money import ZERO
+from app.core.money import ZERO, to_money
 from app.core.write_revision import write_revision
 from app.domain.payroll import PayrollOrderLock, PayrollStatement
 from app.shared.orders.order_filters import order_id_in
@@ -51,14 +51,17 @@ def locked_row(snapshot: dict, paid: Decimal) -> dict:
     return {**saved, "gross": str(max(ZERO, gross)), "paid": str(paid), "remaining": str(remaining), "overpaid": str(overpaid), "status": status}
 
 
-def apply_revision(period: str, row: dict, directions: dict[int, str]) -> None:
+def apply_revision(period: str, row: dict, directions: dict[int, str], *,
+                   credited: Decimal | None = None) -> None:
     # 旧工资单从订单锁补齐整单盈亏方向，不改写历史快照。账户权限和摘要裁剪不影响版本。
     row["orders"] = [
         {**detail, "direction": directions.get(detail["order_id"], detail.get("direction"))}
         for detail in row.get("orders", [])
     ]
-    row["revision"] = write_revision(period, {key: value for key, value in row.items()
-                                              if key not in {"payments", "revision", "user_name"}})
+    values = {key: value for key, value in row.items() if key not in {"payments", "revision", "user_name"}}
+    if credited is not None:
+        values["credited_deduction"] = str(to_money(credited))
+    row["revision"] = write_revision(period, values)
 
 
 def locked_directions(session: Session, period: CommissionPeriod, snapshots) -> dict[int, str]:
@@ -74,7 +77,8 @@ def locked_directions(session: Session, period: CommissionPeriod, snapshots) -> 
     )}
 
 
-def locked_payment_revision(session: Session, period: CommissionPeriod, snapshot: dict, paid: Decimal) -> str:
+def locked_payment_revision(session: Session, period: CommissionPeriod, snapshot: dict,
+                            paid: Decimal, credited: Decimal) -> str:
     row = locked_row(snapshot, paid)
-    apply_revision(period.key, row, locked_directions(session, period, [snapshot]))
+    apply_revision(period.key, row, locked_directions(session, period, [snapshot]), credited=credited)
     return row["revision"]

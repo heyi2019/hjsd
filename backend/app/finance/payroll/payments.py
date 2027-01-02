@@ -51,17 +51,20 @@ def _payment_amount_query():
 
 
 def statement_payments(session: Session, locked_ids: list[int], viewer: CurrentUser | None, *,
-                         summary_only: bool) -> tuple[dict[int, Decimal], dict[int, list[dict]]]:
+                         summary_only: bool) -> tuple[dict[int, Decimal], dict[int, list[dict]], dict[int, Decimal]]:
     """实发合计涵盖全部有效付款。账户权限只裁剪明细凭证，不影响余额与版本。"""
     paid = defaultdict(lambda: ZERO)
     vouchers = defaultdict(list)
+    credited_by_statement = defaultdict(lambda: ZERO)
     if not locked_ids:
-        return paid, vouchers
+        return paid, vouchers, credited_by_statement
     if summary_only or (viewer is not None and not viewer.has(PERM_FINANCE_READ)):
-        paid.update((sid, value) for sid, value, _ in session.execute(
+        for sid, net, credited in session.execute(
             _payment_amount_query().where(PayrollPayment.statement_id.in_(locked_ids))
-        ))
-        return paid, vouchers
+        ):
+            paid[sid] = net
+            credited_by_statement[sid] = credited
+        return paid, vouchers, credited_by_statement
 
     deduction_flow = aliased(Cashflow)
     effective_paid, effective_deduction = _effective_payment_amounts(deduction_flow)
@@ -83,6 +86,7 @@ def statement_payments(session: Session, locked_ids: list[int], viewer: CurrentU
         PayrollPayment.statement_id.in_(locked_ids)).order_by(PayrollPayment.id)):
         if payment.voided_at is None:
             paid[payment.statement_id] += net
+            credited_by_statement[payment.statement_id] += credited
         if viewer is not None and not (
             viewer.can_see_pool(flow.pool_id)
             and (deduction is None or viewer.can_see_pool(deduction.pool_id))
@@ -99,7 +103,7 @@ def statement_payments(session: Session, locked_ids: list[int], viewer: CurrentU
             "operator": payment.created_by, "note": flow.note,
             "voided_at": voided_at.isoformat() if voided_at else None,
         })
-    return paid, vouchers
+    return paid, vouchers, credited_by_statement
 
 
 def payment_totals(session: Session, statement_id: int) -> tuple[Decimal, Decimal]:

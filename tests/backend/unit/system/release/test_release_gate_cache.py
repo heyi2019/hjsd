@@ -3487,9 +3487,10 @@ def test_web_incremental_preserves_unaffected_files_and_cases(tmp_path, monkeypa
     cases = {('chromium', name): (('system/smoke.spec.ts', line, 1, name), {})
              for line, name in enumerate(('one', 'two'), 1)}
     parts = {spec: dict(common='hooks', lines={'1': ['one'], '2': ['two']})}
-    monkeypatch.setattr(subprocess, 'check_output', lambda *a, **kw: json.dumps(parts))
     def browser(files):
-        return web['browser_keys'](_repo.REPO_ROOT, files, 'env', cases)
+        with monkeypatch.context() as mock:
+            mock.setattr(subprocess, 'check_output', lambda *a, **kw: json.dumps(parts))
+            return web['browser_keys'](_repo.REPO_ROOT, files, 'env', cases)
     assert browser({**prior, spec: 'v1'}) == browser({**current, spec: 'v1'})
     for path in ('scripts/ops/test-e2e-parallel.py', 'frontend/playwright.config.ts', 'backend/app/core/security.py'):
         assert browser({**current, spec: 'v1', path: 'changed'}) != browser({**prior, spec: 'v1'})
@@ -3525,6 +3526,7 @@ def test_web_incremental_preserves_unaffected_files_and_cases(tmp_path, monkeypa
     assert sum(before[k] == revised[k] for k in before) == 1
     parts[spec]['common'] = 'different hooks'
     assert all(before[k] != v for k, v in browser({spec: 'v3'}).items())
+    monkeypatch.setenv('HEIJIN_WARM_PARALLEL', '1')
     state = warm.WarmProgress(tmp_path, 'a'*40, {'mode': 'full'})
     warm.CACHE.atomic_json(tmp_path / 'pending.json', {'commit': 'b'*40})
     monkeypatch.setattr(warm, 'queued_descendant', lambda *args: True)

@@ -900,7 +900,7 @@ def test_internal_check_uses_report_snapshot(app, v1_engine):
 def test_check_days_refresh_correction_and_independent_drift(seeded_db):
     """历史改日、更正、删除及后台回滚均按原流水对账，余额侧偏差不能被抵消。"""
     from sqlalchemy import text
-    from app.finance.reconciliation.check_days import refresh_check_days
+    from app.finance.overview.daily_rollup import refresh_check_days
     from app.finance.reconciliation.internal_check import internal_check
 
     db = seeded_db
@@ -942,7 +942,8 @@ def test_check_days_refresh_correction_and_independent_drift(seeded_db):
 
 def test_internal_check_large_backlog_matches_refreshed_days(seeded_db):
     """按可见账户和日期去重，集中更正时独立聚合与刷新后的金额、笔数一致。"""
-    from app.finance.reconciliation.check_days import large_backlog, refresh_check_days
+    from app.finance.overview.daily_rollup import refresh_check_days
+    from app.finance.reconciliation.check_days import large_backlog
     from app.finance.reconciliation.internal_check import internal_check
 
     db = seeded_db

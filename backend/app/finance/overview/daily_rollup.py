@@ -5,9 +5,8 @@ import logging
 from sqlalchemy import literal, literal_column, select, text
 
 from app.domain.options import OptionSet
-from app.domain.trade_models.check_days import CHECK_READY
-from app.finance.reconciliation.check_days import refresh_check_days
 from app.domain.trade_models.account_daily import READY_SQL
+from app.domain.trade_models.check_days import CHECK_READY, rebuild_check_days
 from app.shared.business_period import PERIOD_CONFIG_CODE, parse_period_start_day
 
 _BATCH = 2048
@@ -46,6 +45,28 @@ def merge_daily_parts(connection, batch_size: int = _BATCH) -> int:
         )
         SELECT count(*) FROM moved
     """), {"batch": batch_size})
+
+
+def refresh_check_days(connection, limit=2048):
+    """只消费本批可见标记。重算期间提交的写入保留标记，读取仍回查原流水。"""
+    if not connection.scalar(text("SELECT pg_try_advisory_xact_lock(189721, 25) AND " + CHECK_READY)):
+        return 0
+    connection.exec_driver_sql("LOCK TABLE cashflow IN ACCESS SHARE MODE")
+    rows = connection.execute(text("""
+        DELETE FROM cashflow_check_days WHERE id = ANY(ARRAY(
+            SELECT id FROM cashflow_check_days WHERE entries IS NULL ORDER BY id LIMIT :limit
+        )) RETURNING pool_id,day
+    """), {"limit": limit}).all()
+    if not rows:
+        return 0
+    pools, days = zip(*set(rows))
+    keys = {"pools": list(pools), "days": list(days)}
+    connection.execute(text("""
+        DELETE FROM cashflow_check_days WHERE entries IS NOT NULL
+        AND (pool_id,day) IN (SELECT * FROM unnest(:pools, :days))
+    """), keys)
+    rebuild_check_days(connection, changed=keys)
+    return len(rows)
 
 
 def _run_batch(engine):

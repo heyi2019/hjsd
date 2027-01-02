@@ -165,7 +165,7 @@ def _targets(title, cwd, args, env, tree):
     return files
 
 
-def run_selected(cache, module, title, cwd, args, env, runner, check, *, verified_ocr=None):
+def run_selected(cache, module, title, cwd, args, env, runner, check, *, verified_ocr=None, preview=False):
     root = cache.root
     context = cache.context
     if title not in {'后端选测', '后端全量'} or env.get('PYTEST_ADDOPTS'):
@@ -208,19 +208,20 @@ def run_selected(cache, module, title, cwd, args, env, runner, check, *, verifie
                 history = evidence['business_history'](root, context['commit'], origins)
         performance = evidence['performance_versions'](root, tree, context['commit']) if folder.is_dir() else ()
         versions = evidence['_store']['migration_versions'](root, tree, context['commit']) if folder.is_dir() else ()
-        keys = evidence['proofs'](root, tree, files, identity, neutral, day_reasons, history=history, performance=performance, migration_versions=versions,
+        checks = evidence['check_history'](root, context['commit'], tree)
+        keys = evidence['proofs'](root, tree, files, identity, neutral, day_reasons, history=history, performance=performance, migration_versions=versions, checks=checks,
                                   parent=parent, migrations=migrations, case_migrations=case_migrations,
                                   calendar_cases=calendar_cases if case_migrations is not None else None)
         neutral_runtime = evidence['runtime_digest'](
             root, tree, [title, neutral, *identity[2:]]) if neutral else None
         runtime_aliases = evidence['runtime_aliases'](
-            root, tree, context['commit'], identity, neutral, calendar.get('previous', ()), parent=parent, performance=performance, migration_versions=versions)
+            root, tree, context['commit'], identity, neutral, calendar.get('previous', ()), parent=parent, performance=performance, migration_versions=versions, checks=checks)
         current_runtime = evidence['runtime_digest'](root, tree, identity)
         previous_days = [item for key, aliases in runtime_aliases.items()
                          if key not in {neutral_runtime, current_runtime}
                          for item in (key, *aliases)]
         if case_migrations is not None:
-            evidence['isolate_migrations'](root, tree, identity, neutral, keys, runtime_aliases, versions)
+            evidence['isolate_migrations'](root, tree, identity, neutral, keys, runtime_aliases, versions, checks)
         legacy = getattr(cache, 'legacy_environment', None)
         legacy_runtimes = evidence['legacy_runtimes'](
             root, tree, context['commit'], identity, legacy) if folder.is_dir() else set()
@@ -254,6 +255,8 @@ def run_selected(cache, module, title, cwd, args, env, runner, check, *, verifie
     hits = evidence['lookup'](folder, keys, legacy_runtimes, neutral_runtime=neutral_runtime,
                               aliases=release_aliases, runtime_aliases=runtime_aliases, recover=recover,
                               past=past, day_reasons=day_reasons, migrations=migrations, misses=misses)
+    if preview:
+        return keys, hits, misses
     if from_full:
         check()
         evidence['save'](module, folder, keys, from_full)

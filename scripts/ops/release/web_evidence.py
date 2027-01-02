@@ -30,12 +30,12 @@ def consume(receipt, keys, fingerprints=None, *, module=None, unaffected=None, b
         return _consume(receipt, keys, fingerprints, module, unaffected, browser, paths)
 
 
-def _consume(receipt, keys, fingerprints, module, unaffected, browser, paths):
+def _consume(receipt, keys, fingerprints, module, unaffected, browser, paths, *, preview=False, previous=None):
     data = read_results(receipt)
     if data is None:
         if receipt.exists():
             print(('E2E 补测原因' if browser else '前端补测原因') + '：缓存损坏，重新核验', flush=True)
-        data = {'passed': {}}
+        data = {'passed': previous or {}}
     hits = {}
     restored = 0
     history = EvidenceHistory(receipt.name, data if module else {})
@@ -64,11 +64,14 @@ def _consume(receipt, keys, fingerprints, module, unaffected, browser, paths):
         print(f'{label}历史找回 {restored} 项', flush=True)
     known = len(keys.keys() & (data['passed'].keys() | hits.keys()))
     print(f'{label}交接核对：范围内有记录 {known}，复用 {len(hits)}，失效 {known-len(hits)}，无记录 {len(keys)-known}', flush=True)
+    reasons = {}
     if fingerprints is not None:
         reasons = explain_misses(data, fingerprints, hits, label)
         if paths:
             report = runpy.run_path(str(Path(__file__).with_name('file_evidence.py')))['report_sections']
             report('E2E用例' if browser else '前端文件', paths, hits, reasons)
+    if preview:
+        return keys, hits, reasons
     # 本轮之外的文件和用例继续保留，下次入选时重新核对摘要。
     other = {p: v for p, v in data['passed'].items() if p not in keys}
     if module:
@@ -686,21 +689,32 @@ def previous_web_hits(cache, receipt, keys, tree, identity, graph, expected, par
     return hits
 
 
-def previous_tool_tree(root, commit, tree):
-    # 只还原父树中已隔离的工具。其余输入保持当前值，并用新算法再核验每个目标。
+def previous_tool_trees(root, commit, tree):
+    """跨排队提交重建旧公共键。只取真实的工具组合，工具增删时不迁移。"""
+    current = {p: meta for p, meta in tree.items() if p.startswith(OFFLINE_TOOLS)}
+    if not current:
+        return
+    seen = {digest(current)}
     try:
-        rows = subprocess.check_output(['git', 'ls-tree', '-rz', commit + '^'], cwd=root,
-                                       timeout=15, stderr=subprocess.DEVNULL)
-        old = {p: meta for entry in rows.decode().split('\0') if entry
-               for meta, p in [entry.split('\t', 1)] if p.startswith(OFFLINE_TOOLS)}
+        changes = subprocess.check_output(
+            ['git', 'log', '--first-parent', '--format=%H', f'-{EvidenceHistory.limit}', commit,
+             '--', *OFFLINE_TOOLS], cwd=root, text=True, stderr=subprocess.DEVNULL, timeout=10)
+        for sha in changes.splitlines():
+            rows = subprocess.check_output(['git', 'ls-tree', '-rz', sha + '^', '--', *OFFLINE_TOOLS],
+                                           cwd=root, timeout=15, stderr=subprocess.DEVNULL)
+            old = {p: meta for entry in rows.decode().split('\0') if entry
+                   for meta, p in [entry.split('\t', 1)] if p.startswith(OFFLINE_TOOLS)}
+            if old.keys() != current.keys():
+                break
+            key = digest(old)
+            if key not in seen and all(v.startswith(('100644 blob ', '100755 blob ')) for v in old.values()):
+                seen.add(key)
+                yield {**tree, **old}
     except (OSError, ValueError, subprocess.SubprocessError):
-        return None
-    prior = {p: meta for p, meta in tree.items() if not p.startswith(OFFLINE_TOOLS)}
-    prior.update(old)
-    return prior if prior != tree else None
+        return
 
 
-def run_web(cache, module, title, cwd, args, env, runner, check):
+def run_web(cache, module, title, cwd, args, env, runner, check, *, preview=False, collected=None):
     root, ctx = cache.root, cache.context
     browser = title == '浏览器 E2E'
     full = title == '前端全量'
@@ -717,7 +731,9 @@ def run_web(cache, module, title, cwd, args, env, runner, check):
         if browser:
             evidence = runpy.run_path(str(Path(__file__).with_name('browser_evidence.py')), run_name='warm_browser_evidence')
             targets = args[3:] if '--selected-cases' in args else args[args.index('--') + 1:] if '--' in args else []
-            expected = evidence['collect'](targets, directory / 'list.json', env)
+            expected = collected if preview else evidence['collect'](targets, directory / 'list.json', env)
+            if not expected:
+                raise ValueError('核心用例清单为空')
             fingerprints = {}
             parts = browser_parts(root, tree)
             keys = browser_keys(root, tree, identity, expected, fingerprints=fingerprints, parts=parts)
@@ -751,9 +767,8 @@ def run_web(cache, module, title, cwd, args, env, runner, check):
 
     def unaffected_keys():
         # 父树中工具增删可能改变导入闭包。只回查文件集合一致的旧格式。
-        prior = previous_tool_tree(root, ctx['commit'], tree)
-        if prior and prior.keys() == tree.keys():
-            def recompute(legacy_tools):
+        for prior in previous_tool_trees(root, ctx['commit'], tree):
+            def recompute(legacy_tools, prior=prior):
                 if browser:
                     return browser_keys(root, prior, identity, expected, parts=parts, prior_tools=legacy_tools)
                 return frontend_keys(prior, data, identity, prior_tools=legacy_tools)[0]
@@ -805,6 +820,9 @@ def run_web(cache, module, title, cwd, args, env, runner, check):
         yield scheduling_keys(root, ctx['commit'], tree, identity, data, expected, parts)
 
     previous = previous_web_hits(cache, receipt, keys, tree, identity, data, expected, parts)
+    if preview:
+        return _consume(receipt, keys, fingerprints, module, unaffected_keys, browser, paths,
+                        preview=True, previous=previous)
     if previous:
         check()
         with locked(receipt):

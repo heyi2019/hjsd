@@ -186,7 +186,28 @@ def runtime_digest(root, tree, identity):
     return digest([identity, runtime_inputs(root, tree, identity)])
 
 
-def isolate_migrations(root, tree, identity, neutral, keys, aliases, migration_versions=()):
+def check_history(root, commit, tree):
+    """只重建历史静态检查目录，不能借用旧命令、运行环境或业务源码。"""
+    current = {p: v for p, v in tree.items() if p.startswith(CHECKS)}
+    snapshots = [current] if current else []
+    if not current or not (root / '.git').exists():
+        return snapshots
+    try:
+        changes = subprocess.check_output(
+            ['git', 'log', '--first-parent', '--format=%H', f'-{EvidenceHistory.limit}', commit, '--', CHECKS],
+            cwd=root, text=True, timeout=10, stderr=subprocess.DEVNULL)
+        for sha in changes.splitlines():
+            rows = subprocess.check_output(['git', 'ls-tree', '-rz', sha + '^', '--', CHECKS],
+                                           cwd=root, text=True, timeout=10, stderr=subprocess.DEVNULL)
+            prior = {p: meta for row in rows.split('\0') if row for meta, p in [row.split('\t', 1)]}
+            if prior and prior not in snapshots and all(v.startswith('100644 blob ') for v in prior.values()):
+                snapshots.append(prior)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        pass
+    return snapshots
+
+
+def isolate_migrations(root, tree, identity, neutral, keys, aliases, migration_versions=(), checks=()):
     """只有静态闭包明确的离线单元可省略迁移版本；旧键仍须逐一匹配。"""
     versions = ('backend/alembic/squashed_versions/', 'backend/alembic/versions/', 'backend/migrations/',
                 'backend/scripts/maintenance/', 'backend/scripts/checks/')
@@ -200,6 +221,7 @@ def isolate_migrations(root, tree, identity, neutral, keys, aliases, migration_v
         mapping[old] = new
         previous = {p: v for p, v in common.items() if not p.startswith(versions[:3])}
         aliases[new] = {old, digest([current, previous, 'offline-unit']), *aliases.get(old, ())}
+        aliases[new].update(digest([current, {**previous, **group}, 'offline-unit']) for group in checks)
         for oid in migration_versions:
             aliases[new].add(digest([current, {**reduced, MIGRATION_ENV: oid}, 'offline-unit']))
     for path, inputs in keys.items():
@@ -229,7 +251,7 @@ def performance_versions(root, tree, commit):
     return sorted(versions)
 
 
-def runtime_aliases(root, tree, commit, identity, neutral, previous=(), *, parent=None, performance=(), migration_versions=()):
+def runtime_aliases(root, tree, commit, identity, neutral, previous=(), *, parent=None, performance=(), migration_versions=(), checks=()):
     """仅重建旧格式的公共输入，命令、环境和每个测试的实际依赖仍须匹配。"""
     common = runtime_inputs(root, tree, identity)
     # 只使用同一棵树中实际存在的一组配置，不拼接不同版本的文件。
@@ -255,10 +277,7 @@ def runtime_aliases(root, tree, commit, identity, neutral, previous=(), *, paren
         current = [identity[0], env, *identity[2:]]
         aliases = {digest([current, {**common, 'AGENTS.md': oid}]) for oid in versions if oid}
         aliases.update(digest([current, {**common, **inputs}]) for inputs in selectors if inputs)
-        for snapshot in snapshots:
-            checks = {p: v for p, v in snapshot.items() if p.startswith(CHECKS)}
-            if checks:
-                aliases.add(digest([current, {**common, **checks}]))
+        aliases.update(digest([current, {**common, **group}]) for group in checks)
         aliases.update(digest([current, {**common, PERFORMANCE_SERVER: oid}]) for oid in performance)
         aliases.update(digest([current, {**common, MIGRATION_ENV: oid}]) for oid in migration_versions)
         # 选测调度器源码不是业务运行环境。仅回查真实父树，导入或读取它的专项仍核对文件指纹。
@@ -808,7 +827,7 @@ def uses_extended_enum(source, extensions):
     return False
 
 
-def proofs(root, tree, files, identity, neutral=None, reasons=None, *, parent=None, migrations=None, case_migrations=None, sources=None, calendar_cases=None, history=(), performance=(), migration_versions=()):
+def proofs(root, tree, files, identity, neutral=None, reasons=None, *, parent=None, migrations=None, case_migrations=None, sources=None, calendar_cases=None, history=(), performance=(), migration_versions=(), checks=()):
     full = identity[0] == '后端全量'
     runtime = runtime_digest(root, tree, identity)
     timeless = runtime_digest(root, tree, [identity[0], neutral, *identity[2:]]) if neutral else runtime
@@ -829,7 +848,7 @@ def proofs(root, tree, files, identity, neutral=None, reasons=None, *, parent=No
     # 独立巡检进程不由 pytest 启动。导入、扫描及直接读盘仍由下方依赖闭包校验。
     server.discard(PERFORMANCE_SERVER)
     server = {p for p in server if not p.startswith(CHECKS)}
-    check_inputs = any(p.startswith(CHECKS) for p in tree)
+    check_inputs = checks or [{p: v for p, v in tree.items() if p.startswith(CHECKS)}]
     legacy_groups = {}
     server_key = digest({p: tree[p] for p in server})
     # 新增普通业务模块或前端源码可回查父树，但只有当前依赖图证明未触达新增文件的用例才迁移。
@@ -1118,6 +1137,11 @@ def proofs(root, tree, files, identity, neutral=None, reasons=None, *, parent=No
         static = (selected | seen) - {path}
         references = {p: tree[p] for p in static}
         result = {'引用依赖': digest(report_inventory(references) if path in REPORT_INDEPENDENT else references)}
+        if (migrations is not None and 'tests/backend/conftest.py' in static and foundation - static
+                and path.startswith('tests/backend/unit/') and not (scope or uses_server or was_dynamic)):
+            # 旧离线键多记了整个 ORM，按当前源码重建，绝不回退显式引用。
+            legacy_refs = {p: tree[p] for p in static | foundation}
+            migrations.setdefault(path, []).append({'引用依赖': digest(legacy_refs)})
         if history and not (scope or system or was_dynamic):
             case_inputs[path] = {'引用依赖': static, '服务端及数据库夹具': server}
         # 仅回查公共枚举的旧对象。其余输入仍取当前树，数据库、整表遍历与未解析动态调用保留校验。
@@ -1374,11 +1398,10 @@ def proofs(root, tree, files, identity, neutral=None, reasons=None, *, parent=No
         # 显式登记的动态输入独立保留，只重建服务端组。整树动态兜底不能拆。
         if group is not None and ('动态依赖范围' not in inputs or group is server):
             snapshot = {p: prior.get(p, tree[p]) for p in group}
-            for source in (tree, parent):
-                if source and not any(p.startswith(CHECKS) for p in group):
-                    checks = {p: v for p, v in source.items() if p.startswith(CHECKS)}
-                    if checks:
-                        yield {**inputs, field: digest({**snapshot, **checks})}
+            if not any(p.startswith(CHECKS) for p in group):
+                for scripts in check_inputs:
+                    if scripts:
+                        yield {**inputs, field: digest({**snapshot, **scripts})}
             if MIGRATION_ENV not in group:
                 for oid in migration_versions:
                     yield {**inputs, field: digest({**snapshot, MIGRATION_ENV: oid})}

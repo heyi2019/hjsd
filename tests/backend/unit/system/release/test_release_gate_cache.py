@@ -2840,6 +2840,33 @@ def test_backend_layers_preserve_dependencies_and_priority(tmp_path):
     assert first[fast] == second[fast]
     assert first[reader]['引用依赖'] != second[reader]['引用依赖']
     assert first[db]['引用依赖'] != second[db]['引用依赖']
+    # 交接跨过静态门禁变动和空提交。旧通过凭据只能迁移检查目录，锁文件变化仍失效。
+    import subprocess
+    def git(*args):
+        return subprocess.check_output(['git', '-c', 'user.name=Test', '-c', 'user.email=t@example.invalid',
+                                        *args], cwd=tmp_path, text=True).strip()
+    git('init', '-q')
+    check = 'backend/scripts/checks/check_shared_layer.py'
+    (tmp_path / check).parent.mkdir(parents=True)
+    def revision(value):
+        (tmp_path / check).write_text(value)
+        git('add', '--', check)
+        git('commit', '-qm', value)
+        return git('ls-tree', 'HEAD', check).split('\t')[0]
+    original = revision('first')
+    latest = revision('next')
+    git('commit', '--allow-empty', '-qm', 'handoff')
+    lock = 'backend/requirements.lock.txt'
+    tree = {check: latest, lock: 'same'}
+    groups = evidence['check_history'](tmp_path, 'HEAD', tree)
+    assert {check: original} in groups
+    old_key = evidence['digest']([identity, {check: original, lock: 'same'}])
+    def matching(snapshot):
+        aliases = evidence['runtime_aliases'](tmp_path, snapshot, 'HEAD', identity, None, checks=groups)
+        return old_key in aliases[evidence['runtime_digest'](tmp_path, snapshot, identity)]
+    assert matching(tree) and not matching({**tree, lock: 'changed'})
+    web = runpy.run_path(str(root / 'web_evidence.py'))
+    assert {check: original, lock: 'same'} in list(web['previous_tool_trees'](tmp_path, 'HEAD', tree))
     layers = cases['layer_plan'](after, {fast}, {})
     assert layers == {fast: 'Fast', quick: 'Quick', business: 'Business', db: 'Business', deep: 'Deep'}
     from types import SimpleNamespace
@@ -2922,6 +2949,19 @@ def test_web_warm_dependencies_and_case_identity(tmp_path, capsys):
     deps = {a: [a, source], b: [b]}
     graph = dict(local=[a, b, source], deps=deps, externalTests=[b])
 
+    # 缺失、部分和损坏的凭据均按执行器实际命中统计，预判不撤回或改写记录。
+    keys, inputs = scope['frontend_keys'](tree, graph, 'same')
+    receipt = tmp_path / 'preview.json'
+    def preview():
+        return scope['_consume'](receipt, keys, inputs, True, None, False, None, preview=True)
+    assert not preview()[1] and not receipt.exists()
+    passed = {a: keys[a]}
+    receipt.write_text(json.dumps({'passed': passed, 'digest': scope['digest'](passed)}))
+    raw = receipt.read_bytes()
+    assert preview()[1:] == (passed, {b: '无通过记录'})
+    assert receipt.read_bytes() == raw
+    receipt.write_text('{}')
+    assert not preview()[1] and receipt.read_text() == '{}'
     # 同一辅助函数的间接调用放到对应回调。共享钩子、重名和动态用例须保守处理。
     inspect = """
         import { testBodies } from './frontend/scripts/testing/shared-ui-impact.mjs';

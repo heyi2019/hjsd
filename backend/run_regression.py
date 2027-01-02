@@ -363,6 +363,12 @@ GROUPS = {
     "finance": [
         "tests/backend/unit/finance/payroll/test_payroll_calculation.py",
         "tests/backend/integration/finance/payroll/test_payroll.py",
+        "tests/backend/integration/finance/payroll/test_payroll_payments.py",
+        "tests/backend/integration/finance/payroll/test_payroll_items.py",
+        "tests/backend/integration/finance/payroll/test_payroll_settlement.py",
+        "tests/backend/integration/finance/payroll/test_payroll_import.py",
+        "tests/backend/integration/finance/payroll/test_payroll_batches.py",
+        "tests/backend/integration/finance/payroll/test_payroll_opening.py",
         "tests/backend/integration/finance/payroll/test_payroll_concurrency.py",
         "tests/backend/integration/system/migrations/test_payroll_migration.py",
         "tests/backend/integration/business/installments/test_installments_finance_integration.py",

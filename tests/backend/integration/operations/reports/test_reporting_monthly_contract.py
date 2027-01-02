@@ -573,6 +573,22 @@ def test_payroll_expenses_do_not_change_profit_for_split_payments(seeded_db, see
     assert seeded_client.get(path, headers=headers, params={"from": "2026-12-16"}).json()["items"] == []
     assert seeded_client.get(path, headers=headers, params={"from": "2026-12-16", "to": "2026-12-15"}).status_code == 422
 
+    from app.domain.payroll import PayrollPayment
+    from app.finance.payroll.payments import statement_payments
+
+    first = seeded_db.get(PayrollPayment, ids[0])
+    reverse_cashflow(seeded_db, first.deduction_cashflow_id, reversed_on=date(2026, 12, 20),
+                     actor="pytest", reason="历史冲销")
+    paid, vouchers = statement_payments(seeded_db, [first.statement_id], None, summary_only=False)
+    voucher = vouchers[first.statement_id][0]
+    assert (voucher["amount"], voucher["deduction_amount"]) == ("450.00", "50.00")
+    assert Decimal(voucher["effective_amount"]) == 500
+    assert Decimal(voucher["effective_deduction_amount"]) == 0
+    assert voucher["partially_reversed"] and not voucher["voided_at"]
+    assert paid[first.statement_id] == Decimal("725.00")
+    assert seeded_client.get(path, headers=headers, params=period).json()["total"]["net"] == "725.00"
+    assert net("2026-11-19") == -900
+
 
 def test_payroll_expenses_keep_refund_only_payment_and_exclude_reversals(seeded_db, seeded_client, headers):
     """仅扣款退回的历史凭证抵减扣款，已冲销工资不计笔数，普通工作室支出不混入。"""

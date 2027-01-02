@@ -85,24 +85,34 @@ export function PayrollDetailView({ row, month, accountingStart, periodEnd, mobi
       </PayrollDetailGroup>
     </>}
     <PayrollDetailGroup title="发放记录" icon={<WalletOutlined />} mobile={mobile}>
-      {row.payments.map(item => mobile ? <div key={item.id}>
-        {item.occurred_on} · {poolName(item.pool_id)} <MoneyText value={item.amount} yuan />
-        <div>发放凭证 <CashflowProof number={item.flow_no} studio label="发放凭证" /></div>
-        <div className="payroll-detail__note">流水 {flowLink(item.flow_no, item, "流水编号")} · 操作人 {item.operator} · {item.voided_at ? "历史已撤销" : "已锁定"}</div>
-        {item.deduction_flow_no && <div className="payroll-detail__note">应发 {item.gross_amount} · 扣款 {item.deduction_amount} · 流水 {flowLink(item.deduction_flow_no, item, "扣款流水编号")}</div>}
-        {item.note && <div className="payroll-detail__note">{item.note}</div>}
-      </div> : (
-        <div key={item.id} className="payroll-detail__entry payroll-detail__payment">
-          <div>{item.occurred_on}<small>流水 {flowLink(item.flow_no, item, "流水编号")}</small>
-            {item.deduction_flow_no && <small>应发 {item.gross_amount} · 扣款 {item.deduction_amount} · 流水 {flowLink(item.deduction_flow_no, item, "扣款流水编号")}</small>}</div>
-          <div>{poolName(item.pool_id)}<small>操作人 {item.operator}</small></div>
-          <div><strong><MoneyText value={item.amount} /></strong>
-            <small>发放凭证 <CashflowProof number={item.flow_no} studio label="发放凭证" /></small>
-          </div>
-          <StatusTag status={item.voided_at ? "VOIDED" : "LOCKED"} label={item.voided_at ? "历史已撤销" : "已锁定"} />
-          {item.note && <small className="payroll-detail__note">{item.note}</small>}
-        </div>
-      ))}
+      {row.payments.map(item => {
+        const amount = item.effective_amount ?? item.amount;
+        const deduction = item.effective_deduction_amount ?? item.deduction_amount;
+        const status = item.voided_at ? "历史已撤销" : item.partially_reversed ? "部分冲销" : "已锁定";
+        const original = (item.voided_at || item.partially_reversed) && (
+          <small>原实发 {item.amount} · 原扣款 {item.deduction_amount}</small>
+        );
+        return mobile ? <div key={item.id}>
+            {item.occurred_on} · {poolName(item.pool_id)} <MoneyText value={amount} yuan />
+            <div>发放凭证 <CashflowProof number={item.flow_no} studio label="发放凭证" /></div>
+            <div className="payroll-detail__note">流水 {flowLink(item.flow_no, item, "流水编号")} · 操作人 {item.operator} · {status}</div>
+            {item.deduction_flow_no && <div className="payroll-detail__note">扣款 {deduction} · 流水 {flowLink(item.deduction_flow_no, item, "扣款流水编号")}</div>}
+            {original}
+            {item.note && <div className="payroll-detail__note">{item.note}</div>}
+          </div> : (
+            <div key={item.id} className="payroll-detail__entry payroll-detail__payment">
+              <div>{item.occurred_on}<small>流水 {flowLink(item.flow_no, item, "流水编号")}</small>
+                {item.deduction_flow_no && <small>扣款 {deduction} · 流水 {flowLink(item.deduction_flow_no, item, "扣款流水编号")}</small>}</div>
+              <div>{poolName(item.pool_id)}<small>操作人 {item.operator}</small></div>
+              <div><strong><MoneyText value={amount} /></strong>
+                <small>发放凭证 <CashflowProof number={item.flow_no} studio label="发放凭证" /></small>
+              </div>
+              <StatusTag status={item.voided_at ? "VOIDED" : item.partially_reversed ? "PARTIAL" : "LOCKED"} label={status} />
+              {original}
+              {item.note && <small className="payroll-detail__note">{item.note}</small>}
+            </div>
+        );
+      })}
     </PayrollDetailGroup>
     {row.locked_at && <div className="payroll-detail__locked">锁定时间：{formatDateTimeMinute(row.locked_at)}</div>}
   </div>;

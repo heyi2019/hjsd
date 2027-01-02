@@ -64,15 +64,16 @@ def statement_payments(session: Session, locked_ids: list[int], viewer: CurrentU
         return paid, vouchers
 
     deduction_flow = aliased(Cashflow)
-    effective_paid, _ = _effective_payment_amounts(deduction_flow)
+    effective_paid, effective_deduction = _effective_payment_amounts(deduction_flow)
     main_reversed_at = reversal_query(timestamp=True).limit(1).scalar_subquery()
     deduction_reversed_at = reversal_query(deduction_flow, timestamp=True).limit(1).scalar_subquery()
     reversed_at = case(
         (PayrollPayment.deduction_cashflow_id.is_(None), main_reversed_at),
         (deduction_reversed_at.is_not(None), main_reversed_at),
     )
-    for payment, flow, deduction, net, reversed_on in session.execute(select(
-        PayrollPayment, Cashflow, deduction_flow, effective_paid, reversed_at,
+    for payment, flow, deduction, net, credited, reversed_on, partially_reversed in session.execute(select(
+        PayrollPayment, Cashflow, deduction_flow, effective_paid, effective_deduction, reversed_at,
+        main_reversed_at.is_not(None) | deduction_reversed_at.is_not(None),
     ).options(
         load_only(deduction_flow.id, deduction_flow.pool_id, deduction_flow.flow_no, deduction_flow.amount, deduction_flow.direction),
         load_only(Cashflow.id, Cashflow.flow_no, Cashflow.pool_id, Cashflow.occurred_on, Cashflow.note, Cashflow.amount, Cashflow.category, Cashflow.direction),
@@ -92,6 +93,9 @@ def statement_payments(session: Session, locked_ids: list[int], viewer: CurrentU
             "id": payment.id, "cashflow_id": flow.id, "flow_no": flow.flow_no, "pool_id": flow.pool_id,
             "occurred_on": flow.occurred_on.isoformat(), "amount": str(payment.amount),
             **_payment_vouchers(flow, deduction),
+            "effective_amount": str(ZERO if voided_at else net),
+            "effective_deduction_amount": str(ZERO if voided_at else credited),
+            "partially_reversed": bool(partially_reversed and not voided_at),
             "operator": payment.created_by, "note": flow.note,
             "voided_at": voided_at.isoformat() if voided_at else None,
         })

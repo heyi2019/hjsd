@@ -7,6 +7,7 @@ export type PayrollPeriod = { start: string; end: string };
 export type PayrollIssue = { order_id: number; order_no?: string; reason: string };
 export type PayrollItem = { recognized_on?: string; id: number; name: string; kind: "BONUS" | "DEDUCTION"; amount: string; note: string | null };
 export type PayrollPayment = { id: number; cashflow_id: number; flow_no: string; gross_amount?: string;
+  effective_amount?: string; effective_deduction_amount?: string; partially_reversed?: boolean;
   deduction_cashflow_id?: number | null; deduction_flow_no?: string | null; deduction_amount?: string; pool_id: number; occurred_on: string; amount: string; operator: string; note: string | null; voided_at: string | null };
 export type PayrollRow = {
   revision?: string;

@@ -139,6 +139,21 @@ test("PC 和 H5 工资管理同时要求本人和全员查看，查看全员不�
   }
 });
 
+test("PC 和 H5 资本收支的查看、注资和提取利润分别生效", { tag: "@mock-ui" }, async ({ page }) => {
+  const empty = { items: [], total: "0.00" };
+  await page.route("**/api/reports/capital-ledger*", route => route.fulfill({ json: { IN: empty, OUT: empty } }));
+  for (const width of [1366, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const grants of [[], ["studio.invest"], ["studio.withdraw"], ["studio.invest", "studio.withdraw"]]) {
+      await openAs(page, "funds?tab=capital", ["investment.read", "cashflow.read.studio", ...grants], "ALL");
+      const ledger = page.locator(".finance-capital-ledger");
+      await expect(ledger).toBeVisible();
+      await expect(ledger.getByRole("button", { name: "注资", exact: true })).toHaveCount(Number(grants.includes("studio.invest")));
+      await expect(ledger.getByRole("button", { name: "提取利润", exact: true })).toHaveCount(Number(grants.includes("studio.withdraw")));
+    }
+  }
+});
+
 test("PC 和 H5 切换工作室后返回工作台并按新工作室重新读取汇总", { tag: "@mock-ui" }, async ({ page }) => {
   const profile = uiResponse("auth/me", new URLSearchParams()) as object;
   const teams = [{ id: 11, name: "工作室甲" }, { id: 22, name: "工作室乙" }];

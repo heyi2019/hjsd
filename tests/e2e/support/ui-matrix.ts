@@ -5,6 +5,14 @@ import { measureBoundaries, waitForStableLayout } from "../../../frontend/script
 
 // 加载指示器延迟显示，不能只凭它消失判断内容就绪。
 export async function waitForPanels(page:Page) {
+  // 手机配置子页没有 tabpanel。空数组的 every 会在业务组件挂载前就通过。
+  const route = new URL(page.url()).hash.split("?")[0];
+  if (route === "#/settings/config-center/master/order-types") {
+    const panel = page.locator("#main-content .order-types-panel");
+    await expect(panel.locator("tr[data-row-key]:visible").or(panel.getByText("暂无业务类型", { exact: true })).first()).toBeVisible();
+  } else if (route === "#/settings/config-center/field/list-columns") {
+    await expect(page.getByTestId("list-columns-master").getByRole("combobox", { name: "选择列表" })).toBeVisible();
+  }
   await expect.poll(()=>page.locator("#main-content .ant-tabs-tabpane-active:visible").evaluateAll(panels=>
     panels.every(panel=>!panel.querySelector(".page-loading") &&
       Array.from(panel.querySelectorAll("*")).some(node=>node.getClientRects().length &&

@@ -420,6 +420,39 @@ it("工作台后台订单在途时列配置与客户预取最多再等 300ms，�
   }
 });
 
+it("双端订单后台读取期间先加载模块，订单完成再挂载后台表单", async () => {
+  const { scheduleNavigationPreviews } = await import("@/app/pagePrefetch");
+  await import("@/app/navigationPreview");
+  const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+  vi.useFakeTimers();
+  try {
+    for (const mobile of [false, true]) {
+      let finish!: () => void;
+      vi.mocked(stocksApi.inventoryLedger).mockResolvedValueOnce(inventoryLedgerResponse([]));
+      vi.mocked(ordersApi.listPage).mockClear().mockReturnValueOnce(new Promise(resolve => {
+        finish = () => resolve(pageResponse([]));
+      }));
+      const prepare = vi.fn();
+      const cancel = scheduleNavigationPreviews(["business"], () => true, true, mobile, prepare);
+      try {
+        await vi.advanceTimersByTimeAsync(1);
+        await vi.dynamicImportSettled();
+        expect(ordersApi.listPage).toHaveBeenCalledTimes(1);
+        expect(prepare).not.toHaveBeenCalled();
+        finish();
+        await vi.advanceTimersByTimeAsync(1);
+        expect(prepare).toHaveBeenCalledExactlyOnceWith(["business"]);
+      } finally {
+        cancel?.();
+        finish?.();
+      }
+    }
+  } finally {
+    vi.useRealTimers();
+    hidden.mockRestore();
+  }
+});
+
 it("双端收件箱已返回时仍先读库存，等待期间离开不挂载表单或补读订单", async () => {
   const { scheduleNavigationPreviews } = await import("@/app/pagePrefetch");
   await import("@/app/navigationPreview");

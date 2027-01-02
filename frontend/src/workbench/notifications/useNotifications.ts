@@ -73,7 +73,10 @@ export function useNotifications({
   }, [inboxReady, onInboxReady]);
   const scrollRef = useRef<HTMLDivElement>(null);
   const busy = useRef(new Set<number>());
-  const reminderSync = useReminderSync({ active, dataOwnerKey, category, selected, loading: notificationLoading, notificationCount: notifications.length, busy, scrollRef, onRefresh: () => { onInboxChange?.("sync"); setReload((n) => n + 1); } });
+  const reminderSync = useReminderSync({
+    active, dataOwnerKey, category, selected, loading: notificationLoading, notificationCount: notifications.length,
+    busy, scrollRef, onChange: () => onInboxChange?.("sync"), onRefresh: () => setReload(n => n + 1),
+  });
   const pageRead = useRecoverableQuery(active);
   const loadMore = async () => {
     const state = cursor.current;
@@ -147,7 +150,8 @@ export function useNotifications({
       setHasMore(true);
       setNotificationLoading(true);
     }
-    reminderSync.start();
+    // 同屏待办接收主消息的同步结果，切换待办分类只读对应页。
+    if (!todoOnly || !onInboxChange) reminderSync.start();
     cursor.current.loading = false;
     void loadMore();
     return () => { pageRead.invalidate(); cursor.current.generation += 1; };

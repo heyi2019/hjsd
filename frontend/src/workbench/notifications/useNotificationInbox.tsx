@@ -63,7 +63,7 @@ export function useNotificationInbox(props: NotificationInboxProps, { expanded, 
   const { dataOwnerKey, role, permissions, teamIds, ownerScope } = useSession();
   const scope = JSON.stringify([inboxState.access, category, activeTab, props.active]);
   const controls = useInboxManagement(scope, props.active !== false, notificationLoading || refreshing, managed => {
-    if (managed) props.onInboxChange?.("write");
+    if (managed) props.onInboxChange?.(managed === "delete" ? "write" : "read");
     else props.onRevision?.();
     inboxState.reloadInbox();
   });

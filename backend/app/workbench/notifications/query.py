@@ -5,7 +5,7 @@ from datetime import datetime
 from typing import Any
 
 from sqlalchemy import and_, case, false, func, or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, load_only
 
 from app.business.profit_allocation.ledger_status import matching_allocation_orders
 from app.business.profit_allocation.notifications import PROFIT_ALLOCATED, PROFIT_PENDING, PROFIT_REMOVED
@@ -46,13 +46,13 @@ def read_position(session: Session, *, user: CurrentUser, category: str, notific
     return item.read_at, next_id
 
 
-def _overview_context(session, recipient_user_id):
+def _overview_context(session, recipient_user_id, kinds_filter=RESTRICTED_TYPES):
     # 与配置一次读取。只取当前接收人已有的受限类型，不读取正文、不跨请求缓存。
     kinds = select(func.array_agg(Notification.notification_type.distinct()).label("kinds")).where(
         Notification.recipient_user_id == recipient_user_id,
-        Notification.notification_type.in_(RESTRICTED_TYPES),
+        Notification.notification_type.in_(kinds_filter),
     ).subquery()
-    row, present = session.execute(select(OptionSet, kinds.c.kinds).select_from(kinds).outerjoin(
+    row, present = session.execute(select(OptionSet, kinds.c.kinds).options(load_only(OptionSet.options)).select_from(kinds).outerjoin(
         OptionSet, OptionSet.code == REMINDER_CODE,
     )).first()
     return parse_reminder_config(row), set(present or ())
@@ -160,16 +160,18 @@ TODO_TYPES = {
 
 def todo_counts(session: Session, user: CurrentUser) -> TodoCounts:
     """与列表共用可见性、完成状态和去重条件，只聚合类型，不读取正文和明细。"""
-    config, present = _overview_context(session, user.id)
-    state = personal_state(user.id)
+    types = tuple(kind for kinds in TODO_TYPES.values() for kind in kinds)
+    config, present = _overview_context(session, user.id, types)
+    if not present:
+        return TodoCounts()
     base, _ = _latest_phases(session, _notification_query(user.id, category="todo"), config, user,
                              todo=True, recipient_user_id=user.id, allocation_by_number={},
-                             present=present, manual=state.c.action == PIN)
+                             present=present, manual=false())
     if base is None:
         return TodoCounts()
     kind = Notification.notification_type
-    stmt = (base.outerjoin(state, state.c.notice == Notification.id)
-            .where(state.c.action.is_distinct_from(DELETE))
+    # 删除后不再接受个人操作，计数只排除删除记录，省去置顶顺序的排序和去重。
+    stmt = (base.where(not_deleted(user.id))
             .with_only_columns(kind, func.count()).group_by(kind))
     counts = dict(session.execute(stmt).all())
     return TodoCounts(**{group: sum(counts.get(k, 0) for k in kinds) for group, kinds in TODO_TYPES.items()})

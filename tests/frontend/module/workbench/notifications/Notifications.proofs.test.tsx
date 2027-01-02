@@ -180,6 +180,41 @@ it("手机预览合并凭证与普通消息最多三条，已读状态及识别�
   expect(screen.getAllByText("未读")).toHaveLength(2);
 });
 
+it("工作台待办计数给首屏汇总让行，消息和待办仅由主列表同步提醒", async () => {
+  const original = window.location.href;
+  window.history.replaceState(null, "", "#/workbench");
+  let finish!: () => void;
+  vi.mocked(workbenchApi.summary).mockReturnValueOnce(new Promise(resolve => { finish = () => resolve(workbenchSummary()); }));
+  let synced!: (result: { created: number }) => void;
+  vi.mocked(notificationsApi.syncReminders).mockReturnValueOnce(new Promise(resolve => { synced = resolve; }));
+  vi.mocked(notificationsApi.todoCounts)
+    .mockResolvedValueOnce({ sale: 0, funds: 0, contract: 1 })
+    .mockResolvedValueOnce({ sale: 0, funds: 0, contract: 2 });
+  prepareSummaryEntry();
+  const view = renderLight(<WorkbenchPage />, { user: "admin" });
+  try {
+    expect(notificationsApi.todoCounts).not.toHaveBeenCalled();
+    await act(async () => finish());
+    const button = screen.getByRole("button", { name: "我的待办" });
+    await waitFor(() => expect(button).toHaveTextContent("1"));
+    fireEvent.click(button);
+    const tasks = await screen.findByRole("region", { name: "我的待办" });
+    fireEvent.click(within(tasks).getByRole("tab", { name: "合约 1" }));
+    expect(notificationsApi.list).toHaveBeenCalledWith(expect.objectContaining({ todo_group: "contract" }));
+    expect(notificationsApi.todoCounts).toHaveBeenCalledTimes(1);
+    expect(notificationsApi.syncReminders).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("tab", { name: "售出消息" }));
+    await act(async () => synced({ created: 1 }));
+    await waitFor(() => expect(button).toHaveTextContent("2"));
+    expect(notificationsApi.syncReminders).toHaveBeenCalledTimes(1);
+  } finally {
+    finish();
+    view.unmount();
+    summaryEntry.clear();
+    window.history.replaceState(null, "", original);
+  }
+});
+
 it("工作台冷启动凭证查询复用汇总等待窗口，提前完成即读取，超时放行且撤权取消", async () => {
   const original = window.location.href;
   window.history.replaceState(null, "", "#/workbench");

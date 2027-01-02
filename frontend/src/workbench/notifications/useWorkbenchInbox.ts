@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { notificationsApi, type TodoCounts } from "@/shared/api/notifications.api";
 import { useSession } from "@/shared/state/session";
 import { notificationCategories } from "./notificationCategories";
+import { inboxSummaryHeadStart } from "../overview/summaryEntry";
 import { useProofReminders } from "./useProofReminders";
 
 export function useWorkbenchInbox(active: boolean, mobile: boolean, navigate: boolean) {
@@ -19,6 +20,10 @@ export function useWorkbenchInbox(active: boolean, mobile: boolean, navigate: bo
     let current = true;
     const refresh = async () => {
       try {
+        // 直达时给当期汇总让行，沿用收件箱的有界等待。离开或切换权限后取消排队读取。
+        const wait = inboxSummaryHeadStart();
+        if (wait) await wait;
+        if (!current) return;
         const counts = await notificationsApi.todoCounts();
         if (current && counts && [counts.sale, counts.contract, counts.funds].every(v => Number.isSafeInteger(v) && v >= 0)) {
           setResult({ access, counts });

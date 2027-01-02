@@ -166,6 +166,11 @@ def test_todo_counts_and_filtered_cursor(seeded_client, seeded_db, headers):
     second = seeded_client.get(endpoint, params=params, headers=headers).json()
     assert second["next_cursor"] is None
     assert first["items"][0]["id"] != second["items"][0]["id"]
+    for action, expected in (("pin", 2), ("unpin", 2), ("read", 2), ("delete", 1)):
+        result = seeded_client.post("/api/notifications/manage", headers=headers,
+                                    json={"action": action, "ids": [first["items"][0]["id"]]})
+        assert result.status_code == 200
+        assert seeded_client.get("/api/notifications/todo-counts", headers=headers).json()["sale"] == expected
     params["todo_group"] = "contract"
     assert seeded_client.get(endpoint, params=params, headers=headers).status_code == 422
     del params["cursor"]

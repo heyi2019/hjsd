@@ -11,6 +11,7 @@ type Options = {
   notificationCount: number;
   busy: RefObject<Set<number>>;
   scrollRef: RefObject<HTMLDivElement | null>;
+  onChange: () => void;
   onRefresh: () => void;
 };
 
@@ -43,6 +44,8 @@ export function useReminderSync(options: Options) {
       const owner = current.current.dataOwnerKey;
       const pending = notificationsApi.syncReminders().then((result) => {
         if ((result.created > 0 || (result.resolved ?? 0) > 0 || (result.updated ?? 0) > 0) && request.current === pending && current.current.active && current.current.dataOwnerKey === owner) {
+          // 主列表可能停在售出页或正在阅读，待办与计数不依赖它能否立即重排。
+          current.current.onChange();
           needsRefresh.current = true;
           refreshWhenSafe();
         }

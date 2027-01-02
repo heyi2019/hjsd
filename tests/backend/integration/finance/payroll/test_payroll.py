@@ -2164,3 +2164,39 @@ def test_legacy_first_batch_preserves_frozen_opening_date(seeded_db):
     assert occupied_dates(db) == [{"key": key, "start": date(2026, 6, 10), "end": date(2026, 8, 15)}]
     with pytest.raises(Validation, match="已核算"):
         _dated_salary_item(db, "BONUS", "2026-06-18", 50, "2026-06-16")
+
+
+def test_legacy_settlement_followed_by_batch_defers_late_share_once(seeded_db):
+    """后续全员核算不能遮住旧版单人结算，补录分润顺延一次，已抵扣欠款不再结转。"""
+    from app.finance.payroll.writes import settle_nonpositive
+
+    db = seeded_db
+    month = "2026-11-16"
+    _dated_salary_item(db, "DEDUCTION", "2026-11-23", 10)
+    row, = period_commissions(db, month)["items"]
+    settle_nonpositive(db, month=month, user_id=1, actor="pytest", expected_revision=row["revision"])
+    _dated_salary_item(db, "BONUS", "2026-12-20", 20, month="2026-12-16")
+    locked = _confirm_salary(db, "2026-12-16", date(2026, 12, 31))
+    assert Decimal(locked["total"]) == 10
+
+    day = date(2026, 11, 28)
+    order = create_order(db, order_type="TH", form_extra={"business_responsible_ids": [1]},
+                         trade_date=day, actor="pytest")
+    for kind, amount in [("BUY", "100"), ("SELL", "200")]:
+        post_event(db, order.id, pool_id=1, event_type=kind, amount=Decimal(amount), occurred_on=day, actor="pytest")
+    set_allocations(db, order.id, items=[
+        {"user_id": 1, "role": "OWNER", "allocation_rate": "60"},
+    ], actor="pytest")
+
+    for uid in (None, 1):
+        draft, = period_commissions(db, "2027-01-01", employee_id=uid)["items"]
+        assert draft["order_ids"] == [order.id]
+        assert draft["orders"][0]["deferred_from"] == month
+        assert Decimal(draft["payable"]) == 60
+    batch = _confirm_salary(db, "2027-01-01", date(2027, 1, 1))
+    assert Decimal(batch["total"]) == 60
+    assert batch["items"][0]["order_ids"] == [order.id]
+    assert not period_commissions(db, "2027-01-02")["items"]
+    for key in (month, "2026-12-16"):
+        old, = period_commissions(db, key)["items"]
+        assert old["order_ids"] == []

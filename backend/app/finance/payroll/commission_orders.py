@@ -100,13 +100,19 @@ def shares_by_period(session: Session, starts: list[date], end: date, *, last_on
     """发薪前置校验取全部期次，单期查询只取最后一期及可能顺延至该期的草稿。"""
     if not starts:
         return {}
-    if last_locks is None:
-        last_locks = dict(session.execute(select(
-            PayrollStatement.user_id, func.max(PayrollStatement.month),
-        ).where(PayrollStatement.locked_at.is_not(None), PayrollStatement.month >= starts[0])
-          .group_by(PayrollStatement.user_id)).all())
-    # 全员批次只覆盖选中的日期，不把此前未选的空档视为员工已结算。
-    last_locks = {uid: month for uid, month in last_locks.items() if month not in batch_starts}
+    # 全员批次只封存选中日期。先排除批次再取每人最近的单人结算，避免旧锁被后续批次遮住。
+    # 手动补算空档只看选区之前的单人结算，负工资结转仍使用全部锁薪记录。
+    if last_locks is None or any(month in batch_starts or (drafts_only and month >= starts[-1])
+                                 for month in last_locks.values()):
+        month = PayrollStatement.month
+        query = select(PayrollStatement.user_id, func.max(month)).where(
+            PayrollStatement.locked_at.is_not(None), month >= starts[0],
+        )
+        if batch_starts:
+            query = query.where(month.not_in(batch_starts))
+        if drafts_only:
+            query = query.where(month < starts[-1])
+        last_locks = dict(session.execute(query.group_by(PayrollStatement.user_id)).all())
     target_months = starts[-1:] if last_only else starts
     periods = {start: PeriodShares() for start in target_months}
     draft_start = starts[0]

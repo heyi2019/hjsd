@@ -149,7 +149,7 @@ def _assemble_period(session: Session, period: CommissionPeriod, current: dict[i
         locks = None
         if latest is not None:
             locks = {uid: month for uid, month, _ in latest
-                     if month >= starts[0] and (selected_items is None or month < start)}
+                     if month >= starts[0]}
         batch = selected_items is not None
         periods = shares_by_period(session, starts, end, last_only=not batch, drafts_only=batch,
                                    last_locks=locks, batch_starts=frozenset(period.calendar.batches))

@@ -780,3 +780,81 @@ def test_order_cashflow_totals_match_detail_after_reassignment_and_delete(seeded
     seeded_db.delete(row)
     seeded_db.flush()
     assert compare() == {}
+
+
+@pytest.mark.parametrize("locked,paid,corrected", [
+    (False, False, date(2026, 11, 15)),
+    (True, False, date(2026, 10, 30)),
+    (True, True, date(2026, 11, 15)),
+])
+def test_salary_snapshot_survives_sale_before_payroll_start(seeded_db, seeded_client, headers, locked, paid, corrected):
+    """售出日更正至分润起算日前，锁薪分润随订单归期，未锁草稿不追溯。"""
+    from app.finance.overview.balances import pool_balance
+    from app.finance.payroll.batches import calculate_batch
+    from app.finance.payroll.reading import period_commissions
+    from app.finance.payroll.writes import pay
+    from app.operations.reports.daily_pnl import daily_pnl_report
+    from app.operations.reports.monthly_details import monthly_details
+    from integration.shared.execution_snapshot import event_original
+
+    db = seeded_db
+    start, end = date(2026, 11, 16), date(2026, 11, 30)
+    oid = _order_with_events(db, buy="100", sell="200", sale_date=date(2026, 11, 25))
+    sale = db.scalar(select(OrderEvent).where(OrderEvent.order_id == oid, OrderEvent.event_type == "SELL"))
+    policy_allocations.set_allocations(db, oid, items=[{"user_id": 1, "role": "OWNER", "allocation_rate": "60"}])
+    preview = calculate_batch(db, start, end)
+    assert Decimal(preview["total"]) == 60
+    balance = pool_balance(db, 1)["available"]
+    if locked:
+        calculate_batch(db, start, end, actor="pytest", revision=preview["revision"])
+    if paid:
+        pay(db, month=start.isoformat(), user_id=1, pool_id=1, occurred_on=date(2026, 12, 3),
+            amount=Decimal(60), actor="pytest", user=CurrentUser.build(id=1, username="admin", roles=["ADMIN"]), note=None)
+    db.commit()
+    edited = seeded_client.patch(f"/api/orders/{oid}/execution-edit", headers=headers, json={"events": [{
+        "id": sale.id, "expected_amount": "200", "amount": "200", "occurred_at": f"{corrected}T12:00:00",
+        "expected": event_original(db, sale.id, "occurred_at"),
+    }]})
+    assert edited.status_code == 200, edited.text
+    db.expire_all()
+    assert pool_balance(db, 1)["available"] == balance - (60 if paid else 0)
+    wages = period_commissions(db, start.isoformat())["items"]
+    if locked:
+        wage, = wages
+        assert (Decimal(wage["payable"]), Decimal(wage["paid"])) == (60, 60 if paid else 0)
+    else:
+        assert wages == []
+    cost = 60 if locked else 0
+    detail, = order_profit_detail(db, from_date=corrected, to_date=corrected)["items"]
+    assert (detail["net_profit"], detail["personnel_cost"], detail["order_net_profit"]) == (100, cost, 100 - cost)
+    daily, = daily_pnl_report(db, from_date=corrected, to_date=corrected, user=None)["items"]
+    monthly, = monthly_pnl_report(db)["items"]
+    assert monthly["month"] == corrected.strftime("%Y-%m")
+    for row in (daily, monthly):
+        assert (row["operating_profit"], row["order_net_profit"], row["net_profit"]) == (100, 100 - cost, 100 - cost)
+    expenses = monthly_details(db, "recognized_expense", corrected, corrected, None)
+    assert [r["amount"] for r in expenses if r["source"] == "人员分润"] == ([60] if locked else [])
+
+
+def test_mixed_payroll_dates_keep_signed_locked_costs(seeded_db):
+    """混合区间只取授权订单，起算日前保留已锁亏损分润，不追溯普通旧单。"""
+    from app.domain.payroll import PayrollOrderLock
+    from app.operations.reports.payroll_costs import personnel_costs
+    from integration.shared.query_counts import count_selects
+
+    db = seeded_db
+    prior = date(2026, 11, 15)
+    start = date(2026, 11, 16)
+    loss = _order_with_events(db, buy="120", sell="100", sale_date=prior)
+    old = _order_with_events(db, buy="100", sell="200", sale_date=prior)
+    current = _order_with_events(db, buy="100", sell="200", sale_date=start)
+    db.add(PayrollOrderLock(order_id=loss, month=start, snapshot={"amounts": {"1": "-6.50", "2": "-3.50"}},
+                            created_by="pytest", updated_by="pytest"))
+    db.flush()
+    policy_allocations.set_allocations(db, current, items=[{"user_id": 1, "role": "OWNER", "allocation_rate": "60"}])
+    flows = cashflow_totals_by_order(db, order_ids=[loss, old, current])
+    with count_selects(db) as queries:
+        assert personnel_costs(db, {loss: prior, old: prior}, flows) == {loss: -10}
+    assert queries.total() == 1
+    assert personnel_costs(db, {old: prior, current: start}, flows) == {current: 60}
+    assert personnel_costs(db, {loss: prior, old: prior, current: start}, flows) == {loss: -10, current: 60}

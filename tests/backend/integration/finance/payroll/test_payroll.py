@@ -1769,3 +1769,40 @@ def test_confirmed_batch_excludes_late_employee_orders(seeded_db):
     lock = seeded_db.scalar(select(PayrollOrderLock).where(PayrollOrderLock.order_id == order.id))
     assert lock.snapshot["deferred_from"] == month
     assert not period_commissions(seeded_db, "2027-01-01")["items"]
+
+
+def test_batch_gap_keeps_unselected_orders_and_defers_only_closed_dates(seeded_db):
+    """跳过的订单留待原日期补算，已核算日期后补的分润即使员工未入批也只顺延一次。"""
+    from app.domain.payroll import PayrollProject
+    from app.finance.payroll.writes import add_item
+
+    month = "2026-11-16"
+    project = PayrollProject(name="奖励", kind="BONUS", created_by="pytest", updated_by="pytest")
+    seeded_db.add(project)
+    seeded_db.flush()
+    add_item(seeded_db, month=month, user_id=1, project_id=project.id, amount=Decimal("10"),
+             recognized_on=date(2026, 12, 3), note=None, actor="pytest")
+
+    def sale(day, uid):
+        order = create_order(seeded_db, order_type="TH", form_extra={"business_responsible_ids": [uid]},
+                             trade_date=day, actor="pytest")
+        for kind, amount in [("BUY", "100"), ("SELL", "200")]:
+            post_event(seeded_db, order.id, pool_id=1, event_type=kind, amount=Decimal(amount),
+                       occurred_on=day, actor="pytest")
+        set_allocations(seeded_db, order.id, items=[
+            {"user_id": uid, "role": "OWNER", "allocation_rate": "60"},
+        ], actor="pytest")
+        return order.id
+
+    gap = sale(date(2026, 11, 28), 1)
+    _confirm_salary(seeded_db, "2026-12-01", date(2026, 12, 5))
+    late = sale(date(2026, 12, 3), 2)
+    following = period_commissions(seeded_db, "2026-12-06")
+    assert {row["user_id"]: row["order_ids"] for row in following["items"]} == {2: [late]}
+    row, = _confirm_salary(seeded_db, "2026-12-06", date(2026, 12, 15))["items"]
+    assert row["order_ids"] == [late] and row["orders"][0]["deferred_from"] == "2026-12-01"
+    row, = period_commissions(seeded_db, month)["items"]
+    assert row["order_ids"] == [gap]
+    row, = _confirm_salary(seeded_db, month, date(2026, 11, 30))["items"]
+    assert row["order_ids"] == [gap] and "deferred_from" not in row["orders"][0]
+    assert period_commissions(seeded_db, "2026-12-16")["items"] == []

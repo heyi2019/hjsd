@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from app.core.errors import Validation
 from app.domain.payroll import PayrollStatement
 from app.domain.trade_models.order import Order
-from app.shared.business_period import PAYROLL_PERIOD_LOCK, payroll_calendar
+from app.shared.business_period import PAYROLL_PERIOD_LOCK, PayrollCalendar, payroll_calendar
 from .calculation import PAYROLL_START_DATE
 
 
@@ -64,7 +64,7 @@ class CommissionPeriod:
     key: str
     start: date
     end: date
-    calendar: Callable[[date], tuple[date, date]]
+    calendar: PayrollCalendar
 
     @classmethod
     def from_inclusive(cls, start, end, calendar):
@@ -95,7 +95,7 @@ def period_day(key: str) -> date:
         raise Validation("工资月份无效") from exc
 
 
-def _locked_calendar(session: Session) -> Callable[[date], tuple[date, date]]:
+def _locked_calendar(session: Session) -> PayrollCalendar:
     session.execute(text("SELECT pg_advisory_xact_lock_shared(:key)"), {"key": PAYROLL_PERIOD_LOCK})
     return payroll_calendar(session)
 

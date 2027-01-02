@@ -55,30 +55,22 @@ def period_commissions(session: Session, period: str | CommissionPeriod, *, empl
     if isinstance(period, str):
         period = commission_period(session, period)
     names = None
-    batch_confirmed = False
     if employee_id is None:
         statements = select(PayrollStatement).where(PayrollStatement.month == period.start)
         current = {row.user_id: row for row in session.scalars(statements)}
     else:
         # 从员工侧左联，未创建工资单时仍能展示分润或上期结转。
-        # 员工没有工资单时也要遵守工作室整批锁定。只读是否已核算，不加载其他员工明细。
-        confirmed = select(PayrollStatement.id).where(
-            PayrollStatement.month == period.start,
-            PayrollStatement.locked_at.is_not(None),
-            PayrollStatement.snapshot["batch_end"].as_string().is_not(None),
-        ).correlate(None).exists().label("batch_confirmed")
         employee = session.execute(
-            select(User.display_name, User.username, PayrollStatement, confirmed)
+            select(User.display_name, User.username, PayrollStatement)
             .select_from(User)
             .outerjoin(PayrollStatement, and_(PayrollStatement.user_id == User.id,
                                              PayrollStatement.month == period.start))
             .where(User.id == employee_id)
         ).one_or_none()
-        batch_confirmed = bool(employee and employee.batch_confirmed)
         names = {employee_id: employee.display_name or employee.username} if employee else {}
         current = {employee_id: employee.PayrollStatement} if employee and employee.PayrollStatement else {}
     return _assemble_period(session, period, current, employee_id=employee_id, viewer=viewer,
-                            summary_only=summary_only, names=names, batch_confirmed=batch_confirmed)
+                            summary_only=summary_only, names=names)
 
 
 def draft_for_settlement(session: Session, period: CommissionPeriod, employee_id: int,
@@ -90,13 +82,12 @@ def draft_for_settlement(session: Session, period: CommissionPeriod, employee_id
 
 def _assemble_period(session: Session, period: CommissionPeriod, current: dict[int, PayrollStatement], *,
                      employee_id: int | None, viewer: CurrentUser | None = None, summary_only: bool = False,
-                     names: dict[int, str] | None = None, selected_items: dict | None = None,
-                     batch_confirmed: bool = False) -> dict:
+                     names: dict[int, str] | None = None, selected_items: dict | None = None) -> dict:
     """读取与首次锁薪使用相同的核算过程；写入方传入已加行锁的工资单。"""
     start, end = period.start, period.end
     statement = current.get(employee_id) if employee_id is not None else None
     # 个人或单人明细只需已锁工资及其订单方向。全员和发放校验仍须识别未归属分润。
-    batch_confirmed = batch_confirmed or any((s.snapshot or {}).get("batch_end") for s in current.values())
+    batch_confirmed = start in period.calendar.batches
     if batch_confirmed and (employee_id is None or not statement or not statement.locked_at):
         # 后补订单和新草稿不能进入已确认全员快照。
         current = {uid: s for uid, s in current.items() if s.locked_at}
@@ -113,7 +104,8 @@ def _assemble_period(session: Session, period: CommissionPeriod, current: dict[i
         if latest is not None:
             locks = {uid: month for uid, month, _ in latest
                      if month >= starts[0] and (selected_items is None or month < start)}
-        shares = shares_by_period(session, starts, end, last_only=True, last_locks=locks)[start]
+        shares = shares_by_period(session, starts, end, last_only=True, last_locks=locks,
+                                  batch_starts=frozenset(period.calendar.batches))[start]
         prior = prior_carry(session, start, employee_id, latest=latest)
     items_by_statement = defaultdict(list)
     draft_ids = [row.id for row in current.values() if not row.locked_at]

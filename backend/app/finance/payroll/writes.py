@@ -202,7 +202,7 @@ def _assert_earlier_statements_settled(db: Session, user_id: int, period: Commis
         select(statement.month, statement.locked_at, statement.snapshot["next_carry"].as_string())
         .where(statement.user_id == user_id, statement.month.in_(starts))
     )}
-    periods = shares_by_period(db, starts, start)
+    periods = shares_by_period(db, starts, start, batch_starts=frozenset(period.calendar.batches))
     carry_due = prior_carry(db, starts[0], user_id).get(user_id, 0) > 0
     for current in starts:
         shares = periods[current]

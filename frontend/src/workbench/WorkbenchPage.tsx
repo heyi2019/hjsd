@@ -154,6 +154,9 @@ export function WorkbenchPage({ onNavigate, onWorkbenchNavigate, onWorkbenchRead
             <LocalActionButton type="text" size="small" aria-label="刷新业务总览"
               icon={<ReloadOutlined spin={summaryLoading} />} disabled={summaryLoading || !!periodState.error}
               onView={() => void loadSummary()} />
+            {mobile && summaryLoading && <span className="workbench-summary-status muted" role="status">
+              {preview?.some(value => value != null) ? "上次统计，正在更新…" : "更新中…"}
+            </span>}
           </h3>}>
         {mobile && <H5PeriodFilterBar periodControl={picker} />}
         <ErrorBanner error={periodState.error ? { message: periodState.error } : null} onRetry={periodState.retry} />

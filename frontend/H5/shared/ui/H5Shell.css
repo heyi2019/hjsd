@@ -122,9 +122,9 @@
 }
 /* 只有当前页签提供标题时才切换到通栏山水和右侧商标。 */
 :root[data-h5-period] .topbar__page:empty { display: none; }
-/* 设置子页异步挂载标题前，先为返回栏保留空间。 */
-:root[data-h5-period] .topbar[data-settings-child]:has(.topbar__page:empty) {
-  min-height: calc(env(safe-area-inset-top) + var(--sz-52));
+/* 设置首页、子页和异步返回栏占用相同高度，不依赖面板是否已挂载。 */
+:root[data-h5-period] .main > .topbar.view-head[data-settings-child] {
+  min-height: calc(env(safe-area-inset-top) + 64px);
   padding-block: calc(env(safe-area-inset-top) + var(--space-2)) var(--space-2);
   padding-inline: var(--space-px14);
 }

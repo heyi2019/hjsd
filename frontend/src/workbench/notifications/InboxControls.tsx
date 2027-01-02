@@ -59,7 +59,9 @@ export function useInboxSelection(scope: string, items: NotificationItem[], cont
     <PermissionButton permission="notification.read" type="link" danger disabled={!batch.length || controls.disabled || controls.pending} onClick={() => void submit("delete")}>删除</PermissionButton>
     <LocalActionButton type="text" disabled={controls.pending} onDismiss={() => setSelection(undefined)}>取消</LocalActionButton>
   </div> : null;
-  const trigger = !batch && items.length > 0 ? <PermissionButton permission="notification.read" type="link" className="inbox-batch-trigger"
-    disabled={controls.pending || controls.disabled} onClick={() => setSelection([])}>批量</PermissionButton> : null;
+  const trigger = <span className="inbox-batch-slot">
+    {!batch && items.length > 0 && <PermissionButton permission="notification.read" type="link" className="inbox-batch-trigger"
+      disabled={controls.pending || controls.disabled} onClick={() => setSelection([])}>批量</PermissionButton>}
+  </span>;
   return { batch, toggle, toolbar, trigger };
 }

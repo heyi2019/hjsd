@@ -267,9 +267,10 @@ export function SignedInShell({ mobile }: { mobile: boolean }) {
               </div>
             </div>
             {!mobile && <TeamSwitcher />}
-            {!mobile && active === "workbench" && !toolTitle && can("notification.read") &&
+            {!mobile && can("notification.read") && (active === "workbench" && !toolTitle ?
               <button className="topbar-action inbox-link" type="button" aria-label="查看我的消息"
-                onClick={() => document.getElementById("workbench-inbox")?.focus()}><BellOutlined /></button>}
+                onClick={() => document.getElementById("workbench-inbox")?.focus()}><BellOutlined /></button>
+              : <span className="topbar-action inbox-link" aria-hidden="true"><BellOutlined /></span>)}
             {/* 用户中心入口：DEV 与生产态都可从顶栏进入（改密码、看角色权限）。
                 以 Modal 弹出挂载 UserCenterPage，不占用侧栏 nav 计数与一级路由。
                 用 .topbar-action 紧凑幽灵按钮（36px，11-12 令牌回退后与分段控件/选择器/.nav-item 同高），

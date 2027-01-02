@@ -101,7 +101,7 @@ export function useNotificationInbox(props: NotificationInboxProps, { expanded, 
         {notificationError ? <div><Typography.Text type="warning">{notificationError}</Typography.Text> <button type="button" onClick={() => { if (retryItem) void openNotification(retryItem); else if (notifications.length) void loadMore(); else setReload((n) => n + 1); }}>重试</button></div> : null}
         {failedDetails.length ? <div><Typography.Text type="warning">分润详情加载失败。</Typography.Text> <button type="button" disabled={detailsRetrying} onClick={() => void retryDetails()}>重试分润详情</button></div> : null}
         {proofReminder || visibleRows.length ? (
-          <ul className="notifications__items" role="list">
+          <ul key={activeTab} className="notifications__items" role="list">
             {proofReminder}
             {expanded && showProofs && proofs && proofs.total > proofs.items.length && <li>
               <LocalActionButton type="link" onView={() => props.onPartyNavigate?.("/funds?tab=reconciliations&proof=all")}>查看全部 {proofs.total} 笔异常</LocalActionButton>
@@ -121,7 +121,7 @@ export function useNotificationInbox(props: NotificationInboxProps, { expanded, 
         {expanded && hasMore && !notificationError && (isTodo || !!ordered.length) &&
           <LocalActionButton type="link" disabled={notificationLoading || refreshing}
             onView={() => void loadMore()}>{isTodo ? "加载更多待办" : "加载更多消息"}</LocalActionButton>}
-        {notificationLoading && (refreshing || ordered.length ? <Spin size="small" aria-label="正在更新消息" /> :
+        {notificationLoading && (refreshing || ordered.length || proofReminder ? <Spin size="small" aria-label="正在更新消息" /> :
           <div role="status" aria-label="正在加载消息"><Skeleton active title={false} paragraph={{ rows: 3 }} /></div>)}
       </div>
     </>

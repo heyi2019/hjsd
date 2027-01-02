@@ -78,9 +78,13 @@ describe("工作台消息", () => {
     toggle("查看全部消息");
     const sale = await screen.findByRole("tab", { name: "售出" });
     await screen.findByText("暂无消息");
+    const slot = container.querySelector(".inbox-batch-slot");
+    expect(slot).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "批量" })).toBeNull();
     frames.length = 0;
     fireEvent.click(sale);
     expect(frames[0]).toBe(true);
+    expect(container.querySelector(".inbox-batch-slot")).toBe(slot);
     await screen.findByText("暂无消息");
     const height = () => container.querySelector<HTMLElement>(".notifications__scroll")?.style.getPropertyValue("--message-list-height");
     expect(height()).toBe("var(--message-list-limit)");

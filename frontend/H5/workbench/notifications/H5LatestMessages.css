@@ -209,11 +209,15 @@
   font: var(--font-caption);
   font-variant-numeric: tabular-nums;
 }
-/* 与三行消息占位等高，空态不推动业务总览。 */
+/* 预览最多三条。窄屏为消息和凭证摘要换行留位，超长内容仍能自然增高。 */
 .h5-latest-messages > section[aria-label="最新消息"] {
-  min-height: 118px;
+  --preview-wrap: 0px;
+  @media (max-width: 380px) { --preview-wrap: var(--sz-20); }
+  @media (max-width: 350px) { --preview-wrap: calc(3 * var(--sz-20) + var(--space-2)); }
+  min-block-size: calc(3 * (var(--sz-52) + var(--sz-24) + var(--border-w)) + var(--preview-wrap));
   display: grid;
-  align-content: center;
+  align-content: start;
+  &:has(> .h5-latest-messages__notice:only-child) { align-content: center; }
 }
 .h5-latest-messages__row time { margin: 0; line-height: 1.3; font-size: var(--fs-caption-1); }
 

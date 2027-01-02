@@ -41,7 +41,11 @@
   font: var(--font-nav-primary);
   color: var(--color-text-primary);
 }
-.workbench-page:not(.h5-workbench) .ui-page-header__text { position: relative; padding-left: 64px; }
+.workbench-page:not(.h5-workbench) .ui-page-header__text {
+  position: relative;
+  padding-left: 64px;
+  min-block-size: calc(var(--sz-52) + var(--space-half));
+}
 .workbench-page:not(.h5-workbench) .ui-page-header__text::before {
   content: "";
   position: absolute;
@@ -156,6 +160,17 @@
 .workbench-inbox { display: grid; gap: var(--layout-section-gap); grid-template-columns: minmax(0,1fr); }
 .workbench-inbox:has(.workbench-tasks) { grid-template-columns: minmax(0,1.65fr) minmax(0,1fr); }
 .workbench-inbox .notifications--expanded { min-width: 0; }
+/* 右侧待办与消息卡对齐，异常概览到达时在按钮上方填充。 */
+.workbench-inbox > .workbench-tasks {
+  display: flex;
+  flex-direction: column;
+  & > .ant-card-body {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+  }
+  & > .ant-card-body > .task-messages { margin-block-start: auto; }
+}
 .workbench-inbox .ant-tabs-tab .ant-tabs-tab-btn { font: var(--font-nav-primary); }
 .workbench-inbox .ant-tabs-tab-active .ant-tabs-tab-btn { font-weight: 600; }
 .workbench-inbox .notification__title strong { font-weight: 600; }

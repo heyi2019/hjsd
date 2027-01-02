@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/shared/render";
 import { AuditPanel } from "@/settings/audit/AuditPanel";
+import { listColumnsApi } from "@/shared/api/orders-api/list-columns";
 import { auditApi } from "@/shared/api/reports.api";
 import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
 import { optionSetsApi } from "@/shared/api/options.api";
@@ -58,6 +59,22 @@ async function selectEntityId(value: string, label = value) {
 }
 
 describe("AuditPanel：审计记录", () => {
+  it("审计列表和列配置并行读取，配置返回前不显示稍后隐藏的字段", async () => {
+    let finish!: (value: Awaited<ReturnType<typeof listColumnsApi.all>>) => void;
+    vi.mocked(listColumnsApi.all).mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    renderLight(<AuditPanel />, { user: "admin" });
+    await waitFor(() => expect(auditApi.list).toHaveBeenCalledTimes(1));
+    expect(screen.getByRole("status", { name: "正在加载数据" })).toBeVisible();
+    expect(screen.queryByText("审计经办人")).toBeNull();
+    await act(async () => finish([{ code: "AUDIT_LOG", label: "审计记录", columns: [
+      { key: "occurred_at", label: "时间", is_visible: false, locked: false, sort_order: 0 },
+    ] }]));
+    expect(await screen.findByText("审计经办人")).toBeVisible();
+    expect(screen.queryByRole("columnheader", { name: "时间" })).toBeNull();
+    expect(auditApi.list).toHaveBeenCalledTimes(1);
+    act(() => updateListColumnScope({ code: "AUDIT_LOG", label: "审计记录", columns: [] }));
+  });
+
   it.each([true, false])("手机审计时间线仅合并同一天的日期，保留详情入口（同日 %s）", async (sameDay) => {
     const base = window.matchMedia("");
     const media = vi.spyOn(window, "matchMedia").mockImplementation(query => ({

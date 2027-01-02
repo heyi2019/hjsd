@@ -25,7 +25,7 @@ async function loadActors() {
 export function useAuditQuery(resume: AuditNavigation["resume"]) {
   const [rows, setRows] = useState<AuditLogRow[]>([]);
   const [page, setPage] = useState(resume?.page ?? 1);
-  const { pageSize: configuredPageSize } = useListDefaults("AUDIT_LOG", 20);
+  const { pageSize: configuredPageSize, ready: columnsReady } = useListDefaults("AUDIT_LOG", 20);
   const [manualPageSize, setPageSize] = useState(resume?.pageSize);
   const pageSize = manualPageSize ?? configuredPageSize;
   const [total, setTotal] = useState(0);
@@ -157,8 +157,9 @@ export function useAuditQuery(resume: AuditNavigation["resume"]) {
     .filter(isSelectableAuditEntityType)
     .map((value) => ({ value, label: entityTypeLabel(value) }));
   return {
-    rows: preview?.items ?? previous?.items ?? rows, page, setPage, pageSize, setPageSize, total: preview?.total ?? previous?.total ?? total,
-    retainResult: !!previous, loading: loading && !preview, ...filters, update, clear, setEntityKeyword,
+    // 两个请求并行，列配置成功或回退后再展示记录，避免先显示随后隐藏的字段。
+    rows: columnsReady ? preview?.items ?? previous?.items ?? rows : [], page, setPage, pageSize, setPageSize, total: preview?.total ?? previous?.total ?? total,
+    retainResult: columnsReady && !!previous, loading: (!columnsReady && !error) || (loading && !preview), ...filters, update, clear, setEntityKeyword,
     entityIds, entityIdsLoading, entityIdsError, setEntityIdsAttempt, actions, types, actors, actionOptions,
     objectNames, actorOptions: actors.data ?? [], error, invalidDateRange, hasFilters, load, display, entityTypeLabel,
     entityNumberPlaceholder, entityTypeOptions

@@ -842,3 +842,25 @@ def test_weibo_missing_images_single_capture(seeded_client, headers):
     saved = seeded_client.get(base, headers=headers).json()
     assert saved["revision"] == payload["revision"] and not saved["jobs"]
     assert not seeded_client.get(base + "/reviews", headers=headers).json()["items"]
+
+
+def test_weibo_queue_registration_failure_rolls_back(seeded_db, monkeypatch):
+    """后台任务注册失败后，同一时刻的采集仍能重试。"""
+    from app.core.security import DEV_USERS
+    from app.domain.weibo import WeiboCommand
+    from app.workbench.weibo_publisher import commands
+
+    def fail(*args):
+        raise RuntimeError("注册失败")
+
+    tasks = BackgroundTasks()
+    monkeypatch.setattr(tasks, "add_task", fail)
+    args = seeded_db, DEV_USERS["admin"], "collect", {"fresh": True}
+    slot = "2026-12-20T09:00"
+    with pytest.raises(RuntimeError, match="注册失败"):
+        commands.submit(*args, tasks, scheduled_slot=slot)
+    seeded_db.rollback()
+    assert seeded_db.query(WeiboCommand).count() == 0
+    retry = BackgroundTasks()
+    commands.submit(*args, retry, scheduled_slot=slot)
+    assert len(retry.tasks) == 1

@@ -264,3 +264,31 @@ def test_weibo_summary_lazy_assets_and_settings(seeded_client, headers, viewer_h
     full = client.get(URL, headers=headers).json()
     assert full["settings"]["daily"] == "12" and full["jobs"] == saved["jobs"]
     assert full["assets"] == saved["assets"]
+
+
+@pytest.mark.parametrize("partial", [True, False])
+def test_weibo_plan_registration_failure_preserves_revision(seeded_db, monkeypatch, partial):
+    """计划注册失败时，局部设置和整份状态均保留原版本。"""
+    from fastapi import BackgroundTasks
+    from app.core.security import DEV_USERS
+    from app.workbench.weibo_publisher import router, schemas, service
+
+    user = DEV_USERS["admin"]
+    original = service.save_state(seeded_db, user, schemas.StateIn.model_validate(state()))
+    seeded_db.commit()
+    body = state(original.revision)
+    body["settings"]["collectionPlan"] = {"enabled": True}
+
+    def fail(*args):
+        raise RuntimeError("注册失败")
+
+    tasks = BackgroundTasks()
+    monkeypatch.setattr(tasks, "add_task", fail)
+    with pytest.raises(RuntimeError, match="注册失败"):
+        if partial:
+            update = schemas.SettingsUpdate(revision=original.revision, settings=body["settings"])
+            router.put_settings(update, seeded_db, tasks, user)
+        else:
+            router.put_state(schemas.StateIn.model_validate(body), seeded_db, tasks, user)
+    seeded_db.rollback()
+    assert service.load_state(seeded_db, user) == original

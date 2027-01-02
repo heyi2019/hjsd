@@ -70,9 +70,9 @@ def get_assets(payload: schemas.AssetRequest, db: DB, user: CurrentUser = requir
 def put_settings(payload: schemas.SettingsUpdate, db: DB, tasks: BackgroundTasks,
                  user: CurrentUser = require_permissions(PERM_WEIBO_USE, "weibo.settings")) -> dict:
     revision, changed = service.save_settings(db, user, payload)
-    db.commit()
     if changed:
         tasks.add_task(schedule.update, user.id, payload.settings.collection_plan, user.active_team_id)
+    db.commit()
     return {"revision": revision}
 
 
@@ -97,9 +97,9 @@ def put_state(payload: schemas.StateIn, db: DB, tasks: BackgroundTasks,
         if getattr(payload, field) != getattr(current, field) and not user.has("weibo." + action):
             raise PermissionDenied("无权修改该部分铺货数据")
     saved = service.save_state(db, user, payload)
-    db.commit()
     if payload.settings.collection_plan != current.settings.collection_plan:
         tasks.add_task(schedule.update, user.id, payload.settings.collection_plan, user.active_team_id)
+    db.commit()
     return saved
 
 

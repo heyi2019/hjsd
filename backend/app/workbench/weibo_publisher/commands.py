@@ -98,9 +98,10 @@ def submit(db, user, action, payload, tasks, *, scheduled_slot=None):
     _audit(db, user, row, "CREATE")
     response = output(row)
     bind = db.get_bind()
-    db.commit()
     key = browser.scoped_key(browser.session_key(user.id, action, stored), user.active_team_id)
+    # 先注册再提交。响应发出或调度事务结束后才执行任务，注册失败可回滚。
     tasks.add_task(run, bind, user, response.id, {k: payload[k] for k in _PRIVATE if k in payload}, key)
+    db.commit()
     return response
 
 

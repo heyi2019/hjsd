@@ -112,6 +112,12 @@ def add_item(db: Session, *, month: str, user_id: int, project_id: int, amount: 
     return item
 
 
+def is_empty_salary_draft(row: dict) -> bool:
+    """仅用于完整工资明细。零分润、奖扣相抵、待调整和结转都不是空草稿。"""
+    return (row["status"] == "DRAFT" and not row["order_ids"] and not row["items"]
+            and not row["pending_orders"] and Decimal(row["carry"]) == ZERO)
+
+
 def settle_nonpositive(db: Session, *, month: str, user_id: int, actor: str, expected_revision: str | None = None) -> dict:
     period = _lock_employee_period(db, user_id, month)
     statement = _lock_draft(db, period, user_id, actor, expected_revision)
@@ -147,7 +153,7 @@ def _lock_draft(db: Session, period: CommissionPeriod, user_id: int, actor: str,
     if row["pending_orders"] or view["unidentified_pending_orders"]:
         raise Validation("存在未配置或待调整的分润，请先处理")
     # 删除或迁走最后一个项目后仍可能保留草稿。零分润订单和奖扣相抵仍需结算。
-    if not row["order_ids"] and not row["items"] and Decimal(row["carry"]) == ZERO:
+    if is_empty_salary_draft(row):
         raise Validation("没有可结算的工资")
     if Decimal(row["payable"]) > 0:
         raise Validation("正数工资请先统一核算")
@@ -210,9 +216,14 @@ def _assert_earlier_statements_settled(db: Session, user_id: int, period: Commis
     if not starts:
         return
     statement = PayrollStatement
+    # 旧单保留锁薪与结转。草稿只查仍有有效项目的单据，订单和结转由下方独立判断。
+    has_items = select(PayrollItem.id).where(
+        PayrollItem.statement_id == statement.id, PayrollItem.deleted_at.is_(None),
+    ).exists()
     previous = {month: (locked_at, carry) for month, locked_at, carry in db.execute(
         select(statement.month, statement.locked_at, statement.snapshot["next_carry"].as_string())
-        .where(statement.user_id == user_id, statement.month.in_(starts))
+        .where(statement.user_id == user_id, statement.month.in_(starts),
+               or_(statement.locked_at.is_not(None), has_items))
     )}
     periods = shares_by_period(db, starts, start, batch_starts=frozenset(period.calendar.batches))
     carry_due = prior_carry(db, starts[0], user_id).get(user_id, 0) > 0

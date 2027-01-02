@@ -2267,3 +2267,39 @@ def test_empty_salary_cannot_reserve_dates_but_balanced_items_can_settle(seeded_
     assert settled.json()["status"] == "SETTLED"
     assert Decimal(settled.json()["payable"]) == 0
     assert len(settled.json()["items"]) == 2
+
+
+def test_empty_other_employee_draft_allows_single_settlement(seeded_client, seeded_db, headers):
+    """同月其他员工的真实零工资仍须统一核算，删光项目后的空单不再阻塞单人结算。"""
+    from app.finance.payroll.writes import add_item
+
+    bonus = _dated_salary_item(seeded_db, "BONUS", "2026-11-20", 100)
+    deduction = _dated_salary_item(seeded_db, "DEDUCTION", "2026-11-21", 100)
+    add_item(seeded_db, month="2026-11-16", user_id=2, project_id=deduction.project_id,
+             amount=Decimal("30"), recognized_on=date(2026, 11, 22), actor="pytest", note=None)
+    endpoint = "/api/payroll/periods/2026-11-16/employees/2/settle"
+    blocked = seeded_client.post(endpoint, headers=headers)
+    assert blocked.status_code == 422 and "统一核算" in blocked.json()["message"]
+    for item in (bonus, deduction):
+        assert seeded_client.delete(f"/api/payroll/items/{item.id}", headers=headers).status_code == 204
+    settled = seeded_client.post(endpoint, headers=headers)
+    assert settled.status_code == 200, settled.text
+    assert Decimal(settled.json()["next_carry"]) == 30
+
+
+def test_empty_previous_draft_allows_later_single_settlement(seeded_client, seeded_db, headers):
+    """往期真实项目阻断后期结算，末项删除后不再要求先结算空单。"""
+    from app.domain.payroll import PayrollPeriodPolicy
+
+    for start, day in [(date.min, 16), (date(2027, 1, 1), 1)]:
+        seeded_db.add(PayrollPeriodPolicy(effective_from=start, start_day=day, created_by="pytest", updated_by="pytest"))
+    seeded_db.flush()
+    bonus = _dated_salary_item(seeded_db, "BONUS", "2026-11-20", 100)
+    _dated_salary_item(seeded_db, "DEDUCTION", "2026-12-20", 30, month="2026-12-16")
+    endpoint = "/api/payroll/periods/2026-12-16/employees/1/settle"
+    blocked = seeded_client.post(endpoint, headers=headers)
+    assert blocked.status_code == 422 and "未结算的往期工资" in blocked.json()["message"]
+    assert seeded_client.delete(f"/api/payroll/items/{bonus.id}", headers=headers).status_code == 204
+    settled = seeded_client.post(endpoint, headers=headers)
+    assert settled.status_code == 200, settled.text
+    assert Decimal(settled.json()["next_carry"]) == 30

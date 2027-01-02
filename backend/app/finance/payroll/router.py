@@ -22,7 +22,7 @@ from .schemas import (
     BatchIn, BatchOut, BatchPreviewOut, BatchRangeOut, ItemIn, ItemOut, PaymentIn, PaymentOut, PayrollMonthOut, PayrollRowOut, PeriodOut,
     ProjectEdit, ProjectIn, ProjectOut, SettingsIn, SettingsOut, SettlementIn,
 )
-from .writes import add_item, delete_item, pay, save_payday, settle_nonpositive
+from .writes import add_item, delete_item, is_empty_salary_draft, pay, save_payday, settle_nonpositive
 from .writes_projects import create_project, update_project
 
 router = APIRouter(tags=["工资发放"])
@@ -156,7 +156,7 @@ def settle_payroll(month: str, user_id: int, db: Session = Depends(get_db),
     # 旧版单人结算仅允许全工作室只有这一位待结算员工的情形。
     view = period_commissions(db, month)
     if date.fromisoformat(view["period_end"]) >= date.today() or any(
-        row["user_id"] != user_id for row in view["items"]
+        row["user_id"] != user_id and not is_empty_salary_draft(row) for row in view["items"]
     ):
         raise Validation("请按已结束的日期范围统一核算全工作室工资")
     row = settle_nonpositive(db, month=month, user_id=user_id, actor=user.username,

@@ -76,7 +76,7 @@ function ProofTiles({ files, label = "凭证", editable, onChanged }: Pick<Galle
   return <span className="proof-gallery" onClick={event => event.stopPropagation()}>
     {files.map((original, index) => {
       const file = updates.has(original.id) ? updates.get(original.id) : original;
-      return file && <span key={original.id}>
+      return file && <span className="proof-gallery__item" key={original.id}>
         <ProofTile key={file.id} file={file} label={label + (index + 1)} />
         {editable === true && <SavedProofEditor key={"edit-" + file.id} file={file} onSaved={next => {
           setUpdates(previous => new Map(previous).set(original.id, next));

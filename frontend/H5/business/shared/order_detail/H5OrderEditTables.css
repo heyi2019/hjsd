@@ -56,3 +56,7 @@
   }
   & :is(input, textarea, .ant-select) { scroll-margin-block: var(--sz-52); }
 }
+
+.h5-detail-records--edit .h5-record__fields > [data-field-key="proof_files"] {
+  grid-column: 1 / -1;
+}

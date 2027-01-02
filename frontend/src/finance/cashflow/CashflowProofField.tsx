@@ -4,7 +4,7 @@ import { evidenceAccept, readEvidence } from "@/shared/forms/evidence/accountEvi
 import { useAsyncAction } from "@/shared/hooks/useAsyncAction";
 import { useRequestSession } from "@/shared/hooks/useLatestRequest";
 import { ErrorBanner } from "@/shared/ui/ErrorBanner";
-import { LocalActionButton } from "@/shared/ui/LocalActionButton";
+import { EvidenceAdd } from "@/shared/forms/evidence/EvidenceAdd";
 import { BusinessActionModal } from "@/shared/ui/modals/BusinessActionModal";
 import { CashflowProof } from "../shared/ProofGallery";
 
@@ -26,12 +26,13 @@ export function CashflowProofField({ number }: { number: string }) {
     }
   });
   return <>
-    <CashflowProof key={revision} number={number} order editable />
-    <LocalActionButton type="link" size="small" onView={() => {
+    <span className="cashflow-proof-field"><button type="button" className="cashflow-proof-add" aria-label="添加图片" onClick={() => {
       setFile(undefined);
       write.clearError();
       setOpen(true);
-    }}>添加图片</LocalActionButton>
+    }}><EvidenceAdd /></button>
+      <CashflowProof key={revision} number={number} order editable />
+    </span>
     {open && <BusinessActionModal open size="compact" title="添加支付凭证" okText="保存凭证" cancelText="取消"
       onOk={save} confirmLoading={write.pending} okButtonProps={{ disabled: !file }}
       onCancel={() => { if (!write.isPending()) setOpen(false); }}>

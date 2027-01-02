@@ -75,3 +75,21 @@
     & .cashflow-expense { color: var(--color-error); }
   }
 }
+
+.cashflow-proof-field {
+  display: inline-grid;
+  grid-template-columns: var(--proof-tile-size) minmax(var(--proof-tile-size), 1fr);
+  align-items: start;
+  gap: var(--layout-field-gap);
+  & > .cashflow-proof-add {
+    box-sizing: border-box;
+    cursor: pointer;
+    border: 1px dashed var(--color-primary);
+    border-radius: var(--radius-control);
+    width: var(--proof-tile-size);
+    min-height: var(--proof-tile-size);
+    height: var(--proof-tile-size);
+    white-space: normal;
+    background: var(--color-surface);
+  }
+}

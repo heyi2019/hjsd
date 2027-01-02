@@ -216,7 +216,7 @@ function OrderCashflowTable({ orderId, users, onChanged, onBusyChange, onDirtyCh
       } },
     { title: "金额", dataIndex: "amount", width: desktopEntry ? 165 : 105, className: "order-cashflow-amount", align: "right", render: (value: string, row) => target?.id === row.id
       ? <Form.Item name="amount" rules={requiredPositiveMoneyRules("金额")}><MoneyInput aria-label="编辑金额" /></Form.Item> : editCells.get(row.id)?.amount ?? <MoneyText value={value} yuan={showYuan} /> },
-    { title: "支付凭证", key: "proof_files", width: 126, render: (_, row) =>
+    { title: "支付凭证", key: "proof_files", width: typeof orderEditor === "function" || target ? 246 : 126, render: (_, row) =>
       (typeof orderEditor === "function" || target?.id === row.id) && row.can_edit_proof
         ? <CashflowProofField key={row.flow_no} number={row.flow_no} />
         : <CashflowProof number={row.flow_no} order /> },

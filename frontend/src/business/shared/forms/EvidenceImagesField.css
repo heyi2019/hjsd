@@ -49,6 +49,7 @@
     gap: 14px !important;
     margin: 12px 0 4px;
     &::before, &::after { display: none !important; }
+    & > .ant-upload-select { grid-area: 1 / 1; }
     & > :is(.ant-upload-list-item-container, .ant-upload-select) {
       width: 100% !important;
       height: auto !important;
@@ -130,7 +131,7 @@
     row-gap: var(--space-3);
     column-gap: normal;
     padding: 0;
-    & > .fund-proof-field { grid-column: auto; }
+    & > .fund-proof-field { grid-column: 1 / -1; }
     @container (max-width: 759px) {
       & > .fund-proof-field { grid-column: 1 / -1; }
     }
@@ -149,7 +150,7 @@
     & .fund-proof-heading strong { font: inherit; }
     & .fund-proof-heading button { margin: 0; width: 22px; height: 22px; }
     & .fund-proof-upload .ant-upload-list {
-      grid-template-columns: repeat(auto-fill, min(100%, 78px));
+      grid-template-columns: repeat(auto-fill, min(100%, var(--proof-tile-size)));
       margin: 0;
       & > .ant-upload-select { grid-area: 1 / 1; }
       & > :is(.ant-upload-select, .ant-upload-list-item-container) { height: auto !important; aspect-ratio: 1; }

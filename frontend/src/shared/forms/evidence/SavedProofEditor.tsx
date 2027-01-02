@@ -1,3 +1,4 @@
+import { CloseOutlined } from "@ant-design/icons";
 import { LocalActionButton } from "@/shared/ui/LocalActionButton";
 import { DetailLoading } from "@/shared/ui/PageLoading";
 import { Radio, Space } from "antd";
@@ -43,10 +44,20 @@ export function SavedProofEditor({ file, onSaved }: { file: FileRef; onSaved: (r
     }
     if (session.isCurrent(token)) { setOpen(false); onSaved(saved); }
   });
+  const openEditor = (action: "replace" | "delete") => {
+    setEditable(undefined);
+    setMode(action);
+    setReplacement(undefined);
+    write.clearError();
+    setOpen(true);
+    void load();
+  };
   return <>
-    <LocalActionButton type="link" size="small" onView={() => {
-      setOpen(true); setEditable(undefined); setMode("replace"); setReplacement(undefined); write.clearError(); void load();
-    }}>编辑{title}</LocalActionButton>
+    {title === "支付凭证" ? <span className="proof-gallery__actions">
+      <LocalActionButton type="link" size="small" aria-label="编辑支付凭证" onView={() => openEditor("replace")}>编辑</LocalActionButton>
+      <span className="proof-gallery__remove"><LocalActionButton type="text" size="small" icon={<CloseOutlined />}
+        aria-label="删除支付凭证" onView={() => openEditor("delete")} /></span>
+    </span> : <LocalActionButton type="link" size="small" onView={() => openEditor("replace")}>编辑{title}</LocalActionButton>}
     {open && <BusinessActionModal open size="compact" title={title + "详情"} onCancel={close}
       confirmLoading={write.pending} cancelButtonProps={{ disabled: write.pending }} onOk={save}
       okText={mode === "delete" ? "确认删除凭证" : "保存替换"} cancelText="取消"

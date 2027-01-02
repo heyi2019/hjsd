@@ -2090,8 +2090,12 @@ test("资金明细支付凭证和订单业务凭证在双端可取消、替换�
       await dialog.getByRole("button",{name:"保存替换"}).click();
       await expect(dialog).toBeHidden();
       expect(writes).toEqual(["replace"]);
-      await edit.first().click();
-      await dialog.getByText("删除",{exact:true}).click();
+      if (label === "支付凭证") {
+        await page.getByRole("button", { name: "删除支付凭证", exact: true }).click();
+      } else {
+        await edit.first().click();
+        await dialog.getByText("删除", { exact: true }).click();
+      }
       await dialog.getByRole("button",{name:"确认删除凭证"}).click();
       await expect(edit).toHaveCount(0);
       expect(writes).toEqual(["replace","delete"]);
@@ -2147,8 +2151,46 @@ test("订单编辑资金明细可补第一张和追加支付凭证", { tag: "@mo
       await dialog.getByRole("button", { name: "保存凭证" }).click();
       await expect(dialog).toBeHidden();
       await expect(page.getByRole("button", { name: "编辑支付凭证" })).toHaveCount(count);
+      const item = page.locator(".proof-gallery__item").filter({ has: page.getByRole("button", { name: "删除支付凭证" }) }).last();
+      const tile = await item.locator(".proof-gallery__open").boundingBox();
+      const remove = await item.getByRole("button", { name: "删除支付凭证" }).boundingBox();
+      const upload = await add.boundingBox();
+      expect(upload?.width).toBe(98);
+      expect(upload?.height).toBe(98);
+      expect(tile!.x).toBeGreaterThanOrEqual(upload!.x + upload!.width);
+      expect(tile?.width).toBe(98);
+      expect(tile?.height).toBe(98);
+      expect(Math.abs(remove!.x + remove!.width / 2 - tile!.x - tile!.width)).toBeLessThan(8);
+      expect(Math.abs(remove!.y + remove!.height / 2 - tile!.y)).toBeLessThan(8);
     }
     await page.goto("about:blank");
     await page.unroute("**/api/**");
+  }
+});
+
+test("建单支付凭证上传格和草稿缩略图左右排列，点叉直接移除", { tag: "@mock-ui" }, async ({ page }) => {
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aGhgAAAAASUVORK5CYII=", "base64");
+  for (const width of [1366, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    if (width === 390) {
+      await page.goto("/#/workbench");
+      await page.locator(".ui-entry-card__title").filter({ hasText: "自营·回收" }).click();
+    } else {
+      await page.goto("/#/business");
+      await page.getByRole("button", { name: "新建订单" }).click();
+      await page.getByRole("menuitem", { name: "新建回收订单" }).click();
+    }
+    const field = page.locator(".order-create-modal .fund-proof-field").filter({ hasText: "支付凭证" }).last();
+    await field.locator("input[type=file]").setInputFiles({ name: "付款.png", mimeType: "image/png", buffer: png });
+    const preview = field.locator(".fund-proof-preview");
+    await expect(preview).toBeEnabled();
+    const upload = await field.locator(".ant-upload-select").boundingBox();
+    const tile = await preview.boundingBox();
+    expect([upload!.width, upload!.height, tile!.width, tile!.height]).toEqual([98, 98, 98, 98]);
+    expect(tile!.x).toBeGreaterThanOrEqual(upload!.x + upload!.width);
+    expect(tile!.y).toBe(upload!.y);
+    await field.locator(".fund-proof-remove").click();
+    await expect(preview).toHaveCount(0);
+    await page.goto("about:blank");
   }
 });

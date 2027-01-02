@@ -398,7 +398,7 @@
 /* 使用与资金账户相同的表单标签及必填标记，上传控件仅显示图片和说明入口。 */
 .studio-ledger-modal .form-label-proof {
   grid-column: 1 / -1;
-  --studio-proof-size: 78px;
+  --studio-proof-size: var(--proof-tile-size);
   & .ant-form-item-label {
     align-self: start;
     display: flex;

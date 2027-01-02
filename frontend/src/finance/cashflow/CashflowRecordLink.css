@@ -36,6 +36,6 @@
 .transfer-record-number .funds-detail-link::after { content: ""; position: absolute; inset: 0; }
 .transfer-record-number .ui-copyable-value { position: relative; }
 .transfer-record-arrow { grid-column: 2; grid-row: 1; align-self: center; color: var(--color-primary); }
-.transfer-record-details .proof-gallery { --proof-tile-size: var(--ui-control-height); gap: var(--space-1); }
+.transfer-record-details .proof-gallery { gap: var(--space-1); }
 .transfer-record-details .ant-descriptions-row:not(:last-child) > .ant-descriptions-item { padding-bottom: var(--space-2); }
 .transfer-record-details .ant-descriptions-item-label { min-width: 5em; }

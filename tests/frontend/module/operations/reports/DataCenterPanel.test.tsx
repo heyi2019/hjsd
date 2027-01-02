@@ -33,9 +33,23 @@ describe("DataCenterPanel：经营指标", () => {
   it("展示三类成本、经营利润构成和利润合计", async () => {
     let resolveDataCenter: (value: typeof summary) => void = () => undefined;
     vi.mocked(reportsApi.dataCenter).mockReturnValue(new Promise((resolve) => { resolveDataCenter = resolve; }));
-    renderLight(<DataCenterPanel />, { user: "admin" });
+    const { rerender } = renderLight(
+      <ReportsActiveContext.Provider value={false}>
+        <DataCenterPanel preparing />
+      </ReportsActiveContext.Provider>,
+      { user: "admin" },
+    );
+    const placeholder = screen.getByRole("status", { name: "正在加载数据" });
+    expect(reportsApi.dataCenter).not.toHaveBeenCalled();
+    rerender(
+      <ReportsActiveContext.Provider value>
+        <DataCenterPanel />
+      </ReportsActiveContext.Provider>,
+    );
+    expect(screen.getByRole("status", { name: "正在加载数据" })).toBe(placeholder);
     expect(vi.mocked(reportsApi.dataCenter)).toHaveBeenCalledTimes(1);
     await act(async () => { resolveDataCenter(summary); });
+    expect(placeholder).not.toBeInTheDocument();
     expect(await screen.findByText("售出成本")).toBeInTheDocument();
     expect(screen.getByText("售出成本").closest("button")?.textContent).toContain("100.00");
     expect(screen.getByText("在库成本").closest(".ui-stat")?.textContent).toContain("70.00");

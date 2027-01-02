@@ -88,9 +88,11 @@ export function ReportsPage({ onNavigate, active = true, initialReportTab, initi
     const query = dailyTrendRange(mobile, periodState.period);
     if (query.sharedPeriod) await reportsApi.dailyPnl(query.params);
   }, [mobile, periodState.period]);
+  const entryReady = periodState.ready && appliedEntry === entryKey;
+  const preparing = active && !entryReady && !periodState.error;
   const allGroups = [
     { key: "overview", label: "经营总览", tabs: [
-      { key: "data-center", label: "经营概况", render: () => <DataCenterPanel onOpenPnl={() => setActiveTab("pnl")} onOpenStock={() => { setActiveTab("stock"); setStockFromOverview(true); }} onNavigate={onNavigate} range={reportRange} /> },
+      { key: "data-center", label: "经营概况", render: () => <DataCenterPanel preparing={preparing} onOpenPnl={() => setActiveTab("pnl")} onOpenStock={() => { setActiveTab("stock"); setStockFromOverview(true); }} onNavigate={onNavigate} range={reportRange} /> },
       { key: "daily", preload: DailyCenter.preload, label: "每日经营", render: () => <DailyCenter range={reportRange} /> },
       { key: "pnl", preload: OperatingPnl.preload, label: "经营损益", render: () => <OperatingPnl range={reportRange} /> },
     ] },
@@ -141,8 +143,6 @@ export function ReportsPage({ onNavigate, active = true, initialReportTab, initi
   const warmPanels: Array<() => Promise<void>> = groups.flatMap(group => group.tabs.flatMap(tab =>
     tab.key !== activeTab && tab.warm ? [tab.warm] : []));
   if (activeTab === "data-center" && current.tabs.some(tab => tab.key === "daily")) warmPanels.unshift(warmDaily);
-  const entryReady = periodState.ready && appliedEntry === entryKey;
-  const preparing = active && !entryReady && !periodState.error;
 
   function reportContent(tab: typeof selected) {
     const shown = tab.key === activeTab;

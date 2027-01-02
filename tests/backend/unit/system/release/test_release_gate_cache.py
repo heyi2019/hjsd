@@ -1921,7 +1921,9 @@ def test_backend_dependency_proofs_follow_imports_and_fixtures(tmp_path):
     tools = contract_keys(**{'scripts/ops/release/web_evidence.py': 'v2'})
     assert all(before[p] == tools[p] for p in (schema, api))
     assert before[unknown] != tools[unknown]
-    assert before[api] != contract_keys(**{'frontend/src/shared/state/session.tsx': 'v2'})[api]
+    for source_file in ('shared/state/session.tsx', 'shared/lib/labels.ts', 'settings/shared/permissionGroups.ts',
+                        'settings/users/roles/rolePagePermissions.ts', 'settings/users/shared/permissionDependencies.ts'):
+        assert before[api] != contract_keys(**{'frontend/src/' + source_file: 'v2'})[api]
     assert before[schema] != contract_keys(**{source: 'v2'})[schema]
     assert before[schema] != contract_keys(**{fixture: 'v2'})[schema]
 

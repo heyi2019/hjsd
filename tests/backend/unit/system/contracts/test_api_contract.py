@@ -141,7 +141,7 @@ def test_resource_lists_only_expose_paged_get(app):
 
 
 def test_permission_catalog_and_presets_match_client():
-    """前后端权限清单、中文标签和预设角色保持一致，防止按钮与接口权限漂移。"""
+    """核对权限码、中文标签、分组、页面动作、必选依赖和预设角色。"""
     from pathlib import Path
     import re
     from app.core.security import ALL_PERMISSIONS, ROLE_PERMISSIONS
@@ -154,7 +154,9 @@ def test_permission_catalog_and_presets_match_client():
     assert len(codes) == len(set(codes))
     assert set(codes) == ALL_PERMISSIONS
     names = labels.split("export const PERMISSION_LABEL:", 1)[1].split("\n};", 1)[0]
-    assert not ALL_PERMISSIONS.difference(re.findall(r'"([^"]+)":\s*"[^"]+"', names))
+    label_codes = re.findall(r'"([^"]+)":\s*"[^"]+"', names)
+    assert sorted(label_codes) == sorted(codes)
+    _check_role_editor(shared.parent / "settings", codes)
     presets = session.split("export const ROLE_PERMISSIONS:", 1)[1].split("\n};", 1)[0]
     roles = {key.upper(): set(re.findall(r'"([^"]+)"', body))
              for key, body in re.findall(r'\b(\w+):\s*\[(.*?)\]', presets, re.S)}
@@ -164,3 +166,37 @@ def test_permission_catalog_and_presets_match_client():
     assert excluded
     roles["ADMIN"] = set(codes) - set(re.findall(r'code !== "([^"]+)"', excluded[1]))
     assert roles == ROLE_PERMISSIONS
+
+
+def _check_role_editor(settings, codes):
+    import re
+    from app.core.errors import Validation
+    from app.settings.users.roles.authorization import validate_role
+    from app.settings.users.roles.schemas import RoleInput
+
+    groups = (settings / "shared/permissionGroups.ts").read_text(encoding="utf-8")
+    grouped = [code for block in re.findall(r'codes:\s*\[([^]]*)\]', groups)
+               for code in re.findall(r'"([^"]+)"', block)]
+    assert sorted(grouped) == sorted(codes), "权限必须恰好归入一组"
+    pages = (settings / "users/roles/rolePagePermissions.ts").read_text(encoding="utf-8")
+    actions = re.findall(r'actions:\s*\{([^}]*)\}', pages)
+    displayed = {code for action in actions for block in re.findall(r'\[([^]]*)\]', action)
+                 for code in re.findall(r'"([^"]+)"', block)}
+    assert displayed == set(codes), "同一权限可用于多个页面，但不可遗漏或引用退役码"
+
+    source = (settings / "users/shared/permissionDependencies.ts").read_text(encoding="utf-8")
+    pairs = re.findall(r'\[\s*"([^"]+)"\s*,\s*"([^"]+)"\s*\]', source)
+    assert len(pairs) == len(set(pairs))
+    assert all(a in codes and b in codes and a != b for a, b in pairs)
+    # 逐项比较选择一个权限后的最小集合，包含传递依赖，不把界面建议当作必选项。
+    for code in codes:
+        grants = [code]
+        for grant in grants:
+            grants.extend(b for a, b in pairs if a == grant and b not in grants)
+        validate_role(RoleInput(name="契约检查", permissions=grants))
+        for required in grants[1:]:
+            try:
+                validate_role(RoleInput(name="契约检查", permissions=[c for c in grants if c != required]))
+            except Validation:
+                continue
+            raise AssertionError(f"{code} 的前端必选依赖 {required} 未被后端要求")

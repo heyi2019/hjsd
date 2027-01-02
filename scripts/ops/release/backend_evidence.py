@@ -39,7 +39,10 @@ SYSTEM_READERS = {
 # API 契约读取前端会话和角色标签。三个契约均保留服务端、测试夹具和数据库输入。
 SYSTEM_CONTRACTS = {
     'test_api_contract.py': ('backend/', 'tests/backend/integration/shared/',
-                             'frontend/src/shared/state/session.tsx', 'frontend/src/shared/lib/labels.ts'),
+                             'frontend/src/shared/state/session.tsx', 'frontend/src/shared/lib/labels.ts',
+                             'frontend/src/settings/shared/permissionGroups.ts',
+                             'frontend/src/settings/users/roles/rolePagePermissions.ts',
+                             'frontend/src/settings/users/shared/permissionDependencies.ts'),
     'test_core_contract.py': ('backend/', 'tests/backend/integration/shared/'),
     'test_request_schema_contract.py': ('backend/', 'tests/backend/integration/shared/'),
 }

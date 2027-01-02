@@ -10,7 +10,7 @@ from typing import Any
 from app.core.security import CurrentUser
 from sqlalchemy import and_, select
 from sqlalchemy.orm import Session
-from app.domain.enums import InstallmentStatus
+from app.domain.enums import EventType, InstallmentStatus, OrderStatus
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.installment import Installment
 from app.domain.trade_models.order import Order, OrderEvent
@@ -183,7 +183,12 @@ def personal_commission_candidates(user_id: int, from_date: date, to_date: date)
     """只判断本人有无可能归期的分配，保留所有取消单供正式核算。"""
     line = OrderProfitAllocation
     candidates = select(Order.id).join(line, line.order_id == Order.id).where(line.user_id == user_id)
-    return sale_period_candidates(candidates, from_date, to_date).exists()
+    # 只需命中一笔。按本人分配的订单查已入账售出，避免反复遍历期间全部售出和取消单。
+    sale = select(OrderEvent.id).where(
+        OrderEvent.order_id == Order.id, OrderEvent.event_type == EventType.SELL.value,
+        OrderEvent.is_posted.is_(True), OrderEvent.occurred_on.between(from_date, to_date),
+    ).correlate(Order).exists()
+    return candidates.where((Order.status == OrderStatus.CANCELLED.value) | sale).exists()
 
 
 def personal_commission_total(

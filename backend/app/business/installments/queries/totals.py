@@ -12,6 +12,8 @@ from app.core.security import CurrentUser
 from app.domain.enums import InstallmentStatus
 from app.domain.trade_models.installment import Installment, InstallmentSchedule
 from app.domain.trade_models.order import Order
+from app.shared.scope import order_scope_filter
+from app.shared.team_scope import current_team
 from app.shared.orders.installment_amounts import period_balance, receivable_amount, unpaid_balance
 from app.shared.orders.installment_overdue import FOLLOWUP_STATUSES, period_is_overdue
 
@@ -69,10 +71,16 @@ def _contract_counts(today: date):
 def installment_counts_query(session: Session, *, user: CurrentUser, contract_type: str, today: date):
     """工作台只读取合约笔数，沿用列表的权限与逾期条件。"""
     total, overdue = _contract_counts(today)
-    return apply_installment_filters(
-        select(total.label("total_count"), overdue.label("overdue_count")).join(Order, Order.id == Installment.order_id),
-        session=session, as_of=today, contract_type=contract_type, user=user,
+    counts = select(total.label("total_count"), overdue.label("overdue_count")).where(
+        Installment.contract_type == contract_type,
     )
+    # 合约外键非空。只有订单行参与权限或工作室过滤时才需要连接订单。
+    scope = order_scope_filter(user, session)
+    if scope is not None or current_team(session) is not None:
+        counts = counts.join(Order, Order.id == Installment.order_id)
+    if scope is not None:
+        counts = counts.where(scope)
+    return counts
 
 
 def installment_totals(

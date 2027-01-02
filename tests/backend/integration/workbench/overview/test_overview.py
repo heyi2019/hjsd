@@ -646,3 +646,54 @@ def test_workbench_no_personal_candidates_skips_commission_detail(seeded_db, mon
     result = workbench_summary(seeded_db, user=user, from_date=date(2099, 1, 1), to_date=date(2099, 1, 31))
     assert str(result["personal_earnings"]) == "0"
     assert result["personal_earnings_pending"] is False
+
+
+def test_workbench_commission_candidate_matches_sale_and_cancel_scope(seeded_db):
+    """分润预判只认本人分配，保留取消单和期间边界上的已入账售出。"""
+    from sqlalchemy import select
+    from app.domain.trade_models.cashflow import OrderProfitAllocation
+    from app.domain.trade_models.order import Order, OrderEvent
+    from app.operations.reports.commission import personal_commission_candidates
+
+    day = date(2026, 11, 20)
+    order = Order(order_no="HS-CAND", order_type="HS", trade_date=day)
+    seeded_db.add(order)
+    seeded_db.flush()
+    line = OrderProfitAllocation(order_id=order.id, user_id=1, role="SALES", allocation_type="SELL")
+    sale = OrderEvent(event_no="EV-CAND", order_id=order.id, event_type="SELL",
+                      occurred_on=day, amount=Decimal("1.00"), is_posted=False)
+    seeded_db.add_all([line, sale])
+
+    def candidate(uid, on):
+        seeded_db.flush()
+        return seeded_db.scalar(select(personal_commission_candidates(uid, on, on)))
+
+    assert not candidate(1, day)
+    sale.is_posted = True
+    assert candidate(1, day)
+    assert not candidate(2, day)
+    outside = date(2026, 11, 21)
+    assert not candidate(1, outside)
+    order.status = "CANCELLED"
+    assert candidate(1, outside)
+    assert not candidate(2, outside)
+
+
+def test_workbench_installment_counts_keep_order_scope(seeded_db):
+    """全量且未绑定工作室时免扫订单，个人范围和工作室范围仍须关联订单。"""
+    from app.business.installments.queries.totals import installment_counts_query
+    from app.core.security import CurrentUser
+    from app.shared.team_scope import bind_team, reset_scope
+
+    def statement(scope):
+        user = CurrentUser(id=1, username="staff", owner_scope=scope)
+        query = installment_counts_query(seeded_db, user=user, contract_type="STOCK_SALE", today=date.today())
+        return " ".join(str(query).lower().split())
+
+    assert "join orders " not in statement("ALL")
+    assert "join orders " in statement("SELF")
+    try:
+        bind_team(seeded_db, 1)
+        assert "join orders " in statement("ALL")
+    finally:
+        reset_scope(seeded_db)

@@ -9,10 +9,11 @@ from typing import Literal
 
 from sqlalchemy import ColumnElement, Select, and_, cast, or_, select, true
 from sqlalchemy.dialects.postgresql import JSONB, array
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
 from app.domain.enums import InstallmentStatus, OrderStatus
 from app.domain.payroll import PayrollOrderLock
+from app.domain.trade_models.account import Account
 from app.domain.trade_models.cashflow import OrderProfitAllocation
 from app.domain.trade_models.installment import Installment
 from app.domain.trade_models.order import Order, OrderEvent
@@ -133,21 +134,32 @@ def matching_allocation_orders(
         PayrollOrderLock.snapshot["company_rate"].as_string().is_not(None),
         cast(PayrollOrderLock.snapshot, JSONB).has_all(array(["rule_type", "row_amounts", "row_rates"])),
     )
+    # 收件箱和待办只匹配有提醒的订单，随候选取回亏损规则需要的入库日。
+    # 全量台账仍按原路径批量查询，避免给所有候选增加库存关联。
+    entry_dates = None
+    entry_columns = ()
+    if allocation_by_number is not None:
+        stock = aliased(Account)
+        narrowed = narrowed.outerjoin(stock, stock.id == Order.account_id)
+        entry_columns = (stock.inventory_entry_at,)
+        entry_dates = {}
     candidates = narrowed.outerjoin(PayrollOrderLock, PayrollOrderLock.order_id == Order.id).with_only_columns(
         Order.id, Order.order_no, Order.order_type, Order.status, Order.profit_rule_id,
         Installment.status, sale_date_column,
-        has_rows if status == "pending" else true(), settled, PayrollOrderLock.id, maintain_column_froms=True,
+        has_rows if status == "pending" else true(), settled, PayrollOrderLock.id, *entry_columns, maintain_column_froms=True,
     ).execution_options(yield_per=_FETCH_SIZE)
     eligible: list[AllocationCandidate] = []
     assigned: list[AllocationCandidate] = []
     locked: set[int] = set()
     needs_snapshot = False
     for row in session.execute(candidates):
-        oid, number, kind, state, rule_id, contract, sale_date, assigned_row, is_settled, lock_id = row
+        oid, number, kind, state, rule_id, contract, sale_date, assigned_row, is_settled, lock_id, *entry = row
         if allocation_block_reason(state, contract, final_with_profit=sale_date is not None) is not None:
             continue
         if sale_date and basis.sale_dates is not None:
             basis.sale_dates[oid] = sale_date
+        if entry_dates is not None and entry[0] is not None:
+            entry_dates[oid] = entry[0].date()
         order = AllocationCandidate(oid, number, kind, state, rule_id)
         eligible.append(order)
         # 完整的已结算售出单跳过重算。旧快照和最终取消单仍须按原绑定读取。
@@ -160,7 +172,7 @@ def matching_allocation_orders(
     cancelled = [order for order in eligible if order.status == "CANCELLED"]
     # 候选查询已确认本批重算单均无锁时，省去二次快照查询。后续分页仍自行读取锁。
     recalculate = [*cancelled, *(order for order in assigned if order.status != "CANCELLED")] if cancelled else assigned
-    basis.load_basis(session, recalculate, lock_snapshots=None if needs_snapshot else {})
+    basis.load_basis(session, recalculate, entry_dates=entry_dates, lock_snapshots=None if needs_snapshot else {})
     if cancelled:
         zero = {order.id for order in cancelled if not basis.profits[order.id]}
         eligible = [order for order in eligible if order.id not in zero]

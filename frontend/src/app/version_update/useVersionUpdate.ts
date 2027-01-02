@@ -1,3 +1,4 @@
+import { inboxHeadStart } from "../../workbench/notifications/inboxEntry";
 import { onForegroundReturn } from "../../shared/reload/foregroundReturn";
 import { useEffect, useRef, useState } from "react";
 import { confirmPublishedCandidate, platformRelease, type PublishedVersionRecord } from "../../settings/version_history/versionHistory";
@@ -82,8 +83,13 @@ export function useVersionUpdate(current: string, platform: ReleasePlatform) {
     };
     const stopForeground = onForegroundReturn(check);
     const timer = window.setInterval(check, 60_000);
-    void check();
+    // 仅首次版本探测复用收件箱的有界等待，断线恢复和前台检查仍立即执行。
+    const wait = inboxHeadStart();
+    let mounted = true;
+    if (wait) void wait.then(() => { if (mounted && !active) void check(); });
+    else void check();
     return () => {
+      mounted = false;
       active?.abort();
       window.clearInterval(timer);
       stopForeground();

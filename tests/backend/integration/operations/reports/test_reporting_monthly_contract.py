@@ -751,3 +751,67 @@ def test_operating_totals_follow_amount_day_and_source_changes(seeded_db, monkey
     seeded_db.flush()
     monkeypatch.setattr(studio_reporting, "totals_ready", lambda *a, **kw: False)
     assert monthly_pnl_report(seeded_db) == before
+
+
+def test_first_payroll_report_filters_on_frozen_dates(seeded_db, seeded_client, headers):
+    """首期旧键早发归实际起日，期内按发放日，补发归截止日，分月查询不重不漏。"""
+    from app.domain.payroll import PayrollPayment, PayrollStatement
+
+    statement = PayrollStatement(month=date(2026, 7, 16), user_id=1, locked_at=datetime(2026, 8, 16),
+                                 snapshot={"batch_start": "2026-06-10", "batch_end": "2026-08-15"},
+                                 created_by="pytest", updated_by="pytest")
+    seeded_db.add(statement)
+    seeded_db.flush()
+    for paid, amount in [("2026-06-05", "10"), ("2026-06-20", "20"), ("2026-08-17", "40")]:
+        flow = create_cashflow(seeded_db, pool_id=1, occurred_on=date.fromisoformat(paid), direction="OUT",
+                              ledger_type="STUDIO", category="工资", amount=amount, entry_source="PAYROLL",
+                              payroll_generated=True, actor="pytest")
+        seeded_db.add(PayrollPayment(statement_id=statement.id, cashflow_id=flow.id, amount=Decimal(amount),
+                                     created_by="pytest", updated_by="pytest"))
+    seeded_db.flush()
+
+    def report(**params):
+        response = seeded_client.get("/api/reports/payroll-expenses", headers=headers, params=params)
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    june = report(**{"from": "2026-06-01", "to": "2026-06-30"})
+    assert june["total"]["net"] == "30.00"
+    assert [(row["paid_on"], row["recognized_on"]) for row in june["items"]] == [
+        ("2026-06-20", "2026-06-20"), ("2026-06-05", "2026-06-10")]
+    assert report(to="2026-06-09")["items"] == []
+    assert report(**{"from": "2026-07-01", "to": "2026-07-31"})["items"] == []
+    late, = report(**{"from": "2026-08-15", "to": "2026-08-15"})["items"]
+    assert (late["period_start"], late["period_end"], late["paid_on"]) == ("2026-06-10", "2026-08-15", "2026-08-17")
+    assert report()["total"]["net"] == "70.00"
+    assert monthly_pnl_report(seeded_db)["total"]["net_profit"] == 0
+
+
+def test_payroll_refund_without_source_matches_vouchers(seeded_db, seeded_client, headers):
+    """发放关联的无标记扣款退回按负扣款汇总，冲销抵消原笔，不影响损益。"""
+    from app.domain.payroll import PayrollPayment, PayrollStatement
+    from app.finance.payroll.payments import statement_payments
+
+    statement = PayrollStatement(month=date(2026, 11, 16), user_id=1, locked_at=datetime(2026, 12, 16),
+                                 snapshot={"user_name": "历史员工"}, created_by="pytest", updated_by="pytest")
+    seeded_db.add(statement)
+    seeded_db.flush()
+    for category, amount, source in [("工资", "30", "PAYROLL"), ("工资扣款退回", "30", None), ("工资扣款退回", "40", "PAYROLL")]:
+        flow = create_cashflow(seeded_db, pool_id=1, occurred_on=date(2026, 12, 20), direction="OUT",
+                              ledger_type="STUDIO", category=category, amount=amount, entry_source="PAYROLL",
+                              payroll_generated=True, actor="pytest")
+        flow.entry_source = source
+        seeded_db.add(PayrollPayment(statement_id=statement.id, cashflow_id=flow.id, amount=Decimal(amount),
+                                     created_by="pytest", updated_by="pytest"))
+    seeded_db.flush()
+    path = "/api/reports/payroll-expenses"
+    report = seeded_client.get(path, headers=headers).json()
+    assert report["total"] == {"gross": "30.00", "deduction": "-70.00", "net": "100.00"}
+    vouchers = statement_payments(seeded_db, [statement.id], None, summary_only=False)[1][statement.id]
+    assert {r["id"]: (r["gross"], r["deduction"]) for r in report["items"]} == {
+        v["id"]: (v["gross_amount"], v["deduction_amount"]) for v in vouchers}
+    reverse_cashflow(seeded_db, flow.id, reversed_on=date(2026, 12, 22), actor="pytest", reason="历史冲销")
+    report = seeded_client.get(path, headers=headers).json()
+    assert len(report["items"]) == 2
+    assert report["total"] == {"gross": "30.00", "deduction": "-30.00", "net": "60.00"}
+    assert monthly_pnl_report(seeded_db)["total"]["net_profit"] == 0

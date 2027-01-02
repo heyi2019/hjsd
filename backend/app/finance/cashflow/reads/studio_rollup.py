@@ -15,7 +15,7 @@ from .studio_scope import effective_studio_category, effective_studio_values
 def studio_rows(session, *, user, conditions, occurred_from, occurred_to, pool_ids=None,
                 category=None, effective_direction=None):
     """调用方已将选定账户与可见账户取交集。不能把空权限解释为不限账户。"""
-    direction, amount = effective_studio_values(include_payroll=False)
+    direction, amount = effective_studio_values()
     flows = _apply_cashflow_filters(
         select(Cashflow.occurred_on, effective_studio_category().label("category"),
                direction.label("direction"), amount.label("amount"), literal(1).label("entries"))

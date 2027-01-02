@@ -17,7 +17,7 @@ from app.domain.trade_models.cashflow_totals import StudioDailyTotal
 from app.shared.cashflow_totals import totals_ready
 from app.shared.scope import visible_pool_ids
 from app.domain.users import User
-from app.shared.business_period import accounting_start, payroll_calendar
+from app.shared.business_period import FIRST_PAYROLL_KEY, accounting_start, payroll_calendar
 
 from app.finance.shared.cashflow_filters import _apply_cashflow_filters
 
@@ -83,6 +83,10 @@ def _operating_rows(session, occurred_from, occurred_to, user, detail_direction=
         # 旧凭证未关联发放单时，逐笔按实际日期展示，负数流水 ID 与发放 ID 分开。
         name = func.coalesce(func.nullif(PayrollStatement.snapshot["user_name"].as_string(), ""),
                              func.nullif(User.display_name, ""), User.username)
+        # 此分支已限定工资凭证，旧发放关联即使缺少来源标记也沿用原笔分类。
+        refund = func.coalesce(original.category, Cashflow.category) == "工资扣款退回"
+        direction = case((refund, Direction.IN.value), else_=direction)
+        amount = case((refund, -amount), else_=amount)
         stmt = select(paid.label("paid_on"), period.label("period_start"),
                       func.coalesce(payroll.c.payment_id, -Cashflow.id).label("payment_id"),
                       PayrollStatement.user_id.label("employee_id"), name.label("employee_name"),
@@ -117,7 +121,11 @@ def _operating_rows(session, occurred_from, occurred_to, user, detail_direction=
     if occurred_from is not None:
         stmt = stmt.where(or_(period >= calendar(occurred_from)[0], and_(period.is_(None), actual >= occurred_from)))
     if occurred_to is not None:
-        stmt = stmt.where(func.coalesce(period, actual) <= occurred_to)
+        upper = func.coalesce(period, actual) <= occurred_to
+        # 首期旧键可能晚于实际核算起日，保留候选后按快照区间精确裁剪。
+        if payroll_only and occurred_to < FIRST_PAYROLL_KEY:
+            upper = or_(upper, period == FIRST_PAYROLL_KEY)
+        stmt = stmt.where(upper)
     if payroll_only and totals_ready(session, studio=True):
         # 发放关联历史无标记流水时保留原查询。冲销可能只在原笔标记工资。
         stmt = stmt.where(or_(Cashflow.entry_source == "PAYROLL",
@@ -141,8 +149,9 @@ def _operating_rows(session, occurred_from, occurred_to, user, detail_direction=
         day, start = row[:2]
         if start is not None:
             if start not in bounds:
-                bounds[start] = calendar(start)[1]
-            day = min(max(day, start), bounds[start])
+                bounds[start] = accounting_start(session, start), calendar(start)[1]
+            first, last = bounds[start]
+            day = min(max(day, first), last)
         if (occurred_from is None or day >= occurred_from) and (occurred_to is None or day <= occurred_to):
             yield day, bounds.get(start), row
 
@@ -150,14 +159,12 @@ def _operating_rows(session, occurred_from, occurred_to, user, detail_direction=
 def studio_payroll_payments(session, *, occurred_from, occurred_to, user):
     """按发放合并工资支出及扣款。与经营损益共用可见账户、有效金额及经营日。"""
     payments = {}
-    starts = {}
-    for day, end, row in _operating_rows(session, occurred_from, occurred_to, user, payroll_only=True):
-        if row.period_start not in starts:
-            starts[row.period_start] = accounting_start(session, row.period_start) if row.period_start else None
+    for day, bounds, row in _operating_rows(session, occurred_from, occurred_to, user, payroll_only=True):
+        start, end = bounds or (None, None)
         payment = payments.setdefault(row.payment_id, {
             "id": row.payment_id, "employee_id": row.employee_id,
             "employee_name": row.employee_name or ("未关联工资单" if row.employee_id is None else f"员工 {row.employee_id}"),
-            "period_start": starts[row.period_start], "period_end": end, "paid_on": row.paid_on, "recognized_on": day,
+            "period_start": start, "period_end": end, "paid_on": row.paid_on, "recognized_on": day,
             "gross": ZERO, "deduction": ZERO,
         })
         field = "gross" if row.direction == Direction.OUT.value else "deduction"

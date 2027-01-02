@@ -3,6 +3,8 @@ from datetime import date
 from decimal import Decimal
 from uuid import uuid4
 
+import pytest
+
 from app.business.inventory.account_create import create_account
 from app.business.orders.creation.create import create_order
 from app.business.orders.event_processing.events import post_event
@@ -2443,7 +2445,8 @@ def test_historical_import_checks_closed_dates_for_employee_outside_batch(seeded
     assert seeded_db.scalar(select(func.count(PayrollItem.id))) == 1
 
 
-def test_legacy_payroll_import_resave_checks_previous_split_date(seeded_client, seeded_db, headers):
+@pytest.mark.parametrize("mixed_blanks", [False, True])
+def test_legacy_payroll_import_resave_checks_previous_split_date(seeded_client, seeded_db, headers, mixed_blanks):
     """旧版按拆段起日登记的整批工资，另存重排后仍需确认，防止重复扣减净利润。"""
     from io import BytesIO
     from openpyxl import load_workbook
@@ -2461,8 +2464,14 @@ def test_legacy_payroll_import_resave_checks_previous_split_date(seeded_client, 
     book = load_workbook(BytesIO(files["file"][1]))
     sheet = book["历史工资"]
     project_id = int(sheet["C2"].value.split(" · ")[0])
+    notes = ["", None] if mixed_blanks else [sheet["E2"].value] * 2
     items = [add_item(db, month="2026-10-06", user_id=1, project_id=project_id, amount=Decimal(amount),
-                      actor="pytest", note=sheet["E2"].value) for amount in (40, 60)]
+                      actor="pytest", note=note) for amount, note in zip((40, 60), notes)]
+    if mixed_blanks:
+        sheet["E2"] = sheet["E3"] = None
+        buffer = BytesIO()
+        book.save(buffer)
+        files = {"file": ("resaved.xlsx", buffer.getvalue())}
     # 旧审计只记录解析后的起日、项目明细编号和整批签名。
     signature = write_revision(SCOPE, sorted(
         write_revision("2026-10-06", 1, project_id, item.amount, item.note) for item in items
@@ -2511,3 +2520,28 @@ def test_payroll_import_preview_distinguishes_same_month_dates(seeded_client, se
     monthly = seeded_client.post("/api/payroll-imports/preview", files=upload(), headers=headers).json()
     assert monthly["rows"][0]["recognized_on"] == "2026-10-16"
     assert monthly["duplicate"] is None
+
+
+def test_payroll_import_blank_notes_match_empty_cells(seeded_client, seeded_db, headers):
+    """历史工资空单元格与纯空白备注视为同批，不能重复扣减每日净利润。"""
+    from io import BytesIO
+    from openpyxl import load_workbook
+    from app.operations.reports.monthly_pnl import monthly_pnl_report
+
+    files = _historical_import_file(seeded_client, headers, [("2026-08", 100)])
+    book = load_workbook(BytesIO(files["file"][1]))
+
+    def post(action, note):
+        book["历史工资"]["E2"] = note
+        buffer = BytesIO()
+        book.save(buffer)
+        return seeded_client.post(f"/api/payroll-imports/{action}", files={"file": ("salary.xlsx", buffer.getvalue())},
+                                  headers={**headers, "Idempotency-Key": uuid4().hex})
+
+    assert post("execute", None).status_code == 200
+    preview = post("preview", " 　\t").json()
+    assert preview["duplicate"] and preview["rows"][0]["note"] is None
+    assert post("execute", "   ").status_code == 409
+    assert post("preview", "另一批").json()["duplicate"] is None
+    daily = monthly_pnl_report(seeded_db, group_by_day=True)["items"]
+    assert sum(row["net_profit"] for row in daily) == -100

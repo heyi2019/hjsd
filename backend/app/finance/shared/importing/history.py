@@ -33,12 +33,12 @@ class PreviousImport(BaseModel):
 
 
 def _previous(db: Session, scope: str, entity_type: str, signature: str, content: bytes,
-              legacy_signature: str | None) -> tuple[str, datetime, str] | None:
+              aliases: set[str], legacy_signatures: set[str]) -> tuple[str, datetime, str] | None:
     team = current_team(db)
-    match = AuditLog.entity_id == signature
-    if legacy_signature and legacy_signature != signature:
+    match = AuditLog.entity_id.in_(aliases | {signature})
+    if legacy_signatures:
         # 新版明确填入的日期只按实际签名核对，旧规则仅用于未标版本的历史记录。
-        match = or_(match, and_(AuditLog.entity_id == legacy_signature,
+        match = or_(match, and_(AuditLog.entity_id.in_(legacy_signatures),
                                 AuditLog.after_json["signature_version"].as_string().is_(None)))
     audit = db.scalar(select(AuditLog).where(
         AuditLog.team_id == team, AuditLog.entity_type == entity_type, match,
@@ -59,11 +59,11 @@ def _previous(db: Session, scope: str, entity_type: str, signature: str, content
 
 def check_batch(db: Session, user: CurrentUser, content: bytes, *, scope: str, entity_type: str,
                 signature: str, count: int, for_update: bool,
-                legacy_signature: str | None = None) -> PreviousImport | None:
+                aliases: set[str] | None = None, legacy_signatures: set[str] | None = None) -> PreviousImport | None:
     if for_update:
         # 先等同一批的其他事务完成，再以新快照检查最近成功记录。预检始终只读。
         db.execute(select(func.pg_advisory_xact_lock(int(signature[:15], 16))))
-    previous = _previous(db, scope, entity_type, signature, content, legacy_signature)
+    previous = _previous(db, scope, entity_type, signature, content, aliases or set(), legacy_signatures or set())
     if previous is None:
         return None
     reference, imported_at, actor = previous

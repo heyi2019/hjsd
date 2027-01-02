@@ -129,7 +129,7 @@ PAYROLL = ListScope(
         ListColumn("profit", "分润"),
         ListColumn("bonus", "奖金"),
         ListColumn("deduction", "扣款"),
-        ListColumn("carry", "上期结转"),
+        ListColumn("carry", "上月结转"),
         ListColumn("gross", "扣款前工资"),
         ListColumn("payable", "应付实发"),
         ListColumn("paid", "已发"),

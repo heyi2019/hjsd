@@ -70,8 +70,9 @@ export function MonthlyPnl({ range, showPicker = true, initialMetric, onChanged 
     { title: "工作室收入", dataIndex: "studio_other_income", align: "right", render: detailAmount("studio_other_income", "工作室收入") },
     { title: "订单支出", dataIndex: "cost", align: "right", render: (v: string) => <MoneyText value={v} />},
     { title: "订单利润", dataIndex: "order_profit", align: "right", render: orderAmount },
+    { title: "订单净利润", dataIndex: "order_net_profit", align: "right", render: auxiliaryAmount },
     { title: "工作室支出", dataIndex: "studio_expense", align: "right", render: detailAmount("studio_expense", "工作室支出") },
-    { title: "工作室净额", dataIndex: "studio_net", align: "right", render: auxiliaryAmount },
+    { title: "工作室净收支", dataIndex: "studio_net", align: "right", render: auxiliaryAmount },
     { title: "其中：返点", dataIndex: "rebate_income", align: "right", render: (v: string) => <MoneyText value={v} />},
     {
       title: "经营利润",
@@ -92,8 +93,8 @@ export function MonthlyPnl({ range, showPicker = true, initialMetric, onChanged 
     <>{child}<div hidden={Boolean(child)}><RetainedPanel viewOnly active={reportActive}><ListPanelCard desktopLayout="report" stats={<StatRow items={[
           { label: "核算收入", icon: <IndicatorArt kind="recognizedIncome" />, amount: data?.total.recognized_income ?? "-" },
           { label: "核算支出", icon: <IndicatorArt kind="recognizedExpense" />, amount: data?.total.recognized_expense ?? "-" },
-          { label: "经营利润", icon: <IndicatorArt kind="operatingProfit" />, amount: data?.total.operating_profit ?? "-", tone: "auto", hint: "经营利润 = 订单利润 + 工作室净额。工作室净额 = 工作室收入 − 工作室支出。" },
-          { label: "净利润", icon: <IndicatorArt kind="netProfit" />, amount: data?.total.net_profit ?? "-", tone: "auto", hint: "核算收入 − 核算支出，排除押金、内部划转和资本收支" },
+          { label: "经营利润", icon: <IndicatorArt kind="operatingProfit" />, amount: data?.total.operating_profit ?? "-", tone: "auto", hint: "经营利润 = 订单利润 − 工作室净收支。工作室净收支 = 工作室支出 − 工作室收入。" },
+          { label: "净利润", icon: <IndicatorArt kind="netProfit" />, amount: data?.total.net_profit ?? "-", tone: "auto", hint: "订单净利润 − 工作室净收支，订单净利润 = 订单利润 − 人员分润" },
         ]}
       />}
       title="月度经营损益"

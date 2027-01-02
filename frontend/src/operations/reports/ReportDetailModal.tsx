@@ -90,7 +90,7 @@ export function ReportDetailModal({ selection, period, onClose, monthlyAmount, a
   const columns: ColumnsType<ReportDetailRow> = [
     ...(monthly ? [{ title: "来源", key: "source", dataIndex: "source", render: (value: string) => CASHFLOW_CATEGORY_LABEL[value] ?? value }] : []),
     { title: monthly ? "单据编号" : capital ? "流水号" : "订单号", key: "number", dataIndex: "number",
-      render: (number, row) => can(recordPermission(row)) && (!capital || row.pool_id != null)
+      render: (number, row) => row.id > 0 && can(recordPermission(row)) && (!capital || row.pool_id != null)
         ? <PermissionButton type="link" className="report-value-link" permission={recordPermission(row)} onClick={() => row.pool_id == null ? dialog.current?.open(row.id) : setRecord(row)}>
           {number}{analysisKind && <RightOutlined aria-hidden />}
         </PermissionButton> : number },
@@ -142,7 +142,7 @@ export function ReportDetailModal({ selection, period, onClose, monthlyAmount, a
           {CASHFLOW_CATEGORY_LABEL[key] ?? key} <MoneyText value={amount} /></PermissionButton>)}
       </Space>{source !== null && <p>当前来源合计 <MoneyText value={data.by_source[source] ?? "0.00"} /></p>}</> :
       !showPeriodSummary && !showMonthlySummary && sources}</div>}
-    <DataTable<ReportDetailRow> h5HideSinglePage columns={columns} rows={rows} rowKey={row => row.number} pageSize={20}
+    <DataTable<ReportDetailRow> h5HideSinglePage columns={columns} rows={rows} rowKey={row => row.id < 0 ? String(row.id) : [row.source, row.number].join("-")} pageSize={20}
       pagination={studioExpense && rows.length <= 20 ? false : filterSources ? { current: Math.min(page, Math.max(1, Math.ceil(rows.length / pageSize))), pageSize, total: rows.length,
         showSizeChanger: true, onChange: (next, size) => { setPage(size === pageSize ? next : 1); setPageSize(size); } } : undefined}
       className="h5-paired-records" h5Summary={cycle ? ["number", "days", "trade_date", "day"] :

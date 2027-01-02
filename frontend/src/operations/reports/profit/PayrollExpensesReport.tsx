@@ -44,18 +44,18 @@ export default function PayrollExpensesReport({ range, revisiting }: { range: Re
   if (filter && !selected) options.unshift(employee);
   const columns: ColumnsType<PayrollExpenseRow> = [
     { title: "员工", dataIndex: "employee_name" },
-    { title: "工资所属期", dataIndex: "period_start", className: "ui-cell-date",
+    { title: "核算周期", dataIndex: "period_start", className: "ui-cell-date",
       render: (_, row) => row.period_start && row.period_end
         ? <><time>{row.period_start}</time> 至 <time>{row.period_end}</time></> : "—" },
     { title: "发放日期", dataIndex: "paid_on" },
-    { title: "利润核算日", dataIndex: "recognized_on" },
+    { title: "工资归属日", dataIndex: "recognized_on" },
     { title: "工资支出", dataIndex: "gross", align: "right", render: value => <MoneyText value={value} /> },
     { title: "工资扣款", dataIndex: "deduction", align: "right", render: value => <MoneyText value={value} /> },
     { title: "实发工资", dataIndex: "net", align: "right", render: value => <MoneyText value={value} strong /> },
   ];
   return <div className="ui-stack">
     <ListPanelCard desktopLayout="report" title="人员薪资明细" showH5Title h5ToolbarAboveTitle
-      help="按利润核算日筛选已发工资。提前发放计入工资所属期首日，跨期补发计入期末。工资支出计入工作室支出，扣款计入工作室收入，退回的扣款抵减收入。"
+      help="按工资所属周期展示发放记录。提前发放归周期首日，补发归末日。发放只影响资金流水。"
       periodControl={picker} periodSuffix={<TimeOrderIndicator descending={sortDesc} />}
       sortAction={<TimeOrderControl descending={sortDesc} onChange={setSortDesc} />}
       activeFilterCount={filter ? 1 : 0}
@@ -64,9 +64,9 @@ export default function PayrollExpensesReport({ range, revisiting }: { range: Re
         options={[allPeople, ...options]} />}
       notices={<ErrorBanner error={error} onRetry={reload} retrying={loading} />}
       stats={<StatRow items={[
-          { label: "工资支出", icon: <IndicatorArt kind="payrollExpense" />, amount: total?.gross, hint: "扣款前的已发工资，已计入工作室支出。" },
+          { label: "工资支出", icon: <IndicatorArt kind="payrollExpense" />, amount: total?.gross, hint: "扣款前的已发工资。" },
           { label: "工资扣款", icon: <IndicatorArt kind="deduction" />, amount: total?.deduction, hint: "已扣金额减去退回的扣款。" },
-          { label: "实发工资", icon: <FinanceMetricArt kind="paid" />, amount: total?.net, hint: "工资支出减去工资扣款，已在经营利润中扣除。" },
+          { label: "实发工资", icon: <FinanceMetricArt kind="paid" />, amount: total?.net, hint: "工资支出减去工资扣款，发放不改变利润。" },
           { label: "明细笔数", icon: <IndicatorArt kind="payrollCount" />, amount: data ? rows.length : null, kind: "count", hint: "分次发放逐笔统计，未关联工资单的历史流水单独列示。" },
         ]} />}>
       {loading && revisiting ? <PageLoading message="正在更新人员薪资…" /> :

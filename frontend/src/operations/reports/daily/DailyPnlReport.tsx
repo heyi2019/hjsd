@@ -64,6 +64,8 @@ export function DailyPnl({ range, teamId, teamName, teamFilter, teamFocus, onCle
     { title: "出库订单", dataIndex: "outbound_order_count", align: "right", render: orderCount },
     { title: "已核算订单数", dataIndex: "recognized_order_count", align: "right", render: (value, row) => inspect(row, value) },
     { title: "已核算订单利润", dataIndex: "outbound_profit", align: "right", render: (value, row) => inspect(row, <MoneyText value={value} tone="auto" />) },
+    { title: "订单净利润", dataIndex: "order_net_profit", align: "right", render: value => <MoneyText value={value} tone="auto" /> },
+    { title: "工作室净收支", dataIndex: "studio_net", align: "right", render: value => <MoneyText value={value} /> },
     ...(can("customer.read") ? [
       { title: "新增客户数", dataIndex: "new_customer_count", align: "right" as const, render: (value: number | null | undefined) => value ?? "—" },
       { title: "新增需求数", dataIndex: "new_lead_count", align: "right" as const, render: (value: number | null | undefined) => value ?? "—" },
@@ -94,7 +96,7 @@ export function DailyPnl({ range, teamId, teamName, teamFilter, teamFocus, onCle
     <section className="daily-report__details" aria-label="每日经营明细">
       <h3><HelpHint label="每日经营明细" text="明细">
         {mobile ? <H5ReportHint kind="daily" teamRule={teamRule} /> : <>
-          入库资金占用为当日入库且当前在库订单的累计支出减收入，不含押金收支。出库订单按实际出库日统计，已核算订单按利润核算日统计，未结束的分期暂不计入。新增客户和需求按创建日期统计。经营利润 = 订单利润 + 工作室净额。工作室净额 = 工作室收入 − 工作室支出。净利润 = 核算收入 − 核算支出，排除押金、内部划转和资本收支。点击日期查看当天分润排行榜。{teamRule}
+          入库资金占用为当日入库且当前在库订单的累计支出减收入，不含押金收支。出库订单按实际出库日统计，已核算订单按利润核算日统计，未结束的分期暂不计入。新增客户和需求按创建日期统计。经营利润 = 订单利润 − 工作室净收支。工作室净收支 = 工作室支出 − 工作室收入。净利润 = 订单净利润 − 工作室净收支，订单净利润 = 订单利润 − 人员分润。点击日期查看当天分润排行榜。{teamRule}
         </>}
       </HelpHint></h3>
       <DataTable<DailyPnlRow> loadFailed={Boolean(error)} className="daily-records h5-period-records" columns={arrangedColumns} rows={rows} loading={loading} rowKey="date"

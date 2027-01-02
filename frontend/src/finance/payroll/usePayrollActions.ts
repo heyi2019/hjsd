@@ -12,7 +12,7 @@ import { appMessage } from "@/shared/ui/appFeedback";
 import type { usePayrollPeriod } from "./usePayrollPeriod";
 
 type Action = "item" | "payment" | "project" | "settings" | null;
-type Values = { proof_images?: string[]; user_id: number; project_id: number; amount: string; note?: string;
+type Values = { proof_images?: string[]; user_id: number; project_id: number; recognized_on: Dayjs; amount: string; note?: string;
   pool_id: number; occurred_on: Dayjs;
   name: string; kind: string; payday: number };
 
@@ -42,6 +42,7 @@ export function usePayrollActions({ period, pools, fundsReady, reloadFunds }: Pa
     setTarget(row);
     setProjectEdit(null);
     setAction(next);
+    if (next === "item") form.setFieldsValue({ recognized_on: dayjs(month) });
     if (next === "payment") form.setFieldsValue({ amount: row?.remaining, occurred_on: dayjs() });
     if (next === "settings") form.setFieldsValue({ payday });
     return true;
@@ -65,7 +66,7 @@ export function usePayrollActions({ period, pools, fundsReady, reloadFunds }: Pa
     await reload();
   }
   async function submit(values: Values) {
-    if (action === "item") return execute(() => payrollApi.addItem(month, target?.user_id ?? values.user_id, { project_id: values.project_id, amount: values.amount, note: values.note }, draft.get().key));
+    if (action === "item") return execute(() => payrollApi.addItem(month, target?.user_id ?? values.user_id, { recognized_on: values.recognized_on.format("YYYY-MM-DD"), project_id: values.project_id, amount: values.amount, note: values.note }, draft.get().key));
     if (action === "payment" && target && fundsReady) {
       if (!pools.some(pool => pool.id === values.pool_id && pool.status === "ACTIVE")) {
         form.setFields([{ name: "pool_id", errors: ["付款账户已不可用，请重新选择"] }]);

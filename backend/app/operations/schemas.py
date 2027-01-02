@@ -94,6 +94,7 @@ class MonthlyPnlItemOut(ReportModel):
     sales_income: Decimal
     studio_other_income: Decimal
     studio_expense: Decimal
+    order_net_profit: Decimal
     studio_net: Decimal
     cost: Decimal
     operating_expense: Decimal
@@ -109,6 +110,7 @@ class MonthlyPnlTotalOut(ReportModel):
     sales_income: Decimal
     studio_other_income: Decimal
     studio_expense: Decimal
+    order_net_profit: Decimal
     studio_net: Decimal
     cost: Decimal
     operating_expense: Decimal
@@ -129,6 +131,8 @@ class DailyPnlItemOut(ReportModel):
     inbound_order_count: int
     inbound_occupied: Decimal
     outbound_order_count: int
+    order_net_profit: Decimal
+    studio_net: Decimal
     outbound_profit: Decimal
     new_customer_count: int | None
     new_lead_count: int | None
@@ -241,6 +245,8 @@ class DataCenterOut(ReportModel):
 
 
 class OrderProfitItemOut(ReportModel):
+    personnel_cost: Decimal
+    order_net_profit: Decimal
     order_no: str
     order_id: int
     order_type: str

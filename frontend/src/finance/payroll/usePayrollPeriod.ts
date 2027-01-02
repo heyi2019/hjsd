@@ -35,7 +35,7 @@ export function usePayrollPeriod(active = true) {
       if (!request.isCurrent(token)) return;
       validatePayrollResources(salary, projectList);
       if (salary.month !== month || salary.period_start !== month || salary.period_end !== periodEnd) {
-        throw new Error("工资数据与所选期次不一致，请重新加载");
+        throw new Error("工资数据与所选月份不一致，请重新加载");
       }
       salaryNeedsReload.current = false;
       setResources({ salary, projects: projectList });
@@ -50,7 +50,8 @@ export function usePayrollPeriod(active = true) {
     }
   }, [request]);
 
-  const selectPeriod = useCallback(async (on?: string, previous = false) => {
+  const selectPeriod = useCallback(async (on?: string, previous = false, refresh = false) => {
+    if (refresh) salaryNeedsReload.current = true;
     const last = lastPeriodSelection.current;
     if (periodChangingRef.current && last && periodRequest.isCurrent(last.token)
       && last.on === on && last.previous === previous) return;
@@ -67,7 +68,7 @@ export function usePayrollPeriod(active = true) {
         : await payrollApi.period(on, previous, signal);
       if (!periodRequest.isCurrent(token)) return;
       if (!validDay(selected?.start) || !validDay(selected.end) || selected.start > selected.end) {
-        throw new Error("工资期次日期无效，请重新加载");
+        throw new Error("工资月份无效，请重新加载");
       }
       const current = confirmedPeriod.current;
       const changed = current?.start !== selected.start || current.end !== selected.end;

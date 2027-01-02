@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.order import Order
 
+from .payroll_costs import personnel_costs
 from .rebate_totals import active_rebate_totals_by_order
 from .._shared import (
     ZERO,
@@ -108,7 +109,7 @@ def order_profit_detail(
         dated_orders = ((by_id[key], sold_on) for key, sold_on in page_dates.items() if key in by_id)
     # 返点收益列 = 该订单返点记录金额合计，与收入列里的返点部分是同一笔钱。
     rebate_by_order = active_rebate_totals_by_order(session, order_ids)
-    items = _profit_items(dated_orders, cashflow_by_order, rebate_by_order)
+    items = _profit_items(session, dated_orders, cashflow_by_order, rebate_by_order)
     return {
         "items": items,
         "months": [months[key] for key in sorted(months)],
@@ -138,7 +139,9 @@ def _ordered_profit_details(period, sort_desc):
     return stmt.order_by(*(key.asc() if sort_desc is False else key.desc() for key in keys))
 
 
-def _profit_items(dated_orders, cashflow_by_order, rebate_by_order):
+def _profit_items(session, dated_orders, cashflow_by_order, rebate_by_order):
+    dated_orders = list(dated_orders)
+    personnel = personnel_costs(session, {order.id: day for order, day in dated_orders}, cashflow_by_order)
     no_totals = (ZERO, ZERO, ZERO)
     items = []
     for order, sale_date in dated_orders:
@@ -161,6 +164,8 @@ def _profit_items(dated_orders, cashflow_by_order, rebate_by_order):
                 # 返点收入已计入上面的 income，此处只作其中项展示，不重复加进净利。
                 "rebate": rebate,
                 "net_profit": income - expense,
+                "personnel_cost": personnel.get(order.id, ZERO),
+                "order_net_profit": income - expense - personnel.get(order.id, ZERO),
                 "extra_values": extra_values,
                 "option_label_snapshot": snapshots,
             }
@@ -179,6 +184,7 @@ def profit_export_batches(session: Session, *, from_date, to_date, user, sort_de
         for orders in result.partitions(batch_size):
             ids = [order.id for order in orders]
             yield _profit_items(
+                session,
                 ((order, order.sale_date) for order in orders),
                 cashflow_totals_by_order(session, order_ids=ids),
                 active_rebate_totals_by_order(session, ids),

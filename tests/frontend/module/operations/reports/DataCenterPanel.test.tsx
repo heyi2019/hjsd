@@ -57,8 +57,8 @@ describe("DataCenterPanel：经营指标", () => {
     expect(screen.getByRole("button", { name: /订单总数.*2/ })).toBeVisible();
     const ui = userEvent.setup({ pointerEventsCheck: 0 });
     await ui.hover(screen.getByRole("button", { name: "经营利润构成说明" }));
-    expect(await screen.findByText(/经营利润 = 订单利润 \+ 工作室净额/)).toBeVisible();
-    expect(screen.getByText(/工作室净额 = 工作室收入 − 工作室支出/)).toBeVisible();
+    expect(await screen.findByText(/经营利润 = 订单利润 − 工作室净收支/)).toBeVisible();
+    expect(screen.getByText(/工作室净收支 = 工作室支出 − 工作室收入/)).toBeVisible();
     await ui.unhover(screen.getByRole("button", { name: "经营利润构成说明" }));
     await ui.hover(screen.getByRole("button", { name: "押金占用说明" }));
     expect(await screen.findByText(/截至今日的在押余额/)).toBeVisible();
@@ -98,7 +98,7 @@ describe("DataCenterPanel：经营指标", () => {
     expect(composition).toHaveTextContent(/利润\s*50\.00/);
 
     for (const [name, field, rule] of [
-      ["期间经营", "经营利润", "订单利润+工作室收入−工作室支出"],
+      ["期间经营", "经营利润", "订单利润−工作室净收支"],
       ["在库成本", "计算方式", "累计支出−累计收入不含押金收支"],
       ["押金占用", "统计时点", "截至今天的在押余额"],
       ["售出成本", "成本口径", "订单利润已包含相应支出"],

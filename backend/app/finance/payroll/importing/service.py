@@ -55,13 +55,13 @@ def references(db: Session):
     # 历史工资允许选择离职员工，编号用于消除同名歧义。
     employees = {f"{item.employee_code} · {item.display_name}": item for item in db.scalars(select(User).order_by(User.id))}
     projects = {f"{item.id} · {item.name}": item for item in db.scalars(select(PayrollProject).where(PayrollProject.active.is_(True)).order_by(PayrollProject.id))}
-    periods = []
+    periods = {}
     end = PAYROLL_START_DATE - timedelta(days=1)
     calendar = payroll_calendar(db)
     for _ in range(120):
         start, last = calendar(end)
         if last < PAYROLL_START_DATE:
-            periods.append(start.isoformat())
+            periods[start.isoformat()[:7]] = start
         end = start - timedelta(days=1)
     return periods, employees, projects
 
@@ -74,16 +74,17 @@ def _signature(entries: list[dict]) -> str:
 
 
 def prepare_import(db: Session, user: CurrentUser, content: bytes, *, for_update: bool = False):
-    _, employees, projects = references(db)
+    periods, employees, projects = references(db)
     result = ImportPreview(rows=[], errors=[])
     entries = []
     for number, cells in read_rows(content):
         try:
-            day = occurred_on(cells[0])
+            value = str(cells[0]).strip()
+            day = periods[value] if value in periods else occurred_on(cells[0])
             month = day.isoformat()
             _, end = period_bounds(db, month)
             if end > PAYROLL_START_DATE:
-                raise Validation("只允许导入历史工资期次，请在工资发放页登记当前期次")
+                raise Validation("只允许导入历史月份，请在工资发放页登记当前月份")
             employee = employees.get(str(cells[1]).strip())
             project = projects.get(str(cells[2]).strip())
             if employee is None:
@@ -100,7 +101,7 @@ def prepare_import(db: Session, user: CurrentUser, content: bytes, *, for_update
             except (ValueError, ArithmeticError) as exc:
                 raise Validation(str(exc)) from exc
             note = str(cells[4]).strip() if cells[4] is not None else None
-            result.rows.append(ImportRow(row=number, month=month, employee=str(cells[1]).strip(), project=str(cells[2]).strip(), kind=project.kind, amount=amount, note=note))
+            result.rows.append(ImportRow(row=number, month=month[:7], employee=str(cells[1]).strip(), project=str(cells[2]).strip(), kind=project.kind, amount=amount, note=note))
             entries.append(dict(row=number, month=month, user_id=employee.id, project_id=project.id, amount=amount, note=note))
         except AppError as exc:
             result.errors.append(ImportIssue(row=number, message=exc.message))

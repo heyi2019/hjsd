@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session, aliased
 from app.core.money import ZERO
 from app.core.security import CurrentUser
 from app.domain.foundation import Pool
-from app.domain.payroll import PayrollPayment, PayrollStatement
+from app.domain.payroll import PayrollItem, PayrollPayment, PayrollStatement
 from app.domain.enums import CashflowSourceType, Direction
 from app.domain.trade_models.cashflow import Cashflow, REPORT_SPECIAL_SQL
 from app.domain.trade_models.order import Order
@@ -103,7 +103,9 @@ def _operating_rows(session, occurred_from, occurred_to, user, detail_direction=
                                       original.team_id.is_not_distinct_from(Cashflow.team_id)))
             .outerjoin(payroll, payroll.c.flow_id == func.coalesce(original.id, Cashflow.id))
             .outerjoin(PayrollStatement, PayrollStatement.id == payroll.c.statement_id)
-            .where(studio_operating_scope(include_payroll=True)))
+            .where(studio_operating_scope(include_payroll=payroll_only)))
+    if not payroll_only:
+        stmt = stmt.where(payroll.c.payment_id.is_(None))
     if exclude_flow_id is not None:
         stmt = stmt.where(Cashflow.id != exclude_flow_id)
     if detail_direction is not None:
@@ -161,10 +163,27 @@ def studio_payroll_payments(session, *, occurred_from, occurred_to, user):
             if payment["gross"] or payment["deduction"]]
 
 
+def _manual_costs(session, start, end):
+    """历史项目取工资期次日期，按日汇总，扣款抵减工资费用。"""
+    day = func.coalesce(PayrollItem.recognized_on, PayrollStatement.month)
+    amount = case((PayrollItem.kind == "BONUS", PayrollItem.amount), else_=-PayrollItem.amount)
+    stmt = (select(day, func.sum(amount)).select_from(PayrollStatement)
+            .join(PayrollItem, PayrollItem.statement_id == PayrollStatement.id)
+            .where(PayrollItem.deleted_at.is_(None)).group_by(day))
+    if start:
+        stmt = stmt.where(day >= start)
+    if end:
+        stmt = stmt.where(day <= end)
+    return dict(session.execute(stmt).all())
+
+
 def studio_operating_details(session, *, occurred_from, occurred_to, user, direction):
     rows = [dict(day=day, id=row.id, number=row.number, pool_id=row.pool_id, pool_name=row.pool_name,
                  source=row.source, amount=row.amount)
             for day, _, row in _operating_rows(session, occurred_from, occurred_to, user, direction)]
+    if direction == Direction.OUT.value:
+        rows.extend(dict(id=-day.toordinal(), number="工资项目", day=day, source="工资项目", amount=amount)
+                    for day, amount in _manual_costs(session, occurred_from, occurred_to).items() if amount)
     return sorted(rows, key=lambda row: (row["day"], row["id"]), reverse=True)
 
 
@@ -172,7 +191,7 @@ def studio_totals_by_date(
     session: Session, *, occurred_from: date | None = None,
     occurred_to: date | None = None, user: CurrentUser | None = None, exclude_flow_id: int | None = None,
 ) -> dict[date, tuple[Decimal, Decimal]]:
-    """按经营日汇总工作室收支，资金流水及核算收支仍用实付日。"""
+    """工资项目按核算日汇总，发放及关联流水仅进入资金账。"""
     totals: dict[date, tuple[Decimal, Decimal]] = {}
     for day, _, row in _operating_rows(session, occurred_from, occurred_to, user, exclude_flow_id=exclude_flow_id):
         kind, value = row[2:]
@@ -182,4 +201,7 @@ def studio_totals_by_date(
         elif kind == Direction.OUT.value:
             expense += value
         totals[day] = (income, expense)
+    for day, amount in _manual_costs(session, occurred_from, occurred_to).items():
+        income, expense = totals.get(day, (ZERO, ZERO))
+        totals[day] = (income, expense + amount)
     return totals

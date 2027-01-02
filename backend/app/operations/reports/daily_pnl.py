@@ -96,6 +96,8 @@ def daily_pnl_report(session: Session, *, from_date: date | None, to_date: date 
             "inbound_order_count": inbound_counts.get(day, 0),
             "inbound_occupied": inbound_occupied.get(day, ZERO),
             "outbound_order_count": outbound_counts.get(day, 0),
+            "studio_net": item.get("studio_net", ZERO),
+            "order_net_profit": item.get("order_net_profit", ZERO),
             "outbound_profit": item.get("order_profit", ZERO),
             "new_customer_count": customers.get(day, 0) if can_read_customers else None,
             "new_lead_count": leads.get(day, 0) if can_read_customers else None,

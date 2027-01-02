@@ -70,10 +70,29 @@ PAYROLL_PERIOD_LOCK = 197806
 def payroll_calendar(session: Session) -> Callable[[date], tuple[date, date]]:
     """按生效顺序读取一次配置，让发薪与经营报表使用相同的期次边界。"""
     policies = list(session.scalars(select(PayrollPeriodPolicy).order_by(PayrollPeriodPolicy.effective_from)))
-    if not policies:
-        return partial(business_period, start_day=period_start_day(session))
-    return partial(period_for_date, initial_start_day=policies[0].start_day,
+    base = partial(period_for_date, initial_start_day=policies[0].start_day if policies else period_start_day(session),
                    changes=[(item.effective_from, item.start_day) for item in policies[1:]])
+    # 工作室核算后整批范围不可拆开。其余日期仍按原日历截取尚未覆盖的区间。
+    end_field = PayrollStatement.snapshot["batch_end"].as_string()
+    intervals = [(start, date.fromisoformat(end)) for start, end in session.execute(
+        select(PayrollStatement.month, end_field).where(PayrollStatement.locked_at.is_not(None),
+                                                       end_field.is_not(None)).distinct()
+    )]
+    if not intervals:
+        return base
+
+    def bounds(day):
+        start, end = base(day)
+        for first, last in intervals:
+            if first <= day <= last:
+                return first, last
+            if start <= last < day:
+                start = last + timedelta(days=1)
+            if day < first <= end:
+                end = first - timedelta(days=1)
+        return start, end
+
+    return bounds
 
 
 def schedule_payroll_period_change(session: Session, old_day: int, new_day: int, actor: str) -> None:

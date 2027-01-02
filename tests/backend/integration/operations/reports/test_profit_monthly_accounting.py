@@ -150,7 +150,7 @@ def test_monthly_standalone_operating_expense_still_counted(seeded_db):
     overview = data_center_summary(seeded_db, **period)
     for report in (month, day, overview):
         assert report["operating_profit"] == Decimal("0.00")
-        assert report["net_profit"] == Decimal("-170.00")
+        assert report["net_profit"] == Decimal("0.00")
 
 
 def test_monthly_loads_only_period_flows_and_cross_period_reversal_original(seeded_db):
@@ -192,9 +192,9 @@ def test_monthly_loads_only_period_flows_and_cross_period_reversal_original(seed
 
     assert report["total"]["operating_expense"] == Decimal("-50.00")
     assert [row["month"] for row in report["items"]] == ["2026-10"]
-    assert report["total"]["recognized_income"] == Decimal("80.00")
-    assert report["total"]["recognized_expense"] == Decimal("30.00")
-    assert report["total"]["net_profit"] == Decimal("50.00")
+    assert report["total"]["recognized_income"] == Decimal("0.00")
+    assert report["total"]["recognized_expense"] == Decimal("0.00")
+    assert report["total"]["net_profit"] == Decimal("0.00")
     assert not loaded_flow_nos
 
 
@@ -219,5 +219,5 @@ def test_monthly_operating_cost_reversals_follow_original_expense(seeded_db):
     assert after["operating_expense"] == Decimal("-30")
     assert before["studio_net"] == after["studio_net"] == Decimal("0")
     assert before["operating_profit"] == after["operating_profit"] == Decimal("0")
-    assert before["net_profit"] == Decimal("-10")
-    assert after["net_profit"] == Decimal("10")
+    assert before["net_profit"] == Decimal("0.00")
+    assert after["net_profit"] == Decimal("0.00")

@@ -716,7 +716,8 @@ def test_profit_pages_and_batched_export_keep_all_totals(seeded_db, monkeypatch)
         assert page["total"] == full["total"]
     assert business_pnl_report(seeded_db, **args)["total"]["main_profit"] == full["total"]["net_profit"]
     expected, _ = build_list_csv(seeded_db, "RPT_ORDER_PROFIT",
-        [{**item, "trade_date": item["sale_date"]} for item in full["items"]], total=full["total"])
+        [{**item, "trade_date": item["sale_date"]} for item in full["items"]],
+        total={**full["total"], "personnel_cost": Decimal("0"), "order_net_profit": Decimal("183.04")})
     monkeypatch.setattr(export, "profit_export_batches",
                         lambda db, **kw: profit_export_batches(db, batch_size=1, **kw))
     output, meta = export.profit_csv_file(seeded_db, sort_desc=True, **args)

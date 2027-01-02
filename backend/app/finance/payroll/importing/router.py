@@ -19,7 +19,7 @@ _access = require_permissions(PERM_ORDER_IMPORT, PERM_ORDER_CREATE, PERM_PAYROLL
 @router.get("/template", response_class=Response)
 def download_template(db: Session = Depends(get_db), user: CurrentUser = _access) -> Response:
     periods, employees, projects = references(db)
-    return Response(template(periods=periods, employees=list(employees), projects=list(projects)), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    return Response(template(periods=list(periods), employees=list(employees), projects=list(projects)), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 
 
 @router.post("/preview")

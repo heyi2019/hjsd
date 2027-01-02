@@ -79,6 +79,8 @@ function OrderProfitList({ range, teamId, teamName, orderType, game, channel, ti
       align: "right",
       render: (v: string) => <MoneyText value={v} tone="auto" strong />,
     },
+    { title: "人员分润", dataIndex: "personnel_cost", align: "right", render: (v?: string) => v == null ? "—" : <MoneyText value={v} /> },
+    { title: "每单净利润", dataIndex: "order_net_profit", align: "right", render: (v?: string) => v == null ? "—" : <MoneyText value={v} tone="auto" strong /> },
   ];
   return (
     <><div hidden={!!month}><ListPanelCard desktopLayout="report" stats={<StatRow items={[
@@ -115,7 +117,7 @@ function OrderProfitList({ range, teamId, teamName, orderType, game, channel, ti
       <OrderDetailLauncher ref={dialog} onChanged={() => { reload(); onChanged?.(); }} />
       <DataTable<OrderProfitRow> loadFailed={Boolean(error)}
         className="order-profit-records"
-        h5Summary={["order_no", "net_profit", "trade_date", "status"]}
+        h5Summary={["order_no", "order_net_profit", "net_profit", "trade_date", "status"]}
          columns={arrangeOrderProfit(columns)}
          rows={data?.items ?? []}
          loading={loading || correctingPage}

@@ -13,6 +13,7 @@ class ProjectIn(BaseModel):
 
 
 class ItemIn(BaseModel):
+    recognized_on: date | None = None
     project_id: int
     amount: Decimal = Field(gt=0, max_digits=18, decimal_places=2)
     note: str | None = None
@@ -76,7 +77,15 @@ class PayrollSummaryOut(BaseModel):
     payment_due: bool
 
 
+class BatchIn(BaseModel):
+    start: date
+    end: date
+    revision: str = Field(min_length=1)
+
+
 class PayrollMonthOut(BaseModel):
+    batch_confirmed: bool = False
+    accounting_start: str | None = None
     month: str
     period_start: str
     period_end: str

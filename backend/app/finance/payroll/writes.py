@@ -24,7 +24,7 @@ from .calculation import PAYROLL_START_DATE, calculate_payroll, payment_deductio
 from .payments import payment_totals
 from .reading import draft_for_settlement
 from .snapshots import apply_revision, locked_payment_revision, locked_row, prior_carry
-from .periods import CommissionPeriod, commission_period
+from .periods import accounting_start, CommissionPeriod, commission_period
 from .commission_orders import shares_by_period
 
 
@@ -48,6 +48,10 @@ def _lock_employee_period(db: Session, user_id: int, month: str, *, allow_locked
                {"namespace": 197805, "key": user_id})
     if db.get(User, user_id) is None:
         raise NotFound("员工不存在")
+    if not allow_locked_payment and db.scalar(select(PayrollStatement.id).where(
+        PayrollStatement.month == start, PayrollStatement.snapshot["batch_end"].as_string().is_not(None),
+    ).limit(1)):
+        raise Validation("所选日期已统一核算，不能修改工资")
     if end > PAYROLL_START_DATE and db.scalar(select(PayrollStatement.id).where(PayrollStatement.user_id == user_id,
                                                      PayrollStatement.month > start,
                                                      PayrollStatement.locked_at.is_not(None)).limit(1)):
@@ -55,7 +59,7 @@ def _lock_employee_period(db: Session, user_id: int, month: str, *, allow_locked
             PayrollStatement.user_id == user_id, PayrollStatement.month == start,
             PayrollStatement.locked_at.is_not(None)).limit(1))
         if not current_locked:
-            raise Validation("后续期次工资已结算，不能修改本期工资")
+            raise Validation("后续月份工资已结算，不能修改本月工资")
 
     return period
 
@@ -80,8 +84,12 @@ def delete_item(db: Session, *, item_id: int, actor: str) -> None:
 
 
 def add_item(db: Session, *, month: str, user_id: int, project_id: int, amount: Decimal,
-             note: str | None, actor: str) -> PayrollItem:
-    start = _lock_employee_period(db, user_id, month).start
+             note: str | None, actor: str, recognized_on: date | None = None) -> PayrollItem:
+    period = _lock_employee_period(db, user_id, month)
+    start = period.start
+    recognized_on = recognized_on or start
+    if not accounting_start(db, start) <= recognized_on < period.end:
+        raise Validation("核算日期必须在所选工资的核算周期内")
     statement = db.scalar(select(PayrollStatement).where(PayrollStatement.month == start,
                                                          PayrollStatement.user_id == user_id).with_for_update().execution_options(populate_existing=True))
     if statement and statement.locked_at:
@@ -96,12 +104,12 @@ def add_item(db: Session, *, month: str, user_id: int, project_id: int, amount: 
         statement = PayrollStatement(month=start, user_id=user_id, created_by=actor, updated_by=actor)
         db.add(statement)
         db.flush()
-    item = PayrollItem(statement_id=statement.id, project_id=project.id, project_name=project.name,
+    item = PayrollItem(recognized_on=recognized_on, statement_id=statement.id, project_id=project.id, project_name=project.name,
                        kind=project.kind, amount=money, note=note, created_by=actor, updated_by=actor)
     db.add(item)
     db.flush()
     record_audit(db, action="PAYROLL_ITEM_CREATE", entity_type="payroll_item", entity_id=item.id,
-                 actor=actor, after={"statement_id": statement.id, "kind": item.kind, "amount": str(money), "note": note})
+                 actor=actor, after={"recognized_on": recognized_on.isoformat(), "statement_id": statement.id, "kind": item.kind, "amount": str(money), "note": note})
     return item
 
 
@@ -229,6 +237,8 @@ def pay(db: Session, *, month: str, user_id: int, pool_id: int, occurred_on: dat
         statement = _lock_draft(db, period, user_id, actor, expected_revision, for_payment=True)
         paid = credited = ZERO
     else:
+        if statement.snapshot.get("batch_end") and occurred_on < period.end:
+            raise Validation("发放日期必须晚于核算结束日期")
         paid, credited = payment_totals(db, statement.id)
         if expected_revision is not None:
             revision = locked_payment_revision(db, period, statement.snapshot, paid)

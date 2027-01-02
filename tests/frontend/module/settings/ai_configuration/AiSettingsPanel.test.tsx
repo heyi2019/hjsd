@@ -1,6 +1,6 @@
 // AIFINDER-01 设置中的找号话术、评测与获客配置。
 import { MemoryRouter } from "react-router-dom";
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/shared/render";
@@ -10,6 +10,7 @@ import { gameTypesApi } from "@/shared/api/misc.api";
 import { wechatApi } from "@/shared/api/wechat.api";
 import { AiSettingsPanel } from "@/settings/ai_configuration/AiSettingsPanel";
 import { downloadBlob } from "@/shared/api/download";
+import { artworkSettings } from "@/shared/api/artwork.api";
 
 vi.mock("@/shared/api/aiFinder.api");
 vi.mock("@/shared/api/wechat.api");
@@ -17,7 +18,7 @@ vi.mock("@/shared/api/misc.api");
 vi.mock("@/shared/api/aiConfiguration.api");
 vi.mock("@/shared/api/aiSearchConfiguration.api");
 vi.mock("@/shared/api/artwork.api", () => ({
-  artworkSettings: async (path: string) => {
+  artworkSettings: vi.fn(async (path: string) => {
     if (path === "devices") return [];
     if (path === "configuration") return { revision: 0, mode: "CLOUD", providers: {}, models: [] };
     if (path === "model-selection") return {
@@ -25,7 +26,7 @@ vi.mock("@/shared/api/artwork.api", () => ({
       values: { acquisition: "", artwork: "", description: "", finder: "" },
     };
     throw new Error(`未配置的作图设置请求：${path}`);
-  },
+  }),
 }));
 vi.mock("@/shared/api/orders-api/list-columns", () => ({ listColumnsApi: { all: async () => [] } }));
 vi.mock("@/shared/api/orders-api/order-form-fields", () => ({
@@ -45,6 +46,18 @@ beforeEach(() => {
 });
 
 describe("AI 配置与话术训练", () => {
+  it("功能模型加载期间保持提示，失败后可重试并显示真实配置", async () => {
+    let reject!: (reason: Error) => void;
+    const pending = new Promise<never>((_, fail) => { reject = fail; });
+    vi.mocked(artworkSettings).mockImplementationOnce(() => pending);
+    renderLight(<MemoryRouter><AiSettingsPanel /></MemoryRouter>, { user: "admin" });
+    expect(screen.getByRole("status", { name: "正在加载功能模型…" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "编辑功能模型" })).not.toBeInTheDocument();
+    await act(async () => reject(new Error("模型读取失败")));
+    expect(await screen.findByText("模型读取失败")).toBeInTheDocument();
+    await userEvent.setup({ pointerEventsCheck: 0 }).click(screen.getByRole("button", { name: "重新加载" }));
+    expect(await screen.findByRole("button", { name: "编辑功能模型" })).toBeEnabled();
+  });
   it("找号网址禁止携带凭据，切换前保护未保存修改", async () => {
     vi.mocked(aiSearchConfigurationApi.get).mockResolvedValue({ website_url: "" });
     renderLight(<MemoryRouter><AiSettingsPanel /></MemoryRouter>, { user: "admin" });

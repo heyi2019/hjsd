@@ -11,6 +11,7 @@ import { useRequestSession } from "@/shared/hooks/useLatestRequest";
 import { useSettingsListPreview } from "@/settings/shared/useSettingsListPreview";
 import { ErrorBanner, PermissionButton, Select } from "@/shared/ui";
 import { appMessage } from "@/shared/ui/appFeedback";
+import { DetailLoading } from "@/shared/ui/PageLoading";
 
 const labels = { acquisition: "AI获客分析", artwork: "AI作图", description: "AI描述", finder: "AI找号" };
 type Feature = keyof typeof labels;
@@ -75,7 +76,8 @@ export function AiModelSelection({ version }: { version: number }) {
       await reload();
     });
   }
-  return <Card className="glass settings-record-card" title="功能模型" loading={loading && !data}
+  if (loading && !data && !error) return <DetailLoading message="正在加载功能模型…" />;
+  return <Card className="glass settings-record-card" title="功能模型"
     extra={draft ? <Space>
       <PermissionButton permission="artwork.configure" disabled={write.pending}
         onClick={() => { setDraft(undefined); write.clearError(); }}>取消</PermissionButton>

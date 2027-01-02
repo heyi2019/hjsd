@@ -35,7 +35,7 @@ def test_perf_probe_continues_sampling_after_missing_table(seeded_db, monkeypatc
     assert ids["present"] == "42"
 
 
-EXPECTED_HEAD = "0024"
+EXPECTED_HEAD = "0025"
 
 
 def test_wechat_option_snapshot_matches_actual_migration(migration_db):
@@ -455,6 +455,7 @@ def test_active_migration_chain_is_single_current_baseline():
         "0016_game_catalog.py", "0017_form_input_rules.py", "0018_profit_rule_directions.py",
         "0019_weibo_products.py", "0020_weibo_and_team_profiles.py", "0021_payment_proof_fields.py",
         "0022_remove_expense_proof.py", "0023_customer_lead_followup.py", "0024_order_operators.py",
+        "0025_account_daily.py",
     ]
 
 
@@ -1344,6 +1345,7 @@ def test_0024_governance_repair_is_scoped_and_repeatable(migration_db):
 
     engine, _, _ = migration_db
     with engine.begin() as conn:
+        conn.execute(text("UPDATE alembic_version SET version_num='0024'"))
         _legacy_0024_products(conn)
         conn.execute(text("""INSERT INTO order_form_fields(order_type_code,field_key,label,is_custom,created_by,updated_by)
             VALUES ('REBATE','rate','比例',false,'test','test'), ('REBATE','extra','自定义',true,'test','test')"""))
@@ -1375,6 +1377,7 @@ def test_0024_governance_repair_conflicts_roll_back(migration_db, case, reason):
 
     engine, _, _ = migration_db
     with engine.begin() as conn:
+        conn.execute(text("UPDATE alembic_version SET version_num='0024'"))
         _legacy_0024_products(conn, orphan=case == "team")
         conn.execute(text("""INSERT INTO option_sets(code,label,options,created_by,updated_by)
                              VALUES ('REPORT_NAME','报表',CAST(:options AS json),'test','test')"""),
@@ -1406,9 +1409,44 @@ def test_0024_index_drift_rolls_back(migration_db):
 
     engine, _, _ = migration_db
     with engine.begin() as conn:
+        conn.execute(text("UPDATE alembic_version SET version_num='0024'"))
         conn.execute(text("CREATE INDEX ix_orders_account_id ON orders(account_id)"))
         conn.execute(text("CREATE INDEX ix_balance_snapshots_pool_date ON balance_snapshots(snapshot_on,pool_id)"))
     with pytest.raises(RuntimeError, match="ix_balance_snapshots_pool_date 索引定义异常"):
         with engine.begin() as conn:
             repair(conn)
     assert "ix_orders_account_id" in {idx["name"] for idx in inspect(engine).get_indexes("orders")}
+
+
+@pytest.mark.parametrize("patched", [False, True])
+def test_0025_upgrades_original_and_trial_daily_schema(migration_db, patched):
+    """原结构和已试装日额都由 0025 重建，重复升级不得改变原流水或金额。"""
+    engine, _, env = migration_db
+    with engine.begin() as conn:
+        conn.execute(text("UPDATE alembic_version SET version_num='0024'"))
+        for action in ("insert", "delete", "update", "truncate"):
+            conn.execute(text(f"DROP TRIGGER check_{action} ON cashflow"))
+            if not patched:
+                conn.execute(text(f"DROP TRIGGER daily_{action} ON cashflow"))
+        conn.execute(text("DROP TABLE cashflow_check_days"))
+        if not patched:
+            conn.execute(text("DROP TABLE account_daily_parts"))
+            conn.execute(text("DROP INDEX ix_cashflow_day_id"))
+            conn.execute(text("CREATE INDEX ix_cashflow_occurred_on ON cashflow(occurred_on)"))
+        pool = conn.scalar(text("""INSERT INTO pools(code,name,status,is_default,created_by,updated_by)
+                              VALUES ('migration_pool','升级','ACTIVE',false,'t','t') RETURNING id"""))
+        conn.execute(text("""INSERT INTO cashflow(flow_no,pool_id,occurred_on,direction,amount,category,created_by,updated_by)
+                             VALUES ('upgrade_check',:pool,current_date,'IN',123.45,'OTHER','t','t')"""), {"pool": pool})
+        if patched:
+            conn.execute(text("UPDATE account_daily_parts SET amount=0"))
+    for _ in range(2):
+        result = _alembic(env, "upgrade", "head")
+        assert result.returncode == 0, result.stderr
+        with engine.connect() as conn:
+            assert conn.scalar(text("SELECT version_num FROM alembic_version")) == "0025"
+            indexes = {idx["name"]: idx["column_names"] for idx in inspect(conn).get_indexes("cashflow")}
+            assert indexes["ix_cashflow_day_id"] == ["occurred_on", "id"]
+            assert "ix_cashflow_occurred_on" not in indexes
+            assert conn.scalar(text("SELECT count(*) FROM cashflow WHERE flow_no='upgrade_check' AND amount=123.45")) == 1
+            assert conn.scalar(text("SELECT sum(amount)=123.45 FROM account_daily_parts WHERE pool_id=:p"), {"p": pool})
+            assert conn.scalar(text("SELECT sum(inflow)=123.45 FROM cashflow_check_days WHERE pool_id=:p"), {"p": pool})

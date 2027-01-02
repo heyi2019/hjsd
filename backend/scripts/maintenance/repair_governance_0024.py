@@ -1,4 +1,4 @@
-"""在隔离副本补修已标记 0024 的旧微博键、11 项配置、六条冗余索引及账户日额。"""
+"""在隔离副本补修已标记 0024 的旧微博键、11 项配置及六条冗余索引。"""
 from __future__ import annotations
 
 import argparse
@@ -26,7 +26,6 @@ def repair(connection) -> None:
         raise RuntimeError("仅支持已处于 0024 的副本")
     migration = run_path(str(REVISION))
     with Operations.context(MigrationContext.configure(connection)):
-        migration["_install_daily"]()
         migration["_repair_weibo_keys"]()
         migration["_drop_duplicate_indexes"]()
         connection.execute(text("LOCK TABLE option_sets, order_form_fields, document_sequences IN SHARE ROW EXCLUSIVE MODE"))

@@ -71,7 +71,7 @@ class Cashflow(Base, AuditMixin):
         Index("ix_cashflow_ledger_type", "ledger_type"),
         Index("ix_cashflow_accounting_attribute", "accounting_attribute"),
         CheckConstraint("amount >= 0", name="amount_nonneg"),
-        Index("ix_cashflow_occurred_on", "occurred_on"),
+        Index("ix_cashflow_day_id", "occurred_on", "id"),
         CheckConstraint(
             f"source_type IN {CashflowSourceType.values()!r}".replace("[", "(").replace("]", ")"),
             name="cashflow_source_type_valid",

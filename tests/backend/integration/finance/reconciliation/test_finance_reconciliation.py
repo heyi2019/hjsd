@@ -251,7 +251,7 @@ def test_reconciliation_and_snapshots_require_finance_read_even_with_pool_access
     assert seeded_client.get("/api/reconciliations/page", headers=headers, params={"pool_id": 1}).status_code == 200
 
 
-def test_reconciliation_preview_respects_pool_scope(seeded_client, headers):
+def test_reconciliation_preview_respects_pool_scope(seeded_client, seeded_db, headers):
     from app.settings.auth.session import get_current_user
 
     scoped = CurrentUser.build(id=3, username="finance", roles=["FINANCE"], owner_scope="SELF", pool_ids=frozenset({1}))
@@ -260,7 +260,13 @@ def test_reconciliation_preview_respects_pool_scope(seeded_client, headers):
         params = {"pool_id": 2, "reconciled_on": TODAY.isoformat()}
         assert seeded_client.get("/api/reconciliations/preview", headers=headers, params=params).status_code == 404
         params["pool_id"] = 1
-        assert seeded_client.get("/api/reconciliations/preview", headers=headers, params=params).status_code == 200
+        preview = seeded_client.get("/api/reconciliations/preview", headers=headers, params=params)
+        assert preview.status_code == 200
+        with seeded_db.begin_nested() as transaction:
+            seeded_db.connection().exec_driver_sql("ALTER TABLE cashflow DISABLE TRIGGER daily_insert")
+            raw = seeded_client.get("/api/reconciliations/preview", headers=headers, params=params)
+            assert raw.status_code == 200 and raw.json() == preview.json()
+            transaction.rollback()
     finally:
         seeded_client.app.dependency_overrides.pop(get_current_user, None)
 
@@ -850,3 +856,85 @@ def test_ordinary_reconciliation_requires_current_preview(seeded_client, headers
     })
     assert saved.status_code == 201, saved.text
     assert Decimal(saved.json()["difference"]) == -10
+
+
+def test_internal_check_uses_report_snapshot(app, v1_engine):
+    """独立流水聚合在同一业务快照中执行，事务结束后连接恢复原 JIT 设置。"""
+    from fastapi.testclient import TestClient
+    from sqlalchemy import event
+    from sqlalchemy.orm import Session
+
+    from app.core.database import get_db
+    from app.settings.auth.session import get_current_user
+
+    states = []
+
+    def inspect_check(conn, cursor, statement, parameters, context, executemany):
+        if "check_transfers" in statement:
+            states.append((conn.get_isolation_level(), conn.exec_driver_sql("SHOW jit").scalar_one()))
+
+    with v1_engine.connect() as connection:
+        original = connection.exec_driver_sql("SHOW jit").scalar_one()
+        connection.rollback()
+        event.listen(connection, "before_cursor_execute", inspect_check)
+
+        def session():
+            with Session(connection) as db:
+                yield db
+
+        previous = app.dependency_overrides.copy()
+        app.dependency_overrides[get_db] = session
+        app.dependency_overrides[get_current_user] = lambda: CurrentUser.build(id=1, username="admin", roles=["ADMIN"])
+        try:
+            with TestClient(app) as client:
+                response = client.get("/api/reconciliations/internal-check")
+            assert response.status_code == 200, response.text
+            assert states == [("REPEATABLE READ", "off")]
+            assert connection.exec_driver_sql("SHOW jit").scalar_one() == original
+        finally:
+            event.remove(connection, "before_cursor_execute", inspect_check)
+            app.dependency_overrides.clear()
+            app.dependency_overrides.update(previous)
+
+
+def test_check_days_refresh_correction_and_independent_drift(seeded_db):
+    """历史改日、更正、删除及后台回滚均按原流水对账，余额侧偏差不能被抵消。"""
+    from sqlalchemy import text
+    from app.finance.reconciliation.check_days import refresh_check_days
+    from app.finance.reconciliation.internal_check import internal_check
+
+    db = seeded_db
+    pool = finance_pool(db, "pool_01")
+    user = CurrentUser.build(id=1, username="admin", roles=["ADMIN"])
+    today = date.today()
+    flow = Cashflow(pool_id=pool.id, flow_no="CHECK_DAY_TEST", occurred_on=today - timedelta(days=70),
+                    amount=Decimal("32.15"), category="OTHER", direction="IN", created_by="test", updated_by="test")
+    db.add(flow)
+
+    def check(amount, count):
+        db.flush()
+        row = next(item for item in internal_check(db, user).items if item.pool_id == pool.id)
+        assert row.matched and row.calculated_balance == Decimal(amount) and row.flow_count == count
+
+    check("32.15", 0)
+    assert refresh_check_days(db.connection()) > 0
+    check("32.15", 0)
+    flow.occurred_on = today
+    flow.amount = Decimal("10.05")
+    check("10.05", 1)
+    with db.begin_nested() as tx:
+        assert refresh_check_days(db.connection()) > 0
+        check("10.05", 1)
+        tx.rollback()
+    check("10.05", 1)
+    assert refresh_check_days(db.connection()) > 0
+    with db.begin_nested() as tx:
+        db.execute(text("UPDATE account_daily_parts SET amount=amount+0.07 WHERE pool_id=:pool AND day=:day"),
+                   {"pool": pool.id, "day": today})
+        row = next(item for item in internal_check(db, user).items if item.pool_id == pool.id)
+        assert not row.matched and row.difference == Decimal("-0.07")
+        tx.rollback()
+    db.delete(flow)
+    check("0", 0)
+    assert refresh_check_days(db.connection()) > 0
+    check("0", 0)

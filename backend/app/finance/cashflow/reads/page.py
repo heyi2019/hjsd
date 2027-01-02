@@ -2,19 +2,67 @@
 from collections.abc import Sequence
 from typing import Any
 
-from sqlalchemy import asc, desc, func, select, true
+from sqlalchemy import asc, desc, func, select, text, true
 from sqlalchemy.dialects.postgresql import aggregate_order_by
 from sqlalchemy.orm import Session
 from sqlalchemy.sql.elements import ColumnElement
 
 from app.core.money import to_money_or_zero
 from app.domain.attachments import Attachment
-from app.domain.enums import Direction
+from app.domain.enums import AccountingAttribute, Direction
+from app.domain.trade_models.account_daily import AccountDailyPart, READY_SQL
+from app.shared.orders.order_amounts import business_cashflow_filter
+from app.shared.scope import visible_pool_ids
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order
 
 from ..rows import flow_row
 from app.finance.shared.cashflow_filters import _apply_cashflow_filters, ledger_total_amount, reversal_exists
+
+
+def _daily_totals(session, filters):
+    """仅替代日额能够完整表达的筛选。其它条件继续与明细共用原查询。"""
+    user = filters.get("user")
+    if user is None or not (user.is_admin or user.owner_scope == "ALL"):
+        return None
+    for key, value in filters.items():
+        if key in {"user", "occurred_from", "occurred_to"} or value is None:
+            continue
+        if key in {"balance_flows", "exclude_transfers"} and value is False:
+            continue
+        return None
+    if not session.scalar(text("SELECT " + READY_SQL)):
+        return None
+
+    part = AccountDailyPart
+    pools = visible_pool_ids(user)
+
+    def scope(query, model, day):
+        if pools is not None:
+            query = query.where(model.pool_id.in_(pools))
+        if filters.get("occurred_from") is not None:
+            query = query.where(day >= filters["occurred_from"])
+        if filters.get("occurred_to") is not None:
+            query = query.where(day <= filters["occurred_to"])
+        return query
+
+    # 日额不含押金损失重分类。明细保留这些支出的笔数，金额仍为零。
+    excluded = select(func.count()).select_from(Cashflow).where(
+        Cashflow.deleted_at.is_(None), Cashflow.accounting_attribute == AccountingAttribute.DEPOSIT.value,
+        ~business_cashflow_filter(),
+    )
+    losses = scope(excluded, Cashflow, Cashflow.occurred_on).scalar_subquery()
+    incoming = part.direction == Direction.IN.value
+    outgoing = part.direction == Direction.OUT.value
+    amounts = scope(select(
+        func.coalesce(func.sum(part.entries).filter(incoming), 0).label("count_in"),
+        (func.coalesce(func.sum(part.entries).filter(outgoing), 0) + losses).label("count_out"),
+        func.sum(part.amount).filter(incoming).label("income"),
+        func.sum(part.amount).filter(outgoing).label("expense"),
+    ), part, part.day).subquery()
+    return select(
+        (amounts.c.count_in + amounts.c.count_out).label("flow_count"), *amounts.c,
+    ).subquery("totals")
 
 
 def cashflow_page(
@@ -24,6 +72,9 @@ def cashflow_page(
     include_proof_files: bool = False,
     sum_direction=Cashflow.direction, sum_amount=None, **filters: Any,
 ) -> dict[str, Any]:
+    totals = None
+    if not conditions and sum_direction is Cashflow.direction and sum_amount is None:
+        totals = _daily_totals(session, filters)
     if sum_amount is None:
         sum_amount = ledger_total_amount()
     matched = _apply_cashflow_filters(
@@ -42,15 +93,16 @@ def cashflow_page(
             ))):
         matched = matched.prefix_with("NOT MATERIALIZED", dialect="postgresql")
 
-    incoming = matched.c.direction == Direction.IN.value
-    outgoing = matched.c.direction == Direction.OUT.value
-    totals = select(
-        func.count().label("flow_count"),
-        func.count().filter(incoming).label("count_in"),
-        func.count().filter(outgoing).label("count_out"),
-        func.sum(matched.c.amount).filter(incoming).label("income"),
-        func.sum(matched.c.amount).filter(outgoing).label("expense"),
-    ).select_from(matched).subquery("totals")
+    if totals is None:
+        incoming = matched.c.direction == Direction.IN.value
+        outgoing = matched.c.direction == Direction.OUT.value
+        totals = select(
+            func.count().label("flow_count"),
+            func.count().filter(incoming).label("count_in"),
+            func.count().filter(outgoing).label("count_out"),
+            func.sum(matched.c.amount).filter(incoming).label("income"),
+            func.sum(matched.c.amount).filter(outgoing).label("expense"),
+        ).select_from(matched).subquery("totals")
     order = desc if sort_desc else asc
     page = (
         select(matched.c.id)

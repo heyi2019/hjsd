@@ -2,7 +2,7 @@
 from datetime import date
 from decimal import Decimal
 
-from sqlalchemy import BigInteger, Identity, Index, Numeric, String, event, text
+from sqlalchemy import BigInteger, Identity, Index, Numeric, String, event, inspect, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.domain.base import Base, TeamOwnershipMixin
@@ -79,10 +79,20 @@ def rebuild_daily(connection):
 
 
 def install_daily(connection):
-    if connection.scalar(text("SELECT " + READY_SQL)):
-        return
+    """升级时仅覆盖已识别的派生结构，不信任旧副本的触发器状态和累计值。"""
     connection.exec_driver_sql("LOCK TABLE cashflow IN SHARE ROW EXCLUSIVE MODE")
+    table = AccountDailyPart.__table__
     if connection.scalar(text("SELECT to_regclass('account_daily_parts') IS NULL")):
-        AccountDailyPart.__table__.create(connection)
-    else:
-        rebuild_daily(connection)
+        table.create(connection)
+        return
+    schema = inspect(connection)
+    columns = {col["name"]: (str(col["type"]), col["nullable"]) for col in schema.get_columns(table.name)}
+    expected = {col.name: (str(col.type.compile(dialect=connection.dialect)), col.nullable) for col in table.c}
+    if columns != expected or schema.get_pk_constraint(table.name)["constrained_columns"] != ["id"]:
+        raise RuntimeError("账户日额结构异常，停止重建")
+    indexes = {idx["name"]: idx for idx in schema.get_indexes(table.name)}
+    for index in table.indexes:
+        actual = indexes.get(index.name)
+        if not actual or actual["column_names"] != [c.name for c in index.columns] or actual["unique"] != index.unique:
+            raise RuntimeError(f"账户日额索引异常 {index.name}")
+    rebuild_daily(connection)

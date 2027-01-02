@@ -5,6 +5,8 @@ import logging
 from sqlalchemy import literal, literal_column, select, text
 
 from app.domain.options import OptionSet
+from app.domain.trade_models.check_days import CHECK_READY
+from app.finance.reconciliation.check_days import refresh_check_days
 from app.domain.trade_models.account_daily import READY_SQL
 from app.shared.business_period import PERIOD_CONFIG_CODE, parse_period_start_day
 
@@ -12,10 +14,11 @@ _BATCH = 2048
 _log = logging.getLogger(__name__)
 
 
-def daily_settings(session):
+def daily_settings(session, *, require_checks=False):
     """与周期同次读取部署状态，旧库或缺少触发器时走原流水。"""
+    ready = READY_SQL + (" AND " + CHECK_READY if require_checks else "")
     option, enabled = session.execute(
-        select(OptionSet, literal_column(READY_SQL).label("daily_ready"))
+        select(OptionSet, literal_column(ready).label("daily_ready"))
         .select_from(select(literal(1)).subquery())
         .outerjoin(OptionSet, OptionSet.code == PERIOD_CONFIG_CODE)
     ).one()
@@ -49,7 +52,12 @@ def _run_batch(engine):
     with engine.begin() as connection:
         connection.exec_driver_sql("SET LOCAL lock_timeout='1s'")
         connection.exec_driver_sql("SET LOCAL statement_timeout='5s'")
-        return merge_daily_parts(connection)
+        moved = merge_daily_parts(connection)
+    with engine.begin() as connection:
+        connection.exec_driver_sql("SET LOCAL lock_timeout='1s'")
+        connection.exec_driver_sql("SET LOCAL statement_timeout='5s'")
+        refreshed = refresh_check_days(connection, _BATCH)
+    return max(moved, refreshed)
 
 
 async def daily_worker(engine, stop: asyncio.Event):

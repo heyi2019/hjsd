@@ -1,10 +1,14 @@
 import { mapEvidence } from "@/shared/forms/evidence/evidenceBatch";
 import { DeleteOutlined, EditOutlined, EyeOutlined, PlusOutlined } from "@ant-design/icons";
-import { Image, Space, Typography } from "antd";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Space, Typography } from "antd";
+import { useLayoutEffect, useRef, useState } from "react";
 import { useKeyedLatestRequest, useRequestSession } from "@/shared/hooks/useLatestRequest";
 import { useFileReadSignal } from "@/shared/hooks/useFileReadSignal";
 import { readImageDataUrl } from "@/shared/lib/readImageDataUrl";
+import { ConfirmDialog } from "@/shared/ui/modals/ConfirmDialog";
+import { EvidenceRemoveButton } from "@/shared/forms/evidence/EvidenceRemoveButton";
+import { OrderThumbnail } from "./OrderThumbnail";
+import "./OrderDetailImageGallery.css";
 import { EvidenceAdd } from "@/shared/forms/evidence/EvidenceAdd";
 import { HelpHint } from "@/shared/ui/HelpHint";
 import { evidenceAccept, evidenceFileLimit, evidenceHint, isEvidenceVideo, readEvidence } from "@/shared/forms/evidence/accountEvidence";
@@ -32,8 +36,9 @@ export function OrderDetailImageGallery({ images, altPrefix, limit = evidenceFil
   const isVideo = (src: string) => allowVideo && (isEvidenceVideo(src) || src.startsWith("deferred-video:"));
   const editKey = editing ? ownerKey ?? "editing" : null;
   const readSignal = useFileReadSignal(editKey, "parallel");
-  const readFile = (file: File) => (allowVideo ? readEvidence : readImageDataUrl)(file, readSignal());
+  const readFile = allowVideo ? readEvidence : readImageDataUrl;
   const visibleImages = images.slice(0, limit);
+  const [removeId, setRemoveId] = useState<number>();
   const [previewSource, setPreviewSource] = useState("");
   const [previewLoading, setPreviewLoading] = useState(false);
   const [imageError, setImageError] = useState("");
@@ -45,7 +50,7 @@ export function OrderDetailImageGallery({ images, altPrefix, limit = evidenceFil
   if (currentImages.current === null) currentImages.current = images.map((src) => ({ id: ++nextImageId.current, src }));
   const session = useRequestSession(editKey);
   const replacements = useKeyedLatestRequest<number>();
-  useLayoutEffect(() => { setImageError(""); }, [ownerKey, editing]);
+  useLayoutEffect(() => { setImageError(""); setRemoveId(undefined); }, [ownerKey, field, editing]);
   useLayoutEffect(() => {
     const previous = previewTarget.current;
     previewTarget.current = { ownerKey, field, editing, images };
@@ -56,13 +61,18 @@ export function OrderDetailImageGallery({ images, altPrefix, limit = evidenceFil
     setPreviewSource("");
   }, [ownerKey, field, editing, images, previewSession]);
   useLayoutEffect(() => {
-    const previous = currentImages.current;
-    if (previous?.length === images.length && previous.every((entry, index) => entry.src === images[index])) return;
-    const remaining = [...(previous ?? [])];
-    currentImages.current = images.map((src) => {
-      const index = remaining.findIndex((entry) => entry.src === src);
-      return index >= 0 ? remaining.splice(index, 1)[0] : { id: ++nextImageId.current, src };
-    });
+    const previous = currentImages.current ?? [];
+    if (previous.length === images.length && previous.every((entry, index) => entry.src === images[index])) return;
+    // 倒序入栈，让相同来源的图片按原先出现的顺序取回各自的 id。
+    const bySource = new Map<string, ImageEntry[]>();
+    for (let i = previous.length - 1; i >= 0; i--) {
+      const entry = previous[i];
+      const matches = bySource.get(entry.src);
+      if (matches) matches.push(entry);
+      else bySource.set(entry.src, [entry]);
+    }
+    currentImages.current = images.map(src =>
+      bySource.get(src)?.pop() ?? { id: ++nextImageId.current, src });
   }, [images]);
   if (!editing && !visibleImages.length) return "-";
 
@@ -97,15 +107,14 @@ export function OrderDetailImageGallery({ images, altPrefix, limit = evidenceFil
     let failed = 0;
     let attempted = 0;
     let firstError: unknown;
-    const selected = Array.from(files);
     const signal = readSignal();
-    while (attempted < selected.length && session.isCurrent(token)) {
+    while (attempted < files.length && session.isCurrent(token)) {
       const slots = limit - (currentImages.current?.length ?? 0) - nextImages.length;
       if (slots <= 0) break;
-      const batch = selected.slice(attempted, attempted + slots);
+      const batch: File[] = Array.prototype.slice.call(files, attempted, attempted + slots);
       const results = await mapEvidence(batch, signal, async file => {
         try {
-          return { src: await readFile(file) };
+          return { src: await readFile(file, signal) };
         } catch (error) {
           return { error };
         }
@@ -142,7 +151,7 @@ export function OrderDetailImageGallery({ images, altPrefix, limit = evidenceFil
     const token = session.current();
     const version = replacements.start(original.id);
     try {
-      const data = await readFile(file);
+      const data = await readFile(file, readSignal());
       if (!session.isCurrent(token) || !replacements.isCurrent(original.id, version)) return;
       const currentIndex = currentImages.current?.findIndex((entry) => entry.id === original.id) ?? -1;
       if (currentIndex < 0) return;
@@ -158,6 +167,14 @@ export function OrderDetailImageGallery({ images, altPrefix, limit = evidenceFil
     }
   };
 
+  const removeEntry = (id: number) => {
+    const entries = currentImages.current ?? [];
+    const next = entries.filter(entry => entry.id !== id);
+    if (next.length === entries.length) return;
+    replacements.invalidate(id);
+    currentImages.current = next;
+    onChange?.(currentImages.current.map(entry => entry.src));
+  };
   const upload = editing && images.length < limit ? (
     <label className={allowVideo ? "order-detail__evidence-add" : "order-detail__image-upload"}>
       {allowVideo ? <EvidenceAdd /> : <><PlusOutlined /><span>上传图片</span></>}
@@ -181,7 +198,7 @@ export function OrderDetailImageGallery({ images, altPrefix, limit = evidenceFil
         {editing && allowVideo && <HelpHint label="凭证上传">{evidenceHint(limit)}</HelpHint>}
         {allowVideo && upload}
         {visibleImages.map((src, index) => (
-          <span key={`${altPrefix}-${index}`} className="order-detail__image-card">
+          <span key={`${altPrefix}-${index}`} className={allowVideo ? "account-proof-tile" : "order-detail__image-card"}>
             {isVideo(src)
               ? <span className="account-evidence-caption">视频 {index + 1}</span>
               : <OrderThumbnail key={src.startsWith("deferred-image:") ? src : index} src={src} field={field} index={index} alt={`${altPrefix} ${index + 1}`} onClick={() => { if (!previewLoading) void openPreview(index); }} />}
@@ -210,20 +227,20 @@ export function OrderDetailImageGallery({ images, altPrefix, limit = evidenceFil
                       }}
                     />
                   </label>
-                  <button
+                  {allowVideo ? <EvidenceRemoveButton label={`删除${altPrefix} ${index + 1}`} onClick={() => {
+                    const entry = currentImages.current?.[index];
+                    if (entry) setRemoveId(entry.id);
+                  }} /> : <button
                     type="button"
                     className="order-detail__image-action"
                     aria-label={`删除${altPrefix} ${index + 1}`}
                     onClick={() => {
-                      const removed = currentImages.current?.[index];
-                      if (removed) replacements.invalidate(removed.id);
-                      const next = (currentImages.current ?? []).filter((_, imageIndex) => imageIndex !== index);
-                      currentImages.current = next;
-                      onChange?.(next.map((entry) => entry.src));
+                      const entry = currentImages.current?.[index];
+                      if (entry) setRemoveId(entry.id);
                     }}
                   >
                     <DeleteOutlined />
-                  </button>
+                  </button>}
                 </>
               ) : null}
             </span>
@@ -232,47 +249,10 @@ export function OrderDetailImageGallery({ images, altPrefix, limit = evidenceFil
         {!allowVideo && upload}
         {editing && !allowVideo && !visibleImages.length ? <span className="order-detail__image-empty">暂无图片</span> : null}
       </Space>
+      {editing && removeId !== undefined && <ConfirmDialog open danger title="移除附件" okText="确认移除"
+        description="保存订单后，此附件将从账号资料中移除。" onCancel={() => setRemoveId(undefined)}
+        onConfirm={async () => { removeEntry(removeId); setRemoveId(undefined); }} />}
       {imageError ? <div role="alert"><Typography.Text type="danger">{imageError}</Typography.Text></div> : null}
     </>
   );
-}
-
-// 新版按可视范围读取缩略图，旧响应和编辑中的本地图片只延迟解码。
-function OrderThumbnail({ src, field, index, alt, onClick }: {
-  src: string; field?: AccountImageField; index: number; alt: string; onClick: () => void;
-}) {
-  const placeholder = useRef<HTMLSpanElement>(null);
-  const [visible, setVisible] = useState(() => typeof IntersectionObserver === "undefined");
-  const loader = useImageOriginalLoader();
-  const session = useRequestSession(loader);
-  const [thumbnail, setThumbnail] = useState<string>();
-  const [attempt, setAttempt] = useState(0);
-  const deferred = src.startsWith("deferred-image:");
-  useEffect(() => {
-    const node = placeholder.current;
-    if (!node || typeof IntersectionObserver === "undefined") return;
-    const observer = new IntersectionObserver(entries => {
-      if (entries.some(entry => entry.isIntersecting)) {
-        observer.disconnect();
-        setVisible(true);
-      }
-    }, { rootMargin: "160px" });
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, []);
-  useEffect(() => {
-    if (!visible || !deferred || !loader || !field) return;
-    const token = session.start();
-    setThumbnail(undefined);
-    void loader(field, index, true).then(value => {
-      if (session.isCurrent(token)) setThumbnail(value);
-    }).catch(() => {
-      if (session.isCurrent(token)) setThumbnail("");
-    });
-    return session.invalidate;
-  }, [visible, deferred, loader, field, index, session, attempt]);
-  if (deferred && thumbnail === "") return <button type="button" onClick={() => setAttempt(n => n + 1)}>重试缩略图</button>;
-  const source = deferred ? thumbnail : src;
-  return visible && source ? <Image src={source} decoding="async" alt={alt} preview={false} onClick={onClick} />
-    : <span ref={placeholder} className="ant-image" aria-hidden />;
 }

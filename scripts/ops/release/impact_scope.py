@@ -147,7 +147,9 @@ def dependency_paths(paths: list[str]) -> list[str]:
 
 LOCAL_FINANCE_PREFIXES = ('backend/app/finance/deposits/', 'backend/app/finance/rebates/',
                           'backend/app/finance/reconciliation/', 'backend/app/finance/payroll/')
-CROSS_FINANCE_PREFIXES = ('backend/app/finance/payroll/writes', 'backend/app/finance/payroll/order_locks',
+CROSS_FINANCE_PREFIXES = ('backend/app/finance/payroll/items', 'backend/app/finance/payroll/projects',
+                          'backend/app/finance/payroll/disbursement',
+                          'backend/app/finance/payroll/assembly', 'backend/app/finance/payroll/periods', 'backend/app/finance/payroll/order_locks',
                          'backend/app/finance/payroll/commission_orders')
 
 
@@ -383,6 +385,8 @@ WEB_SCHEDULER = {'frontend/scripts/testing/warm-case-runner.mjs',
                  'frontend/scripts/testing/test-full-sharded.mjs', 'frontend/scripts/testing/warm-reporter.mjs',
                  'scripts/ops/release/web_evidence.py', 'scripts/ops/release/warm_scheduler.py'}
 RELEASE_SUPPORT = WEB_SCHEDULER | {
+                   'scripts/ops/release/warm_replay.py', 'scripts/ops/install_database_governance_hook.sh',
+                   'backend/scripts/checks/check_shared_layer.py',
                    'scripts/ops/release/backend_cases.py', 'scripts/ops/release/evidence_store.py',
                    'scripts/ops/release/backend_evidence.py', 'scripts/ops/release/file_evidence.py', 'scripts/ops/release/warm_scheduler.py', 'backend/run_regression.py', 'tests/config/change_impact.py',
                    'tests/backend/unit/system/testing/test_group_coverage.py', 'docs/testing/测试元数据台账.csv',

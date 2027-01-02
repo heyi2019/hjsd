@@ -76,7 +76,7 @@ describe("经营报表服务端分页", () => {
     vi.mocked(reportsApi.orderProfit).mockImplementation(async (params) => ({
       count: 11,
       total: { income: "1100", cost: "550", rebate: "0", net_profit: "550" },
-      items: [{ order_id: params?.offset === 10 ? 11 : 1, order_no: params?.offset === 10 ? "HS-PAGE2" : "HS-PAGE1", order_type: "HS", trade_date: "2026-10-04", sale_date: "2026-10-04", status: "ACTIVE", income: "100", cost: "50", rebate: "0", net_profit: "50", extra_values: {}, option_label_snapshot: null }],
+      items: [{ order_id: params?.offset === 10 ? 11 : 1, order_no: params?.offset === 10 ? "HS-PAGE2" : "HS-PAGE1", order_type: "HS", trade_date: "2026-10-04", sale_date: "2026-10-04", status: "ACTIVE", income: "100", cost: "50", rebate: "0", net_profit: "50", personnel_cost: "0", order_net_profit: "50", extra_values: {}, option_label_snapshot: null }],
     }));
     const ui = userEvent.setup({ pointerEventsCheck: 0 });
     const { container } = renderLight(<OrderProfit range={{ params: {}, picker: null }} />, { user: "admin" });
@@ -107,7 +107,7 @@ describe("经营报表服务端分页", () => {
     unmount();
     const items = Array.from({ length: 12 }, (_, index) => ({
       date: `2026-11-${String(20 - index).padStart(2, "0")}`, order_count: 1, recognized_order_count: 1,
-      inbound_order_count: 1, inbound_occupied: "0", outbound_order_count: 1, outbound_profit: "0",
+      inbound_order_count: 1, inbound_occupied: "0", outbound_order_count: 1, outbound_profit: "0", order_net_profit: "0", studio_net: "0", operating_profit: "0",
       recognized_income: "0", recognized_expense: "0", net_profit: "0",
     }));
     vi.mocked(reportsApi.dailyPnl).mockResolvedValue({ items });

@@ -36,7 +36,8 @@ def next_time(plan, now):
 
 
 def _wake(uid, plan, slot, team_id):
-    task = asyncio.create_task(_collect(uid, plan, slot, team_id))
+    timer = _timers[team_id, uid]
+    task = asyncio.create_task(_collect(uid, plan, slot, team_id, timer))
     _running.add(task)
     task.add_done_callback(_running.discard)
 
@@ -73,15 +74,24 @@ def _submit(uid, plan, slot, team_id=None):
     return tasks
 
 
-async def _collect(uid, plan, slot, team_id):
+async def _collect(uid, plan, slot, team_id, timer):
+    key = (team_id, uid)
+    if _timers.get(key) is not timer:
+        return
     try:
         tasks = await asyncio.to_thread(_submit, uid, plan, slot, team_id)
+        # 数据库提交期间用户可能已修改或停用计划，只续排本次唤醒的计时器。
+        if _timers.get(key) is timer:
+            if tasks is None:
+                _timers.pop(key)
+            else:
+                await update(uid, plan, team_id)
         if tasks:
-            await update(uid, plan, team_id)
             await tasks()
     except Exception as exc:
         _log.error("微博定时采集失败 uid=%s %s", uid, type(exc).__name__)
-        await update(uid, plan, team_id)
+        if _timers.get(key) is timer:
+            await update(uid, plan, team_id)
 
 
 def _plans():

@@ -1,4 +1,5 @@
 """仅提交预热使用的 Vitest 文件和 Playwright 用例凭据。"""
+import ast
 import json
 from functools import lru_cache
 from pathlib import Path
@@ -24,17 +25,17 @@ def read_results(receipt):
     return None
 
 
-def consume(receipt, keys, fingerprints=None, *, module=None, unaffected=None, browser=False, paths=None):
+def consume(receipt, keys, fingerprints=None, *, module=None, unaffected=None, browser=False, paths=None, diagnostics=None):
     with locked(receipt):
-        return _consume(receipt, keys, fingerprints, module, unaffected, browser, paths)
+        return _consume(receipt, keys, fingerprints, module, unaffected, browser, paths, diagnostics=diagnostics)
 
 
-def _consume(receipt, keys, fingerprints, module, unaffected, browser, paths):
+def _consume(receipt, keys, fingerprints, module, unaffected, browser, paths, *, preview=False, previous=None, diagnostics=None):
     data = read_results(receipt)
     if data is None:
         if receipt.exists():
             print(('E2E 补测原因' if browser else '前端补测原因') + '：缓存损坏，重新核验', flush=True)
-        data = {'passed': {}}
+        data = {'passed': previous or {}}
     hits = {}
     restored = 0
     history = EvidenceHistory(receipt.name, data if module else {})
@@ -61,13 +62,16 @@ def _consume(receipt, keys, fingerprints, module, unaffected, browser, paths):
     label = 'E2E' if browser else '前端'
     if restored:
         print(f'{label}历史找回 {restored} 项', flush=True)
-    known = len(keys.keys() & (data['passed'].keys() | hits.keys()))
+    known = len(keys.keys() & (data['passed'].keys() | hits.keys() | set(diagnostics or ())))
     print(f'{label}交接核对：范围内有记录 {known}，复用 {len(hits)}，失效 {known-len(hits)}，无记录 {len(keys)-known}', flush=True)
+    reasons = {}
     if fingerprints is not None:
-        reasons = explain_misses(data, fingerprints, hits, label)
+        reasons = explain_misses(data, fingerprints, hits, label, diagnostics)
         if paths:
             report = runpy.run_path(str(Path(__file__).with_name('file_evidence.py')))['report_sections']
             report('E2E用例' if browser else '前端文件', paths, hits, reasons)
+    if preview:
+        return keys, hits, reasons
     # 本轮之外的文件和用例继续保留，下次入选时重新核对摘要。
     other = {p: v for p, v in data['passed'].items() if p not in keys}
     if module:
@@ -134,13 +138,17 @@ def non_runtime(path):
 SELECTOR = 'scripts/ops/e2e_test_scope.py'
 WEB_CACHE = 'scripts/ops/release/web_evidence.py'
 BROWSER_TOOLS = {
-    SELECTOR, WEB_CACHE, 'scripts/ops/release/gate_cache.py', 'scripts/ops/release_warmup.py',
+    SELECTOR, WEB_CACHE, 'scripts/ops/release/warm_replay.py', 'scripts/ops/release/gate_cache.py', 'scripts/ops/release_warmup.py',
     'scripts/ops/local_release.py', 'scripts/ops/release/backend_cases.py', 'scripts/ops/release/evidence_store.py',
     'scripts/ops/release/backend_evidence.py', 'scripts/ops/release/file_evidence.py',
     'scripts/ops/release/impact_scope.py', 'scripts/ops/release/warm_scheduler.py',
 }
 SYSTEM_TESTS = 'tests/frontend/unit/system/'
 # 仅负责 Vitest 选测、分片和清单报告，不参与 Playwright 或业务模块加载。
+SCOPED_CHECKS = {
+    'frontend/scripts/testing/typecheck.mjs': SYSTEM_TESTS + 'release-workflow.test.ts',
+    'frontend/scripts/ui/ux-audit.mjs': SYSTEM_TESTS + 'test-changed.test.ts',
+}
 VITEST_TOOLS = {
     'frontend/scripts/testing/test-full-sharded.mjs': SYSTEM_TESTS + 'test-full-sharded-scheduling.test.ts',
     'frontend/scripts/testing/warm-case-runner.mjs': SYSTEM_TESTS + 'test-full-sharded-scheduling.test.ts',
@@ -186,7 +194,15 @@ PREVIEW = runpy.run_path(str(Path(__file__).resolve().parents[1] / 'e2e_test_sco
 LAYERS = 'frontend/scripts/testing/test-layers.mjs'
 
 
-def frontend_keys(tree, graph, identity, *, legacy=False, case_keys=None, legacy_common=False, legacy_env=False):
+# Vitest 不启动数据库，Playwright 用 ORM 建库。保留显式导入、外部读盘和未知输入。
+OFFLINE_TOOLS = ('scripts/ops/install_database_governance_hook.sh',
+                 'backend/alembic/squashed_versions/', 'backend/alembic/versions/',
+                 'backend/scripts/maintenance/', 'backend/scripts/checks/',
+                 'frontend/scripts/testing/performance/', 'scripts/ops/check_operating_rollups.sql')
+
+
+def frontend_keys(tree, graph, identity, *, legacy=False, case_keys=None, legacy_common=False, legacy_env=False,
+                  shared_inputs=None, prior_tools=False, legacy_scope=False):
     """依赖图确定静态引用，额外核验读盘和子进程调用。"""
     if not isinstance(graph['externalTests'], list):
         raise ValueError('缺少可校验的读盘清单')
@@ -194,7 +210,11 @@ def frontend_keys(tree, graph, identity, *, legacy=False, case_keys=None, legacy
     if not external <= graph['deps'].keys():
         raise ValueError('读盘测试清单与选测范围不符')
     local = set(graph['local'])
-    auxiliary = {p for p in tree if non_runtime(p) or p in AUXILIARY_DOCS or p in VITEST_TOOLS
+    checks = VITEST_TOOLS if legacy_scope else {**VITEST_TOOLS, **SCOPED_CHECKS}
+    fixtures = set() if legacy_scope else set(graph.get('fixtures', ()))
+    if any(not p.startswith('tests/fixtures/') or p not in tree for p in fixtures):
+        raise ValueError('夹具范围与候选树不符')
+    auxiliary = {p for p in tree if non_runtime(p) or p in AUXILIARY_DOCS or p in checks
                  or p.startswith(('tests/e2e/', 'backend/app/'))
                  or p.startswith('scripts/ops/release/') and p.endswith('.py')
                  or p in {SELECTOR, 'scripts/ops/local_release.py', 'scripts/ops/release_warmup.py',
@@ -213,8 +233,13 @@ def frontend_keys(tree, graph, identity, *, legacy=False, case_keys=None, legacy
         auxiliary.add(PERFORMANCE_GATE)
     if not legacy_env and _store['MIGRATION_ENV'] in tree:
         auxiliary.add(_store['MIGRATION_ENV'])
-    excluded = local | auxiliary | preview | styles | scoped | api
-    shared = digest([identity, None, {p: oid for p, oid in tree.items() if p not in excluded}])
+    if not prior_tools:
+        auxiliary.update(p for p in tree if p.startswith(OFFLINE_TOOLS))
+    excluded = local | fixtures | auxiliary | preview | styles | scoped | api
+    common = {p: oid for p, oid in tree.items() if p not in excluded}
+    if shared_inputs is not None:
+        shared_inputs.update(common)
+    shared = digest([identity, None, common])
     # Unknown external readers still depend on every auxiliary input. Registered
     # readers narrow their own scope through reader_digest below.
     tools = digest({p: tree[p] for p in auxiliary})
@@ -226,7 +251,7 @@ def frontend_keys(tree, graph, identity, *, legacy=False, case_keys=None, legacy
     rule_test = SYSTEM_TESTS + 'test-changed.test.ts'
     if rule_test in graph['deps']:
         readers[rule_test] = digest([readers.get(rule_test), tree.get(SELECTOR)])
-    for path, owner in VITEST_TOOLS.items():
+    for path, owner in checks.items():
         if path in tree and owner in graph['deps']:
             readers[owner] = digest([readers.get(owner), path, tree[path]])
     inputs = {}
@@ -244,10 +269,19 @@ def frontend_keys(tree, graph, identity, *, legacy=False, case_keys=None, legacy
             if paths:
                 files = set(files) | paths.intersection(graph.get(field, {}).get(p, paths))
         if scoped:
-            files = set(files) | scoped.intersection(graph.get('scopedDeps', {}).get(p, scoped))
+            fallback = scoped
+            if not prior_tools and p in external and p in READER_INPUTS:
+                # 已登记的读盘范围由 reader_digest 校验，静态图给出的显式引用始终保留。
+                fallback = scoped - auxiliary
+            files = set(files) | scoped.intersection(graph.get('scopedDeps', {}).get(p, fallback))
         # 同名文件用于补齐未解析引用。已追踪到具体组件的测试不依赖同名页面壳。
         if traced is None:
             files = set(files).union(graph.get('mirrors', {}).get(p, ()))
+        if fixtures:
+            deps = graph.get('fixtureDeps', {}).get(p, fixtures) if p not in external else fixtures
+            if not set(deps) <= fixtures:
+                raise ValueError('夹具引用未登记')
+            files = set(files).union(deps)
         inputs[p] = [shared, tree[p], digest({d: tree[d] for d in files}), readers.get(p)]
         split = graph.get('bodies', {}).get(p)
         if case_keys is not None and split and traced is not None and p not in external:
@@ -256,12 +290,12 @@ def frontend_keys(tree, graph, identity, *, legacy=False, case_keys=None, legacy
     return {p: digest([p, values]) for p, values in inputs.items()}, inputs
 
 
-def explain_misses(data, fingerprints, hits, label):
+def explain_misses(data, fingerprints, hits, label, diagnostics=None):
     previous = data.get('inputs') or {}
     counts, reasons = {}, {}
     for path in fingerprints.keys() - hits.keys():
         if path not in data['passed']:
-            reason = '无通过记录'
+            reason = (diagnostics or {}).get(path, '无通过记录')
         elif path not in previous:
             reason = '缺少输入明细'
         else:
@@ -611,10 +645,55 @@ def ancillary_trees(root, commit, tree):
         yield {**tree, **old}, labels in changed
 
 
-def previous_web_hits(cache, receipt, keys, tree, identity, graph, expected, parts):
+def legacy_frontend_scopes(root, commit, tree, graph, identity):
+    """旧版把工具与夹具计入公共输入。只按真实祖先重算，保留每个实际调用方的变化。"""
+    yield frontend_keys(tree, graph, identity, legacy_scope=True)[0]
+    fixtures = set(graph.get('fixtures', ()))
+    paths = fixtures | SCOPED_CHECKS.keys()
+    if not paths.intersection(tree):
+        return
+    def git(*args):
+        return subprocess.check_output(['git', *args], cwd=root, text=True, timeout=10,
+                                       stderr=subprocess.DEVNULL)
+    try:
+        revisions = git('log', '--first-parent', '--format=%H', '-4', commit, '--', *sorted(paths))
+        for rev in revisions.splitlines():
+            rows = git('ls-tree', '-rz', rev + '^', '--', *sorted(paths))
+            old = {p: meta for row in rows.split('\0') if row for meta, p in [row.split('\t', 1)]}
+            changed = {p for p in paths if tree.get(p) != old.get(p)}
+            if not changed or any(p not in tree or not tree[p].startswith('100644 blob ') for p in changed):
+                continue
+            prior = {p: v for p, v in tree.items() if p not in changed}
+            prior.update(old)
+            blocked = {SCOPED_CHECKS[p] for p in changed if p in SCOPED_CHECKS}
+            candidates = frontend_keys(prior, graph, identity, legacy_scope=True)[0]
+            yield {p: v for p, v in candidates.items()
+                   if p not in blocked and p not in graph['externalTests']
+                   and p in graph.get('imports', {})
+                   and changed.isdisjoint(graph.get('fixtureDeps', {}).get(p, fixtures))}
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return
+
+
+def previous_web_hits(cache, receipt, keys, tree, identity, graph, expected, parts, diagnostics=None):
     """用当前环境逐日重算旧键。旧凭据只读，当前轮已有记录时不覆盖失败或撤回结果。"""
     calendar = getattr(cache, 'backend_calendar', {})
-    if not calendar.get('previous') or receipt.exists():
+    if not calendar.get('previous'):
+        return {}
+    if receipt.exists():
+        # 当日撤回或尚未完成的文件只能诊断来源，不能用昨天的结果抵扣。
+        if diagnostics is not None and expected is None:
+            current = read_results(receipt)
+            missing = keys.keys() - current['passed'].keys() if current else set()
+            if missing:
+                for env in calendar['previous']:
+                    path = receipt.with_name(digest([*identity[:2], env, identity[3]]) + '.json')
+                    if path.exists():
+                        prior = read_results(path)
+                        if prior:
+                            for p in missing & prior['passed'].keys():
+                                diagnostics[p] = '仅有跨日记录，当日未验证'
+                        break
         return {}
     root, browser = cache.root, expected is not None
     hits = {}
@@ -633,7 +712,7 @@ def previous_web_hits(cache, receipt, keys, tree, identity, graph, expected, par
         else:
             eligible = set(graph.get('calendarFree', ())) & graph.get('imports', {}).keys()
             eligible -= set(graph['externalTests']) - READER_INPUTS.keys()
-        if not eligible:
+        if not eligible and diagnostics is None:
             return {}
         for env in calendar['previous']:
             prior = [*identity[:2], env, identity[3]]
@@ -652,6 +731,14 @@ def previous_web_hits(cache, receipt, keys, tree, identity, graph, expected, par
                         hits[p] = keys[p]
 
             match(tree, eligible)
+            if not browser and (eligible & saved['passed'].keys()) - hits.keys():
+                for candidate in legacy_frontend_scopes(root, cache.context['commit'], tree, graph, prior):
+                    for p in eligible & keys.keys() & candidate.keys():
+                        if saved['passed'].get(p) == candidate[p]:
+                            hits[p] = keys[p]
+            if diagnostics is not None and not browser:
+                for p in (keys.keys() & saved['passed'].keys()) - hits.keys():
+                    diagnostics[p] = '跨日依赖未排除' if p not in eligible else '跨日输入变化'
             if (eligible & saved['passed'].keys()) - hits.keys():
                 for candidate, audit in ancillary_trees(root, cache.context['commit'], tree):
                     allowed = eligible - hits.keys()
@@ -668,7 +755,32 @@ def previous_web_hits(cache, receipt, keys, tree, identity, graph, expected, par
     return hits
 
 
-def run_web(cache, module, title, cwd, args, env, runner, check):
+def previous_tool_trees(root, commit, tree):
+    """跨排队提交重建旧公共键。只取真实的工具组合，工具增删时不迁移。"""
+    current = {p: meta for p, meta in tree.items() if p.startswith(OFFLINE_TOOLS)}
+    if not current:
+        return
+    seen = {digest(current)}
+    try:
+        changes = subprocess.check_output(
+            ['git', 'log', '--first-parent', '--format=%H', f'-{EvidenceHistory.limit}', commit,
+             '--', *OFFLINE_TOOLS], cwd=root, text=True, stderr=subprocess.DEVNULL, timeout=10)
+        for sha in changes.splitlines():
+            rows = subprocess.check_output(['git', 'ls-tree', '-rz', sha + '^', '--', *OFFLINE_TOOLS],
+                                           cwd=root, timeout=15, stderr=subprocess.DEVNULL)
+            old = {p: meta for entry in rows.decode().split('\0') if entry
+                   for meta, p in [entry.split('\t', 1)] if p.startswith(OFFLINE_TOOLS)}
+            if old.keys() != current.keys():
+                break
+            key = digest(old)
+            if key not in seen and all(v.startswith(('100644 blob ', '100755 blob ')) for v in old.values()):
+                seen.add(key)
+                yield {**tree, **old}
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return
+
+
+def run_web(cache, module, title, cwd, args, env, runner, check, *, preview=False, collected=None):
     root, ctx = cache.root, cache.context
     browser = title == '浏览器 E2E'
     full = title == '前端全量'
@@ -685,7 +797,9 @@ def run_web(cache, module, title, cwd, args, env, runner, check):
         if browser:
             evidence = runpy.run_path(str(Path(__file__).with_name('browser_evidence.py')), run_name='warm_browser_evidence')
             targets = args[3:] if '--selected-cases' in args else args[args.index('--') + 1:] if '--' in args else []
-            expected = evidence['collect'](targets, directory / 'list.json', env)
+            expected = collected if preview else evidence['collect'](targets, directory / 'list.json', env)
+            if not expected:
+                raise ValueError('核心用例清单为空')
             fingerprints = {}
             parts = browser_parts(root, tree)
             keys = browser_keys(root, tree, identity, expected, fingerprints=fingerprints, parts=parts)
@@ -697,7 +811,7 @@ def run_web(cache, module, title, cwd, args, env, runner, check):
                 files = select(title, cwd, args, env, tree)
             if not files:
                 raise ValueError('未能展开文件清单')
-            graph = subprocess.check_output(['node', 'frontend/scripts/testing/shared-ui-impact.mjs',
+            graph = subprocess.check_output(['node', str(Path(__file__).resolve().parents[3] / GRAPH_TOOL),
                                              str(root), '--warm-dependencies'], cwd=root, env=env,
                                             input=json.dumps(sorted(files)), text=True, timeout=60)
             data = json.loads(graph)
@@ -718,8 +832,19 @@ def run_web(cache, module, title, cwd, args, env, runner, check):
              else {p: p for p in keys})
 
     def unaffected_keys():
+        if not browser:
+            yield from legacy_frontend_scopes(root, ctx['commit'], tree, data, identity)
+        # 父树中工具增删可能改变导入闭包。只回查文件集合一致的旧格式。
+        for prior in previous_tool_trees(root, ctx['commit'], tree):
+            def recompute(legacy_tools, prior=prior):
+                if browser:
+                    return browser_keys(root, prior, identity, expected, parts=parts, prior_tools=legacy_tools)
+                return frontend_keys(prior, data, identity, prior_tools=legacy_tools)[0]
+            checked = recompute(False)
+            yield {k: v for k, v in recompute(True).items() if checked.get(k) == keys.get(k)}
         # 升级时只接受按当前候选完整输入重新计算后仍匹配的旧记录。
         if browser:
+            yield browser_keys(root, tree, identity, expected, parts=parts, prior_tools=True)
             yield browser_keys(root, tree, identity, expected, parts=parts, training=False)
             yield browser_keys(root, tree, identity, expected, parts=parts, legacy=True)
             for prior, audit in ancillary_trees(root, ctx['commit'], tree):
@@ -741,6 +866,7 @@ def run_web(cache, module, title, cwd, args, env, runner, check):
             yield from previous_notification_keys(root, ctx['commit'], tree, identity,
                                                   expected, parts, keys)
         else:
+            yield frontend_keys(tree, data, identity, prior_tools=True)[0]
             yield from migration_keys(root, ctx['commit'], tree, identity, data)
             yield from scoped_keys(root, ctx['commit'], tree, identity, data)
             yield boot_keys(root, ctx['commit'], tree, identity, data)
@@ -761,7 +887,12 @@ def run_web(cache, module, title, cwd, args, env, runner, check):
                         yield style_keys(root, ctx['commit'], tree, identity, data, legacy=legacy, change=change)
         yield scheduling_keys(root, ctx['commit'], tree, identity, data, expected, parts)
 
-    previous = previous_web_hits(cache, receipt, keys, tree, identity, data, expected, parts)
+    diagnostics = {}
+    previous = previous_web_hits(cache, receipt, keys, tree, identity, data, expected, parts, diagnostics)
+
+    if preview:
+        return _consume(receipt, keys, fingerprints, module, unaffected_keys, browser, paths,
+                        preview=True, previous=previous, diagnostics=diagnostics)
     if previous:
         check()
         with locked(receipt):
@@ -770,7 +901,7 @@ def run_web(cache, module, title, cwd, args, env, runner, check):
                                              'inputs': {p: fingerprints[p] for p in previous}})
                 print(f'{title}跨日核验复用 {len(previous)}', flush=True)
     hits = consume(receipt, keys, fingerprints, module=module, browser=browser, paths=paths,
-                   unaffected=unaffected_keys)
+                   unaffected=unaffected_keys, diagnostics=diagnostics)
     label = 'E2E 用例' if browser else title + '文件'
     print(f'{label}：复用 {len(hits)}，执行 {len(keys)-len(hits)}，共 {len(keys)}', flush=True)
     if hits.keys() == keys.keys():
@@ -901,12 +1032,36 @@ def browser_reads_performance_gate(root, tree):
                if p.endswith(('.ts', '.tsx', '.js', '.jsx', '.mjs', '.py')))
 
 
+def browser_tool_callers(root, tree):
+    # 后端业务可能延迟导入维护工具。沿调用方选测，未能定位读取方时保留公共依赖。
+    callers = {}
+    for path in tree:
+        if not path.endswith(('.py', '.ts', '.mjs', '.tsx', '.js')) or not path.startswith(
+                ('backend/app/', 'tests/e2e/', 'frontend/playwright.config.', 'backend/scripts/e2e_db.')):
+            continue
+        try:
+            source = (root / path).read_text()
+            if path.endswith('.py') and any(x in source for x in ('alembic', 'maintenance', 'checks', 'performance', 'rollups')):
+                parsed = ast.parse(source)
+                if ast.get_docstring(parsed) is not None:
+                    parsed.body.pop(0)
+                source = ast.unparse(parsed)
+        except (OSError, SyntaxError, UnicodeError):
+            return None
+        for prefix in OFFLINE_TOOLS:
+            fragment = prefix.removeprefix('backend/').removeprefix('frontend/').rstrip('/')
+            if fragment in source or fragment.replace('/', '.') in source:
+                callers.setdefault(prefix, set()).add(path)
+    return callers
+
+
 def browser_keys(root, tree, identity, expected, *, fingerprints=None, parts=None,
-                 legacy=False, training=True, legacy_common=False, legacy_selection=False):
+                 legacy=False, training=True, legacy_common=False, legacy_selection=False, prior_tools=False, shared_inputs=None):
     specs = {p for p in tree if p.startswith('tests/e2e/') and p.endswith('.spec.ts')}
     scope = runpy.run_path(str(root / 'scripts/ops/e2e_test_scope.py'))
     select = scope['select']
     shared, scoped = {}, {p: {} for p in specs}
+    tools = None if prior_tools or not any(p.startswith(OFFLINE_TOOLS) for p in tree) else browser_tool_callers(root, tree)
     uses_performance_gate = browser_reads_performance_gate(root, tree) if not legacy_common else True
     for path, oid in tree.items():
         if not legacy_common and ((path == PERFORMANCE_GATE and not uses_performance_gate) or
@@ -919,6 +1074,17 @@ def browser_keys(root, tree, identity, expected, *, fingerprints=None, parts=Non
                 or path.startswith(('tests/frontend/', 'docs/testing/', 'tests/backend/unit/system/'))
                 or path in BROWSER_TOOLS):
             continue
+        if tools is not None and path.startswith(OFFLINE_TOOLS):
+            callers = tools.get(next(prefix for prefix in OFFLINE_TOOLS if path.startswith(prefix)), set())
+            if not callers:
+                continue
+            if all(p.startswith('backend/app/') for p in callers):
+                mode, consumers = select(sorted(callers), False, legacy=legacy, training=training,
+                                         legacy_notifications=legacy_selection)
+                if mode == 'selected' and set(consumers) <= specs:
+                    for spec_path in consumers:
+                        scoped[spec_path][path] = oid
+                    continue
         if path.startswith(('backend/app/', 'frontend/src/', 'frontend/H5/')):
             mode, consumers = select([path], False, legacy=legacy, training=training,
                                      legacy_notifications=legacy_selection)
@@ -927,6 +1093,8 @@ def browser_keys(root, tree, identity, expected, *, fingerprints=None, parts=Non
                     scoped[spec_path][path] = oid
                 continue
         shared[path] = oid
+    if shared_inputs is not None:
+        shared_inputs.update(shared)
     common = digest([identity, None, shared])
     inputs = {p: digest(files) for p, files in scoped.items()}
     if parts is None:

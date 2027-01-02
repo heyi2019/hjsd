@@ -14,7 +14,12 @@ cat >"$temp" <<'HOOK'
 set -eu
 tool=scripts/ops/database_governance.py
 if [ -f "$tool" ]; then
-    exec python3 "$tool" --staged
+    python3 "$tool" --staged
+    replay=scripts/ops/release/warm_replay.py
+    if [ -f "$replay" ]; then
+        exec python3 "$replay"
+    fi
+    exit 0
 fi
 if git ls-files --error-unmatch -- "$tool" >/dev/null 2>&1; then
     echo '数据库治理脚本在工作区缺失' >&2
@@ -24,6 +29,13 @@ HOOK
 chmod 755 "$temp"
 if [ -L "$target" ] || [ -e "$target" ]; then
     if [ ! -L "$target" ] && cmp -s "$temp" "$target" && [ -x "$target" ]; then exit 0; fi
+    # 只升级本安装器原有的完整脚本，保留手工定制的钩子。
+    if [ ! -L "$target" ] && [ -f "$target" ] && sed '/^    python3 .*--staged$/,/^    exit 0$/c\
+    exec python3 "$tool" --staged
+' "$temp" | cmp -s - "$target"; then
+        mv "$temp" "$target"
+        exit 0
+    fi
     echo "已有其他提交钩子，未覆盖 $target" >&2
     exit 1
 fi

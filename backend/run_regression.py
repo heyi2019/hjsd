@@ -363,6 +363,12 @@ GROUPS = {
     "finance": [
         "tests/backend/unit/finance/payroll/test_payroll_calculation.py",
         "tests/backend/integration/finance/payroll/test_payroll.py",
+        "tests/backend/integration/finance/payroll/test_payroll_payments.py",
+        "tests/backend/integration/finance/payroll/test_payroll_items.py",
+        "tests/backend/integration/finance/payroll/test_payroll_settlement.py",
+        "tests/backend/integration/finance/payroll/test_payroll_import.py",
+        "tests/backend/integration/finance/payroll/test_payroll_batches.py",
+        "tests/backend/integration/finance/payroll/test_payroll_opening.py",
         "tests/backend/integration/finance/payroll/test_payroll_concurrency.py",
         "tests/backend/integration/system/migrations/test_payroll_migration.py",
         "tests/backend/integration/business/installments/test_installments_finance_integration.py",
@@ -665,7 +671,9 @@ STRUCTURAL_PREFIXES = (
     "backend/app/business/amounts.py", "backend/app/operations/",
     "backend/app/business/installments/", "backend/app/business/shared/recovered_sale.py",
     "backend/app/business/profit_allocation/", "backend/app/business/shared/",
-    "backend/app/auth/", "backend/app/finance/overview/", "backend/app/finance/payroll/writes",
+    "backend/app/auth/", "backend/app/finance/overview/", "backend/app/finance/payroll/items", "backend/app/finance/payroll/projects",
+    "backend/app/finance/payroll/disbursement",
+    "backend/app/finance/payroll/assembly", "backend/app/finance/payroll/periods",
     "backend/app/finance/payroll/order_locks", "backend/app/finance/payroll/commission_orders",
     "frontend/src/settings/auth/", "frontend/H5/settings/auth/",
     "frontend/src/settings/users/", "frontend/H5/settings/users/", "frontend/src/shared/state/session",
@@ -723,6 +731,37 @@ def structural_change_reason(paths: list[str]) -> str | None:
 
 def is_structural_change(paths: list[str]) -> bool:
     return structural_change_reason(paths) is not None
+
+
+# 关联分析只会追踪直接依赖。以下跨域账务不变量和恢复脚本须在收窄后补回。
+_RELIABILITY_CASES = {
+    "integration/operations/reports/test_reporting_consistency.py": (
+        "business/orders/", "business/profit_allocation/", "finance/cashflow/", "finance/deposits/",
+        "finance/overview/", "finance/payroll/", "shared/orders/", "operations/reports/",
+    ),
+    "integration/finance/shared/test_cashflow_write_concurrency.py": (
+        "business/orders/event_processing/", "finance/cashflow/writes/", "domain/trade_models/",
+    ),
+    "integration/finance/cashflow/test_cashflow_totals.py": (
+        "finance/cashflow/writes/", "finance/cashflow/cashflows_write_router.py", "shared/idempotency",
+    ),
+    "integration/workbench/ai_finder/test_ai_finder_evaluation.py": ("workbench/ai_finder/model_client.py",),
+}
+
+
+def reliability_tests(paths: list[str]) -> list[str]:
+    """只补充受影响的已登记测试，不缩减原有回归范围。"""
+    sources = [p.removeprefix("backend/app/") for p in paths if p.startswith("backend/app/")]
+    files = [name for name, prefixes in _RELIABILITY_CASES.items() if any(s.startswith(prefixes) for s in sources)]
+    if any(p.startswith(("deploy/scripts/host/recovery-points/", "deploy/scripts/local/pull_recovery_points.py",
+                         "deploy/scripts/backup_daily.sh", "deploy/scripts/restore_pg.sh")) for p in paths):
+        files.append("unit/system/release/test_backup_scripts.py")
+    if any(p in ("backend/scripts/gen_test_case_library.py", "backend/scripts/_case_logic.py",
+                 "tests/e2e/support/ui-runtime.ts", "tests/e2e/support/ui-matrix.ts",
+                 "tests/ui/system/smoke.spec.ts", "tests/frontend/unit/shared/lib/lists/listColumns.test.ts")
+           for p in paths):
+        files.append("unit/system/testing/test_manifest_parity.py")
+    return ["tests/backend/" + name for name in files]
 
 
 def groups_for_changes(paths: list[str]) -> list[str]:
@@ -968,6 +1007,10 @@ def main() -> int:
                         paths = list(dict.fromkeys([*unique_paths(["smoke"]), *linked]))
                         label = f"changed（smoke + 关联功能 {', '.join(features)}；来源={source}）"
                 paths.extend(path for path in changed_tests if path not in paths)
+        extra = [p for p in reliability_tests(paths_changed) if p not in paths]
+        if extra:
+            paths.extend(extra)
+            label += f" + 可靠性专项 {len(extra)} 文件"
         rate_limit = "tests/backend/integration/system/test_ratelimit.py"
         if args.with_rate_limit and rate_limit not in paths:
             paths.append(f"{rate_limit}::TestRateLimiter")

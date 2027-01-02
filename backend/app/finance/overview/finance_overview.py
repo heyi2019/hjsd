@@ -3,38 +3,28 @@ from datetime import date, timedelta
 from decimal import Decimal
 from functools import lru_cache
 
-from sqlalchemy import String, func, select, true
+from sqlalchemy import func, select, true
 from sqlalchemy.orm import Session
 
 from app.business.inventory.stock_scope import all_in_stock_order_ids_query, in_stock_order_ids_query
 from app.core.money import to_money
 from app.core.security import CurrentUser
-from app.domain.enums import CashflowSourceType, ReconciliationStatus
-from app.domain.trade_models.cashflow import Cashflow, Reconciliation
-from app.shared.orders.order_amounts import business_cashflow_filter
+from app.domain.enums import ReconciliationStatus
+from app.domain.trade_models.cashflow import Reconciliation
 from app.shared.scope import order_scope_filter, visible_pool_ids
-from app.shared.business_period import business_period, period_start_day
+from app.shared.business_period import business_period
+from app.finance.overview.daily_rollup import daily_settings
 
 from .balances import account_totals_query, pool_balance_from_row
 from .deposit_amounts import deposit_totals_query
 from .occupied_orders import occupied_totals
 
 
-def _overview_statement(permitted_pools, cutoff: date, start: date, stock_ids, order_scope):
+def _overview_statement(permitted_pools, cutoff: date, start: date, stock_ids, order_scope, use_daily):
     flows = account_totals_query(
-        permitted_pools, as_of=cutoff, period_start=start, include_details=True,
+        permitted_pools, as_of=cutoff, period_start=start, include_details=True, use_daily=use_daily,
     ).cte("pool_flows")
     pool_ids = select(flows.c.pool_id)
-    daily = (
-        select(Cashflow.occurred_on.label("day"), Cashflow.direction, func.sum(Cashflow.amount).label("amount"))
-        .where(Cashflow.pool_id.in_(pool_ids), Cashflow.occurred_on.between(start, cutoff),
-               Cashflow.deleted_at.is_(None), business_cashflow_filter(),
-               Cashflow.source_type != CashflowSourceType.TRANSFER.value)
-        .group_by(Cashflow.occurred_on, Cashflow.direction).subquery()
-    )
-    daily_amounts = select(func.json_agg(func.json_build_array(
-        daily.c.day, daily.c.direction, daily.c.amount.cast(String)
-    ))).scalar_subquery()
     deposits = deposit_totals_query(permitted_pools, as_of=cutoff).cte("pool_deposits")
     inventory, installments = occupied_totals(permitted_pools, cutoff, stock_ids, order_scope)
 
@@ -50,7 +40,7 @@ def _overview_statement(permitted_pools, cutoff: date, start: date, stock_ids, o
     return (
         select(
             flows.c.pool_id.label("id"), flows.c.code, flows.c.name,
-            anchor.c.open_count, anchor.c.open_difference, daily_amounts.label("daily"),
+            anchor.c.open_count, anchor.c.open_difference, flows.c.daily,
             flows.c.adjustment, flows.c.period_adjustment, flows.c.period_income, flows.c.period_expense,
             flows.c.transfer_period_income, flows.c.transfer_period_expense,
             flows.c.status, flows.c.is_default, flows.c.note,
@@ -67,27 +57,29 @@ def _overview_statement(permitted_pools, cutoff: date, start: date, stock_ids, o
 
 
 @lru_cache(maxsize=8)
-def _unrestricted_overview_statement(cutoff: date, start: date):
+def _unrestricted_overview_statement(cutoff: date, start: date, use_daily: bool):
     # 仅复用无权限参数的 SQL 表达式，每个请求都在自己的事务内重新读取。
-    return _overview_statement(None, cutoff, start, all_in_stock_order_ids_query(), None)
+    return _overview_statement(None, cutoff, start, all_in_stock_order_ids_query(), None, use_daily)
 
 
 def finance_overview_summary(session: Session, *, user: CurrentUser) -> dict:
     """按用户范围在一个语句快照中汇总可见资金账户和在库成本。"""
     permitted_pools = visible_pool_ids(user)
     cutoff = date.today()
-    start, end = business_period(cutoff, period_start_day(session))
+    first_day, use_daily = daily_settings(session)
+    start, end = business_period(cutoff, first_day)
     if permitted_pools is None and (user.is_admin or user.owner_scope == "ALL"):
-        stmt = _unrestricted_overview_statement(cutoff, start)
+        stmt = _unrestricted_overview_statement(cutoff, start, use_daily)
     else:
         stmt = _overview_statement(
             permitted_pools, cutoff, start, in_stock_order_ids_query(session, user=user),
-            order_scope_filter(user, session),
+            order_scope_filter(user, session), use_daily,
         )
     rows = session.execute(stmt).all()
     items = []
     zero = Decimal("0.00")
     available = held = adjustment = transfer_in = transfer_out = income = expense = zero
+    by_day: dict[tuple[str, str], Decimal] = {}
     for row in rows:
         if row.id is None:
             continue
@@ -104,7 +96,9 @@ def finance_overview_summary(session: Session, *, user: CurrentUser) -> dict:
         transfer_out += row.transfer_period_expense
         income += row.period_income - row.transfer_period_income
         expense += row.period_expense - row.transfer_period_expense
-    by_day = {(day, direction): Decimal(amount) for day, direction, amount in rows[0].daily or []}
+        for day, direction, amount in row.daily or []:
+            key = (day, direction)
+            by_day[key] = by_day.get(key, zero) + Decimal(amount)
     days = [start + timedelta(days=n) for n in range((cutoff - start).days + 1)]
     cost = to_money(rows[0].in_transit_cost)
     installment_occupied = to_money(rows[0].installment_occupied)

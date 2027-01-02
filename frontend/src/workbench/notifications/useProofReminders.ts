@@ -6,7 +6,7 @@ import { useLatestRequest } from "@/shared/hooks/useLatestRequest";
 import { inboxHeadStart } from "./inboxEntry";
 import { summaryHeadStart } from "../overview/summaryEntry";
 
-export function useProofReminders(enabled: boolean, owner: string, reviewed = false, paused = false) {
+export function useProofReminders(enabled: boolean, owner: string, reviewed = false, paused = false, version = 0) {
   const busy = useRef(new Set<string>());
   const [pending, setPending] = useState(new Set<string>());
   const [failed, setFailed] = useState<string>();
@@ -46,7 +46,7 @@ export function useProofReminders(enabled: boolean, owner: string, reviewed = fa
       document.removeEventListener("visibilitychange", resume);
       request.invalidate();
     };
-  }, [enabled, owner, request, reviewed, paused]);
+  }, [enabled, owner, request, reviewed, paused, version]);
   const readKey = (row: ProofCheck) => owner + row.version;
   const open = async (row: ProofCheck, navigate: () => void) => {
     if (result?.preview) return;

@@ -1,4 +1,4 @@
-import { experienceChecks, phaseTasks } from "./experience.mjs";
+import { experienceChecks, phaseTasks, taskWindow } from "./experience.mjs";
 import { evaluate, policy, sqlWarnings, stats, valid } from "./metrics.mjs";
 
 const clean = x => String(x ?? "—").replace(/[|\r\n<]/g, " ").replaceAll(">", "＞");
@@ -73,6 +73,10 @@ const problem = s => s.failed || s.excess > 0 || s.warnings.length;
 const description = s => {
   const q = s.request;
   const notes = [s.grade, ...s.warnings];
+  if (q?.checkoutMs > policy.sql.checkoutMs && valid(q.openMs) && valid(q.pingMs)) {
+    const other = Math.max(0, q.checkoutMs - q.openMs - q.pingMs);
+    notes.push(`同次获取连接中建连 ${q.openMs} ms、探活 ${q.pingMs} ms、其他 ${other.toFixed(2)} ms`);
+  }
   if (q?.slowestMs > policy.sql.slowestMs && q.slowestIndex && valid(q.slowestGcMs)) {
     notes.push("第 " + q.slowestIndex + " 条 SQL 与全代回收重叠 " + q.slowestGcMs + " ms");
   }
@@ -170,6 +174,10 @@ function experienceReport(rows, config, samples, checks) {
       tasks?.reduce((max,t) => Math.max(max,t.duration), 0), tasks?.reduce((sum,t) => sum+t.duration, 0),
       s?.errors, check.warnings.join("、") || "—"]));
   }
+  const details = samples.flatMap(s => (phaseTasks(s, samples) ?? []).map(task =>
+    line([s.round, s.device, s.phase, task.startTime.toFixed(1), task.duration, taskWindow(s, task)])));
+  if (details.length) lines.push("", "长任务与操作的时间重叠仅供定位，不能据此判定成因。", "",
+    "| 轮次 | 设备 | 阶段 | 文档起点后 ms | 时长 ms | 重叠操作 |", "|---|---|---|---|---|---|", ...details);
   lines.push("", "JS 堆以 MiB 计，取交互文档起点及各中心结束时的已用量。采样峰值不代表进程峰值，净变化不能单独证明泄漏。错误率分别按受脚本异常影响的操作和失败 GET 计算，括号内为分子与分母。", "",
     ...head(["轮","端","JS 堆起点","终点","采样峰值","净变化","前端操作错误率","接口错误率"]));
   const mib = bytes => (bytes / 1048576).toFixed(2);
@@ -191,7 +199,7 @@ export function report(rows, baseline, config, samples = []) {
   const data = analyze(rows), prior = baseline && analyze(baseline);
   const checks = config.version === 4 ? experienceChecks(samples, config) : [];
   return ["# ERP 双端性能巡检", "",
-    "本机只读开发库 · Chromium PC " + (config.version === 1 ? 1440 : 1366) + "×844 / H5 390×844 模拟 · 附加延迟 " + config.lag + " ms · " + config.rounds + " 轮",
+    (config.isolated ? "万单隔离库 · " + (config.serial ? "串行" : "并行") : "本机只读开发库") + " · Chromium PC " + (config.version === 1 ? 1440 : 1366) + "×844 / H5 390×844 模拟 · 附加延迟 " + config.lag + " ms · " + config.rounds + " 轮",
     "", "业务标记、保留内容和可编辑控件分别计时。未覆盖真机、其他角色、写入及专项交互，预览不能证明最新数据就绪。", "",
     ...experienceReport(rows, config, samples, checks),
     ...(config.rounds === 1 ? dailyReport(data,prior,checks) : formalReport(data,prior,config.rounds)), ""].join("\n");

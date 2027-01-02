@@ -3,8 +3,16 @@
 #   cp env/.env.production.example .env   # 填入 JWT_SECRET_KEY 等生产配置
 #   docker compose build
 #   docker compose up -d
+# 仅约束容器标准输出及错误日志。数据库、附件和备份卷不受影响。
+x-bounded-logs: &bounded-logs
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   rate-limit:
+    logging: *bounded-logs
     image: redis:7.4-alpine
     command: ["redis-server", "--appendonly", "yes", "--maxmemory", "32mb", "--maxmemory-policy", "noeviction"]
     volumes:
@@ -17,6 +25,7 @@ services:
     restart: unless-stopped
 
   db:
+    logging: *bounded-logs
     image: postgres:16-alpine
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-heijin_erp}
@@ -34,6 +43,7 @@ services:
     restart: unless-stopped
 
   backend:
+    logging: *bounded-logs
     # 镜像 tag 取 deploy.sh 从项目 VERSION 读取的版本；直接 compose up 时回落 latest。
     image: heijin-backend:${APP_VERSION:-latest}
     build:
@@ -65,6 +75,7 @@ services:
       start_period: 20s
 
   frontend:
+    logging: *bounded-logs
     image: heijin-frontend:${APP_VERSION:-latest}
     build:
       context: ..

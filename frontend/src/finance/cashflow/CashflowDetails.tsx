@@ -1,5 +1,6 @@
 import { DetailLoading } from "@/shared/ui/PageLoading";
 import { H5ListSkeleton } from "@h5/shared/ui/H5ListSkeleton";
+import { CashflowProofField } from "./CashflowProofField";
 import { CashflowProof } from "@/finance/shared/ProofGallery";
 import { H5FormCardsContext, RegistrationHistory, RegistrationHistoryTitle } from "@/shared/ui/modals/BusinessRegistrationForm";
 import { Form, Input, Popover, Space, Typography } from "antd";
@@ -215,7 +216,10 @@ function OrderCashflowTable({ orderId, users, onChanged, onBusyChange, onDirtyCh
       } },
     { title: "金额", dataIndex: "amount", width: desktopEntry ? 165 : 105, className: "order-cashflow-amount", align: "right", render: (value: string, row) => target?.id === row.id
       ? <Form.Item name="amount" rules={requiredPositiveMoneyRules("金额")}><MoneyInput aria-label="编辑金额" /></Form.Item> : editCells.get(row.id)?.amount ?? <MoneyText value={value} yuan={showYuan} /> },
-    { title: "支付凭证", key: "proof_files", width: 126, render: (_, row) => <CashflowProof number={row.flow_no} order /> },
+    { title: "支付凭证", key: "proof_files", width: typeof orderEditor === "function" || target ? 246 : 126, render: (_, row) =>
+      (typeof orderEditor === "function" || target?.id === row.id) && row.can_edit_proof
+        ? <CashflowProofField key={row.flow_no} number={row.flow_no} />
+        : <CashflowProof number={row.flow_no} order /> },
     { title: "资金账户", dataIndex: "pool_name", width: 150, className: "order-cashflow-pool",
       render: (name: string, row) => target?.id === row.id && row.pool_id != null
         ? <Form.Item name="pool_id">

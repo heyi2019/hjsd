@@ -3,7 +3,7 @@ import { AuditOutlined, CheckCircleOutlined, MinusCircleOutlined, SafetyCertific
 import { countCustomFields } from "@/shared/lib/formExtra";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import type { FormInstance } from "antd";
-import { useId, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { useOpenVersion } from "../../shared/hooks/useOpenVersion";
 import { CompactActions, BusinessRegistrationModal, BusinessRegistrationGroup, BusinessRegistrationSection, InlineError, PermissionButton } from "../../shared/ui";
 import type { NormalizedError } from "../../shared/api/client";
@@ -99,6 +99,13 @@ export function FundsActionModal({
   afterOperator,
   proofField,
 }: FundsActionModalProps) {
+  // 这两种弹窗关闭即卸载。整次打开固定容器，避免切换容器导致表单重新挂载。
+  const [host] = useState(() => {
+    if (scope !== "FUNDTRANSFER" && scope !== "FUNDRECON") return;
+    // 有传统滚动条时保留组件库的宽度补偿。
+    if (!window.CSS?.supports?.("selector(body:has(> div))") || document.documentElement.clientWidth !== window.innerWidth) return;
+    return document.getElementById("funds-dialog-host") ?? undefined;
+  });
   const actionIcon = FUND_ACTION_ICONS[scope] ?? <WalletOutlined aria-hidden />;
   const formId = `finance-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const openVersion = useOpenVersion(open);
@@ -120,7 +127,7 @@ export function FundsActionModal({
     !fieldConfig.ready && !fieldConfig.error, scope);
   if (waiting) return <OpeningStatus title={title} onCancel={onCancel} />;
   return (
-    <BusinessRegistrationModal h5Card h5FormCards={h5FormCards}
+    <BusinessRegistrationModal getContainer={host} h5Card h5FormCards={h5FormCards}
       desktopMinWidth={fieldCount > 2 ? 900 : 720}
       title={title} fieldCount={fieldCount + customFieldCount}
       wrapClassName={["funds-action-modal registration-design", polished && "registration-design--polished", wrapClassName].filter(Boolean).join(" ")} open={open}
@@ -170,7 +177,7 @@ export function FundsActionModal({
       </>} h5Icon={actionIcon} h5Submit={!customFieldCount && inlineSubmit}>
       <BusinessRegistrationGroup>
       {children}
-      {showOperator ? <ResponsibleEmployeeSelect key={`${openVersion}:${title}`} name="operator_user_ids" label="操作人" employees={employees} /> : null}
+      {showOperator ? <ResponsibleEmployeeSelect initializeOnCreate={scope === "FUNDTRANSFER"} key={`${openVersion}:${title}`} name="operator_user_ids" label="操作人" employees={employees} /> : null}
       {afterOperator}
       {proofField}
       </BusinessRegistrationGroup>

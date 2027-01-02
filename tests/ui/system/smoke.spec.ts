@@ -72,9 +72,28 @@ test("PC 和 H5 工作室运营图标齐全且与文字分开，工资操作保�
     await expectSingleIcon(create.locator("svg"), mobile ? 12 : 13);
     await expect(create.locator('svg[data-icon="plus"]')).toBeVisible();
     if (mobile) {
-      await expect(toolbar.getByRole("button")).toHaveCount(3);
+      const actions = ["核算工资", "登记奖金/扣款", "新增工资项目", "发薪日设置"];
+      await expect(toolbar.getByRole("button")).toHaveCount(actions.length);
+      for (const name of actions) {
+        await expect(toolbar.getByRole("button", { name, exact: true })).toBeVisible();
+      }
       expect(await create.evaluate(el => Math.round(parseFloat(getComputedStyle(el).fontSize)))).toBe(14);
-      expect(await toolbar.evaluate(el => el.clientHeight)).toBe(36);
+      // 四个入口可整项换行，保持单个按钮高度和完整文案。
+      const layout = await toolbar.evaluate(el => {
+        const bounds = el.getBoundingClientRect();
+        const buttons = Array.from(el.querySelectorAll("button"));
+        const rects = buttons.map(button => button.getBoundingClientRect());
+        return {
+          rows: new Set(rects.map(rect => Math.round(rect.top))).size,
+          height: el.clientHeight,
+          fits: rects.every((rect, i) => Math.round(rect.height) === 36
+            && rect.left >= bounds.left && rect.right <= bounds.right
+            && buttons[i].scrollWidth <= buttons[i].clientWidth && buttons[i].scrollHeight <= buttons[i].clientHeight),
+        };
+      });
+      expect(layout.rows).toBeLessThanOrEqual(2);
+      expect(layout.height).toBe(36 * layout.rows);
+      expect(layout.fits).toBe(true);
     }
   }
 });
@@ -1037,6 +1056,14 @@ test("字段实距、分层和可见标签按控件逐对核对", { tag: "@mock-
 });
 
 test("插画卡按实际行宽分列，独立移动卡拦截微小金额", {tag:"@mock-ui"}, async ({page}) => {
+  await page.setViewportSize({width:1024,height:900});
+  await page.goto("/#/workbench");
+  const overview = page.locator(".workbench-page:not(.h5-workbench) .ui-stat-row--overview > .ui-stat");
+  await expect(overview).toHaveCount(4);
+  for (const card of await overview.all()) {
+    await expect(card).toHaveCSS("min-height","110px");
+    await expect(card).toHaveCSS("padding","15px 20px");
+  }
   await page.setViewportSize({width:1200,height:900});
   for (const [n,width,cols] of [[4,403,1],[4,404,2],[4,821,2],[4,822,4],[3,537,1],[3,538,3]]) {
     const item = '<div class="ui-stat" style="padding:15px 20px;min-height:110px;border-radius:16px"><svg width="20" height="20" class="desktop-metric-icon"></svg></div>';
@@ -1045,6 +1072,10 @@ test("插画卡按实际行宽分列，独立移动卡拦截微小金额", {tag:
     await page.locator(".ui-stat-row").evaluate((el,n) => el.style.gridTemplateColumns = "repeat("+(n-1)+",1fr)",n);
     expect.soft((await measureBoundaries(page)).violations).toContainEqual(expect.objectContaining({rule:"stat-columns"}));
   }
+  await page.setContent('<div class="desktop-ledger"><div class="ui-stat-row ledger-metrics"><div class="ui-stat" style="min-height:110px;border-radius:16px;padding:14px"></div></div></div>');
+  expect((await measureBoundaries(page)).violations).toContainEqual(expect.objectContaining({rule:"render-padding"}));
+  await page.locator(".ui-stat").evaluate(el => el.style.padding = "15px 20px");
+  expect((await measureBoundaries(page)).violations).toEqual([]);
   await page.setViewportSize({width:390,height:844});
   await page.setContent('<div class="ui-stat-row"><div class="ui-stat" style="min-height:78px;padding:8px;border-radius:12px"><svg data-kind="cost" width="30" height="30"></svg><div class="ui-stat__label">成本</div><div class="ui-stat__value" style="font-size:9px">2000</div></div></div>');
   expect((await measureBoundaries(page)).violations).toContainEqual(expect.objectContaining({rule:"stat-value"}));
@@ -2006,4 +2037,214 @@ test("吸底操作栏按自然间距验收并保留实际命中位置", {tag:"@m
   await button.click({trial:true});
   await page.locator("footer").evaluate(el => el.style.marginTop = "12px");
   expect(await spacing()).toContainEqual(expect.objectContaining({rule:"stack-spacing"}));
+});
+
+test("资金明细支付凭证和订单业务凭证在双端可取消、替换和确认删除", {tag:"@mock-ui"}, async ({page}) => {
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aGhgAAAAASUVORK5CYII=", "base64");
+  for (const width of [1366,390]) {
+    await page.setViewportSize({width,height:844});
+    for (const label of ["支付凭证","业务凭证"]) {
+      let files = [{id:701,file_name:label+"-1.png"}];
+      let editable = true;
+      const writes: string[] = [];
+      await page.route("**/api/**",async route => {
+        const request = route.request();
+        const path = new URL(request.url()).pathname.slice(5);
+        if (path === "cashflows") return route.fulfill({json:{total:1,total_in:"0",total_out:"12",count_in:0,count_out:1,
+          items:[{id:11,flow_no:"ZC00011",order_no:"HS0009",order_id:11,pool_id:1,ledger_type:"BUSINESS",direction:"OUT",
+            category:"BUY",source_type:"ORDER_EVENT",amount:"12",occurred_on:"2026-12-01",proof_files:files,has_proof:!!files.length,can_edit_proof:editable}]}});
+        if (path === "finance/overview/occupied-orders") return route.fulfill({json:{items:[{order_id:11,order_no:"HS0009",amount:"12"}],total_amount:"12"}});
+        if (path === "attachments") return route.fulfill({json:{items:files,total:files.length}});
+        if (path === "orders/11/cashflow-details") {
+          const detail = uiResponse(path, new URLSearchParams()) as { items: { flow_no: string }[] };
+          return route.fulfill({ json: { ...detail, items: detail.items.map(row => ({ ...row, can_edit_proof: row.flow_no === "SR00007" && editable })) } });
+        }
+        if (path === "attachments/proofs") {
+          const items = label === "支付凭证" ? files.map(file => ({ ...file, entity_id: "SR00007" })) : [];
+          return route.fulfill({ json: { items, total: items.length } });
+        }
+        if (path.endsWith("/download")) return route.fulfill({contentType:"image/png",body:png});
+        if (path.endsWith("/thumbnail")) return route.fulfill({contentType:"image/png",body:png});
+        if (/^attachments\/70[12]\/proof$/.test(path)) {
+          if (request.method()==="GET") return route.fulfill({json:{...files[0],can_edit:editable}});
+          expect(request.postDataJSON().content_base64).toContain("data:image/png;base64,");
+          writes.push("replace"); files=[{id:702,file_name:label+"-1.png"}];
+          return route.fulfill({json:files[0]});
+        }
+        if (path==="attachments/702" && request.method()==="DELETE") {
+          writes.push("delete"); files=[]; return route.fulfill({json:{}});
+        }
+        return route.fallback();
+      });
+      const open = async () => {
+        await page.goto("/#/funds?tab="+(label==="支付凭证"?"cashflows":"overview"));
+        if (label==="业务凭证") {
+          const occupation = width===390 ? page.locator(".h5-funds-capital .ui-stat--interactive").filter({hasText:"在途成本"})
+            : page.getByRole("button",{name:"查看在途成本明细"});
+          await occupation.click();
+          await page.locator(".funds-order-link:visible").first().click();
+          await page.getByRole("button",{name:"查看业务凭证"}).first().click();
+        }
+      };
+      await open();
+      const preview = page.getByRole("button", { name: label === "支付凭证" ? "放大查看凭证1" : "预览业务凭证-1.png" }).first();
+      await expect(preview).toBeVisible();
+      const bounds = await preview.boundingBox();
+      expect([bounds?.width, bounds?.height]).toEqual([98, 98]);
+      const edit = page.getByRole("button", { name: "替换" + label, exact: true });
+      const remove = page.getByRole("button", { name: "删除" + label, exact: true });
+      await expect(edit).toHaveCount(0);
+      await expect(remove).toHaveCount(0);
+      await preview.click();
+      const enlarged = page.locator(".ant-image-preview-img:visible");
+      await expect(enlarged).toBeVisible();
+      await enlarged.click();
+      if (width === 390) {
+        await page.goto("/#/business/ledger/11");
+        await page.locator(".orders-ledger-h5-detail").getByRole("button", { name: "操作" }).first().click();
+      } else {
+        await page.goto("/#/business");
+        await page.getByRole("tab", { name: "订单台账" }).click();
+        await page.getByRole("row").filter({ has: page.getByRole("cell", { name: "HS0009", exact: true }) })
+          .getByRole("button", { name: "更多" }).click();
+      }
+      await page.getByRole("menuitem", { name: "编辑", exact: true }).click();
+      if (label === "业务凭证") await page.getByRole("button", { name: "查看业务凭证" }).first().click();
+      const dialog = page.getByRole("dialog").filter({ has: page.getByText(label + "-1.png", { exact: true }) });
+      await remove.click();
+      await dialog.getByRole("button",{name:"取消"}).click();
+      expect(writes).toEqual([]);
+      const nextFile = { name: "替换.png", mimeType: "image/png", buffer: png };
+      const chooser = page.waitForEvent("filechooser");
+      await edit.first().click();
+      await (await chooser).setFiles(nextFile);
+      await dialog.getByRole("button",{name:"保存替换"}).click();
+      await expect(dialog).toBeHidden();
+      expect(writes).toEqual(["replace"]);
+      await remove.click();
+      await dialog.getByRole("button",{name:"确认删除凭证"}).click();
+      await expect(edit).toHaveCount(0);
+      expect(writes).toEqual(["replace","delete"]);
+      if (label==="支付凭证") {
+        editable=false;files=[{id:701,file_name:label+"-1.png"}];
+        await open();
+        await expect(page.getByRole("button",{name:"放大查看凭证1"})).toBeVisible();
+        await expect(edit).toHaveCount(0);
+      }
+      await page.goto("about:blank");
+      await page.unroute("**/api/**");
+    }
+  }
+});
+
+test("订单编辑资金明细可补第一张和追加支付凭证", { tag: "@mock-ui" }, async ({ page }) => {
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aGhgAAAAASUVORK5CYII=", "base64");
+  for (const width of [1366, 390]) {
+    const files: { id: number; file_name: string; entity_id: string }[] = [];
+    await page.setViewportSize({ width, height: 844 });
+    await page.route("**/api/**", async route => {
+      const path = new URL(route.request().url()).pathname.slice(5);
+      if (path === "orders/11/cashflow-details") {
+        const detail = uiResponse(path, new URLSearchParams()) as { items: { flow_no: string }[] };
+        return route.fulfill({ json: { ...detail, items: detail.items.map((row: { flow_no: string }) =>
+          ({ ...row, can_edit_proof: row.flow_no === "SR00007" })) } });
+      }
+      if (path === "attachments/cashflow/SR00007/proof") {
+        expect(route.request().postDataJSON().content_base64).toContain("data:image/png;base64,");
+        files.push({ id: 900 + files.length, file_name: "支付凭证-" + (files.length + 1) + ".png", entity_id: "SR00007" });
+        return route.fulfill({ status: 201, json: files[files.length - 1] });
+      }
+      if (path === "attachments/proofs") return route.fulfill({ json: { items: files, total: files.length } });
+      if (path.endsWith("/thumbnail")) return route.fulfill({ contentType: "image/png", body: png });
+      return route.fallback();
+    });
+    await page.goto("/#/business");
+    await page.getByRole("tab", { name: "订单台账" }).click();
+    if (width === 390) {
+      await page.goto("/#/business/ledger/11");
+      await page.locator(".orders-ledger-h5-detail").getByRole("button", { name: "操作" }).first().click();
+    } else {
+      await page.getByRole("row").filter({ has: page.getByRole("cell", { name: "HS0009", exact: true }) })
+        .getByRole("button", { name: "更多" }).click();
+    }
+    await page.getByRole("menuitem", { name: "编辑", exact: true }).click();
+    for (const label of ["二次图片", "钱包实名图片"]) {
+      const input = page.getByLabel("上传" + label, { exact: true });
+      const gallery = page.locator(".order-detail__image-gallery").filter({ has: input });
+      await input.setInputFiles({ name: "附件.png", mimeType: "image/png", buffer: png });
+      const tile = gallery.locator(".account-proof-tile").last();
+      const upload = gallery.locator(".order-detail__evidence-add");
+      await expect(tile).toBeVisible();
+      const a = await upload.boundingBox(), b = await tile.boundingBox();
+      expect([a!.width, a!.height, b!.width, b!.height]).toEqual([98, 98, 98, 98]);
+      expect(b!.x).toBeGreaterThanOrEqual(a!.x + a!.width);
+      const replace = await tile.locator("label.order-detail__image-action").boundingBox();
+      const remove = await tile.getByRole("button", { name: "删除" + label + " 1" }).boundingBox();
+      expect(Math.abs(replace!.x - b!.x)).toBeLessThan(3);
+      expect(Math.abs(replace!.y + replace!.height - b!.y - b!.height)).toBeLessThan(3);
+      expect(Math.abs(remove!.x + remove!.width / 2 - b!.x - b!.width)).toBeLessThan(8);
+      expect(Math.abs(remove!.y + remove!.height / 2 - b!.y)).toBeLessThan(8);
+      const removeButton = tile.getByRole("button", { name: "删除" + label + " 1" });
+      await removeButton.click();
+      const confirm = page.getByRole("dialog", { name: "移除附件" });
+      await confirm.getByRole("button", { name: "取消" }).click();
+      await expect(tile).toBeVisible();
+      await removeButton.click();
+      await confirm.getByRole("button", { name: "确认移除" }).click();
+      await expect(tile).toHaveCount(0);
+    }
+    const add = page.getByRole("button", { name: "添加图片", exact: true });
+    await expect(add).toHaveCount(1);
+    for (const count of [1, 2]) {
+      await add.click();
+      const dialog = page.getByRole("dialog", { name: "添加支付凭证" });
+      await dialog.getByLabel("选择支付凭证").setInputFiles({ name: "凭证.png", mimeType: "image/png", buffer: png });
+      await dialog.getByRole("button", { name: "保存凭证" }).click();
+      await expect(dialog).toBeHidden();
+      await expect(page.getByRole("button", { name: "编辑支付凭证" })).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "替换支付凭证" })).toHaveCount(count);
+      const item = page.locator(".proof-gallery__item").filter({ has: page.getByRole("button", { name: "删除支付凭证" }) }).last();
+      const tile = await item.locator(".proof-gallery__open").boundingBox();
+      const remove = await item.getByRole("button", { name: "删除支付凭证" }).boundingBox();
+      const upload = await add.boundingBox();
+      expect(upload?.width).toBe(98);
+      expect(upload?.height).toBe(98);
+      expect(tile!.x).toBeGreaterThanOrEqual(upload!.x + upload!.width);
+      expect(tile?.width).toBe(98);
+      expect(tile?.height).toBe(98);
+      expect(Math.abs(remove!.x + remove!.width / 2 - tile!.x - tile!.width)).toBeLessThan(8);
+      expect(Math.abs(remove!.y + remove!.height / 2 - tile!.y)).toBeLessThan(8);
+    }
+    await page.goto("about:blank");
+    await page.unroute("**/api/**");
+  }
+});
+
+test("建单支付凭证上传格和草稿缩略图左右排列，点叉直接移除", { tag: "@mock-ui" }, async ({ page }) => {
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aGhgAAAAASUVORK5CYII=", "base64");
+  for (const width of [1366, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    if (width === 390) {
+      await page.goto("/#/workbench");
+      await page.locator(".ui-entry-card__title").filter({ hasText: "自营·回收" }).click();
+    } else {
+      await page.goto("/#/business");
+      await page.getByRole("button", { name: "新建订单" }).click();
+      await page.getByRole("menuitem", { name: "新建回收订单" }).click();
+    }
+    for (const label of ["支付凭证", "业务凭证"]) {
+      const field = page.locator(".order-create-modal .fund-proof-field").filter({ hasText: label }).last();
+      await field.locator("input[type=file]").setInputFiles({ name: "付款.png", mimeType: "image/png", buffer: png });
+      const preview = field.locator(".fund-proof-preview");
+      await expect(preview).toBeEnabled();
+      const upload = await field.locator(".ant-upload-select").boundingBox();
+      const tile = await preview.boundingBox();
+      expect([upload!.width, upload!.height, tile!.width, tile!.height]).toEqual([98, 98, 98, 98]);
+      expect(tile!.x).toBeGreaterThanOrEqual(upload!.x + upload!.width);
+      expect(tile!.y).toBe(upload!.y);
+      await field.locator(".fund-proof-remove").click();
+      await expect(preview).toHaveCount(0);
+    }
+    await page.goto("about:blank");
+  }
 });

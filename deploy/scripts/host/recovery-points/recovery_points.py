@@ -86,13 +86,19 @@ def attachments(folder, previous):
 
 def match_files(files, rows):
     counts = {"attachment": 0, "artwork": 0}
+    extra = set(files)
     for kind, key, size, sha in rows:
         name = ("artwork/" if kind == "artwork" else "") + key
         if files.get(name) != [size, sha]:
             raise ValueError(f"missing or inconsistent {kind} in recovery point")
         if kind == "artwork" and not files.get(name + ".jpg", [0])[0]:
             raise ValueError("missing artwork preview")
+        extra.discard(name)
+        if kind == "artwork":
+            extra.discard(name + ".jpg")
         counts[kind] += 1
+    # 未引用项可能是历史留存、衍生文件或备份期间新增的文件，只计数。
+    counts["unreferenced"] = len(extra)
     return counts
 
 
@@ -178,13 +184,37 @@ def capture(stage, previous):
                 database_image=image, backend_image=before[1][1])
 
 
+def recheck(folder):
+    """同日重试时复核已发布内容，不能仅凭成功标记跳过。"""
+    record = json.loads((folder / "verified.json").read_bytes())
+    name = record["dump"]
+    if not re.fullmatch(r"heijin_erp_pg_\d{8}_\d{6}\.dump", name):
+        raise ValueError("invalid database filename")
+    dump = folder / name
+    manifest = folder / "files.json"
+    sidecar = folder / (name + ".sha256")
+    if any(p.is_symlink() or not p.is_file() for p in (dump, manifest, sidecar)):
+        raise ValueError("missing recovery file")
+    if digest(dump) != record["sha256"] or sidecar.read_text().split() != [record["sha256"], name]:
+        raise ValueError("database checksum mismatch")
+    if digest(manifest) != record["manifest_sha256"]:
+        raise ValueError("manifest checksum mismatch")
+    files = attachments(folder / "attachments", None)
+    if len(files) != record["files"] or files != json.loads(manifest.read_bytes()):
+        raise ValueError("attachment checksum mismatch")
+
+
 def daily(root, day):
+    pending = sum(1 for _ in root.glob(".pending-*"))
+    if pending:
+        print("Pending recovery folders", pending, flush=True)
     target = root / day.isoformat()
     points = published(root)
     if points and max(points) > day:
         raise RuntimeError("unexpected future recovery point")
     if day in points:
-        print("Already verified", day)
+        recheck(points[day])
+        print("Reverified", day)
         return
     previous = points[max(points)] if points and week(max(points)) == week(day) else None
     with tempfile.TemporaryDirectory(prefix=".pending-", dir=root) as tmp:
@@ -200,7 +230,7 @@ def daily(root, day):
     for stale in sorted(expired(points)):
         shutil.rmtree(points[stale])
     print("Verified", day, "files", result["files"], "active", result["attachment"],
-          "artwork", result["artwork"], "revision", result["revision"], flush=True)
+          "artwork", result["artwork"], "unreferenced", result["unreferenced"], "revision", result["revision"], flush=True)
 
 
 if __name__ == "__main__":

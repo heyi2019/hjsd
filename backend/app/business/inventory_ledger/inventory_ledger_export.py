@@ -11,7 +11,7 @@ from app.core.csv_cells import spreadsheet_csv_cell
 from app.domain.order_classification import classification_for_order_type
 from app.shared.games.game_references import game_reference_labels
 from app.business.shared.order_detail.view.execution import load_order_execution_detail as load_order_execution
-from app.business.shared.order_detail.view.execution_export import load_order_execution_details_for_export as load_order_execution_batch
+from app.business.shared.order_detail.view.execution_export import load_order_execution_details_for_export as load_order_execution_batch, recover_export_details
 from app.business.inventory.schemas import AccountOut
 from app.business.shared.customer_display import format_order_customers, order_customers_by_order
 from app.business.inventory.exporting.export_rows import (
@@ -35,16 +35,10 @@ def _load_export_details(db: Any, batch: Sequence[tuple[Any, Any]], accounts: Se
             if len(details) != len(batch):
                 raise ValueError("订单详情数量不匹配")
             return details
-    except Exception:
-        details = []
-        for _, order in batch:
-            try:
-                with db.begin_nested():
-                    detail = load_order_execution(db, order.id, user)
-                details.append(detail)
-            except Exception:
-                details.append(None)
-        return details
+    except Exception as exc:
+        return recover_export_details(
+            db, [order.id for _, order in batch], user, load_order_execution, type(exc).__name__,
+        )
 
 
 def build_inventory_ledger_csv(

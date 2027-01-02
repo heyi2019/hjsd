@@ -288,6 +288,33 @@ it("H5 库存首屏之后只补准备订单，不再预读当前库存列表", a
   expect(ordersApi.listPage).toHaveBeenCalledExactlyOnceWith({ mine: false, sort_desc: true, limit: 10, offset: 0 });
 });
 
+it("H5 工作台空闲队列不再重复预热优先入口的列配置", async () => {
+  const { prefetchAllPages } = await import("@/app/pagePrefetch");
+  const { pageLoaders } = await import("@/app/pageLoaders");
+  const previous = window.location.href;
+  const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+  const funds = vi.spyOn(pageLoaders, "funds").mockResolvedValue({ default: () => <div /> });
+  const settings = vi.spyOn(pageLoaders, "settings").mockResolvedValue({ default: () => <div /> });
+  vi.useFakeTimers();
+  vi.stubGlobal("requestIdleCallback", undefined);
+  window.history.replaceState(null, "", "#/workbench");
+  const cancel = prefetchAllPages(["funds", "settings"], () => true, true);
+  try {
+    await vi.advanceTimersByTimeAsync(1200);
+    await vi.dynamicImportSettled();
+    expect(settings).toHaveBeenCalled();
+    expect(listColumnsApi.all).toHaveBeenCalledExactlyOnceWith("FUND_POOLS");
+  } finally {
+    cancel?.();
+    window.history.replaceState(null, "", previous);
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    hidden.mockRestore();
+    funds.mockRestore();
+    settings.mockRestore();
+  }
+});
+
 it("桌面设置入口空闲时预载默认字典模块，手机和隐藏入口不预载", async () => {
   const { prefetchAllPages } = await import("@/app/pagePrefetch");
   const registry = await import("@/settings/panels/panelRegistry");
@@ -393,6 +420,39 @@ it("工作台后台订单在途时列配置与客户预取最多再等 300ms，�
   }
 });
 
+it("双端订单后台读取期间先加载模块，订单完成再挂载后台表单", async () => {
+  const { scheduleNavigationPreviews } = await import("@/app/pagePrefetch");
+  await import("@/app/navigationPreview");
+  const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+  vi.useFakeTimers();
+  try {
+    for (const mobile of [false, true]) {
+      let finish!: () => void;
+      vi.mocked(stocksApi.inventoryLedger).mockResolvedValueOnce(inventoryLedgerResponse([]));
+      vi.mocked(ordersApi.listPage).mockClear().mockReturnValueOnce(new Promise(resolve => {
+        finish = () => resolve(pageResponse([]));
+      }));
+      const prepare = vi.fn();
+      const cancel = scheduleNavigationPreviews(["business"], () => true, true, mobile, prepare);
+      try {
+        await vi.advanceTimersByTimeAsync(1);
+        await vi.dynamicImportSettled();
+        expect(ordersApi.listPage).toHaveBeenCalledTimes(1);
+        expect(prepare).not.toHaveBeenCalled();
+        finish();
+        await vi.advanceTimersByTimeAsync(1);
+        expect(prepare).toHaveBeenCalledExactlyOnceWith(["business"]);
+      } finally {
+        cancel?.();
+        finish?.();
+      }
+    }
+  } finally {
+    vi.useRealTimers();
+    hidden.mockRestore();
+  }
+});
+
 it("双端收件箱已返回时仍先读库存，等待期间离开不挂载表单或补读订单", async () => {
   const { scheduleNavigationPreviews } = await import("@/app/pagePrefetch");
   await import("@/app/navigationPreview");
@@ -463,6 +523,43 @@ it("库存模块就绪后不等待客户和订单台账，客户就绪时保留�
     finish();
     vi.useRealTimers();
     for (const spy of [hidden, business, customers, inventory, ledger, panel]) spy.mockRestore();
+  }
+});
+
+it("H5 工作台次选资金预取等客户完成，最多等待 300ms，离开后不发请求", async () => {
+  const { scheduleNavigationPreviews } = await import("@/app/pagePrefetch");
+  await import("@/app/navigationPreview");
+  const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+  const key = "erp.h5.last-center";
+  const previous = sessionStorage.getItem(key);
+  sessionStorage.removeItem(key);
+  vi.useFakeTimers();
+  try {
+    for (const mode of ["leave", "finish", "timeout"]) {
+      let finish!: () => void;
+      vi.mocked(customersApi.page).mockReturnValueOnce(new Promise(resolve => {
+        finish = () => resolve(pageResponse([]));
+      }));
+      vi.mocked(poolsApi.overview).mockClear();
+      const cancel = scheduleNavigationPreviews(["customers", "funds"], () => true, true, true);
+      try {
+        await vi.advanceTimersByTimeAsync(700);
+        await vi.dynamicImportSettled();
+        expect(poolsApi.overview).not.toHaveBeenCalled();
+        if (mode === "leave") cancel?.();
+        if (mode !== "timeout") finish();
+        await vi.advanceTimersByTimeAsync(mode === "timeout" ? 300 : 1);
+        await vi.dynamicImportSettled();
+        expect(poolsApi.overview).toHaveBeenCalledTimes(mode === "leave" ? 0 : 1);
+      } finally {
+        cancel?.();
+        finish();
+      }
+    }
+  } finally {
+    if (previous !== null) sessionStorage.setItem(key, previous);
+    vi.useRealTimers();
+    hidden.mockRestore();
   }
 });
 

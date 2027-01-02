@@ -3,8 +3,8 @@ import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { ReconciliationSummary } from "./ReconciliationSummary";
 import { HelpHint } from "@/shared/ui/HelpHint";
 import { Alert, Checkbox, Form, Input } from "antd";
-import { useEffect, useRef, useState } from "react";
-import { DateField, MoneyInput, MoneyText, StatusTag, Select, dateValueFromEvent, dateValueProps } from "../../../shared/ui";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { MoneyInput, MoneyText, StatusTag, Select } from "../../../shared/ui";
 import { useSession } from "../../../shared/state/session";
 import { CfgItem } from "../../../shared/forms/configurable-field/items";
 import { money, today } from "../../../shared/lib/format";
@@ -19,6 +19,7 @@ import "../reconciliation.css";
 export function ReconciliationModal({ ctrl }: { ctrl: Pick<FinancePageController["reconciliation"], "reconciliationOpen" | "setReconciliationOpen" | "reconciliationForm" | "existingReconciliation" | "checkAccount" | "submitReconciliation" | "write" | "pools" | "employees" | "employeesReady" | "employeeError" | "reloadEmployees" | "fundsReady"> }) {
   const { reconciliationOpen, setReconciliationOpen, reconciliationForm, submitReconciliation, write, pools, employees } = ctrl;
   const mobile = useH5Viewport();
+  const options = useMemo(() => poolOptions(pools), [pools]);
   const selectedId = mobile ? undefined : ctrl.checkAccount?.id;
   const { can } = useSession();
   const canRecord = can("reconciliation.create");
@@ -35,15 +36,18 @@ export function ReconciliationModal({ ctrl }: { ctrl: Pick<FinancePageController
     defaultApplied.current = true;
     const pool = pools.find((item) => item.status === "ACTIVE" && (selectedId == null ? item.is_default : item.id === selectedId));
     if (pool && reconciliationForm.getFieldValue("pool_id") == null && !reconciliationForm.isFieldTouched("pool_id")) {
-      reconciliationForm.setFieldValue("pool_id", pool.id);
+      reconciliationForm.setFieldsValue({ pool_id: pool.id, account_label: pool.name });
     }
   }, [reconciliationOpen, reconciliationForm, date, ctrl.fundsReady, pools, selectedId]);
   const poolId = Form.useWatch("pool_id", reconciliationForm) as number | undefined;
   const poolName = pools.find((pool) => pool.id === poolId)?.name;
   // 既有自定义字段可依赖账户名称。名称随选中的资金池变化。
   useEffect(() => {
-    if (reconciliationOpen && date) reconciliationForm.setFieldValue("account_label", poolName);
-  }, [poolName, date, reconciliationOpen, reconciliationForm]);
+    if (!reconciliationOpen || !date || reconciliationForm.getFieldValue("pool_id") !== poolId) return;
+    if (reconciliationForm.getFieldValue("account_label") !== poolName) {
+      reconciliationForm.setFieldValue("account_label", poolName);
+    }
+  }, [poolId, poolName, date, reconciliationOpen, reconciliationForm]);
   const listed = ctrl.existingReconciliation(poolId, date);
   const statement = Form.useWatch("statement_balance", reconciliationForm) as string | undefined;
   const { record, balance, difference, showReason, loadingMessage, error, retry, onSubmitReasonError } = useReconciliationPreview({
@@ -81,8 +85,8 @@ export function ReconciliationModal({ ctrl }: { ctrl: Pick<FinancePageController
           <div>操作人 {existing.operator || "—"}{existing.note && ` · 说明 ${existing.note}`}</div>
         </details>} />}
     >
-      <CfgItem name="pool_id" fixedLabel="资金账户" rules={[{ required: true }]}><Select aria-label="资金账户" options={poolOptions(pools)} /></CfgItem>
-      <CfgItem hidden name="reconciled_on" label="对账日期" rules={[{ required: true }]} getValueFromEvent={dateValueFromEvent} getValueProps={dateValueProps}><DateField /></CfgItem>
+      <CfgItem name="pool_id" fixedLabel="资金账户" rules={[{ required: true }]}><Select aria-label="资金账户" options={options} /></CfgItem>
+      <CfgItem hidden name="reconciled_on" label="对账日期" rules={[{ required: true }]}><input type="hidden" /></CfgItem>
       {!mobile && <Form.Item label="对账日期"><time dateTime={date}>{date}</time></Form.Item>}
       <Form.Item label="系统余额"><span className="reconciliation-modal__balance" aria-live="polite">{balance !== undefined ? money(balance) : loadingMessage}</span></Form.Item>
       <CfgItem name="statement_balance" label="账面余额" rules={requiredMoneyRules("账面余额")}><MoneyInput placeholder="填写实际余额" /></CfgItem>
@@ -106,7 +110,7 @@ export function ReconciliationModal({ ctrl }: { ctrl: Pick<FinancePageController
         </div>}
       </div>
       {error ? <Alert className="reconciliation-modal__message" type="error" showIcon message={error} action={<LocalActionButton size="small" onRetry={retry}>重试</LocalActionButton>} /> : null}
-      <Form.Item name="account_label" hidden><Input type="hidden" /></Form.Item>
+      <Form.Item name="account_label" hidden getValueProps={value => ({ value: value ?? "" })}><input type="hidden" /></Form.Item>
       <CfgItem name="reason" label="差异原因" className="reconciliation-modal__reason ui-align-label-to-control" extra="有差异时必填"
         alwaysActive={showReason}><Input.TextArea rows={1} /></CfgItem>
       <CfgItem name="note" label="说明"><Input /></CfgItem>

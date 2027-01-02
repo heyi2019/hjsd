@@ -7,6 +7,7 @@
 """
 from __future__ import annotations
 
+from integration.settings.user_data import create_user as _create_user
 from fastapi import Request
 from fastapi.testclient import TestClient
 import pytest
@@ -22,20 +23,6 @@ from app.domain.users import RevokedToken, User
 from app.business.inventory.visibility import account_visibility_filter
 from app.shared.user_identity import actor_display_names, actor_names, user_id_for_actor
 
-def _create_user(client: TestClient, *, username: str = "alice", password: str = "password123",
-                 role: str = "VIEWER") -> dict:
-    response = client.post(
-        "/api/users",
-        json={
-            "username": username,
-            "display_name": "测试用户",
-            "password": password,
-            "role": role,
-        },
-        headers={"X-Dev-User": "admin"},
-    )
-    assert response.status_code == 201, response.text
-    return response.json()
 
 def _login(client: TestClient, username: str, password: str) -> str:
     response = client.post(
@@ -44,8 +31,6 @@ def _login(client: TestClient, username: str, password: str) -> str:
     )
     assert response.status_code == 200, response.text
     return response.json()["access_token"]
-
-
 
 
 def test_team_code_is_automatically_assigned_and_stable(client: TestClient):
@@ -197,8 +182,6 @@ def test_invalid_bearer_claims_return_auth_error(client: TestClient, method, pat
 def test_me_requires_authentication(client: TestClient):
     assert client.get("/api/auth/me").status_code == 401
     assert client.get("/api/users").status_code == 401
-
-
 
 
 def test_change_username_preserves_account_identity_and_history(client: TestClient, seeded_db: Session):

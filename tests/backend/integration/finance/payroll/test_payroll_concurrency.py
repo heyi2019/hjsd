@@ -18,7 +18,7 @@ from app.domain.foundation import Pool
 from app.domain.trade_models.order import Order
 from app.domain.users import User
 from app.finance.payroll.reading import period_commissions
-from app.finance.payroll.writes import pay
+from app.finance.payroll.disbursement import pay
 from app.settings.field_definitions.seeds import seed_foundation
 
 pytestmark = pytest.mark.db
@@ -83,7 +83,8 @@ def test_salary_payment_serializes_with_order_allocation(v1_engine, concurrency_
             calculate_batch(first, start, end, actor="pytest", revision=preview["revision"])
             payday = date(2026, 12, 16)
             user = CurrentUser.build(id=user_id, username="payrollrace", roles=["ADMIN"])
-            pay(first, month=month, user_id=user_id, pool_id=pool_id, occurred_on=payday,
+            revision = period_commissions(first, month, employee_id=user_id)["items"][0]["revision"]
+            pay(first, expected_revision=revision, month=month, user_id=user_id, pool_id=pool_id, occurred_on=payday,
                 amount="100", note=None, actor="pytest", user=user)
             future = executor.submit(rewrite)
             try:

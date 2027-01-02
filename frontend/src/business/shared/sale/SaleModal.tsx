@@ -6,7 +6,7 @@ import { ShoppingCartOutlined } from "@ant-design/icons";
 /** 库存账号售出：回收 / 提号 / 代挂账号从库存中心售出，按货源类型映射订单类型与买家角色。 */
 import { Alert, Form } from "antd";
 import { saleTypes, type SaleInventoryType } from "./saleTypes";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef } from "react";
 import type { Account } from "../../../shared/api/types/accounts";
 import { BusinessRegistrationModal, ErrorBanner, PermissionButton } from "../../../shared/ui";
 import { CustomFieldSections } from "../../../shared/forms/configurable-field/custom-fields";

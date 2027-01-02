@@ -8,6 +8,8 @@ export { centers };
 export function trackGetRequests() {
   const revisionPath = "/api/notifications/revision";
   const inFlight = new Map();
+  // 冷启动采集期间仍可能到达请求，去重状态只跟随样本存活，不写入报告。
+  const seen = new WeakMap();
   let previousRevision;
   return (entry, key, record, now = performance.now()) => {
     const isRevision = key === revisionPath;
@@ -16,11 +18,13 @@ export function trackGetRequests() {
     const poll = isRevision && !overlap && previousRevision?.status === 200
       && !previousRevision.failed && now - previousRevision.finished >= 4500;
     if (entry) {
-      if ((isRevision && overlap) || (entry.keys.has(key) && !poll)) {
+      const keys = seen.get(entry) ?? new Set();
+      seen.set(entry, keys);
+      if ((isRevision && overlap) || (keys.has(key) && !poll)) {
         entry.duplicates++;
         record.repeated = true;
       } else if (poll) record.poll = true;
-      entry.keys.add(key);
+      keys.add(key);
       entry.requests.push(record);
     }
     inFlight.set(key, (inFlight.get(key) ?? 0) + 1);
@@ -103,6 +107,7 @@ export async function sweep(browser, options, mobile, round, rows, samples) {
       record.dbMs = Number(headers["x-audit-db-ms"]);
       record.slowestMs = Number(headers["x-audit-slowest-ms"]);
       for (const [key, header] of [["slowestIndex", "x-audit-slowest-index"],
+        ["openMs", "x-audit-open-ms"], ["pingMs", "x-audit-ping-ms"],
         ["slowestGcMs", "x-audit-slowest-gc-ms"], ["gcMs", "x-audit-gc-ms"]]) {
         if (headers[header]?.trim()) record[key] = Number(headers[header]);
       }
@@ -151,7 +156,7 @@ export async function sweep(browser, options, mobile, round, rows, samples) {
   const button = name => page.getByRole("button", { name, exact: true }).first();
   const tab = name => page.getByRole("tab", { name, exact: true }).first();
   async function measure(center, label, phase, action, check, modal = false) {
-    current = { device, round, center, label, phase, errors: [], requests: [], duplicates: 0, keys: new Set() };
+    current = { device, round, center, label, phase, errors: [], requests: [], duplicates: 0 };
     try {
       await page.evaluate(observe, { label, modal, center, phase, click: phase !== "进入" });
       await action();
@@ -162,7 +167,6 @@ export async function sweep(browser, options, mobile, round, rows, samples) {
     finally {
       const result = await page.evaluate(() => window.finishAudit()).catch(() => null);
       if (!result) issue("采样中断");
-      delete current.keys;
       rows.push({ ...current, ...result });
       current = undefined;
     }
@@ -181,9 +185,9 @@ export async function sweep(browser, options, mobile, round, rows, samples) {
     await measure(center, center, "进入", navigate, () => page.evaluate(hash =>
       location.hash.startsWith(hash) && Boolean(document.querySelector(".page-slot.page-enter")), route));
     if (id === "workbench") {
-      const todo = button("消息待办");
+      const todo = button("我的待办");
       if (await todo.isVisible()) {
-        const list = page.locator('section[aria-label="消息待办"] .notifications__scroll[aria-busy="false"]');
+        const list = page.locator('section[aria-label="我的待办"] .notifications__scroll[aria-busy="false"]');
         for (const phase of ["首访", "回访"]) {
           await measure(center, "待办", phase, () => open(todo), () => list.isVisible());
           await open(todo);
@@ -202,37 +206,36 @@ export async function sweep(browser, options, mobile, round, rows, samples) {
       if (!names.length) throw Error("设置菜单缺失");
       for (const phase of ["首访", "回访"]) for (const [index, name] of names.entries()) {
         if (!wanted(name.trim())) continue;
-        const back = page.getByRole("button", { name: /返回/ }).first();
+        const back = button("返回设置");
         await measure(center, name.trim(), phase, () => open(links.nth(index)), () => back.isVisible());
-        if (await back.isVisible()) await open(back);
+        await open(back);
         await links.first().waitFor();
+        await settle();
       }
       return;
     }
     // 只读取导航标签，避免误点业务内容中的编辑页签。
     const navigation = id === "workbench" ? page.getByRole("tablist").last()
       : page.locator(".page-slot.page-enter .ui-center-tabs:visible").first().getByRole("tablist").first();
-    // H5 消息页签在窄容器只显示前两个字，定位和报告均使用完整的无障碍名称。
-    const namesOf = locator => locator.getByRole("tab").evaluateAll((tabs, compactInbox) =>
-      tabs.filter(t => t.offsetHeight).map(t => {
-        const label = compactInbox && t.querySelector("span[aria-label]")?.getAttribute("aria-label");
-        return (label || t.innerText).trim();
-      }).filter(Boolean), mobile && id === "workbench");
+    // 手机消息页签使用短名称，点击按界面名称，选测和报告沿用完整场景名。
+    const scenarioName = name => mobile && id === "workbench" && !name.endsWith("消息") ? name + "消息" : name;
+    const namesOf = locator => locator.getByRole("tab").evaluateAll(tabs =>
+      tabs.filter(t => t.offsetHeight).map(t => t.innerText.trim()).filter(Boolean));
     const top = await namesOf(navigation);
     if (!top.length) throw Error("页签缺失");
-    checkLabels(top);
-    const selected = top.filter(wanted);
+    checkLabels(top.map(scenarioName));
+    const selected = top.filter(name => wanted(scenarioName(name)));
     if (!selected.length) throw Error("选测页签缺失");
     const seen = new Set();
     async function select(name) {
       const target = tab(name);
       if (await target.getAttribute("aria-selected") === "true") {
-        seen.add(name);
+        seen.add(scenarioName(name));
         return;
       }
-      await measure(center, name, seen.has(name) ? "回访" : "首访", () => open(target),
+      await measure(center, scenarioName(name), seen.has(scenarioName(name)) ? "回访" : "首访", () => open(target),
         async () => (await target.getAttribute("aria-selected")) === "true");
-      seen.add(name);
+      seen.add(scenarioName(name));
     }
     for (let pass = 0; pass < 2; pass++) {
       // 单页回访需要先离开当前页签。只操作一个相邻入口，不计入目标样本。
@@ -275,7 +278,7 @@ export async function sweep(browser, options, mobile, round, rows, samples) {
   try {
     if (options.targets.includes("workbench")) {
       current = { device, round, center: "工作台", label: "当期订单数", phase: "冷启动",
-        errors: [], requests: [], duplicates: 0, keys: new Set() };
+        errors: [], requests: [], duplicates: 0 };
       await page.addInitScript(observe, { phase: "冷启动" });
       const [response] = await Promise.all([
         page.waitForResponse(r => new URL(r.url()).pathname === "/api/workbench/summary" && r.ok(), { timeout: 30000 }),
@@ -295,7 +298,6 @@ export async function sweep(browser, options, mobile, round, rows, samples) {
         current.startupPaths = await observeStartupRequests(current);
         await settle(0);
       }
-      delete current.keys;
       await capture("冷启动");
       rows.push({ ...current, ...continuity, data });
       current = undefined;

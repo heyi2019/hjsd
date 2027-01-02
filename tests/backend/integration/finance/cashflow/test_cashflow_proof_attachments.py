@@ -80,6 +80,13 @@ def test_create_cashflow_writes_proofs_to_flow(seeded_db, seeded_client):
     result = page(viewer, include_proof_files=True)
     assert result["total"] == 1 and Decimal(result["total_out"]) == Decimal("12.50")
     assert result["items"][0]["proof_files"] == [{"id": item.id, "file_name": item.file_name} for item in proofs]
+    assert result["items"][0]["can_edit_proof"] is True
+    readonly = replace(viewer, permissions=frozenset({"cashflow.read", "finance.read"}))
+    assert page(readonly, include_proof_files=True)["items"][0]["can_edit_proof"] is False
+    path = f"/api/attachments/{proofs[0].id}/proof"
+    assert seeded_client.get(path).json()["can_edit"] is False
+    assert seeded_client.put(path, json={"content_base64": _png_data_url("red")}).status_code == 403
+    assert seeded_client.delete(path.removesuffix("/proof")).status_code == 403
     assert page(viewer, include_proof_hint=True)["items"][0]["has_proof"] is True
     assert page(viewer)["items"][0]["proof_files"] is None
     restricted = replace(viewer, permissions=frozenset({"cashflow.read"}))
@@ -628,3 +635,43 @@ def test_operator_proof_inbox_only_own_flows_and_personal_read(seeded_db, seeded
                      actor=operator.username, before={"username": operator.username},
                      after={"username": current.username if uid == operator.id else "someone-else"})
         assert seeded_client.get(url + "?reviewed=true").json()["total"] == int(uid == operator.id)
+
+
+def test_proof_worker_rolls_back_pauses_and_recovers_without_logging_payload(monkeypatch, caplog):
+    """扫描异常须回滚、退避，再次处理成功后恢复空闲轮询。"""
+    from contextlib import contextmanager
+    from types import SimpleNamespace
+    from app.finance.reconciliation import proof_scan
+
+    delays, outcomes = [], []
+    scans = iter([RuntimeError("private-sentinel"), True, False])
+
+    @contextmanager
+    def transaction():
+        try:
+            yield object()
+        except RuntimeError:
+            outcomes.append("rollback")
+            raise
+        else:
+            outcomes.append("commit")
+
+    def scan(_db):
+        result = next(scans)
+        if isinstance(result, Exception):
+            raise result
+        return result
+
+    def wait(delay):
+        delays.append(delay)
+        return len(delays) == 4
+
+    stop = SimpleNamespace(wait=wait)
+    monkeypatch.setattr(proof_scan, "Event", lambda: stop)
+    monkeypatch.setattr(proof_scan, "Thread", lambda target, **kw: SimpleNamespace(start=target))
+    monkeypatch.setattr(proof_scan, "get_session_factory", lambda: SimpleNamespace(begin=transaction))
+    monkeypatch.setattr(proof_scan, "scan_one", scan)
+    assert proof_scan.start_proof_worker() is stop
+    assert delays == [5, 120, 1, 60]
+    assert outcomes == ["rollback", "commit", "commit"]
+    assert "RuntimeError" in caplog.text and "private-sentinel" not in caplog.text

@@ -30,7 +30,7 @@ try {
       const refs = ["secondary_images", "wallet_realname_images", "account_images"].flatMap(field => data.account[field] ?? []);
       result.deferred = refs.length > 0 && refs.every(src => /^deferred-(image|video):/.test(src));
       result.stage = "缩略图";
-      const card = page.locator(".order-detail__image-card").filter({
+      const card = page.locator(".order-detail__image-card, .account-proof-tile").filter({
         has: page.locator('button[aria-label^="预览"]'),
       }).first();
       await card.scrollIntoViewIfNeeded();

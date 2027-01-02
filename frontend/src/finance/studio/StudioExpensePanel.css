@@ -398,13 +398,12 @@
 /* 使用与资金账户相同的表单标签及必填标记，上传控件仅显示图片和说明入口。 */
 .studio-ledger-modal .form-label-proof {
   grid-column: 1 / -1;
-  --studio-proof-size: 78px;
   & .ant-form-item-label {
     align-self: start;
     display: flex;
     align-items: center;
     justify-content: flex-end;
-    min-height: var(--studio-proof-size);
+    min-height: var(--proof-tile-size);
   }
   & .fund-proof {
     display: grid;
@@ -415,10 +414,6 @@
   }
   & .fund-proof-heading { grid-area: 1 / 2; }
   & .fund-proof-heading strong { display: none; }
-  & .fund-proof-upload .ant-upload-list {
-    grid-template-columns: repeat(auto-fill, min(100%, var(--studio-proof-size)));
-    margin: 0;
-  }
-  & .ant-upload-select { grid-area: 1 / 1; }
+  & .fund-proof-upload .ant-upload-list { margin: 0; }
   & .fund-proof > :is(.fund-proof-result, [role="alert"]) { grid-column: 1 / -1; }
 }

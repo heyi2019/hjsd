@@ -47,7 +47,7 @@ export function BusinessPeriodSettingsPanel() {
       setEditing(false);
     });
   };
-  return <Card className="glass" title={mobile ? undefined : <h3 className="ui-card-heading">已配置当期设置</h3>} extra={!editing && <PermissionButton permission="option-set.manage" id={triggerId("period")} type="primary" disabled={loading || !data || Boolean(error)} onClick={() => setEditing(true)}>编辑</PermissionButton>}><section ref={editor} className="business-period-settings">
+  return <Card className="glass ui-list-card--summary ui-card-heading-gap-14" title={mobile ? undefined : <h3 className="ui-card-heading">已配置当期设置</h3>} extra={!editing && <PermissionButton permission="option-set.manage" id={triggerId("period")} type="primary" disabled={loading || !data || Boolean(error)} onClick={() => setEditing(true)}>编辑</PermissionButton>}><section ref={editor} className="business-period-settings">
     <DraftDialog {...draft.confirm} title="放弃未保存的当期设置？" description="当前起始日尚未保存。" danger okText="放弃修改" cancelText="继续编辑" />
     <ErrorBanner error={error} onRetry={() => draft.proceed(() => { write.clearError(); void reload(); })} retrying={loading} />
     <div className="business-period-settings__intro">

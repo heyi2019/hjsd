@@ -198,7 +198,7 @@ export function AiFinderSamplesPanel() {
     { key: "training", label: "训练样本", children: training },
     { key: "phrases", label: "话术样本", children: phrases },
     { key: "batch", label: "批量评测", children: <Card className="glass settings-record-card ai-finder-samples">{notices}{batch}</Card> },
-    { key: "similar", label: "相似话术", children: <Card className="glass settings-record-card ai-finder-samples" title={<><HelpHint label="相似话术检查" text="相似话术检查">比较训练集、验证集和测试集中的近似原话，避免重复样本影响评测。</HelpHint></>}>
+    { key: "similar", label: "相似话术", children: <Card className="glass settings-record-card ai-finder-samples ui-list-card--summary ui-card-heading-gap-14" title={<><HelpHint label="相似话术检查" text="相似话术检查">比较训练集、验证集和测试集中的近似原话，避免重复样本影响评测。</HelpHint></>}>
       {notices}
       {comparison}
     </Card> },

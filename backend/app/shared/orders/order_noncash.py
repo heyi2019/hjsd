@@ -77,12 +77,13 @@ def noncash_candidate_ids():
 def noncash_totals_by_order(
     session: Session, *, order_ids: list[int] | None = None,
     from_date: date | None = None, to_date: date | None = None,
+    rebate_totals: dict[int, Decimal] | None = None,
 ) -> dict[int, NoncashTotals]:
     """返点按登记日核验，回收两端按同一入库日归期，分别限制订单范围。"""
     if order_ids is not None and not order_ids:
         return {}
     totals: dict[int, NoncashTotals] = defaultdict(NoncashTotals)
-    validate_rebate_postings(session, order_ids, from_date, to_date)
+    validate_rebate_postings(session, order_ids, from_date, to_date, rebate_totals=rebate_totals)
 
     # 合约编号唯一。即使历史合约缺失，新单仍按已入账回收事件计入成本。
     stmt = _recovery_events()

@@ -24,15 +24,12 @@ export function isCombinedInbox(category: NotificationCategory) {
 }
 
 export function matchesTodoTab(item: NotificationItem, tab: NotificationCategory) {
+  if (item.completed_label) return false;
   const type = item.notification_type;
-  switch (tab) {
-    case "sale": return type === "PROFIT_PENDING" || type === "PROFIT_ALLOCATED" || type === "PROFIT_REMOVED";
-    case "inventory": return type === "INVENTORY_AGING";
-    case "contract": return type === "INSTALLMENT_DUE" || type === "INSTALLMENT_OVERDUE"
-      || type === "INSTALLMENT_FOLLOWUP" || type === "INSTALLMENT_MISSED";
-    case "funds": return type === "DEPOSIT_OUTSTANDING" || type === "PROOF_NOTIFY";
-    default: return true;
-  }
+  if (type === "PROFIT_PENDING") return tab === "latest" || tab === "sale";
+  if (type === "INSTALLMENT_FOLLOWUP" || type === "INSTALLMENT_MISSED") return tab === "latest" || tab === "contract";
+  if (type === "DEPOSIT_OUTSTANDING" || type === "PROOF_NOTIFY") return tab === "latest" || tab === "funds";
+  return false;
 }
 
 export function isPendingAllocation(item: NotificationItem) {

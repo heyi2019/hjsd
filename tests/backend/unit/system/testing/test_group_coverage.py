@@ -360,6 +360,19 @@ _CORE_SPECS = f"{_TRADE_SPECS},{_AUTH_SPECS},{_IMPORT_SPEC},{_SMOKE_SPEC}"
     *((path, "false", "none", "") for path in (
         "docs/研发流程.md",
     )),
+    *((path, "false", "selected", f"{_FINANCE_SPECS},tests/e2e/settings/auth/role-switch.spec.ts") for path in (
+        "backend/app/finance/payroll/payments.py",
+        "frontend/src/finance/FinancePage.tsx",
+        "frontend/src/finance/studio/CapitalPanel.tsx",
+        "frontend/H5/finance/payroll/H5Payroll.css",
+        "frontend/H5/finance/payroll/H5Payroll.tsx",
+        "frontend/H5/finance/studio/H5StudioTotals.tsx",
+        "frontend/src/finance/payroll/PayrollActionModal.tsx",
+        "frontend/src/finance/payroll/PayrollPanel.tsx",
+        "frontend/src/finance/payroll/usePayrollActions.ts",
+        "frontend/src/finance/payroll/usePayrollPeriod.ts",
+        "frontend/src/finance/studio/StudioExpensePanel.tsx",
+    )),
     *((path, "false", "selected", _FINANCE_SPECS) for path in (
         "backend/app/business/installments/dispositions/cancel.py",
         "backend/app/finance/overview/balances.py",
@@ -382,15 +395,12 @@ _CORE_SPECS = f"{_TRADE_SPECS},{_AUTH_SPECS},{_IMPORT_SPEC},{_SMOKE_SPEC}"
         "frontend/H5/finance/overview/H5FundsPie.css",
         "frontend/H5/finance/overview/H5FundsPie.tsx",
         "frontend/H5/finance/overview/H5FundsWallet.tsx",
-        "frontend/H5/finance/payroll/H5Payroll.css",
-        "frontend/H5/finance/payroll/H5Payroll.tsx",
         "frontend/H5/finance/reconciliation/H5Reconciliation.css",
         "frontend/H5/finance/reconciliation/H5Reconciliation.tsx",
         "frontend/H5/finance/shared/H5CashflowTotals.tsx",
         "frontend/H5/finance/shared/H5FinanceReport.css",
         "frontend/H5/finance/shared/H5FinanceReport.tsx",
         "frontend/H5/finance/shared/H5FundsShell.css",
-        "frontend/H5/finance/studio/H5StudioTotals.tsx",
         "frontend/H5/finance/transfers/H5TransferPreview.css",
         "frontend/H5/finance/transfers/H5TransferPreview.tsx",
         "frontend/src/business/installments/InstallmentsPanel.css",
@@ -406,13 +416,8 @@ _CORE_SPECS = f"{_TRADE_SPECS},{_AUTH_SPECS},{_IMPORT_SPEC},{_SMOKE_SPEC}"
         "frontend/src/finance/overview/OverviewTab.tsx",
         "frontend/src/finance/overview/fundsComposition.ts",
         "frontend/src/finance/overview/useOverviewPools.ts",
-        "frontend/src/finance/payroll/PayrollActionModal.tsx",
-        "frontend/src/finance/payroll/PayrollPanel.tsx",
-        "frontend/src/finance/payroll/usePayrollActions.ts",
-        "frontend/src/finance/payroll/usePayrollPeriod.ts",
         "frontend/src/finance/reconciliation/AccountCheckPanel.tsx",
         "frontend/src/finance/reconciliation/ReconciliationTab.tsx",
-        "frontend/src/finance/studio/StudioExpensePanel.tsx",
         "frontend/src/finance/transfers/TransferModal.tsx",
         "frontend/src/finance/transfers/TransferRepairModal.tsx",
         "frontend/src/finance/transfers/useTransferActions.ts",
@@ -1309,3 +1314,24 @@ def test_selection_script_changes_reuse_business_tests_only_without_business_edi
     plan = coverage(paths)
     assert plan and not plan["web"] and "tests/backend/unit/system/testing" in plan["tests"]
     assert coverage(paths + ["backend/app/finance/reconciliation/queries.py"]) is None
+
+
+@pytest.mark.parametrize("source, expected", [
+    ("backend/app/business/orders/event_processing/events.py",
+     {"test_cashflow_write_concurrency.py", "test_reporting_consistency.py"}),
+    ("backend/app/finance/cashflow/writes/create.py",
+     {"test_cashflow_write_concurrency.py", "test_reporting_consistency.py", "test_cashflow_totals.py"}),
+    ("backend/app/finance/payroll/reading.py", {"test_reporting_consistency.py"}),
+    ("deploy/scripts/local/pull_recovery_points.py", {"test_backup_scripts.py"}),
+    ("deploy/scripts/host/recovery-points/recovery_points.py", {"test_backup_scripts.py"}),
+    ("backend/app/workbench/ai_finder/model_client.py", {"test_ai_finder_evaluation.py"}),
+    ("tests/e2e/support/ui-runtime.ts", {"test_manifest_parity.py"}),
+    ("frontend/src/unrelated.ts", set()),
+])
+def test_reliability_selection_adds_registered_cases_once(monkeypatch, capsys, source, expected):
+    """跨域关联按影响补回，不扩大无关界面变更。"""
+    selected = rr.reliability_tests([source, source])
+    assert {Path(path).name for path in selected} == expected
+    assert set(selected) <= set(rr.all_paths())
+    result = _list_changed_tests(monkeypatch, capsys, [source])
+    assert all(result.count(path) == 1 for path in selected)

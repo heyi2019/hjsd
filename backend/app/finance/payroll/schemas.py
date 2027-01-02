@@ -28,11 +28,8 @@ class ProjectEdit(BaseModel):
     active: bool
 
 
-class SettlementIn(BaseModel):
-    expected_revision: str | None = None
-
-
-class PaymentIn(SettlementIn, PaymentProofInput):
+class PaymentIn(PaymentProofInput):
+    expected_revision: str = Field(pattern=r"^[a-f0-9]{64}$")
     pool_id: int
     occurred_on: date
     amount: Decimal = Field(gt=0, max_digits=18, decimal_places=2)
@@ -77,22 +74,24 @@ class PayrollSummaryOut(BaseModel):
     payment_due: bool
 
 
-class BatchRange(BaseModel):
+class BatchRangeOut(BaseModel):
     start: date
     end: date
 
 
-class BatchHistoryOut(BatchRange):
+class BatchOut(BatchRangeOut):
     key: date
 
 
-class BatchPreviewOut(BatchRange):
+class BatchPreviewOut(BatchRangeOut):
     revision: str
-    total: str
     items: list[PayrollRowOut]
+    total: str
 
 
-class BatchIn(BatchRange):
+class BatchIn(BaseModel):
+    start: date
+    end: date
     revision: str = Field(min_length=1)
 
 

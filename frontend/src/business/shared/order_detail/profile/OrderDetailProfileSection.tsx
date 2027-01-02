@@ -236,8 +236,8 @@ export function OrderDetailProfileSection({
     }
     if (operator) desktopFields.splice(Math.min(5, desktopFields.length), 0, operator);
     desktopFields.push(
-      { key: "secondary_images", label: "二次验证附件", value: editing || images.secondary.length ? secondaryGallery : "-" },
-      { key: "wallet_realname_images", label: "钱包实名附件", value: editing || images.walletRealname.length ? walletGallery : "-" },
+      { key: "secondary_images", label: "二次验证附件", span: editing ? 2 : undefined, value: editing || images.secondary.length ? secondaryGallery : "-" },
+      { key: "wallet_realname_images", label: "钱包实名附件", span: editing ? 2 : undefined, value: editing || images.walletRealname.length ? walletGallery : "-" },
     );
     if (note) {
       const label = profileLabel(note);

@@ -10,8 +10,9 @@ export function validPayrollRow(row: PayrollRow): boolean {
   return Boolean(row && validId(row.user_id)
     && typeof row.user_name === "string"
     && [row.profit, row.bonus, row.deduction, row.carry, row.gross, row.result, row.next_carry].every(isMoneyString)
-    && [row.payable, row.paid, row.remaining].every(nonNegativeMoney)
-    && ["DRAFT", "UNPAID", "PARTIAL", "PAID", "SETTLED"].includes(row.status)
+    && [row.payable, row.remaining].every(nonNegativeMoney) && isMoneyString(row.paid)
+    && (row.overpaid === undefined || nonNegativeMoney(row.overpaid))
+    && ["DRAFT", "UNPAID", "PARTIAL", "PAID", "SETTLED", "OVERPAID"].includes(row.status)
     && (row.locked_at === null || typeof row.locked_at === "string")
     && (!row.detail_required || (Number.isSafeInteger(row.pending_order_count) && (row.pending_order_count ?? -1) >= 0))
     && Array.isArray(row.pending_orders) && row.pending_orders.every(validIssue)
@@ -28,7 +29,7 @@ export function validPayrollRow(row: PayrollRow): boolean {
 /** 校验后再整体交给页面，避免部分响应进入工资计算和操作界面。 */
 export function validatePayrollResources(salary: PayrollMonth, projects: PayrollProject[]): void {
   const summary = salary?.summary;
-  if (!summary || ![summary.payable, summary.paid, summary.remaining].every(nonNegativeMoney)
+  if (!summary || ![summary.payable, summary.remaining].every(nonNegativeMoney) || !isMoneyString(summary.paid)
     || typeof summary.is_historical !== "boolean" || typeof summary.payment_due !== "boolean"
     || !(summary.payday === null || (Number.isInteger(summary.payday) && summary.payday >= 1 && summary.payday <= 31))
     || !Array.isArray(salary.items) || !Array.isArray(salary.unidentified_pending_orders)

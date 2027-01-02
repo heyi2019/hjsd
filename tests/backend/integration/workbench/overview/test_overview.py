@@ -234,8 +234,8 @@ def test_workbench_order_counts_preserve_scope_in_one_aggregate(seeded_db):
         seeded_db, user=user, trade_date_from=date(2026, 11, 1), trade_date_to=date(2026, 11, 30),
     ).compile(connection)).lower().split())
     assert count_sql.count("from orders ") == 1
-    assert count_queries[0].count("left outer join order_events") == 1
-    assert "distinct on (orders.id)" in count_queries[0]
+    assert "left outer join order_events" not in count_sql
+    assert "from order_events" in count_sql and "limit " in count_sql
     assert "join orders " not in count_sql
     assert result["personal_customers"] == 0
 
@@ -628,3 +628,72 @@ def test_workbench_cards_share_one_statement_without_customer_access(seeded_db):
     assert "order_customer_roles" not in queries[-1]
     assert result["personal_customers"] is None
     assert result["orders"]["total_count"] == result["inventory"]["account_count"] == result["installments"]["total_count"] == 0
+
+
+def test_workbench_no_personal_candidates_skips_commission_detail(seeded_db, monkeypatch):
+    """期间无本人候选订单时保持收益零值和非待处理状态，不再读取整单分润。"""
+    from app.core.security import CurrentUser
+    from app.operations.reports import commission
+    from app.workbench.overview.service import workbench_summary
+
+    user = CurrentUser(id=1, username="staff", owner_scope="ALL",
+                       permissions=frozenset({"order.read", "report.read"}))
+
+    def unexpected(*args, **kwargs):
+        raise AssertionError("不应读取整单分润")
+
+    monkeypatch.setattr(commission, "_commission_rows_and_bases", unexpected)
+    result = workbench_summary(seeded_db, user=user, from_date=date(2099, 1, 1), to_date=date(2099, 1, 31))
+    assert str(result["personal_earnings"]) == "0"
+    assert result["personal_earnings_pending"] is False
+
+
+def test_workbench_commission_candidate_matches_sale_and_cancel_scope(seeded_db):
+    """分润预判只认本人分配，保留取消单和期间边界上的已入账售出。"""
+    from sqlalchemy import select
+    from app.domain.trade_models.cashflow import OrderProfitAllocation
+    from app.domain.trade_models.order import Order, OrderEvent
+    from app.operations.reports.commission import personal_commission_candidates
+
+    day = date(2026, 11, 20)
+    order = Order(order_no="HS-CAND", order_type="HS", trade_date=day)
+    seeded_db.add(order)
+    seeded_db.flush()
+    line = OrderProfitAllocation(order_id=order.id, user_id=1, role="SALES", allocation_type="SELL")
+    sale = OrderEvent(event_no="EV-CAND", order_id=order.id, event_type="SELL",
+                      occurred_on=day, amount=Decimal("1.00"), is_posted=False)
+    seeded_db.add_all([line, sale])
+
+    def candidate(uid, on):
+        seeded_db.flush()
+        return seeded_db.scalar(select(personal_commission_candidates(uid, on, on)))
+
+    assert not candidate(1, day)
+    sale.is_posted = True
+    assert candidate(1, day)
+    assert not candidate(2, day)
+    outside = date(2026, 11, 21)
+    assert not candidate(1, outside)
+    order.status = "CANCELLED"
+    assert candidate(1, outside)
+    assert not candidate(2, outside)
+
+
+def test_workbench_installment_counts_keep_order_scope(seeded_db):
+    """全量且未绑定工作室时免扫订单，个人范围和工作室范围仍须关联订单。"""
+    from app.business.installments.queries.totals import installment_counts_query
+    from app.core.security import CurrentUser
+    from app.shared.team_scope import bind_team, reset_scope
+
+    def statement(scope):
+        user = CurrentUser(id=1, username="staff", owner_scope=scope)
+        query = installment_counts_query(seeded_db, user=user, contract_type="STOCK_SALE", today=date.today())
+        return " ".join(str(query).lower().split())
+
+    assert "join orders " not in statement("ALL")
+    assert "join orders " in statement("SELF")
+    try:
+        bind_team(seeded_db, 1)
+        assert "join orders " in statement("ALL")
+    finally:
+        reset_scope(seeded_db)

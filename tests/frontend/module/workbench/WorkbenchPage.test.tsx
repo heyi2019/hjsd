@@ -51,6 +51,24 @@ async function saveLayout() {
 }
 
 describe("WorkbenchPage：动作入口（数据已迁数据中心）", () => {
+  it("手机和桌面切换时消息与待办不残留重复区域", async () => {
+    const viewport = new EventTarget();
+    const base = window.matchMedia("");
+    let mobile = true;
+    vi.spyOn(window, "matchMedia").mockImplementation(query => ({
+      ...base, media: query, get matches() { return mobile && query.includes("max-width: 640px"); },
+      addEventListener: viewport.addEventListener.bind(viewport),
+      removeEventListener: viewport.removeEventListener.bind(viewport),
+    }));
+    const { container } = renderLight(<WorkbenchPage />, { user: "admin" });
+    await waitFor(() => expect(container.querySelectorAll(".h5-latest-messages:not(.h5-pending-tasks)")).toHaveLength(1));
+    for (const next of [false, true, false]) {
+      act(() => { mobile = next; viewport.dispatchEvent(new Event("change")); });
+      expect(container.querySelectorAll(".workbench-summary > .notifications--expanded")).toHaveLength(next ? 1 : 0);
+      expect(container.querySelectorAll(".workbench-inbox > .notifications--expanded")).toHaveLength(next ? 0 : 1);
+    }
+  });
+
   it("本机电脑仅获微博铺货权限可进入工具，并能在个人布局中隐藏和恢复", async ({ onTestFinished }) => {
     const url = location.href;
     const prior = ROLE_PERMISSIONS.viewer;
@@ -141,6 +159,8 @@ describe("WorkbenchPage：动作入口（数据已迁数据中心）", () => {
     fireEvent.click(await screen.findByRole("checkbox", { name: "提号" }));
     fireEvent.click(screen.getByRole("checkbox", { name: "在库账号" }));
     click("上移我的收益");
+    click("上移分销分组");
+    click("上移押金入口");
     await saveLayout();
     first.unmount();
     const next = mount();
@@ -148,6 +168,9 @@ describe("WorkbenchPage：动作入口（数据已迁数据中心）", () => {
       expect(screen.queryByRole("button", { name: "提号" })).toBeNull();
       expect(screen.getByRole("button", { name: "代挂" })).toBeVisible();
       expect(screen.queryByTestId("workbench-inventory")).toBeNull();
+      const shortcuts = within(screen.getByRole("group", { name: "快捷操作" })).getAllByRole("button").map(button => button.getAttribute("aria-label"));
+      expect(shortcuts.indexOf("代挂")).toBeLessThan(shortcuts.indexOf("自营·回收"));
+      expect(shortcuts.indexOf("押金")).toBeLessThan(shortcuts.indexOf("工作室收支"));
       const earnings = screen.getByTestId("workbench-personal-earnings");
       expect(earnings.compareDocumentPosition(screen.getByTestId("workbench-personal-orders")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       open();
@@ -428,7 +451,7 @@ it("切换周期加载期间隐藏旧统计并暂停旧周期跳转", async () =
     const orders = screen.getByTestId("workbench-personal-orders");
     const earnings = screen.getByTestId("workbench-personal-earnings");
     const customers = screen.getByTestId("workbench-personal-customers");
-    const businessCards = ["workbench-inventory", "workbench-installments", "workbench-overdue-installments", "workbench-inventory-overdue"].map((id) => screen.getByTestId(id));
+    const businessCards = ["workbench-inventory", "workbench-installments"].map((id) => screen.getByTestId(id));
     await within(orders).findByText("7");
     fireEvent.click(screen.getByRole("button", { name: "上期" }));
     await waitFor(() => expect(workbenchApi.summary).toHaveBeenLastCalledWith(previousReportPeriod()));
@@ -476,8 +499,6 @@ it("工作台展示业务总览指标和业务提醒", async () => {
       ["订单总量", "2"],
       ["我的客户数", "0"],
       ["分期合约", "1"],
-      ["逾期合约", "1"],
-      ["在库超期账号", "1"],
     ]) {
       const card = within(overview).getByText(label).closest(".ui-stat") as HTMLElement | null;
       expect(card).not.toBeNull();

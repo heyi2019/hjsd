@@ -25,7 +25,7 @@ function AiAccess() {
   const refresh = () => setVersion(value => value + 1);
   return <div className="ui-stack ai-access-settings">
     {can("artwork.configure") && <AiModelSelection version={version} />}
-    <Card className="glass settings-record-card" title="模型管理">
+    <Card className="glass settings-record-card ui-list-card--summary" title="模型管理">
       <div className="ui-stack">
         {can("option-set.ai") && <AiConfigurationPanel onSaved={model => { setDeepseekModel(model); refresh(); }} />}
         {can("artwork.configure") && <ArtworkSettings deepseekModel={deepseekModel} onChanged={refresh} />}
@@ -43,7 +43,7 @@ export function AiSettingsPanel() {
   return <AiDraftGuard key={dataOwnerKey}><Tabs className="ai-settings-tabs" destroyOnHidden items={[
     { key: "access", label: "AI 接入", children: <AiAccess key={dataOwnerKey} /> },
     { key: "acquisition", label: "AI 获客", children: <div className="ui-stack ai-acquisition-panels">
-      <Card className="glass settings-record-card" title={<h3 className="ui-card-heading">AI 获客</h3>}>
+      <Card className="glass settings-record-card ui-list-card--summary" title={<h3 className="ui-card-heading">AI 获客</h3>}>
         <div className="ui-stack ai-acquisition-settings">
           <h4 className="ai-group-title">采集与识别</h4>
           <WechatCollectorSessionSettings />

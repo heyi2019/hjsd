@@ -139,6 +139,21 @@ test("PC 和 H5 工资管理同时要求本人和全员查看，查看全员不�
   }
 });
 
+test("PC 和 H5 资本收支的查看、注资和提取利润分别生效", { tag: "@mock-ui" }, async ({ page }) => {
+  const empty = { items: [], total: "0.00" };
+  await page.route("**/api/reports/capital-ledger*", route => route.fulfill({ json: { IN: empty, OUT: empty } }));
+  for (const width of [1366, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const grants of [[], ["studio.invest"], ["studio.withdraw"], ["studio.invest", "studio.withdraw"]]) {
+      await openAs(page, "funds?tab=capital", ["investment.read", "cashflow.read.studio", ...grants], "ALL");
+      const ledger = page.locator(".finance-capital-ledger");
+      await expect(ledger).toBeVisible();
+      await expect(ledger.getByRole("button", { name: "注资", exact: true })).toHaveCount(Number(grants.includes("studio.invest")));
+      await expect(ledger.getByRole("button", { name: "提取利润", exact: true })).toHaveCount(Number(grants.includes("studio.withdraw")));
+    }
+  }
+});
+
 test("PC 和 H5 切换工作室后返回工作台并按新工作室重新读取汇总", { tag: "@mock-ui" }, async ({ page }) => {
   const profile = uiResponse("auth/me", new URLSearchParams()) as object;
   const teams = [{ id: 11, name: "工作室甲" }, { id: 22, name: "工作室乙" }];
@@ -252,7 +267,7 @@ test("PC 和 H5 消息待办凭证信息紧凑排列", { tag: "@mock-ui" }, asyn
   };
   await page.route("**/api/reconciliations/proof-checks?*", r => r.fulfill({ json: { items: [row], total: 1 } }));
   let desktopArtwork: string | null = null;
-  for (const width of [1366, 390]) {
+  for (const width of [1366, 640, 390]) {
     await page.setViewportSize({ width, height: 844 });
     await openAs(page, "workbench", ["notification.read", "finance.center", "finance.read", "reconciliation.read", "cashflow.read", "installment.read", "inventory.read"], "SELF", "OPERATOR");
     if (width === 1366) desktopArtwork = await page.locator(".workbench-tasks .task-art").getAttribute("src");
@@ -273,11 +288,11 @@ test("PC 和 H5 消息待办凭证信息紧凑排列", { tag: "@mock-ui" }, asyn
       expect(shells[0]).toEqual(shells[1]);
       const header = page.locator(".h5-pending-tasks > header");
       await expect(header.getByRole("heading", { name: "待处理事项" })).toBeVisible();
-      await expect(header.getByRole("button", { name: "消息待办" })).toHaveAttribute("aria-expanded", "false");
+      await expect(header.getByRole("button", { name: "我的待办" })).toHaveAttribute("aria-expanded", "false");
       await page.getByText("查看业务总览", { exact: true }).click();
       const overviewContract = page.getByTestId("workbench-overdue-installments");
       const reminderContract = page.locator(".h5-pending-tasks .ui-stat").filter({ hasText: "逾期合约" });
-      await expect(overviewContract).toBeVisible();
+      await expect(overviewContract).toHaveCount(0);
       await expect(reminderContract).toBeVisible();
       const contractStyle = (el: Element) => {
         const style = getComputedStyle(el);
@@ -285,7 +300,7 @@ test("PC 和 H5 消息待办凭证信息紧凑排列", { tag: "@mock-ui" }, asyn
         return { background: style.background, radius: style.borderRadius, padding: style.padding,
           left: Math.round(left), right: Math.round(right), height: Math.round(height), value: el.querySelector(".ui-stat__value")?.textContent };
       };
-      expect(await reminderContract.evaluate(contractStyle)).toEqual(await overviewContract.evaluate(contractStyle));
+      await expect(reminderContract).toBeVisible();
       const overviewInventory = page.getByTestId("workbench-inventory-overdue");
       const reminderInventory = page.locator(".h5-pending-tasks .ui-stat").filter({ hasText: "在库超期账号" });
       await expect(reminderInventory).toBeVisible();
@@ -293,10 +308,15 @@ test("PC 和 H5 消息待办凭证信息紧凑排列", { tag: "@mock-ui" }, asyn
       await expect(artwork).toBeVisible();
       expect(await artwork.getAttribute("src")).toBe(desktopArtwork);
       await artwork.evaluate((image: HTMLImageElement) => image.decode());
-      expect(await reminderInventory.evaluate(contractStyle)).toEqual(await overviewInventory.evaluate(contractStyle));
+      await expect(overviewInventory).toHaveCount(0);
+      const left = await reminderContract.evaluate(contractStyle);
+      const right = await reminderInventory.evaluate(contractStyle);
+      expect(left.height).toBe(right.height);
+      expect(left.right).toBeLessThan(right.left);
+      expect(right.right).toBeLessThanOrEqual(width);
     }
-    await page.getByRole("button", { name: /消息待办/ }).click();
-    const row = page.getByRole("region", { name: "消息待办" }).locator(".notification__proof");
+    await page.getByRole("button", { name: /我的待办/ }).click();
+    const row = page.getByRole("region", { name: "我的待办" }).locator(".notification__proof");
     await expect(row).toContainText("差额 +300.00");
     const layout = await row.evaluate(el => {
       const title = el.querySelector(".notification__title")!.getBoundingClientRect();
@@ -310,17 +330,68 @@ test("PC 和 H5 消息待办凭证信息紧凑排列", { tag: "@mock-ui" }, asyn
     expect(layout.gap).toBeGreaterThanOrEqual(0);
     expect(layout.gap).toBeLessThan(24);
     expect(layout.height).toBeLessThan(200);
-    const todo = page.getByRole("region", { name: "消息待办" });
-    if (width === 390) await page.getByRole("button", { name: "查看全部消息" }).click();
+    const todo = page.getByRole("region", { name: "我的待办" });
+    if (width <= 640) await page.getByRole("button", { name: "查看全部消息" }).click();
     const inbox = page.getByRole("region", { name: "我的消息" });
-    expect(await todo.getByRole("tab").allTextContents()).toEqual(await inbox.getByRole("tab").allTextContents());
+    const overview = page.getByRole("heading", { name: "异常概览" });
+    await expect(overview).toBeVisible();
+    const bounds = await overview.evaluate(el => {
+      const rect = el.getBoundingClientRect();
+      const next = el.nextElementSibling!.getBoundingClientRect();
+      return { inside: rect.left >= 0 && rect.right <= innerWidth, gap: next.top - rect.bottom,
+        font: parseFloat(getComputedStyle(el).fontSize) };
+    });
+    expect(bounds.inside).toBe(true);
+    expect(bounds.gap).toBeGreaterThanOrEqual(0);
+    expect(bounds.font).toBeCloseTo(13, 1);
+    await expect(inbox.getByRole("tab", { name: /^库存/ })).toHaveCount(1);
+    await expect(todo.getByRole("tab")).toHaveText(["全部 1", "合约 0", "资金 1"]);
     await todo.getByRole("tab", { name: /^合约/ }).click();
     await expect(row).toHaveCount(0);
     await todo.getByRole("tab", { name: /^资金/ }).click();
     await expect(row).toContainText("差额 +300.00");
-    if (width === 390) {
-      await page.getByRole("button", { name: "消息待办" }).click();
+    if (width <= 640) {
+      await page.getByRole("button", { name: "收起消息" }).click();
+      await page.getByRole("button", { name: "我的待办" }).click();
       await expect(row).toBeHidden();
     }
+  }
+});
+
+test("PC 和 H5 待办直接办理、未读同步及展开偏好", { tag: "@mock-ui" }, async ({ page }) => {
+  const row = { id: 402, title: "催收提醒", message: "跟进合约 FQ0002", notification_type: "INSTALLMENT_FOLLOWUP",
+    entity_type: "installment_followup", entity_id: "2", contract_no: "FQ0002", created_at: "2026-12-01T09:00:00" };
+  let read = false;
+  await page.route("**/api/notifications/todo-counts*", r => r.fulfill({ json: { sale: 0, contract: 1, funds: 0 } }));
+  await page.route("**/api/notifications/inbox?*", r => r.fulfill({ json: {
+    items: [{ ...row, read_at: read ? row.created_at : null }], next_cursor: null,
+  } }));
+  await page.route("**/api/notifications/read", r => {
+    read = true;
+    return r.fulfill({ json: { read_ids: [402], read_at: row.created_at, next_read_id: null } });
+  });
+  for (const width of [1366, 390]) {
+    read = false;
+    await page.setViewportSize({ width, height: 844 });
+    await openAs(page, "workbench", ["notification.read", "installment.read", "installment.pay"]);
+    const toggle = page.getByRole("button", { name: "我的待办" });
+    await expect(toggle).toContainText("1");
+    await expect(page.getByText(/有 1 项待办，其中 1 项需及时跟进/)).toBeVisible();
+    await toggle.click();
+    await page.getByRole("button", { name: "查看全部消息" }).click();
+    const todo = page.getByRole("region", { name: "我的待办" });
+    const quick = todo.getByRole("button", { name: "去跟进", exact: true });
+    await expect(quick).toBeVisible();
+    await page.reload();
+    await expect(quick).toBeVisible();
+    await expect(page.getByRole("button", { name: "收起消息" })).toBeVisible();
+    const box = await quick.boundingBox();
+    expect(box!.x + box!.width).toBeLessThanOrEqual(width);
+    const inbox = page.getByRole("region", { name: "我的消息" });
+    await expect(inbox.getByText("未读", { exact: true })).toBeVisible();
+    await quick.click();
+    await expect(inbox.getByText("已读", { exact: true })).toBeAttached();
+    await expect(todo.getByText("已读", { exact: true })).toBeAttached();
+    await expect(page.getByRole("dialog").first()).toBeVisible();
   }
 });

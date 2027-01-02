@@ -82,7 +82,8 @@ describe("UsersPanel：用户管理动作", () => {
     vi.mocked(client.api).get.mockImplementation(async (url) => ({ data: url === "/users" ? [user] : [] }) as never);
     renderLight(<UsersPanel />, { user: "admin" });
     await screen.findByText("业务同事");
-    const editor = screen.getByLabelText("用户名", { exact: true }).closest<HTMLElement>('[role="region"]')!;
+    expect(screen.queryByLabelText("用户名", { exact: true })).toBeNull();
+    const editor = screen.getByRole("region", { hidden: true });
     editor.scrollIntoView = vi.fn();
     await ui.click(screen.getByRole("button", { name: "新增" }));
     await waitFor(() => expect(editor).toHaveFocus());

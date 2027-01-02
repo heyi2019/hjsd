@@ -61,8 +61,8 @@ def start_proof_worker() -> Event:
             try:
                 with get_session_factory().begin() as db:
                     delay = 1 if scan_one(db) else 60
-            except Exception:
-                logger.exception("资金凭证识别任务暂停，稍后重试")
+            except Exception as exc:
+                logger.error("资金凭证识别任务暂停，稍后重试（%s）", type(exc).__name__)
                 delay = 120
 
     Thread(target=run, daemon=True, name="proof-scan").start()

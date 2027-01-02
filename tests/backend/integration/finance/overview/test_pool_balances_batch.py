@@ -32,16 +32,19 @@ def test_period_calibrations_share_one_cashflow_scan(seeded_db):
     """期初、期末校准共用一次流水扫描，同日追加收入不被实盘覆盖。"""
     prior = TODAY - timedelta(days=1)
     _flow(seeded_db, 1, direction="IN", amount="10.00", note="实盘后追加")
+    counted = _flow(seeded_db, 1, direction="OUT", amount="2.35", note="实盘已覆盖")
     for day, balance in [(prior, 50), (TODAY, 70)]:
         seeded_db.add(Reconciliation(
             pool_id=1, reconciled_on=day, account_label="测试", adjust_balance=True,
             statement_balance=balance, system_balance=0, difference=balance,
-            calibration_flow_ids=[], status="RESOLVED", created_by="pytest", updated_by="pytest",
+            calibration_flow_ids=[counted.id] if day == TODAY else None, status="RESOLVED", created_by="pytest", updated_by="pytest",
         ))
     seeded_db.flush()
     query = account_totals_query([1], as_of=TODAY, period_start=TODAY)
     row = seeded_db.execute(query).one()
-    assert (row.opening_adjustment, row.period_adjustment, row.income + row.adjustment) == (50, 20, 80)
+    assert (row.opening_adjustment, row.period_adjustment, row.income - row.expense + row.adjustment) == (
+        50, Decimal("22.35"), 80,
+    )
     connection = seeded_db.connection()
     sql = query.compile(connection, compile_kwargs={"literal_binds": True})
     plan = connection.exec_driver_sql(f"EXPLAIN (FORMAT JSON) {sql}").scalar_one()
@@ -53,11 +56,14 @@ def test_period_calibrations_share_one_cashflow_scan(seeded_db):
         nodes.extend(node.get("Plans", []))
     assert scans == 1
 
-    # 无账户限制的总览有校准时沿用整批覆盖查询，保持同日追加和两期实盘口径。
+    # 全账户按日汇总后仅回查部分覆盖的实盘日，保持同日追加和两期实盘口径。
     overview = account_totals_query(None, as_of=TODAY, period_start=TODAY, include_details=True)
+    opening = account_totals_query(None, as_of=TODAY, trend_opening=True)
+    opening_row = next(item for item in seeded_db.execute(opening) if item.pool_id == 1)
+    assert opening_row.income - opening_row.expense + opening_row.adjustment == 80
     overview_row = next(item for item in seeded_db.execute(overview) if item.pool_id == 1)
     assert (overview_row.opening_adjustment, overview_row.period_adjustment,
-            overview_row.income + overview_row.adjustment) == (50, 20, 80)
+            overview_row.income - overview_row.expense + overview_row.adjustment) == (50, Decimal("22.35"), 80)
 
 
 def test_balance_trend_batches_calibrations_and_matches_daily_balances(seeded_db, monkeypatch):
@@ -557,6 +563,8 @@ def test_overview_configured_period_and_open_differences(seeded_client, seeded_d
     ]:
         create_cashflow(seeded_db, pool_id=source.id, occurred_on=day, direction=direction,
                         category="OPERATING", amount=Decimal(amount), actor="pytest")
+    create_cashflow(seeded_db, pool_id=target.id, occurred_on=date(2026, 11, 21), direction="IN",
+                    category="OPERATING", amount=Decimal("0.25"), actor="pytest")
     create_transfer(seeded_db, source_pool_id=source.id, target_pool_id=target.id,
                     amount="45", occurred_on=date(2026, 12, 1), actor="pytest")
     for day, difference, status in [(1, 10, "OPEN"), (2, -6, "OPEN"), (3, 2, "RESOLVED"), (16, 3, "OPEN")]:
@@ -569,12 +577,13 @@ def test_overview_configured_period_and_open_differences(seeded_client, seeded_d
     period = data["period"]
     assert {key: value for key, value in period.items() if key != "daily"} == {
         "start": "2026-11-21", "end": "2026-12-20", "as_of": "2026-12-15",
-        "opening": "500.00", "inflow": "120.10", "outflow": "30.00", "net": "90.10",
+        "opening": "500.00", "inflow": "120.35", "outflow": "30.00", "net": "90.35",
         "transfer_in": "45.00", "transfer_out": "45.00", "adjustment": "0.00",
     }
+    assert period["daily"][0]["inflow"] == "120.35"
     assert sum((Decimal(row["inflow"]) for row in period["daily"]), Decimal("0")) == Decimal(period["inflow"])
     assert sum((Decimal(row["outflow"]) for row in period["daily"]), Decimal("0")) == Decimal(period["outflow"])
-    assert (data["available"], data["open_count"], data["open_difference"]) == ("590.10", 2, "16.00")
+    assert (data["available"], data["open_count"], data["open_difference"]) == ("590.35", 2, "16.00")
 
 
 def test_installment_occupied_tracks_cash_invested_per_order(seeded_client, seeded_db, headers, viewer_headers, monkeypatch):
@@ -646,3 +655,79 @@ def test_installment_occupied_tracks_cash_invested_per_order(seeded_client, seed
     first.status = "ACTIVE"
     stock.status = "WAITING"
     assert summary()["installment_occupied"] == "0.00"
+
+
+def test_daily_parts_follow_corrections_rollback_and_rebuild(seeded_db):
+    """待合并、分批合并、回滚及重建均与原流水相同，未部署时回退。"""
+    from app.domain.trade_models.account_daily import rebuild_daily
+    from app.finance.overview.daily_rollup import daily_settings, merge_daily_parts
+
+    connection = seeded_db.connection()
+
+    def compare():
+        seeded_db.flush()
+        assert daily_settings(seeded_db)[1]
+        raw, daily = [
+            seeded_db.execute(account_totals_query(
+                [1, 2], as_of=TODAY, period_start=TODAY, use_daily=enabled,
+            )).all() for enabled in (False, True)
+        ]
+        assert raw == daily
+
+    flow = _flow(seeded_db, 1, direction="IN", amount="31.21", note="汇总回归")
+    compare()
+    with connection.begin_nested() as transaction:
+        assert merge_daily_parts(connection, 1) == 1
+        compare()
+        transaction.rollback()
+    assert merge_daily_parts(connection) > 0
+    flow.amount = Decimal("3.27")
+    compare()
+    flow.occurred_on -= timedelta(days=1)
+    flow.pool_id = 2
+    compare()
+    while merge_daily_parts(connection, 1):
+        compare()
+    seeded_db.delete(flow)
+    compare()
+    connection.exec_driver_sql("ALTER TABLE cashflow DISABLE TRIGGER daily_delete")
+    assert not daily_settings(seeded_db)[1]
+    rebuild_daily(connection)
+    compare()
+
+
+def test_daily_worker_logs_failure_backs_off_and_resumes(monkeypatch, caplog):
+    """归并异常必须可追踪，退避后继续消费，停机信号不再触发下一批。"""
+    import asyncio
+    from types import SimpleNamespace
+
+    from app.finance.overview import daily_rollup
+
+    stop = asyncio.Event()
+    attempts = []
+    delays = []
+    engine = object()
+
+    def batch(target):
+        attempts.append(target)
+        if len(attempts) == 1:
+            raise RuntimeError("模拟归并中断")
+        stop.set()
+        return 0
+
+    async def wait_for(signal, timeout):
+        delays.append(timeout)
+        if not stop.is_set():
+            signal.close()
+            raise TimeoutError
+        await signal
+
+    monkeypatch.setattr(daily_rollup, "_run_batch", batch)
+    monkeypatch.setattr(daily_rollup, "asyncio", SimpleNamespace(to_thread=asyncio.to_thread, wait_for=wait_for))
+    asyncio.run(daily_rollup.daily_worker(engine, stop))
+    assert attempts == [engine, engine]
+    assert delays == [30, 10]
+    failures = [record for record in caplog.records if "账户日额合并失败" in record.getMessage()]
+    assert len(failures) == 1
+    assert "RuntimeError" in failures[0].getMessage()
+    assert not failures[0].exc_info and "模拟归并中断" not in caplog.text

@@ -3,7 +3,10 @@ from datetime import date
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Path, Query
+from sqlalchemy import literal_column, select
 from sqlalchemy.orm import Session
+
+from app.domain.trade_models.account_daily import READY_SQL
 
 from app.core.database import get_db
 from app.core.schemas import MAX_DATABASE_ID
@@ -32,6 +35,7 @@ from app.finance.reconciliation.create import _system_balance_as_of, create_reco
 from app.domain.foundation import Pool
 from app.finance.reconciliation.resolve import resolve_reconciliation as finance_resolve_reconciliation
 from app.shared.operation_operators import list_operation_operators_bulk
+from app.shared.report_snapshot import report_snapshot
 from app.shared.user_identity import actor_display_names
 
 from app.core.actor import actor_name as _actor
@@ -45,7 +49,8 @@ calibration_access = require_permissions(PERM_RECONCILIATION_READ, PERM_RECONCIL
 correction_access = require_permissions(PERM_RECONCILIATION_CORRECT)
 
 
-@router.get("/reconciliations/internal-check", response_model=InternalCheck)
+# 百万流水独立核对会触发高成本 JIT。仅本次报表事务关闭编译，并固定鉴权与核对快照。
+@router.get("/reconciliations/internal-check", response_model=InternalCheck, dependencies=[Depends(report_snapshot)])
 def check_accounts(db: Session = Depends(get_db), user: CurrentUser = read_access) -> InternalCheck:
     return internal_check(db, user)
 
@@ -57,9 +62,12 @@ def preview_reconciliation(
     db: Session = Depends(get_db),
     user: CurrentUser = read_access,
 ) -> ReconciliationPreview:
-    if not user.can_see_pool(pool_id) or db.get(Pool, pool_id) is None:
+    enabled = None
+    if user.can_see_pool(pool_id):
+        enabled = db.scalar(select(literal_column(READY_SQL)).select_from(Pool).where(Pool.id == pool_id))
+    if enabled is None:
         raise NotFound("资金账户不存在", details={"pool_id": pool_id})
-    return ReconciliationPreview(system_balance=_system_balance_as_of(db, pool_id, reconciled_on))
+    return ReconciliationPreview(system_balance=_system_balance_as_of(db, pool_id, reconciled_on, use_daily=enabled))
 
 @router.get("/reconciliations/page", response_model=ReconciliationPage)
 def page_reconciliations(

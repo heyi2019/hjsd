@@ -41,7 +41,11 @@
   font: var(--font-nav-primary);
   color: var(--color-text-primary);
 }
-.workbench-page:not(.h5-workbench) .ui-page-header__text { position: relative; padding-left: 64px; }
+.workbench-page:not(.h5-workbench) .ui-page-header__text {
+  position: relative;
+  padding-left: 64px;
+  min-block-size: calc(var(--sz-52) + var(--space-half));
+}
 .workbench-page:not(.h5-workbench) .ui-page-header__text::before {
   content: "";
   position: absolute;
@@ -156,6 +160,17 @@
 .workbench-inbox { display: grid; gap: var(--layout-section-gap); grid-template-columns: minmax(0,1fr); }
 .workbench-inbox:has(.workbench-tasks) { grid-template-columns: minmax(0,1.65fr) minmax(0,1fr); }
 .workbench-inbox .notifications--expanded { min-width: 0; }
+/* 右侧待办与消息卡对齐，异常概览到达时在按钮上方填充。 */
+.workbench-inbox > .workbench-tasks {
+  display: flex;
+  flex-direction: column;
+  & > .ant-card-body {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+  }
+  & > .ant-card-body > .task-messages { margin-block-start: auto; }
+}
 .workbench-inbox .ant-tabs-tab .ant-tabs-tab-btn { font: var(--font-nav-primary); }
 .workbench-inbox .ant-tabs-tab-active .ant-tabs-tab-btn { font-weight: 600; }
 .workbench-inbox .notification__title strong { font-weight: 600; }
@@ -181,6 +196,7 @@
   cursor: pointer;
 }
 .workbench-tasks .task-contracts { width: 100%; border-top: 1px solid var(--panel-line); color: inherit; padding: 12px 0; }
+.workbench-page .task-overview-title { margin: 0; font: var(--font-nav-secondary); color: var(--color-text-secondary); }
 .workbench-page .task-messages { width: 100%; justify-content: space-between; min-height: 44px; }
 .workbench-page * + .task-messages { border-top: 1px solid var(--panel-line); }
 .task-contracts strong { margin-left: auto; }
@@ -202,7 +218,6 @@
     & .workbench-dock button { flex-basis: 20%; gap: 5px; }
     & .dock-icon { width: 40px; height: 40px; border-radius: 12px; }
     & .ui-stat-row { grid-auto-rows: auto; }
-    & .ui-stat-row .ui-stat { min-height: 84px; padding: 12px; }
   }
   .workbench-inbox:has(.workbench-tasks) { grid-template-columns: minmax(0,1fr); }
   .task-inventory .task-art { max-width: 160px; }
@@ -272,3 +287,6 @@
   & .workbench-tasks strong[data-alert="true"] { color: var(--warning-ink); }
 }
 .workbench-page .task-list .notifications__scroll { max-height: 20rem; }
+.page-content--desktop .workbench-overview.ui-card-heading-gap-14:has(> .ant-card-head .ant-card-extra) {
+  --card-body-top: var(--space-2);
+}

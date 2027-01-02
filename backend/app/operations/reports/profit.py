@@ -24,6 +24,8 @@ from app.domain.trade_models.order import Order
 from .payroll_costs import personnel_costs
 from .profit_amounts import order_net_profit
 from .rebate_totals import active_rebate_totals_by_order
+from app.shared.report_snapshot import has_report_snapshot
+from .order_dates import indexed_period
 from .._shared import (
     ZERO,
     _apply_order_scope,
@@ -49,6 +51,9 @@ def _order_period(session, *, from_date, to_date, user, team_id, order_type, gam
         stmt = stmt.where(Order.order_type == order_type)
     if team_id is not None:
         stmt = stmt.where(Order.has_any_operator(team_member_ids(session, team_id)))
+    indexed = indexed_period(session, stmt, from_date=from_date, to_date=to_date, user=user)
+    if indexed is not None:
+        return indexed
     return period_order_query(session, stmt, from_date=from_date, to_date=to_date, user=user)
 
 
@@ -62,6 +67,7 @@ def order_profit_detail(
     period = _order_period(
         session, from_date=from_date, to_date=to_date, user=user, team_id=team_id, order_type=order_type, game=game, channel=channel, keyword=keyword,
     )
+    rebate_by_order = {}
     income_total = cost_total = ZERO
     months = {}
     dated = (game is not None or channel is not None) and not keyword
@@ -71,7 +77,7 @@ def order_profit_detail(
         # 未指定上限时也支持跳过明细，汇总和趋势仍覆盖整个筛选区间。
         dated_orders = ((row, row.sale_date) for row in orders[offset:])
         count = len(order_ids)
-        cashflow_by_order = cashflow_totals_by_order(session, order_ids=order_ids)
+        cashflow_by_order = cashflow_totals_by_order(session, order_ids=order_ids, rebate_totals=rebate_by_order)
         if dated:
             for row in orders:
                 month = _month_key(row.sale_date)
@@ -86,9 +92,8 @@ def order_profit_detail(
         count = 0
         page_dates = {}
         cashflow_by_order = {}
-        order_ids = []
         for group, income, expense in period_profit_groups(
-            session, period, limit=limit, offset=offset, sort_desc=sort_desc, dated=dated,
+            session, period, limit=limit, offset=offset, sort_desc=sort_desc, dated=dated, rebate_totals=rebate_by_order,
         ):
             if dated:
                 month = _month_key(group.recognized_on)
@@ -98,18 +103,18 @@ def order_profit_detail(
             count += group.quantity
             income_total += income
             cost_total += expense
-            if group.detail_id is not None:
-                order_ids.append(group.detail_id)
             if group.sale_date is not None:
                 page_dates[group.detail_id] = group.sale_date
                 cashflow_by_order[group.detail_id] = income, expense, ZERO
         by_id = {}
         if page_dates:
-            page_stmt = _apply_order_scope(_profit_details().where(Order.id.in_(page_dates)), user, session)
+            page_stmt = _profit_details().where(Order.id.in_(page_dates))
+            # 同一快照中的本页编号已经按订单和资金账户权限筛选。
+            if not has_report_snapshot(session):
+                page_stmt = _apply_order_scope(page_stmt, user, session)
             by_id = {row.id: row for row in session.execute(page_stmt)}
         dated_orders = ((by_id[key], sold_on) for key, sold_on in page_dates.items() if key in by_id)
     # 返点收益列 = 该订单返点记录金额合计，与收入列里的返点部分是同一笔钱。
-    rebate_by_order = active_rebate_totals_by_order(session, order_ids)
     items = _profit_items(session, dated_orders, cashflow_by_order, rebate_by_order)
     return {
         "items": items,

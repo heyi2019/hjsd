@@ -3,20 +3,24 @@ from __future__ import annotations
 from datetime import date
 from decimal import Decimal
 
-from sqlalchemy import and_, case, func, or_, select
+from sqlalchemy import Date, and_, case, cast, null, func, text, or_, select
 from sqlalchemy.orm import Session, aliased
 
 from app.core.money import ZERO
 from app.core.security import CurrentUser
 from app.domain.foundation import Pool
-from app.domain.payroll import PayrollItem, PayrollPayment, PayrollStatement
+from app.domain.payroll import PayrollItem, PayrollStatement
 from app.domain.enums import CashflowSourceType, Direction
-from app.domain.trade_models.cashflow import Cashflow
+from app.domain.trade_models.cashflow import Cashflow, REPORT_SPECIAL_SQL
 from app.domain.trade_models.order import Order
+from app.domain.trade_models.cashflow_totals import StudioDailyTotal
+from app.shared.cashflow_totals import totals_ready
+from app.shared.scope import visible_pool_ids
 from app.domain.users import User
-from app.shared.business_period import payroll_calendar
+from app.shared.business_period import FIRST_PAYROLL_KEY, accounting_start, payroll_calendar
 
 from app.finance.shared.cashflow_filters import _apply_cashflow_filters
+from app.shared.payroll_cashflows import payroll_flow_links
 
 from .studio_scope import capital_category_filter, effective_studio_values, studio_operating_scope, studio_scope
 
@@ -67,21 +71,21 @@ def _operating_rows(session, occurred_from, occurred_to, user, detail_direction=
     """经营报表共用归期。按工资单关联发放和扣款，冲销沿用原笔归期。"""
     calendar = payroll_calendar(session)
     original = aliased(Cashflow)
-    payment_fields = (PayrollPayment.statement_id, PayrollPayment.id.label("payment_id"), PayrollPayment.voided_at)
-    payroll = select(PayrollPayment.cashflow_id.label("flow_id"), *payment_fields).union_all(
-        select(PayrollPayment.deduction_cashflow_id, *payment_fields)
-        .where(PayrollPayment.deduction_cashflow_id.is_not(None))
-    ).subquery()
+    payroll = payroll_flow_links()
     direction, amount = effective_studio_values()
     period = PayrollStatement.month
-    actual = Cashflow.occurred_on
+    actual = func.coalesce(original.occurred_on, Cashflow.occurred_on) if payroll_only else Cashflow.occurred_on
     paid = case((period.is_not(None), func.coalesce(original.occurred_on, actual)), else_=actual)
     if payroll_only:
         # 旧凭证未关联发放单时，逐笔按实际日期展示，负数流水 ID 与发放 ID 分开。
         name = func.coalesce(func.nullif(PayrollStatement.snapshot["user_name"].as_string(), ""),
                              func.nullif(User.display_name, ""), User.username)
+        # 此分支已限定工资凭证，旧发放关联即使缺少来源标记也沿用原笔分类。
+        refund = func.coalesce(original.category, Cashflow.category) == "工资扣款退回"
+        direction = case((refund, Direction.IN.value), else_=direction)
+        amount = case((refund, -amount), else_=amount)
         stmt = select(paid.label("paid_on"), period.label("period_start"),
-                      func.coalesce(payroll.c.payment_id, -Cashflow.id).label("payment_id"),
+                      func.coalesce(payroll.c.payment_id, -func.coalesce(original.id, Cashflow.id)).label("payment_id"),
                       PayrollStatement.user_id.label("employee_id"), name.label("employee_name"),
                       direction.label("direction"), amount.label("amount")).where(
             or_(payroll.c.payment_id.is_not(None), func.coalesce(original.entry_source, Cashflow.entry_source) == "PAYROLL"),
@@ -114,14 +118,37 @@ def _operating_rows(session, occurred_from, occurred_to, user, detail_direction=
     if occurred_from is not None:
         stmt = stmt.where(or_(period >= calendar(occurred_from)[0], and_(period.is_(None), actual >= occurred_from)))
     if occurred_to is not None:
-        stmt = stmt.where(func.coalesce(period, actual) <= occurred_to)
+        upper = func.coalesce(period, actual) <= occurred_to
+        # 首期旧键可能晚于实际核算起日，保留候选后按快照区间精确裁剪。
+        if payroll_only and occurred_to < FIRST_PAYROLL_KEY:
+            upper = or_(upper, period == FIRST_PAYROLL_KEY)
+        stmt = stmt.where(upper)
+    if payroll_only and totals_ready(session, studio=True):
+        # 发放关联历史无标记流水时保留原查询。冲销可能只在原笔标记工资。
+        stmt = stmt.where(or_(Cashflow.entry_source == "PAYROLL",
+                              Cashflow.source_type == CashflowSourceType.REVERSAL.value))
+    elif (not payroll_only and detail_direction is None and exclude_flow_id is None
+          and totals_ready(session, studio=True)):
+        daily = StudioDailyTotal
+        ordinary = (select(daily.day, cast(null(), Date), daily.direction, func.sum(daily.amount))
+                    .where(daily.entries > 0).group_by(daily.day, daily.direction))
+        pools = visible_pool_ids(user)
+        if pools is not None:
+            ordinary = ordinary.where(daily.pool_id.in_(pools))
+        if occurred_from is not None:
+            ordinary = ordinary.where(daily.day >= occurred_from)
+        if occurred_to is not None:
+            ordinary = ordinary.where(daily.day <= occurred_to)
+        special = or_(Cashflow.entry_source == "PAYROLL", Cashflow.source_type == CashflowSourceType.REVERSAL.value)
+        stmt = stmt.where(special, text(REPORT_SPECIAL_SQL)).union_all(ordinary)
     bounds = {}
     for row in session.execute(stmt):
         day, start = row[:2]
         if start is not None:
             if start not in bounds:
-                bounds[start] = calendar(start)[1]
-            day = min(max(day, start), bounds[start])
+                bounds[start] = accounting_start(session, start), calendar(start)[1]
+            first, last = bounds[start]
+            day = min(max(day, first), last)
         if (occurred_from is None or day >= occurred_from) and (occurred_to is None or day <= occurred_to):
             yield day, bounds.get(start), row
 
@@ -129,11 +156,12 @@ def _operating_rows(session, occurred_from, occurred_to, user, detail_direction=
 def studio_payroll_payments(session, *, occurred_from, occurred_to, user):
     """按发放合并工资支出及扣款。与经营损益共用可见账户、有效金额及经营日。"""
     payments = {}
-    for day, end, row in _operating_rows(session, occurred_from, occurred_to, user, payroll_only=True):
+    for day, bounds, row in _operating_rows(session, occurred_from, occurred_to, user, payroll_only=True):
+        start, end = bounds or (None, None)
         payment = payments.setdefault(row.payment_id, {
             "id": row.payment_id, "employee_id": row.employee_id,
             "employee_name": row.employee_name or ("未关联工资单" if row.employee_id is None else f"员工 {row.employee_id}"),
-            "period_start": row.period_start, "period_end": end, "paid_on": row.paid_on, "recognized_on": day,
+            "period_start": start, "period_end": end, "paid_on": row.paid_on, "recognized_on": day,
             "gross": ZERO, "deduction": ZERO,
         })
         field = "gross" if row.direction == Direction.OUT.value else "deduction"

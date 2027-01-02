@@ -5,7 +5,7 @@ import type { ProofCheck } from "@/shared/api/proofChecks.api";
 import type { useProofReminders } from "./useProofReminders";
 import { isProfitNotification } from "./notificationCategories";
 import type { NotificationItem } from "@/shared/api/types/common";
-import { ShoppingCartOutlined, BellOutlined, DatabaseOutlined, ScheduleOutlined, SafetyCertificateOutlined, InboxOutlined } from "@ant-design/icons";
+import { ShoppingCartOutlined, BellOutlined, DatabaseOutlined, ScheduleOutlined, SafetyCertificateOutlined } from "@ant-design/icons";
 import { formatDateTimeMinute, money } from "../../shared/lib/format";
 
 const reminderIcons = new Map([

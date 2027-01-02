@@ -351,3 +351,14 @@ it("游客拒绝旧版催收表单及普通跟进夹带承诺字段，失败不�
   }
   expect(await c.history()).toHaveLength(1);
 });
+
+it("游客订单超过九千九百九十九条后继续使用原前缀递增", async () => {
+  const seed = Array.from({ length: 9999 }, (_, index): DemoOrder =>
+    [`HS${String(index + 1).padStart(4, "0")}`, "王者荣耀", "星河", 120, 0, "在库"]);
+  const api = axios.create({ adapter: createGuestAdapter(seed) });
+  const { data } = await api.post("/orders", {
+    order_type: "HS", account_snapshot: { game_account: "跨位账号", game_type: "game_01" },
+    initial_buy: { amount: "123.45" }, customer_input: { display_name: "星河" },
+  });
+  expect(data.order_no).toBe("HS10000");
+});

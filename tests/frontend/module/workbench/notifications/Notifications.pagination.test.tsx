@@ -46,12 +46,31 @@ describe("工作台消息分页", () => {
     expect(within(scroll as HTMLElement).getAllByText("跟进通知 1")).toHaveLength(1);
   });
 
+  it("电脑从三条预览切换分类后回访最新消息保留只读正文", async () => {
+    vi.mocked(notificationsApi.list)
+      .mockResolvedValueOnce({ items: [item(11)], next_cursor: null })
+      .mockResolvedValueOnce({ items: [item(22)], next_cursor: null })
+      .mockImplementationOnce(() => new Promise(() => {}));
+    const key = "workbench.pagination.preview";
+    onTestFinished(() => localStorage.removeItem(key));
+    renderLight(<Notifications preferenceKey={key} />, { user: "admin" });
+    await screen.findByText("通知 11");
+    fireEvent.click(screen.getByRole("tab", { name: "售出消息" }));
+    await screen.findByText("通知 22");
+    fireEvent.click(screen.getByRole("tab", { name: /最新/ }));
+    expect(screen.getByRole("button", { name: /通知 11/ })).toBeDisabled();
+    expect(screen.queryByLabelText("正在加载消息")).toBeNull();
+  });
+
   it("未读消息逐页滚动加载且不自动标已读", async () => {
     mockScrollableInbox();
     const items = Array.from({ length: 11 }, (_, i) => item(11 - i, "通知", i));
     vi.mocked(notificationsApi.list).mockImplementation(async (params) => ({ items: params.cursor ? items.slice(10) : items.slice(0, 10), next_cursor: params.cursor ? null : "page-2" }));
     renderLight(<WorkbenchPage />, { user: "admin" });
     await screen.findByRole("button", { name: /通知 11/ });
+    expect(screen.queryByText("通知 8")).toBeNull();
+    fireEvent.click(screen.getByText("查看全部消息"));
+    await screen.findByText("通知 8");
     expect(screen.queryByRole("button", { name: "加载更多" })).not.toBeInTheDocument();
     expect(notificationsApi.markReadBatch).not.toHaveBeenCalled();
     scrollToBottom();

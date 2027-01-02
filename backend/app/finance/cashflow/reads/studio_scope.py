@@ -7,6 +7,7 @@ from sqlalchemy.orm import aliased
 
 from app.domain.enums import AccountingAttribute, CashflowLedgerType, CashflowSourceType, Direction
 from app.domain.trade_models.cashflow import Cashflow
+from app.shared.payroll_cashflows import payroll_flow_filter
 from app.finance.attributes import STUDIO_CAPITAL, MANUAL_EXCLUDED_CATEGORIES, STUDIO_EXPENSE_ATTRIBUTE, STUDIO_INCOME_ATTRIBUTE
 
 
@@ -46,26 +47,13 @@ def studio_scope() -> Any:
     )
 
 
-def effective_studio_values(*, include_payroll=True):
-    """还原工作室原收支方向和带符号金额，工资扣款退回抵减收入。"""
+def effective_studio_values():
+    """还原原收支方向，历史冲销以负金额抵消原笔。"""
     reversal = Cashflow.source_type == CashflowSourceType.REVERSAL.value
     opposite = case((Cashflow.direction == Direction.OUT.value, Direction.IN.value), else_=Direction.OUT.value)
     direction = case((reversal, opposite), else_=Cashflow.direction)
     amount = case((reversal, -Cashflow.amount), else_=Cashflow.amount)
-    # 运营面板已排除工资及其冲销，避免在每个汇总表达式中再关联工资扣款原流水。
-    if not include_payroll:
-        return direction, amount
-    original = aliased(Cashflow)
-    refund = and_(Cashflow.entry_source == "PAYROLL", Cashflow.category == "工资扣款退回",
-                  Cashflow.source_type == CashflowSourceType.MANUAL.value)
-    refund_reversal = and_(Cashflow.entry_source == "PAYROLL",
-                           Cashflow.source_type == CashflowSourceType.REVERSAL.value,
-                           select(original.id).where(original.flow_no == Cashflow.source_id,
-                                                     original.category == "工资扣款退回").exists())
-    return (
-        case((or_(refund, refund_reversal), Direction.IN.value), else_=direction),
-        case((refund, -Cashflow.amount), (refund_reversal, Cashflow.amount), else_=amount),
-    )
+    return direction, amount
 
 
 def effective_studio_category():
@@ -91,10 +79,11 @@ def studio_operating_scope(*, include_payroll=False):
 
     def excluded(flow):
         capital = studio_capital_filter(flow)
-        return capital if include_payroll else or_(capital, flow.entry_source.is_not_distinct_from("PAYROLL"))
+        return capital if include_payroll else or_(capital, payroll_flow_filter(flow))
 
     distribution_reversal = and_(
         Cashflow.source_type == CashflowSourceType.REVERSAL.value,
-        select(original.id).where(original.flow_no == Cashflow.source_id, excluded(original)).exists(),
+        select(original.id).where(original.flow_no == Cashflow.source_id,
+                                  original.team_id.is_not_distinct_from(Cashflow.team_id), excluded(original)).exists(),
     )
     return and_(studio_scope(), ~excluded(Cashflow), ~distribution_reversal)

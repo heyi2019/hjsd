@@ -7,12 +7,13 @@ export type PayrollPeriod = { start: string; end: string };
 export type PayrollIssue = { order_id: number; order_no?: string; reason: string };
 export type PayrollItem = { recognized_on?: string; id: number; name: string; kind: "BONUS" | "DEDUCTION"; amount: string; note: string | null };
 export type PayrollPayment = { id: number; cashflow_id: number; flow_no: string; gross_amount?: string;
+  effective_amount?: string; effective_deduction_amount?: string; partially_reversed?: boolean;
   deduction_cashflow_id?: number | null; deduction_flow_no?: string | null; deduction_amount?: string; pool_id: number; occurred_on: string; amount: string; operator: string; note: string | null; voided_at: string | null };
 export type PayrollRow = {
   revision?: string;
   user_id: number; user_name: string; profit: string; bonus: string; deduction: string; carry: string; gross: string;
-  result: string; payable: string; next_carry: string; paid: string; remaining: string;
-  status: "DRAFT" | "UNPAID" | "PARTIAL" | "PAID" | "SETTLED"; locked_at: string | null;
+  result: string; payable: string; next_carry: string; paid: string; remaining: string; overpaid?: string;
+  status: "DRAFT" | "UNPAID" | "PARTIAL" | "PAID" | "SETTLED" | "OVERPAID"; locked_at: string | null;
   pending_orders: PayrollIssue[]; items: PayrollItem[];
   detail_required?: boolean; pending_order_count?: number;
   orders: { recognized_on?: string; order_id: number; order_no: string; amount: string; rule: string; deferred_from?: string; direction?: ProfitRuleDirection | null }[];
@@ -56,6 +57,5 @@ export const payrollApi = {
   updateProject: (id: number, name: string, active: boolean) => api.patch(`/payroll/projects/${id}`, { name, active }),
   addItem: (month: string, userId: number, data: { recognized_on: string; project_id: number; amount: string; note?: string }, key: string) => api.post(`/payroll/periods/${month}/employees/${userId}/items`, data, { headers: { "Idempotency-Key": key } }),
   removeItem: (id: number) => api.delete(`/payroll/items/${id}`),
-  settle: (month: string, userId: number, expectedRevision?: string) => api.post(`/payroll/periods/${month}/employees/${userId}/settle`, { expected_revision: expectedRevision }),
-  pay: (month: string, userId: number, data: { proof_images?: string[]; expected_revision?: string; pool_id: number; occurred_on: string; amount: string; note?: string }, key: string) => postWithConfirmation<{ id: number }>(`/payroll/periods/${month}/employees/${userId}/payments`, data, key),
+  pay: (month: string, userId: number, data: { proof_images?: string[]; expected_revision: string; pool_id: number; occurred_on: string; amount: string; note?: string }, key: string) => postWithConfirmation<{ id: number }>(`/payroll/periods/${month}/employees/${userId}/payments`, data, key),
 };

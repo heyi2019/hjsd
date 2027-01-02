@@ -694,3 +694,58 @@ def test_concurrent_withdrawals_share_one_profit_limit(v1_engine, concurrency_sc
         with admin.connect() as connection:
             connection.exec_driver_sql(f'DROP DATABASE "{database}"')
         admin.dispose()
+
+
+def test_simultaneous_order_sales_and_refunds_post_once(v1_engine, concurrency_schema_template):
+    """同单两次售出、两次足额退款分别只允许一笔入账。"""
+    from threading import Barrier
+    from app.business.orders.event_processing.events import post_event
+
+    database = f"heijin_sale_refund_test_{uuid4().hex}"
+    admin = create_engine(v1_engine.url, isolation_level="AUTOCOMMIT")
+    with admin.connect() as connection:
+        connection.exec_driver_sql(f'CREATE DATABASE "{database}" TEMPLATE "{concurrency_schema_template}"')
+    engine = create_engine(v1_engine.url.set(database=database), pool_size=3)
+    try:
+        factory = sessionmaker(bind=engine, autoflush=False)
+        with factory.begin() as db:
+            seed_foundation(db, actor="pytest", include_example_data=True)
+            db.add(User(username="pytest", display_name="测试", password_hash="unused"))
+            db.flush()
+            oid = create_order(db, form_extra={"business_responsible_ids": [1]}, order_type="HS",
+                               trade_date=date(2026, 11, 1), actor="pytest",
+                               account_snapshot={"game_account": "race", "game_type": "王者荣耀"}).id
+            post_event(db, oid, event_type="BUY", amount="100", pool_id=1, occurred_on=date(2026, 11, 1), actor="pytest")
+
+        def race(kind, day, **extra):
+            barrier = Barrier(2)
+
+            def write():
+                with factory() as session:
+                    barrier.wait(timeout=10)
+                    try:
+                        evt, _ = post_event(session, oid, event_type=kind, amount="150", pool_id=1,
+                                            occurred_on=date(2026, 11, day), actor="pytest", **extra)
+                    except AppError as error:
+                        assert error.http_status in (409, 422)
+                        return None
+                    session.commit()
+                    return evt.id
+
+            with ThreadPoolExecutor(2) as pool:
+                jobs = [pool.submit(write) for _ in range(2)]
+                results = [job.result() for job in jobs]
+            assert results.count(None) == 1
+            return next(result for result in results if result is not None)
+
+        sale = race("SELL", 2)
+        race("CANCEL", 3, offset_event_id=sale, reason="退回")
+        with factory() as db:
+            flows = db.execute(select(Cashflow.direction, Cashflow.amount)
+                               .where(Cashflow.order_id == oid).order_by(Cashflow.id)).all()
+            assert flows == [("OUT", 100), ("IN", 150), ("OUT", 150)]
+    finally:
+        engine.dispose()
+        with admin.connect() as connection:
+            connection.exec_driver_sql(f'DROP DATABASE "{database}" WITH (FORCE)')
+        admin.dispose()

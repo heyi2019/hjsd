@@ -109,7 +109,7 @@ def test_inventory_reminder_rechecks_historical_amount_scope(seeded_db):
             rows, _ = notification_query.inbox_page(
                 seeded_db, recipient_user_id=2, user=user, category=category, limit=10, cursor=None,
             )
-            if category == "todo" and "HS9999" in notice.message:
+            if category == "todo":
                 assert not rows
                 continue
             item, = rows
@@ -117,7 +117,7 @@ def test_inventory_reminder_rechecks_historical_amount_scope(seeded_db):
             yield item.message
 
     full = [1, pool.id]
-    assert list(read(full)) == [original, original, original]
+    assert list(read(full)) == [original, original]
     for messages in (read([1]), read([]), read(full, finance=False)):
         assert all("321.45" not in message for message in messages)
     seeded_db.refresh(notice)
@@ -153,7 +153,8 @@ def test_inventory_reminder_rechecks_historical_amount_scope(seeded_db):
 
     current.read_at = datetime.now()
     seeded_db.flush()
-    assert [(item.id, item.inventory_order_id) for item in page("todo")] == [(current.id, order.id)]
+    assert not page("todo")
+    assert any(item.id == current.id and item.inventory_order_id == order.id for item in page("inventory"))
     seeded_db.get(Account, order.account_id).status = "SOLD"
     seeded_db.flush()
     assert not page("todo")

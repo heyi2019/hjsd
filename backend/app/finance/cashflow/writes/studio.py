@@ -16,6 +16,7 @@ from app.core.security import CurrentUser
 from app.core.time import now_second
 from app.domain.enums import AuditAction, CashflowLedgerType, CashflowSourceType, Direction
 from app.domain.trade_models.cashflow import Cashflow
+from app.shared.payroll_cashflows import payroll_flow_filter
 from app.finance.attributes import MANUAL_EXCLUDED_CATEGORIES, STUDIO_EXPENSE_ATTRIBUTE, STUDIO_INCOME_ATTRIBUTE
 from app.settings.field_definitions.pools import assert_pool_usable
 from app.shared.forms.form_field_rules import merge_form_extra_for_edit, validate_form_extra
@@ -35,7 +36,7 @@ def _assert_editable_studio_cashflow(
     action: str,
 ) -> Cashflow:
     flow = _get_cashflow(session, cashflow_id, user)
-    if flow.entry_source == "PAYROLL":
+    if session.scalar(select(payroll_flow_filter()).where(Cashflow.id == flow.id)):
         raise Validation("工资发放流水已锁定，不可更改", details={"cashflow_id": flow.id})
     if (
         flow.ledger_type != CashflowLedgerType.STUDIO.value

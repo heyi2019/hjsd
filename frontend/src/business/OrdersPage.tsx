@@ -109,10 +109,10 @@ function OrdersPageContent({ location, navigate, initialTab, initialMine = false
   const { load, loadError, loading, summaryError, summaryLoading, loadSummary } = ledger.list;
   const [createMenuOpen, setCreateMenuOpen] = useState(false);
   const [enteredOnLedger] = useState(activeTab === "ledger");
-  const visitedCollections = useRef(activeTab === "collections");
+  const visitedTabs = useRef(new Set([activeTab]));
   // 浏览器历史和跨页导航也会离开分期页，不能只在点击其他页签时记录。
   useLayoutEffect(() => {
-    if (active && activeTab === "collections") visitedCollections.current = true;
+    if (active) visitedTabs.current.add(activeTab);
   }, [active, activeTab]);
   const handleTabChange = (key: BusinessCenterTab) => {
     // 让配置读取和标签切换并行，列表仍按实际分页、排序和筛选加载。
@@ -123,12 +123,12 @@ function OrdersPageContent({ location, navigate, initialTab, initialMine = false
       setActiveTab(key);
       navigate({ pathname: `/business/${key}`, search: keyword ? new URLSearchParams({ search: keyword }).toString() : "" });
       if (key === "collections" && !mobile && !keyword && !initialInstallmentStatus
-        && !visitedCollections.current && allowedTabs.includes(key)) {
+        && !visitedTabs.current.has("collections") && allowedTabs.includes(key)) {
         void prepareInstallmentTab().catch(() => undefined);
       }
     };
-    // 库存复用已挂载的表格，订单首屏有加载骨架，两者和手机同步切换。桌面分期首次挂载保留并发渲染。
-    if (mobile || key !== "collections" || visitedCollections.current) change();
+    // 桌面首次挂载台账或分期时允许 React 让出主线程，库存、回访和手机保持同步。
+    if (mobile || key === "inventory" || visitedTabs.current.has(key)) change();
     else startTransition(change);
   };
   const createOrderAction = mobile || !can("order.create") ? undefined : (

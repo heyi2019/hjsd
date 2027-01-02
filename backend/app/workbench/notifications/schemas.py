@@ -8,6 +8,12 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 
+class TodoCounts(BaseModel):
+    sale: int = 0
+    contract: int = 0
+    funds: int = 0
+
+
 class NotificationOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

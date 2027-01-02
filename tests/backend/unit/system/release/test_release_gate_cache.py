@@ -820,6 +820,7 @@ def test_daily_performance_gate_reuses_only_verified_candidate(tmp_path, monkeyp
     """双端日常检查仅一轮，提交复用通过证据，后端变化只复用前端产物。"""
     import runpy
     gate = runpy.run_path(str(_repo.REPO_ROOT / 'scripts/ops/performance_gate.py'))
+    monkeypatch.setattr(gate['os'], 'getloadavg', lambda: (0, 0, 0))
     daily = gate['daily']
     env = daily.__globals__
     folder = tmp_path / 'after'
@@ -854,12 +855,28 @@ def test_daily_performance_gate_reuses_only_verified_candidate(tmp_path, monkeyp
     app.write_text('two')
     daily(*args, False)
     assert calls[-1] == (1, True)
-    cached = json.loads((out / 'daily-cache.json').read_text())
+    cached = json.loads((out / f"daily-cache-{gate['scope_id'](['funds'], {})}.json").read_text())
     (out / cached['folder'] / 'after/audit.json').write_text('{}')
     daily(*args, False)
     assert calls == [(1, False), (1, True), (1, True)]
     valid = json.loads((out / cached['folder'] / 'gate.json').read_text())
     assert valid['issues']['PC/资金/资金/进入']['after'] == 750
+    assert not valid['blocking']
+    # 既有超标保留，已达标后再次超过不及格线时，不能被缓存洗成历史问题。
+    history = gate['history']
+    policy = gate['POLICY']
+    request = dict(path='/api/example', serverMs=320, sql=21, slowestMs=80)
+    row = dict(device='PC', center='资金', label='资金', phase='进入', data=751, requests=[request])
+    values = history.metrics([row], policy)
+    changes, blocking = history.compare([row], policy, {name: limit for name, (_, limit) in values.items()})
+    assert len(blocking) == 3 and len(changes) == 4
+    assert not history.compare([row], policy, {})[1]
+    assert not history.compare([row], policy, {k: v for k, (v, _) in values.items()})[1]
+    previous = dict(profile=['same'], metrics={k: cap for k, (_, cap) in values.items()})
+    state = tmp_path / 'history.json'
+    history.update_history(state, out, ['same'], [dict(row, data=501, requests=[])], policy, previous)
+    assert history.history(state, ['different']) == {}
+    assert len(history.compare([row], policy, history.history(state, ['same'])['metrics'])[1]) == 3
     rows = [
         dict(device=d, center='资金', label='资金', phase='进入', round=1, data=30,
              shell=10, errors=[], requests=[]) for d in ('PC', 'H5')]
@@ -869,7 +886,7 @@ def test_daily_performance_gate_reuses_only_verified_candidate(tmp_path, monkeyp
         monkeypatch.setitem(env, 'sample', lambda *a, **kw: bad)
         with pytest.raises(ValueError, match='缺少双端入口|失败或缺测'):
             daily(*args, True)
-        assert not (out / 'daily-cache.json').exists()
+        assert not (out / f"daily-cache-{gate['scope_id'](['funds'], {})}.json").exists()
 
 
 def test_performance_report_grades_coverage_and_merge():
@@ -881,7 +898,11 @@ def test_performance_report_grades_coverage_and_merge():
         import { evaluate, policy, sqlWarnings, stats } from './metrics.mjs';
         import { report, analyze } from './report.mjs';
         import { gaps, centers } from './coverage.mjs';
-        import { mergeReport } from './publish.mjs';
+        import { mergeReport, updateWarnings } from './publish.mjs';
+        const change = {before:50,after:320,limit:200,state:'新增严重退化'};
+        const warn = updateWarnings('\\n## 待优化\\n', {observed:['a','b'],changes:{a:change,b:change}},'time','path');
+        const fixed = updateWarnings(warn,{observed:['a'],changes:{}},'later','path');
+        assert.ok(!fixed.includes('- a ｜') && fixed.includes('- b ｜') && fixed.includes('* later ｜ a'));
         const docs = readFileSync('../../../../docs/性能场景清单.md','utf8');
         for (const [center,path,labels] of Object.values(centers))
           assert.ok(docs.includes([center,'#/'+path,labels.join('、')].join(' | ')));
@@ -908,6 +929,8 @@ def test_performance_report_grades_coverage_and_merge():
         assert.doesNotMatch(text,/P50|P95|P99/);
         assert.ok(text.includes('50.00%') && text.includes('/api/a #2'));
         assert.equal(analyze(rows).requests[0].excess,1);
+        Object.assign(request, {checkoutMs:79,openMs:0,pingMs:53});
+        assert.ok(report(rows,null,cfg).includes('同次获取连接中建连 0 ms、探活 53 ms、其他 26.00 ms'));
         rows[0].data = null;
         assert.equal(analyze(rows).pages[0].grade,'缺测');
         const full = mergeReport('标题\\n## 待优化\\n人工记录','全站',true);
@@ -966,7 +989,16 @@ def test_performance_gate_task_files_and_type_only_changes(monkeypatch, tmp_path
     monkeypatch.setitem(env, 'daily', record)
     monkeypatch.setattr(env['subprocess'], 'run', lambda *args, **kwargs: None)
     gate['main']()
-    assert (tmp_path / 'outputs/performance/gate.json').exists()
+    gate_file = tmp_path / 'outputs/performance/gate.json'
+    assert gate_file.exists()
+
+    def blocked(*args):
+        gate_file.write_text(json.dumps({'blocking': ['PC/订单台账']}))
+        return gate_file.parent
+
+    monkeypatch.setitem(env, 'daily', blocked)
+    with pytest.raises(ValueError, match='新增严重退化'):
+        gate['main']()
 
 
 def test_performance_gate_page_selection_and_formal_coverage(tmp_path, monkeypatch):
@@ -1889,7 +1921,9 @@ def test_backend_dependency_proofs_follow_imports_and_fixtures(tmp_path):
     tools = contract_keys(**{'scripts/ops/release/web_evidence.py': 'v2'})
     assert all(before[p] == tools[p] for p in (schema, api))
     assert before[unknown] != tools[unknown]
-    assert before[api] != contract_keys(**{'frontend/src/shared/state/session.tsx': 'v2'})[api]
+    for source_file in ('shared/state/session.tsx', 'shared/lib/labels.ts', 'settings/shared/permissionGroups.ts',
+                        'settings/users/roles/rolePagePermissions.ts', 'settings/users/shared/permissionDependencies.ts'):
+        assert before[api] != contract_keys(**{'frontend/src/' + source_file: 'v2'})[api]
     assert before[schema] != contract_keys(**{source: 'v2'})[schema]
     assert before[schema] != contract_keys(**{fixture: 'v2'})[schema]
 
@@ -2457,6 +2491,8 @@ def affected(): return read()
 def test_warm_queue_yields_only_between_stages_to_newer_dev(tmp_path, monkeypatch):
     monkeypatch.syspath_prepend(str(_repo.REPO_ROOT / 'scripts/ops'))
     import release_warmup as warm
+    monkeypatch.setattr(warm, 'desktop_idle', lambda: True)
+    monkeypatch.setattr(warm.os, 'getloadavg', lambda: (0, 0, 0))
     current, later = 'a' * 40, 'b' * 40
     plan = {'mode': 'selected', 'paths': ['frontend/src/business/orders/Orders.tsx'],
             'backend_paths': ['tests/backend/unit/test_one.py'], 'frontend_paths': [], 'e2e_mode': 'none'}
@@ -2794,7 +2830,7 @@ def test_warm_failure_finishes_independent_gates_and_blocks_receipt(tmp_path, mo
 
 
 def test_backend_layers_preserve_dependencies_and_priority(tmp_path):
-    """后端预热按层派发，迁移变化只允许已证明离线的单元复用。"""
+    """后端预热按层派发，迁移变化仅复用离线单元或经调用链和历史轨迹核验的无关用例。"""
     import runpy
     root = _repo.REPO_ROOT / 'scripts/ops/release'
     cases = runpy.run_path(str(root / 'backend_cases.py'))
@@ -2804,7 +2840,62 @@ def test_backend_layers_preserve_dependencies_and_priority(tmp_path):
     business = 'tests/backend/integration/finance/test_finance.py'
     deep = 'tests/backend/integration/system/migrations/test_migration.py'
     db = 'tests/backend/unit/business/test_db.py'
+    model = 'class Item(Base):\n    __tablename__ = "items"\n'
+    field = '    posted: Mapped[date | None] = mapped_column(Date)\n'
+    assert evidence['nullable_columns'](model, model + field) == {('Item', 'items', 'posted')}
+    for unsafe in (field.replace(' | None', ''), field.replace('Date)', 'Date, index=True)'),
+                   field.replace('Date)', 'Date, default=None)'), field + '    changed = True\n'):
+        assert not evidence['nullable_columns'](model, model + unsafe)
+    assert not evidence['nullable_columns'](model + field, model)
+    digest = cases['digest']
+    source = b'def test_read(): pass'
+    test_file = tmp_path / business
+    test_file.parent.mkdir(parents=True, exist_ok=True)
+    test_file.write_bytes(source)
+    shared, bodies = cases['signatures'](source)
+    previous = {'环境或运行配置': 'before', '引用依赖': 'old'}
+    base = digest([business, shared, previous])
+    node = business + '::test_read'
+    passed = {f'{node}[{i}]': {'signature': bodies['test_read'], 'observed': trace}
+              for i, trace in enumerate((['sql::select::other'], ['sql::select::items'], [], ['app::changed']))}
+    (tmp_path / (digest(business) + '.json')).write_text(json.dumps(
+        {'base': base, 'digest': digest([base, passed]), 'passed': passed}))
+    for runtime, expected in [('before', [node + '[0]']), ('other', [])]:
+        old_inputs = {**previous, '环境或运行配置': runtime}
+        changes = {business: [(old_inputs, {'test_read'}, {'table::items', 'app::changed'})]}
+        plan_cases = cases['prepare'](tmp_path, tmp_path, {business: {'环境或运行配置': 'new'}},
+                                      tmp_path, changes)
+        assert plan_cases['reuse'] == expected
+
     identity = ['后端全量', 'env', '1.0', {}]
+    seed = 'backend/scripts/performance_seed.py'
+    assert evidence['runtime_digest'](tmp_path, {seed: 'a'}, identity) == evidence['runtime_digest'](
+        tmp_path, {seed: 'b'}, identity)
+    orm = 'backend/app/domain/item.py'
+    migration = 'backend/alembic/versions/v.py'
+    fixture_path = 'tests/backend/conftest.py'
+    original = {business: 'same', fixture_path: 'fixture', orm: 'before', migration: 'old'}
+    current = {**original, orm: 'after', migration: 'new'}
+    schema = (original, {orm, migration}, {orm}, {('Item', 'items', 'posted')})
+    test_file.write_text('def test_read(): pass\ndef test_item(): return obj.posted\n')
+    for filename, content in ((fixture_path, ''), (orm, model + field)):
+        target = tmp_path / filename
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content)
+    candidates = {}
+    evidence['proofs'](tmp_path, current, [business], identity, 'neutral', schema=schema,
+                       migrations={}, case_migrations=candidates)
+    prior, allowed, _ = next(row for row in candidates[business] if 'table::items' in row[2])
+    assert allowed() == {'test_read'}
+    original_key = evidence['proofs'](tmp_path, original, [business], identity, 'neutral')[business]
+    assert prior == {k: v for k, v in original_key.items() if k != '测试文件'}
+    for changed in (fixture_path, 'backend/requirements.lock.txt'):
+        candidates = {}
+        evidence['proofs'](tmp_path, {**current, changed: 'edited'}, [business], identity, 'neutral',
+                           schema=(original, schema[1] | {changed}, *schema[2:]),
+                           migrations={}, case_migrations=candidates)
+        assert not any('table::items' in row[2] for row in candidates.get(business, ()))
+
     def plan(version, lock='a'):
         tree = {'backend/alembic/squashed_versions/0024.py': version, 'backend/requirements.lock.txt': lock}
         old = evidence['runtime_digest'](tmp_path, tree, identity)
@@ -2818,6 +2909,50 @@ def test_backend_layers_preserve_dependencies_and_priority(tmp_path):
     before, after = plan('old'), plan('new')
     assert {p for p in before if before[p] == after[p]} == {fast}
     assert plan('new', 'b')[fast] != after[fast]
+    # 维护脚本与 ORM 变化不能污染纯计算用例。显式导入和数据库夹具仍失效。
+    fixture = 'tests/backend/conftest.py'
+    model = 'backend/app/domain/new_model.py'
+    tool = 'backend/scripts/maintenance/fix.py'
+    reader = 'tests/backend/unit/settings/test_script.py'
+    sources = {fast: 'def test_x(): pass', db: 'def test_db(db): pass',
+               reader: 'from scripts.maintenance.fix import repair', fixture: '',
+               model: 'class Model: pass', tool: 'def repair(): pass'}
+    def snapshot(version):
+        tree = {**sources, model: version, tool: version}
+        values = evidence['proofs'](tmp_path, tree, [fast, db, reader], identity, sources=sources)
+        evidence['isolate_migrations'](tmp_path, tree, identity, None, values, {})
+        return values
+    first, second = snapshot('old'), snapshot('new')
+    assert first[fast] == second[fast]
+    assert first[reader]['引用依赖'] != second[reader]['引用依赖']
+    assert first[db]['引用依赖'] != second[db]['引用依赖']
+    # 交接跨过静态门禁变动和空提交。旧通过凭据只能迁移检查目录，锁文件变化仍失效。
+    import subprocess
+    def git(*args):
+        return subprocess.check_output(['git', '-c', 'user.name=Test', '-c', 'user.email=t@example.invalid',
+                                        *args], cwd=tmp_path, text=True).strip()
+    git('init', '-q')
+    check = 'backend/scripts/checks/check_shared_layer.py'
+    (tmp_path / check).parent.mkdir(parents=True)
+    def revision(value):
+        (tmp_path / check).write_text(value)
+        git('add', '--', check)
+        git('commit', '-qm', value)
+        return git('ls-tree', 'HEAD', check).split('\t')[0]
+    original = revision('first')
+    latest = revision('next')
+    git('commit', '--allow-empty', '-qm', 'handoff')
+    lock = 'backend/requirements.lock.txt'
+    tree = {check: latest, lock: 'same'}
+    groups = evidence['check_history'](tmp_path, 'HEAD', tree)
+    assert {check: original} in groups
+    old_key = evidence['digest']([identity, {check: original, lock: 'same'}])
+    def matching(snapshot):
+        aliases = evidence['runtime_aliases'](tmp_path, snapshot, 'HEAD', identity, None, checks=groups)
+        return old_key in aliases[evidence['runtime_digest'](tmp_path, snapshot, identity)]
+    assert matching(tree) and not matching({**tree, lock: 'changed'})
+    web = runpy.run_path(str(root / 'web_evidence.py'))
+    assert {check: original, lock: 'same'} in list(web['previous_tool_trees'](tmp_path, 'HEAD', tree))
     layers = cases['layer_plan'](after, {fast}, {})
     assert layers == {fast: 'Fast', quick: 'Quick', business: 'Business', db: 'Business', deep: 'Deep'}
     from types import SimpleNamespace
@@ -2900,6 +3035,19 @@ def test_web_warm_dependencies_and_case_identity(tmp_path, capsys):
     deps = {a: [a, source], b: [b]}
     graph = dict(local=[a, b, source], deps=deps, externalTests=[b])
 
+    # 缺失、部分和损坏的凭据均按执行器实际命中统计，预判不撤回或改写记录。
+    keys, inputs = scope['frontend_keys'](tree, graph, 'same')
+    receipt = tmp_path / 'preview.json'
+    def preview():
+        return scope['_consume'](receipt, keys, inputs, True, None, False, None, preview=True)
+    assert not preview()[1] and not receipt.exists()
+    passed = {a: keys[a]}
+    receipt.write_text(json.dumps({'passed': passed, 'digest': scope['digest'](passed)}))
+    raw = receipt.read_bytes()
+    assert preview()[1:] == (passed, {b: '无通过记录'})
+    assert receipt.read_bytes() == raw
+    receipt.write_text('{}')
+    assert not preview()[1] and receipt.read_text() == '{}'
     # 同一辅助函数的间接调用放到对应回调。共享钩子、重名和动态用例须保守处理。
     inspect = """
         import { testBodies } from './frontend/scripts/testing/shared-ui-impact.mjs';
@@ -3179,6 +3327,14 @@ def test_web_runtime_cache_excludes_verified_types_and_development_audit(tmp_pat
                      for rev in ('old', 'new'))
     assert before[a] == after[a]
     assert before[unknown_reader] != after[unknown_reader]
+    for tool in ('backend/alembic/squashed_versions/0025.py', 'backend/scripts/maintenance/fix.py',
+                 'frontend/scripts/testing/performance/observe.mjs', 'scripts/ops/check_operating_rollups.sql'):
+        before, after = (web['frontend_keys']({**unknown_tree, tool: rev}, unknown_graph, 'same')[0]
+                         for rev in ('old', 'new'))
+        assert before[a] == after[a] and before[unknown_reader] != after[unknown_reader]
+        if tool.startswith('frontend/'):
+            assert before[c] != after[c]
+    assert front(**{'unclassified.config': 'new'})[a] != front()[a]
 
 
     specs = ('tests/e2e/system/smoke.spec.ts', 'tests/e2e/settings/order-import.spec.ts')
@@ -3388,6 +3544,52 @@ def test_web_incremental_preserves_unaffected_files_and_cases(tmp_path, monkeypa
     def restored():
         return web['previous_web_hits'](candidate, receipt, now, tree, identity, calendar_graph, None, None)
     assert restored() == {first: now[first]}
+    # 公共初始化继续绑定，普通夹具及工具只改变实际调用方；动态读盘保持保守。
+    fixture = 'tests/fixtures/shared/helper.ts'
+    tool = 'frontend/scripts/testing/typecheck.mjs'
+    owner = web['SCOPED_CHECKS'][tool]
+    reader = 'tests/frontend/read.test.ts'
+    scoped = {**tree, fixture: 'a', tool: 'old', owner: 'owner', reader: 'reader'}
+    deps = {**graph['deps'], owner: [owner], reader: [reader]}
+    traced = dict(graph, local=[*tree, owner, reader], imports=deps, deps=deps, externalTests=[reader], fixtures=[fixture],
+                  fixtureDeps={first: [fixture], second: [], owner: []})
+    base = keys(scoped, traced, identity)[0]
+    def changed_files(path):
+        updated = keys({**scoped, path: 'updated'}, traced, identity)[0]
+        return {p for p in base if base[p] != updated[p]}
+    assert changed_files(fixture) == {first, reader}
+    assert changed_files(tool) == {owner, reader}
+    assert changed_files('tests/config/setup.ts') == set(base)
+    # 旧公共键只按真实父树还原，访问新增夹具的用例必须重跑。
+    with monkeypatch.context() as patch:
+        patch.setattr(subprocess, 'check_output', lambda args, **kw: 'abc\n' if args[1] == 'log' else '')
+        blobs = {**scoped, fixture: '100644 blob abc', tool: '100644 blob def'}
+        legacy = list(web['legacy_frontend_scopes'](tmp_path, 'HEAD', blobs, traced, identity))
+        assert set(legacy[-1]) == {second}
+    # 真正的 TypeScript 导入图，公共初始化、间接夹具与业务日期分别检查。
+    graph_root = tmp_path / 'fixture-project'
+    for path, text in {
+        'frontend/tsconfig.json': '{"include":["../tests"]}',
+        first: 'import "../fixtures/helper";',
+        second: 'export const value = true;',
+        'tests/fixtures/helper.ts': 'import "./shared/helper";',
+        fixture: 'export const day = new Date();',
+        'tests/config/setup.ts': 'import "../fixtures/boot";',
+        'tests/fixtures/boot.ts': 'export const boot = true;',
+    }.items():
+        file = graph_root / path
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(text)
+    graph_result = json.loads(subprocess.check_output(
+        ['node', str(_repo.REPO_ROOT / web['GRAPH_TOOL']), str(graph_root), '--warm-dependencies'],
+        input=json.dumps([first, second]), text=True, timeout=30))
+    assert fixture in graph_result['fixtureDeps'][first]
+    assert not graph_result['fixtureDeps'][second]
+    assert 'tests/fixtures/boot.ts' not in graph_result['fixtures']
+    assert graph_result['calendarFree'] == [second]
+    web['save'](cache_module(), receipt, {second: now[second]})
+    assert not restored()  # 当日已执行不能用昨日结果覆盖撤回记录。
+    receipt.unlink()
     candidate.backend_calendar['previous'] = ['other-env']
     assert not restored()
     candidate.backend_calendar['previous'] = ['yesterday']
@@ -3484,9 +3686,10 @@ def test_web_incremental_preserves_unaffected_files_and_cases(tmp_path, monkeypa
     cases = {('chromium', name): (('system/smoke.spec.ts', line, 1, name), {})
              for line, name in enumerate(('one', 'two'), 1)}
     parts = {spec: dict(common='hooks', lines={'1': ['one'], '2': ['two']})}
-    monkeypatch.setattr(subprocess, 'check_output', lambda *a, **kw: json.dumps(parts))
     def browser(files):
-        return web['browser_keys'](_repo.REPO_ROOT, files, 'env', cases)
+        with monkeypatch.context() as mock:
+            mock.setattr(subprocess, 'check_output', lambda *a, **kw: json.dumps(parts))
+            return web['browser_keys'](_repo.REPO_ROOT, files, 'env', cases)
     assert browser({**prior, spec: 'v1'}) == browser({**current, spec: 'v1'})
     for path in ('scripts/ops/test-e2e-parallel.py', 'frontend/playwright.config.ts', 'backend/app/core/security.py'):
         assert browser({**current, spec: 'v1', path: 'changed'}) != browser({**prior, spec: 'v1'})
@@ -3522,6 +3725,7 @@ def test_web_incremental_preserves_unaffected_files_and_cases(tmp_path, monkeypa
     assert sum(before[k] == revised[k] for k in before) == 1
     parts[spec]['common'] = 'different hooks'
     assert all(before[k] != v for k, v in browser({spec: 'v3'}).items())
+    monkeypatch.setenv('HEIJIN_WARM_PARALLEL', '1')
     state = warm.WarmProgress(tmp_path, 'a'*40, {'mode': 'full'})
     warm.CACHE.atomic_json(tmp_path / 'pending.json', {'commit': 'b'*40})
     monkeypatch.setattr(warm, 'queued_descendant', lambda *args: True)
@@ -3656,3 +3860,78 @@ def test_worker_reads_latest_deployed_baseline_and_checks_version_only_fork(tmp_
     module.warm_receipt(merge).parent.mkdir(parents=True, exist_ok=True)
     module.warm_receipt(merge).write_text('{}')
     assert source(module, deployed, release) == (merge, deployed)
+
+
+def test_adaptive_warmup_and_daily_load(tmp_path, monkeypatch):
+    """高负载预热转串行，巡检等待有上限，显式并发设置优先。"""
+    import runpy
+    monkeypatch.syspath_prepend(str(_repo.REPO_ROOT / 'scripts/ops'))
+    import release_warmup as warm
+
+    gate = runpy.run_path(str(_repo.REPO_ROOT / 'scripts/ops/performance_gate.py'))
+    monkeypatch.setattr(warm, 'ROOT', tmp_path)
+    monkeypatch.setattr(warm.os, 'cpu_count', lambda: 8)
+    monkeypatch.setattr(warm.os, 'getloadavg', lambda: (6, 0, 0))
+    monkeypatch.delenv('HEIJIN_WARM_PARALLEL', raising=False)
+    with monkeypatch.context() as mock:
+        mock.setattr(warm.sys, 'platform', 'darwin')
+        mock.setattr(warm.subprocess, 'check_output', lambda *a, **kw: b'"HIDIdleTime" = 120000000000')
+        assert warm.desktop_idle()
+        mock.setattr(warm.subprocess, 'check_output', lambda *a, **kw: b'"HIDIdleTime" = 119999999999')
+        assert not warm.desktop_idle()
+        mock.setattr(warm.subprocess, 'check_output', lambda *a, **kw: b'')
+        assert not warm.desktop_idle()
+    monkeypatch.setattr(warm, 'desktop_idle', lambda: True)
+    assert not warm.warm_parallel()
+    monkeypatch.setenv('HEIJIN_WARM_PARALLEL', '1')
+    assert warm.warm_parallel()
+    monkeypatch.delenv('HEIJIN_WARM_PARALLEL')
+    sleeps = []
+    monkeypatch.setattr(gate['time'], 'sleep', sleeps.append)
+    gate['wait_for_lower_load']()
+    assert sum(sleeps) == 60
+    loads = iter([9, 3, 3])
+    monkeypatch.setattr(warm.os, 'getloadavg', lambda: (next(loads), 0, 0))
+    gate['wait_for_lower_load']()
+    assert sum(sleeps) == 65
+    assert warm.warm_parallel()
+
+    monkeypatch.setattr(warm.os, 'getloadavg', lambda: (1, 0, 0))
+    monkeypatch.setattr(warm, 'desktop_idle', lambda: False)
+    assert not warm.warm_parallel()
+
+    # 预热只持自身的锁，不能阻塞另一项开发任务的巡检。
+    from contextlib import nullcontext
+    monkeypatch.setattr(warm, 'STATE', tmp_path)
+    monkeypatch.setattr(warm.release, 'candidate_lock', lambda commit: nullcontext())
+    def read_head(*args):
+        assert not (tmp_path / 'outputs/performance/.daily.lock').exists()
+        return 'newer'
+    monkeypatch.setattr(warm.release, 'git', read_head)
+    warm.worker('sample')
+
+
+def test_performance_checkout_keeps_matching_connection_timings(monkeypatch):
+    """最慢连接获取只保留同次建连与探活时间，重试累计，非请求调用不计入。"""
+    from contextvars import ContextVar
+    from types import SimpleNamespace
+
+    from scripts import performance_server
+
+    current = ContextVar("test_request", default=None)
+    stats = {"checkout": 0.0}
+    dialect = SimpleNamespace(connect=lambda: "ok", do_ping=lambda conn: True)
+    operations = iter([lambda: dialect.do_ping(None), lambda: dialect.connect(),
+                       lambda: (dialect.do_ping(None), dialect.do_ping(None), dialect.connect())])
+    engine = SimpleNamespace(pool=SimpleNamespace(connect=lambda: next(operations)()), dialect=dialect)
+    ticks = iter([0, 1, 5, 6, 10, 11, 12, 13, 14, 15, 18, 20])
+    monkeypatch.setattr(performance_server, "perf_counter", lambda: next(ticks))
+    performance_server.instrument_checkout(engine, current)
+    assert engine.pool.connect()
+    current.set(stats)
+    assert engine.pool.connect() == "ok"
+    assert stats == {"checkout": 6, "checkout_spans": {"open": 4, "ping": 0}}
+    assert engine.pool.connect() == (True, True, "ok")
+    assert stats == {"checkout": 10, "checkout_spans": {"open": 3, "ping": 2}}
+    assert dialect.connect() == "ok"
+    assert stats["checkout_spans"]["open"] == 3

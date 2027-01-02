@@ -1,5 +1,5 @@
 import dayjs from "dayjs";
-import { isDecimalString } from "../../shared/lib/money";
+import { isDecimalString, isMoneyString } from "../../shared/lib/money";
 import type { InvestmentReportData, CommissionReport, DailyPnlRow, DataCenterSummary, MonthlyPnlReport, OrderProfitReport, PayrollExpensesReportData } from "../../shared/api/types/reporting";
 
 const isRecord = (value: unknown) => value !== null && typeof value === "object" && !Array.isArray(value);
@@ -17,7 +17,9 @@ function validDay(day: unknown): day is string {
 }
 
 export function validDaily(data: { items: DailyPnlRow[] }) {
-  return hasRows(data.items) && data.items.every(row => validDay(row.date));
+  return hasRows(data.items) && data.items.every(row => validDay(row.date)
+    && [row.inbound_occupied, row.outbound_profit, row.order_net_profit, row.studio_net,
+      row.operating_profit, row.recognized_income, row.recognized_expense, row.net_profit].every(isMoneyString));
 }
 
 export function validTotals(data: { items: unknown[]; total: object; count?: number }) {
@@ -25,11 +27,12 @@ export function validTotals(data: { items: unknown[]; total: object; count?: num
 }
 
 function validProfitAmounts(row: OrderProfitReport["total"]) {
-  return [row.income, row.cost, row.rebate, row.net_profit].every(isDecimalString);
+  return [row.income, row.cost, row.rebate, row.net_profit].every(isMoneyString);
 }
 
 export function validOrderProfit(data: OrderProfitReport) {
-  return validTotals(data) && validProfitAmounts(data.total) && data.items.every(validProfitAmounts);
+  return validTotals(data) && validProfitAmounts(data.total) && data.items.every(row =>
+    validProfitAmounts(row) && isMoneyString(row.personnel_cost) && isMoneyString(row.order_net_profit));
 }
 
 function validMonth(month: string) {
@@ -44,7 +47,11 @@ export function validInvestment(data: InvestmentReportData) {
 }
 
 export function validMonthly(data: MonthlyPnlReport) {
-  return validTotals(data) && data.items.every(row => validMonth(row.month));
+  const amounts = (row: MonthlyPnlReport["total"]) =>
+    [row.recognized_income, row.recognized_expense, row.net_profit, row.order_profit, row.sales_income,
+      row.studio_other_income, row.studio_expense, row.order_net_profit, row.studio_net, row.cost,
+      row.operating_expense, row.rebate_income, row.operating_profit].every(isMoneyString);
+  return validTotals(data) && amounts(data.total) && data.items.every(row => validMonth(row.month) && amounts(row));
 }
 
 export function validPayrollExpenses(data: PayrollExpensesReportData) {

@@ -455,7 +455,7 @@ def test_active_migration_chain_is_single_current_baseline():
         "0016_game_catalog.py", "0017_form_input_rules.py", "0018_profit_rule_directions.py",
         "0019_weibo_products.py", "0020_weibo_and_team_profiles.py", "0021_payment_proof_fields.py",
         "0022_remove_expense_proof.py", "0023_customer_lead_followup.py", "0024_order_operators.py",
-        "0025_payroll_dates.py",
+        "0025_account_daily.py",
     ]
 
 
@@ -1416,3 +1416,63 @@ def test_0024_index_drift_rolls_back(migration_db):
         with engine.begin() as conn:
             repair(conn)
     assert "ix_orders_account_id" in {idx["name"] for idx in inspect(engine).get_indexes("orders")}
+
+
+@pytest.mark.parametrize("patched", [False, True])
+def test_0025_upgrades_original_and_trial_daily_schema(migration_db, patched):
+    """原结构和已试装日额都由 0025 重建，重复升级不得改变原流水或金额。"""
+    engine, _, env = migration_db
+    with engine.begin() as conn:
+        conn.execute(text("UPDATE alembic_version SET version_num='0024'"))
+        if not patched:
+            for source in ("orders", "installments", "stocks", "order_events"):
+                for operation in ("insert", "delete", "update", "truncate"):
+                    conn.execute(text(f"DROP TRIGGER report_date_{source}_{operation} ON {source}"))
+            conn.execute(text("DROP TABLE order_report_dates"))
+        for action in ("insert", "delete", "update", "truncate"):
+            conn.execute(text(f"DROP TRIGGER check_{action} ON cashflow"))
+            if not patched:
+                conn.execute(text(f"DROP TRIGGER daily_{action} ON cashflow"))
+        conn.execute(text("DROP TABLE cashflow_check_days"))
+        conn.execute(text("DROP INDEX ix_cashflow_studio_special"))
+        if not patched:
+            for name in ("order_cashflow_totals", "studio_daily_totals"):
+                for action in ("insert", "delete", "update", "truncate"):
+                    conn.execute(text(f"DROP TRIGGER {name}_{action} ON cashflow"))
+                conn.execute(text(f"DROP TABLE {name}"))
+            conn.execute(text("DROP INDEX ix_cashflow_report_special"))
+        if not patched:
+            conn.execute(text("DROP TABLE account_daily_parts"))
+            conn.execute(text("DROP INDEX ix_cashflow_day_id"))
+            conn.execute(text("CREATE INDEX ix_cashflow_occurred_on ON cashflow(occurred_on)"))
+        pool = conn.scalar(text("""INSERT INTO pools(code,name,status,is_default,created_by,updated_by)
+                              VALUES ('migration_pool','升级','ACTIVE',false,'t','t') RETURNING id"""))
+        conn.execute(text("""INSERT INTO cashflow(flow_no,pool_id,occurred_on,direction,amount,category,created_by,updated_by)
+                             VALUES ('upgrade_check',:pool,current_date,'IN',123.45,'OTHER','t','t')"""), {"pool": pool})
+        conn.execute(text("""UPDATE cashflow SET ledger_type='STUDIO',source_type='MANUAL',
+                          accounting_attribute='SELF_REVENUE' WHERE flow_no='upgrade_check'"""))
+        if patched:
+            conn.execute(text("UPDATE studio_daily_totals SET amount=0"))
+            conn.execute(text("ALTER TABLE studio_daily_totals DROP COLUMN category"))
+            conn.execute(text("""CREATE UNIQUE INDEX ux_studio_daily_total
+                              ON studio_daily_totals(team_id,pool_id,day,direction) NULLS NOT DISTINCT"""))
+            conn.execute(text("UPDATE account_daily_parts SET amount=0"))
+    for _ in range(2):
+        result = _alembic(env, "upgrade", "head")
+        assert result.returncode == 0, result.stderr
+        with engine.connect() as conn:
+            assert conn.scalar(text("SELECT version_num FROM alembic_version")) == "0025"
+            assert conn.scalar(text("SELECT count(*) FROM pg_trigger WHERE tgname LIKE 'report_date_%' "
+                                    "AND tgrelid IN ('orders'::regclass,'installments'::regclass,"
+                                    "'stocks'::regclass,'order_events'::regclass)")) == 16
+            indexes = {idx["name"]: idx["column_names"] for idx in inspect(conn).get_indexes("cashflow")}
+            assert indexes["ix_cashflow_day_id"] == ["occurred_on", "id"]
+            assert "ix_cashflow_occurred_on" not in indexes
+            assert indexes["ix_cashflow_studio_special"] == ["occurred_on", "id"]
+            assert conn.scalar(text("SELECT category FROM studio_daily_totals WHERE pool_id=:p"), {"p": pool}) == "OTHER"
+            assert indexes["ix_cashflow_report_special"] == ["occurred_on"]
+            assert conn.scalar(text("SELECT sum(amount)=123.45 FROM studio_daily_totals WHERE pool_id=:p"), {"p": pool})
+            assert conn.scalar(text("SELECT count(*) FROM order_cashflow_totals")) == 0
+            assert conn.scalar(text("SELECT count(*) FROM cashflow WHERE flow_no='upgrade_check' AND amount=123.45")) == 1
+            assert conn.scalar(text("SELECT sum(amount)=123.45 FROM account_daily_parts WHERE pool_id=:p"), {"p": pool})
+            assert conn.scalar(text("SELECT sum(inflow)=123.45 FROM cashflow_check_days WHERE pool_id=:p"), {"p": pool})

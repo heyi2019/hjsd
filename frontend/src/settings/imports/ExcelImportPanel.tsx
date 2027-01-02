@@ -107,7 +107,7 @@ function ExcelWorkspace<Row extends ExcelRow>({ title, subject, description, tem
         {preview.errors.length > 0 && <DataTable rowKey="row" rows={preview.errors.filter(item => matchesPosition(filter, item.row))}
           h5Summary={["row", "message"]} pageSize={20} emptyText="该行没有错误" columns={[{ title: "文件行号", dataIndex: "row" }, { title: "错误", dataIndex: "message" }]} />}
         {!filter.errorsOnly && <DataTable rowKey="row" rows={preview.rows.filter(row => matchesPosition(filter, row.row))}
-          h5Summary={permission === "payroll.manage" ? ["row", "employee", "project", "amount"] : ["row", "direction", "category", "amount"]}
+          h5Summary={permission === "payroll.manage" ? ["row", "recognized_on", "employee", "project", "amount"] : ["row", "direction", "category", "amount"]}
           pageSize={20} scroll={{ x: 700 }} columns={columns} />}
       </>}
       <ImportActions permission={permission} previewing={pending === "preview"} executing={pending === "execute"}

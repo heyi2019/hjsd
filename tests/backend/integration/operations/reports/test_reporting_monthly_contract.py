@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from integration.operations.reports.report_data import report_order as _order, direct_cost as _direct_cost, pool1_user as _pool1_user
 from integration.shared.deposit_test_data import deposit_counterparty
 
 import csv
@@ -27,10 +28,7 @@ from app.core.errors import Validation
 from app.core.security import CurrentUser
 
 
-
 from app.domain.foundation import Pool
-
-
 
 
 from app.finance.cashflow.writes.create import create_cashflow
@@ -62,19 +60,6 @@ EARLY = date(2026, 9, 15)    # 月初侧样本（用于 from 过滤）
 
 MID_GATE = date(2026, 10, 1)  # 月份闸门
 
-def _order(seeded_db, *, trade_date: date = D, account_id: int | None = None):
-    if account_id is None:
-        account_id = create_account(
-            seeded_db,
-            game_account=f"report-{uuid4().hex[:12]}",
-            business_mode="SELF",
-            inventory_type="RECOVERY",
-            actor="pytest",
-        ).id
-    return create_order(
-        seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=trade_date, actor="pytest",
-        account_id=account_id,
-    )
 
 def _month_item(data: dict, month: str) -> dict:
     matched = [item for item in data["items"] if item["month"] == month]
@@ -88,21 +73,6 @@ def _commission_details(data: dict) -> list[dict]:
         for detail in order["orders"]
     ]
 
-def _direct_cost(seeded_db, order_id: int, amount: str, occurred_on: date) -> None:
-    pool = seeded_db.scalar(select(Pool).where(Pool.code == "pool_01"))
-    assert pool is not None
-    create_cashflow(
-        seeded_db,
-        pool_id=pool.id,
-        occurred_on=occurred_on,
-        direction="OUT",
-        accounting_attribute="SELF_DIRECT_COST",
-        category="OTHER",
-        amount=Decimal(amount),
-        actor="pytest",
-        order_id=order_id,
-        note="订单直接支出",
-    )
 
 def _set_equal_allocations(seeded_db, order) -> None:
     profit = order_amounts(seeded_db, order.id)["PROFIT"]
@@ -116,33 +86,6 @@ def _set_equal_allocations(seeded_db, order) -> None:
 
 from app.finance.rebates.rebate_create import create_rebate  # noqa: E402
 
-
-
-def _pool1_user(seeded_db) -> CurrentUser:
-    """真实 User 行 + 仅授权池 1 的 CurrentUser。"""
-    from app.core.tokens import hash_password
-    from app.domain.users import User
-
-    row = User(
-        username=f"r2scope-{uuid4().hex[:8]}",
-        display_name="月度损益 Scope",
-        password_hash=hash_password("scope-pass-123"),
-        role="OPERATOR",
-        owner_scope="SELF",
-        pool_ids=[1],
-        team_ids=[],
-        is_active=True,
-    )
-    seeded_db.add(row)
-    seeded_db.flush()
-    return CurrentUser(
-        id=row.id,
-        username=row.username,
-        roles=(),
-        permissions=frozenset(),
-        pool_ids=frozenset({1}),
-        owner_scope="SELF",
-    )
 
 def test_monthly_pool_scope_and_date_window_filters(seeded_db):
     """池作用域用户：返点/运营费只认授权池，且发生日窗口外的行被跳过。"""
@@ -520,7 +463,7 @@ def test_period_net_profit_keeps_order_deposits_and_excludes_unrelated_flows(see
         raise AssertionError("每日经营不单查返点其中项")
 
     with monkeypatch.context() as patch:
-        patch.setattr("app.operations.reports.monthly_pnl.active_rebate_totals_by_order", unused_breakdown)
+        patch.setattr("app.shared.orders.rebate_postings.active_rebate_filter", unused_breakdown)
         daily = seeded_client.get('/api/reports/daily-pnl', params={'from': '2026-10-01', 'to': '2026-10-31'}, headers=headers)
     assert daily.status_code == 200, daily.text
     customer_day = next(item for item in daily.json()['items'] if item['date'] == '2026-10-05')
@@ -573,7 +516,6 @@ def test_deleted_studio_expense_is_removed_from_period_net_profit(seeded_db, see
     assert monthly_pnl_report(seeded_db, from_date=D, to_date=D)['total']['net_profit'] == Decimal('0')
 
 
-
 def test_payroll_expenses_do_not_change_profit_for_split_payments(seeded_db, seeded_client, headers):
     """分次实发按经营日筛选，扣款与支出合为一笔，未发部分不进入经营损益。"""
     from app.domain.users import User
@@ -602,7 +544,8 @@ def test_payroll_expenses_do_not_change_profit_for_split_payments(seeded_db, see
                               json={**dates, "revision": preview["revision"]}).status_code == 200
     for day, amount in (("2026-12-16", "450"), ("2026-12-17", "225")):
         paid = seeded_client.post(root + "/payments", headers={**headers, "Idempotency-Key": uuid4().hex},
-                                  json={"pool_id": 1, "occurred_on": day, "amount": amount})
+                                  json={"expected_revision": seeded_client.get(root, headers=headers).json()["revision"],
+                                        "pool_id": 1, "occurred_on": day, "amount": amount})
         assert paid.status_code == 201, paid.text
         ids.append(paid.json()["id"])
     assert net("2026-11-19") == -900
@@ -630,6 +573,22 @@ def test_payroll_expenses_do_not_change_profit_for_split_payments(seeded_db, see
     assert last.json()["items"] == response.json()["items"]
     assert seeded_client.get(path, headers=headers, params={"from": "2026-12-16"}).json()["items"] == []
     assert seeded_client.get(path, headers=headers, params={"from": "2026-12-16", "to": "2026-12-15"}).status_code == 422
+
+    from app.domain.payroll import PayrollPayment
+    from app.finance.payroll.payments import statement_payments
+
+    first = seeded_db.get(PayrollPayment, ids[0])
+    reverse_cashflow(seeded_db, first.deduction_cashflow_id, reversed_on=date(2026, 12, 20),
+                     actor="pytest", reason="历史冲销")
+    paid, vouchers, _ = statement_payments(seeded_db, [first.statement_id], None, summary_only=False)
+    voucher = vouchers[first.statement_id][0]
+    assert (voucher["amount"], voucher["deduction_amount"]) == ("450.00", "50.00")
+    assert Decimal(voucher["effective_amount"]) == 500
+    assert Decimal(voucher["effective_deduction_amount"]) == 0
+    assert voucher["partially_reversed"] and not voucher["voided_at"]
+    assert paid[first.statement_id] == Decimal("725.00")
+    assert seeded_client.get(path, headers=headers, params=period).json()["total"]["net"] == "725.00"
+    assert net("2026-11-19") == -900
 
 
 def test_payroll_expenses_keep_refund_only_payment_and_exclude_reversals(seeded_db, seeded_client, headers):
@@ -684,15 +643,14 @@ def test_payroll_expenses_require_all_grants_and_limit_visible_pools(seeded_db, 
     assert row["period_start"] is None and row["period_end"] is None
     assert row["recognized_on"] == row["paid_on"] == D.isoformat()
     assert visible["total"]["net"] == "123.45"
-    # 无工资单关联的历史冲销沿用发生日，在选区内保留独立负数行。
+    # 未关联工资单的冲销也按原凭证归期。原笔所在日与冲销所在日均不再单列。
     reverse_cashflow(seeded_db, flow.id, reversed_on=date(2026, 11, 1), actor="pytest", reason="历史冲销")
     reversed_report = read(grants, {1}).json()
-    assert [(r["recognized_on"], r["net"]) for r in reversed_report["items"]] == [
-        ("2026-11-01", "-123.45"), ("2026-10-04", "123.45"),
-    ]
+    assert reversed_report["items"] == reversed_report["people"] == []
     assert Decimal(reversed_report["total"]["net"]) == 0
-    reversal, = seeded_client.get(path, params={"from": "2026-11-01"}).json()["items"]
-    assert reversal["gross"] == "-123.45"
+    for params in ({"to": D.isoformat()}, {"from": "2026-11-01"}):
+        assert seeded_client.get(path, params=params).json()["items"] == []
+
 
 
 def test_payroll_expenses_separate_namesakes_and_workspaces(seeded_db, seeded_client, headers):
@@ -787,3 +745,109 @@ def test_withdrawal_uses_recognized_order_profit_and_releases_deleted_amount(see
                     expected=StudioCashflowDeleteExpected(pool_id=1, occurred_on=D, direction="OUT", amount=profit))
     create_cashflow(seeded_db, direction="OUT", category="利润提取", amount=profit, **fields)
     assert monthly_pnl_report(seeded_db)["total"]["operating_profit"] == profit
+
+
+def test_operating_totals_follow_amount_day_and_source_changes(seeded_db, monkeypatch):
+    """经营汇总随更正跨日移桶，工资回落明细，禁用汇总的结果与加速路径相同。"""
+    from app.finance.cashflow.reads import studio_reporting
+    from app.shared.cashflow_totals import totals_ready
+
+    assert totals_ready(seeded_db, studio=True)
+    flow = create_cashflow(seeded_db, pool_id=1, occurred_on=D, direction="OUT", ledger_type="STUDIO",
+                           accounting_attribute="OPERATING_EXPENSE", category="RENT", amount="30", actor="pytest")
+    flow.amount = Decimal("42.31")
+    flow.occurred_on = date(2026, 11, 20)
+    seeded_db.flush()
+    assert studio_reporting.studio_totals_by_date(seeded_db) == {flow.occurred_on: (0, Decimal("42.31"))}
+    before = monthly_pnl_report(seeded_db)
+    flow.entry_source = "PAYROLL"
+    seeded_db.flush()
+    assert monthly_pnl_report(seeded_db)["total"]["net_profit"] == 0
+    flow.entry_source = None
+    seeded_db.flush()
+    monkeypatch.setattr(studio_reporting, "totals_ready", lambda *a, **kw: False)
+    assert monthly_pnl_report(seeded_db) == before
+
+
+def test_first_payroll_report_filters_on_frozen_dates(seeded_db, seeded_client, headers):
+    """首期旧键早发归实际起日，期内按发放日，补发归截止日，分月查询不重不漏。"""
+    from app.domain.payroll import PayrollPayment, PayrollStatement
+
+    statement = PayrollStatement(month=date(2026, 7, 16), user_id=1, locked_at=datetime(2026, 8, 16),
+                                 snapshot={"batch_start": "2026-06-10", "batch_end": "2026-08-15"},
+                                 created_by="pytest", updated_by="pytest")
+    seeded_db.add(statement)
+    seeded_db.flush()
+    for paid, amount in [("2026-06-05", "10"), ("2026-06-20", "20"), ("2026-08-17", "40")]:
+        flow = create_cashflow(seeded_db, pool_id=1, occurred_on=date.fromisoformat(paid), direction="OUT",
+                              ledger_type="STUDIO", category="工资", amount=amount, entry_source="PAYROLL",
+                              payroll_generated=True, actor="pytest")
+        seeded_db.add(PayrollPayment(statement_id=statement.id, cashflow_id=flow.id, amount=Decimal(amount),
+                                     created_by="pytest", updated_by="pytest"))
+    seeded_db.flush()
+
+    def report(**params):
+        response = seeded_client.get("/api/reports/payroll-expenses", headers=headers, params=params)
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    june = report(**{"from": "2026-06-01", "to": "2026-06-30"})
+    assert june["total"]["net"] == "30.00"
+    assert [(row["paid_on"], row["recognized_on"]) for row in june["items"]] == [
+        ("2026-06-20", "2026-06-20"), ("2026-06-05", "2026-06-10")]
+    assert report(to="2026-06-09")["items"] == []
+    assert report(**{"from": "2026-07-01", "to": "2026-07-31"})["items"] == []
+    late, = report(**{"from": "2026-08-15", "to": "2026-08-15"})["items"]
+    assert (late["period_start"], late["period_end"], late["paid_on"]) == ("2026-06-10", "2026-08-15", "2026-08-17")
+    assert report()["total"]["net"] == "70.00"
+    assert monthly_pnl_report(seeded_db)["total"]["net_profit"] == 0
+
+
+def test_payroll_refund_without_source_matches_vouchers(seeded_db, seeded_client, headers):
+    """发放关联的无标记扣款退回按负扣款汇总，冲销抵消原笔，不影响损益。"""
+    from app.domain.payroll import PayrollPayment, PayrollStatement
+    from app.finance.payroll.payments import payment_totals, statement_payments
+
+    statement = PayrollStatement(month=date(2026, 11, 16), user_id=1, locked_at=datetime(2026, 12, 16),
+                                 snapshot={"user_name": "历史员工"}, created_by="pytest", updated_by="pytest")
+    seeded_db.add(statement)
+    seeded_db.flush()
+    for category, amount, source in [("工资", "30", "PAYROLL"), ("工资扣款退回", "30", None), ("工资扣款退回", "40", "PAYROLL")]:
+        flow = create_cashflow(seeded_db, pool_id=1, occurred_on=date(2026, 12, 20), direction="OUT",
+                              ledger_type="STUDIO", category=category, amount=amount, entry_source="PAYROLL",
+                              payroll_generated=True, actor="pytest")
+        flow.entry_source = source
+        seeded_db.add(PayrollPayment(statement_id=statement.id, cashflow_id=flow.id, amount=Decimal(amount),
+                                     created_by="pytest", updated_by="pytest"))
+    seeded_db.flush()
+    path = "/api/reports/payroll-expenses"
+    report = seeded_client.get(path, headers=headers).json()
+    assert report["total"] == {"gross": "30.00", "deduction": "-70.00", "net": "100.00"}
+    vouchers = statement_payments(seeded_db, [statement.id], None, summary_only=False)[1][statement.id]
+    assert {r["id"]: (r["gross"], r["deduction"]) for r in report["items"]} == {
+        v["id"]: (v["gross_amount"], v["deduction_amount"]) for v in vouchers}
+    reverse_cashflow(seeded_db, flow.id, reversed_on=date(2026, 12, 22), actor="pytest", reason="历史冲销")
+    report = seeded_client.get(path, headers=headers).json()
+    assert len(report["items"]) == 2
+    assert report["total"] == {"gross": "30.00", "deduction": "-30.00", "net": "60.00"}
+    assert payment_totals(seeded_db, statement.id) == (Decimal("60"), Decimal("-30"))
+    for summary_only in (True, False):
+        paid, _, _ = statement_payments(seeded_db, [statement.id], None, summary_only=summary_only)
+        assert paid[statement.id] == Decimal("60")
+    ledger = seeded_client.get("/api/cashflows", headers=headers).json()["items"]
+    assert {row["payroll_user_name"] for row in ledger if row["entry_source"] == "PAYROLL"} == {"历史员工"}
+    _, vouchers, _ = statement_payments(seeded_db, [statement.id], None, summary_only=False)
+    assert [v["amount"] for v in vouchers[statement.id] if v["voided_at"]] == ["40.00"]
+    orphan = create_cashflow(seeded_db, pool_id=1, occurred_on=date(2026, 12, 23), direction="OUT",
+                            ledger_type="STUDIO", category="工资", amount="13", entry_source="PAYROLL",
+                            payroll_generated=True, actor="pytest")
+    reverse_cashflow(seeded_db, orphan.id, reversed_on=date(2027, 1, 2), actor="pytest", reason="历史冲销")
+    for params in ({}, {"from": "2026-12-23", "to": "2026-12-23"}):
+        rows = seeded_client.get(path, headers=headers, params=params).json()["items"]
+        assert all(row["employee_id"] is not None for row in rows)
+    from app.core.tokens import build_access_token
+    auditor = CurrentUser.build(id=3, username="finance", roles=["FINANCE"], owner_scope="ALL", pool_ids=frozenset({1}))
+    audit = seeded_client.get("/api/audit-logs", headers={"Authorization": f"Bearer {build_access_token(auditor)}"})
+    assert audit.status_code == 200
+    assert all(row["entity_type"] != "cashflow" for row in audit.json()["items"])
+    assert monthly_pnl_report(seeded_db)["total"]["net_profit"] == 0

@@ -26,7 +26,7 @@ function BrandingEditor({ mobile }: { mobile: boolean }) {
   const defaultName = trimmed === DEFAULT_BRANDING.name;
   const label = defaultName ? "宜游轩" : trimmed || "系统名称";
 
-  return <Card className="glass settings-record-card system-branding" loading={loading && !baseline}
+  return <Card className="glass settings-record-card system-branding ui-list-card--summary" loading={loading && !baseline}
     extra={<span className="appearance-scope">全系统生效</span>}
     title={<h3 className="ui-card-heading">{mobile && <PictureOutlined aria-hidden />}系统名称与 Logo</h3>}>
     <SettingsLeaveGuard description="系统名称或 Logo 尚未保存，离开后将丢失本次修改。" dirty={changed} discard={reset} />

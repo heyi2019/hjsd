@@ -2,7 +2,7 @@ import { api } from "./client";
 import type { CacheAwareRequestConfig } from "./getCache";
 
 export interface PayrollImportPreview {
-  rows: { row: number; month: string; employee: string; project: string; kind?: "BONUS" | "DEDUCTION"; amount: string; note: string | null }[];
+  rows: { row: number; month: string; recognized_on: string; employee: string; project: string; kind?: "BONUS" | "DEDUCTION"; amount: string; note: string | null }[];
   errors: { row: number; message: string }[];
   duplicate?: { actor: string; imported_at: string; count: number; bonus: string; deduction: string; confirmation: string } | null;
 }

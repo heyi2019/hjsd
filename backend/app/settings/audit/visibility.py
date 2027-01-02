@@ -15,6 +15,7 @@ from app.domain.trade_models.deposit_rebate import Deposit, RebateRecord
 from app.domain.trade_models.installment import Installment
 from app.domain.trade_models.order import Order, OrderEvent
 from app.shared.orders.rebate_links import rebate_pool_filter
+from app.shared.payroll_cashflows import payroll_flow_filter, payroll_reversal_filter
 from app.shared.scope import owner_scope_ids, visible_customer_ids, wechat_owner_ids
 from app.shared.user_identity import own_actor_names
 from app.domain.wechat import WechatConversation, WechatFollowup, WechatSyncTask
@@ -90,7 +91,7 @@ def visible_audit(db: Session, stmt, user: CurrentUser):
                        if user.has(code)]
     flows = flows.where(Cashflow.ledger_type.in_(flow_ledgers))
     if not (user.has(PERM_PAYROLL_READ) and user.has(PERM_PAYROLL_READ_ALL)):
-        flows = flows.where(Cashflow.entry_source.is_distinct_from("PAYROLL"))
+        flows = flows.where(~payroll_flow_filter(), ~payroll_reversal_filter())
         stmt = stmt.where(~entity.startswith("payroll_", autoescape=True))
 
     # 划转快照只保存账户编码。按同一划转编号核对两侧实际账户。

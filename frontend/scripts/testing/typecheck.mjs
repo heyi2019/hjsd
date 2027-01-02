@@ -9,7 +9,10 @@ const batch = process.env.HEIJIN_UI_GUARD_DIR;
 const app = "tsconfig.app.json";
 const full = "tsconfig.json";
 const tsc = createRequire(import.meta.url).resolve("typescript/bin/tsc");
-const args = ["-p", batch || stage === "build" ? app : full];
+// 应用构建与批次检查共用这组约束，测试夹具仍按完整测试项目的配置检查。
+const application = batch || stage === "build";
+const args = ["-p", application ? app : full];
+if (application) args.push("--noUnusedLocals", "--noUnusedParameters");
 if (batch) args.push("--incremental", "--tsBuildInfoFile", path.join(batch, "app.tsbuildinfo"));
 const result = spawnSync(process.execPath, [tsc, ...args], { stdio: "inherit" });
 if (result.error) throw result.error;

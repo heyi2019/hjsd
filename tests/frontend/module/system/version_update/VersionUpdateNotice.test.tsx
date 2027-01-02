@@ -1,9 +1,11 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { VersionUpdateNotice } from "@/app/version_update/VersionUpdateNotice";
+import { inboxHeadStart } from "@/workbench/notifications/inboxEntry";
 import { getBackendVersion } from "@/shared/api/client";
 import { getReleaseReceipt, getVersionUpdate, acknowledgeRelease, hasAcknowledgedRelease } from "@/shared/api/versionHistory.api";
 
+vi.mock("@/workbench/notifications/inboxEntry", () => ({ inboxHeadStart: vi.fn() }));
 vi.mock("@/shared/api/client", () => ({ getBackendVersion: vi.fn(), normalizeError: (error: Error) => error }));
 vi.mock("@/shared/api/versionHistory.api", () => ({ getReleaseReceipt: vi.fn(), getVersionUpdate: vi.fn(), hasAcknowledgedRelease: vi.fn(), acknowledgeRelease: vi.fn() }));
 
@@ -28,6 +30,18 @@ describe("系统版本更新提示", () => {
     });
     vi.mocked(hasAcknowledgedRelease).mockResolvedValue(false);
     vi.mocked(acknowledgeRelease).mockResolvedValue(undefined);
+  });
+
+  it("首次版本检查等收件箱让行，卸载后取消排队探测", async () => {
+    let release!: () => void;
+    const wait = new Promise<void>(resolve => { release = resolve; });
+    vi.mocked(inboxHeadStart).mockReturnValueOnce(wait).mockReturnValueOnce(wait);
+    const notice = <VersionUpdateNotice platform="h5" currentVersion="1.4.2" onRefresh={refresh} />;
+    render(notice).unmount();
+    render(notice);
+    expect(getBackendVersion).not.toHaveBeenCalled();
+    await act(async () => { release(); await wait; });
+    expect(getBackendVersion).toHaveBeenCalledTimes(1);
   });
 
   it("冷启动首次聚焦不重复探测，前台恢复的可见和聚焦事件只读取一次", async () => {

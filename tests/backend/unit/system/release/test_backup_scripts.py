@@ -344,14 +344,17 @@ def test_recovery_retains_distinct_days_and_calendar_weeks(recovery):
     assert recovery.expired(sparse) == set(sparse[11:])
 
 
-def test_recovery_failure_keeps_prior_backup_and_retries(recovery, tmp_path, monkeypatch):
+def test_recovery_failure_keeps_prior_backup_and_retries(recovery, mac_pull, tmp_path, monkeypatch):
     """恢复演练失败保留旧备份，成功后同日再跑不能替换已验证的恢复点。"""
     day = date(2026, 12, 29)
     def capture(stage, previous):
         (stage / "partial").write_text("incomplete")
         raise ValueError("restore failed")
     def success(stage, previous):
-        return dict(files=1, attachment=1, artwork=0, revision="0023")
+        import json
+        _mac_snapshot(mac_pull, day.isoformat(), stage)
+        record = json.loads((stage / "verified.json").read_bytes())
+        return dict(record, attachment=1, artwork=0, unreferenced=0, revision="0023")
     monkeypatch.setattr(recovery, "capture", success)
     recovery.daily(tmp_path, day)
     monkeypatch.setattr(recovery, "capture", capture)
@@ -366,7 +369,10 @@ def test_recovery_verifies_attachment_digest_and_artwork_preview(recovery):
     """附件丢失、同尺寸内容损坏和作图缩略图缺失都必须阻止发布备份。"""
     files = {"a": [10, "abc"], "artwork/b": [12, "def"], "artwork/b.jpg": [3, "ghi"]}
     rows = [("attachment", "a", 10, "abc"), ("artwork", "b", 12, "def")]
-    assert recovery.match_files(files, rows) == {"attachment": 1, "artwork": 1}
+    assert recovery.match_files(files, rows) == {"attachment": 1, "artwork": 1, "unreferenced": 0}
+    extra = dict(files, retained=[2, "xyz"])
+    assert recovery.match_files(extra, rows)["unreferenced"] == 1
+    assert "retained" in extra
     for key in files:
         incomplete = files.copy()
         incomplete.pop(key)
@@ -483,3 +489,165 @@ def test_mac_backup_detects_database_and_manifest_changes(mac_pull, tmp_path):
         with pytest.raises(ValueError, match="checksum"):
             mac_pull.checked_folder(tmp_path, day)
         path.write_bytes(original)
+
+
+def test_mac_current_detects_damaged_attachment(mac_pull, tmp_path, monkeypatch):
+    """同日验证记录不能掩盖同尺寸附件损坏。"""
+    day = "2026-12-29"
+    folder = tmp_path / day
+    folder.mkdir()
+    _mac_snapshot(mac_pull, day, folder)
+    mac_pull.receipt(day).write_text(mac_pull.digest(folder / "verified.json"))
+    (folder / "attachments/img").write_bytes(b"no")
+    monkeypatch.setattr(mac_pull.subprocess, "check_output", lambda *a, **kw: pytest.fail("无需联网"))
+    with pytest.raises(ValueError, match="attachment checksum"):
+        mac_pull.sync(mac_pull.datetime.fromisoformat(day + "T04:00"))
+
+
+def test_recovery_rechecks_same_day_before_skipping(recovery, mac_pull, tmp_path, monkeypatch):
+    """恢复点已发布但数据库包损坏，重启后不得宣告成功。"""
+    day = date(2026, 12, 29)
+    folder = tmp_path / day.isoformat()
+    folder.mkdir()
+    _mac_snapshot(mac_pull, day.isoformat(), folder)
+    next(folder.glob("*.dump")).write_bytes(b"broken")
+    monkeypatch.setattr(recovery, "capture", lambda *args: pytest.fail("禁止覆盖"))
+    with pytest.raises(ValueError, match="checksum"):
+        recovery.daily(tmp_path, day)
+
+
+def test_mac_rotation_keeps_old_backup_when_retained_day_is_damaged(mac_pull, tmp_path, monkeypatch):
+    """中间日期缺附件时，先阻止轮换，不能提前删除最早可用副本。"""
+    days = ["2026-12-26", "2026-12-27", "2026-12-28", "2026-12-29"]
+    for day in days:
+        folder = tmp_path / day
+        folder.mkdir()
+        _mac_snapshot(mac_pull, day, folder)
+        mac_pull.receipt(day).write_text(mac_pull.digest(folder / "verified.json"))
+    (tmp_path / days[1] / "attachments/img").unlink()
+    monkeypatch.setattr(mac_pull.subprocess, "check_output", lambda *a, **kw: "./" + days[-1])
+    with pytest.raises(FileNotFoundError):
+        mac_pull.sync(mac_pull.datetime.fromisoformat(days[-1] + "T04:00"))
+    assert mac_pull.managed() == days
+    assert mac_pull.checked_folder(tmp_path / days[0], days[0]) == 1
+
+
+def test_mac_interrupted_download_retries_with_bounded_status(mac_pull, tmp_path, monkeypatch):
+    """下载中断仅回收本次暂存文件，重试后原子替换状态并保留历史残留供核对。"""
+    import json
+
+    day = mac_pull.datetime.now(mac_pull.TZ).date().isoformat()
+    prior = tmp_path / ".incoming-prior"
+    prior.mkdir()
+    (prior / "keep").write_bytes(b"retain")
+    monkeypatch.setattr(mac_pull.subprocess, "check_output", lambda *a, **kw: "./" + day)
+    monkeypatch.setattr(mac_pull.os, "umask", lambda mode: None)
+
+    def interrupted(day, stage):
+        (stage / "partial").write_bytes(b"x")
+        raise OSError("interrupted")
+
+    monkeypatch.setattr(mac_pull, "download", interrupted)
+    assert mac_pull.main() == 1
+    status = tmp_path / ".status.json"
+    failed = json.loads(status.read_text())
+    assert failed["error"] == "OSError" and failed["pending"] == 1
+    assert not mac_pull.managed()
+    monkeypatch.setattr(mac_pull, "download", lambda day, stage: _mac_snapshot(mac_pull, day, stage))
+    assert mac_pull.main() == 0
+    assert json.loads(status.read_text())["status"] == "downloaded"
+    assert mac_pull.main() == 0
+    current = json.loads(status.read_text())
+    assert current["status"] == "current" and "error" not in current
+    assert current["retained"] == [day] and current["pending"] == 1
+    assert (prior / "keep").read_bytes() == b"retain"
+    assert not (tmp_path / ".status.tmp").exists()
+
+
+@pytest.mark.parametrize("fault", ["truncated", "interrupted", "missing_attachment"])
+def test_restore_check_rejects_incomplete_point_and_stops_container(recovery, tmp_path, monkeypatch, fault):
+    """损坏、恢复中断和附件缺失必须向上抛出，且清理本次恢复容器。"""
+    dump = tmp_path / "sample.dump"
+    dump.write_bytes(b"PGDMP")
+    stopped = []
+
+    def command(*args, **kwargs):
+        if args[1] == "run":
+            assert "--network=none" in args and "--tmpfs" in args and "--rm" in args
+            return "isolated"
+        if args[1] == "stop":
+            stopped.append(args[-1])
+            return ""
+        if "pg_restore" in args:
+            assert "--single-transaction" in args and "--exit-on-error" in args
+            assert kwargs["stdin"].read() == b"PGDMP"
+            if fault == "truncated":
+                raise subprocess.CalledProcessError(1, "pg_restore")
+            if fault == "interrupted":
+                raise KeyboardInterrupt()
+            return ""
+        assert "psql" in args
+        return "0025" if "alembic_version" in args[-1] else '["attachment","receipt",5,"abc"]'
+
+    monkeypatch.setattr(recovery, "command", command)
+    monkeypatch.setattr(recovery.subprocess, "run", lambda *a, **kw: subprocess.CompletedProcess(a, 0))
+    expected = {"truncated": subprocess.CalledProcessError, "interrupted": KeyboardInterrupt,
+                "missing_attachment": ValueError}[fault]
+    with pytest.raises(expected, match="attachment" if fault == "missing_attachment" else None):
+        recovery.restore_check("postgres:16-alpine", dump, {})
+    assert stopped == ["isolated"]
+
+
+@pytest.mark.parametrize("used,connections,level", [(74, 79, 0), (75, 80, 1), (85, 90, 2)])
+def test_recovery_health_thresholds(recovery, tmp_path, used, connections, level):
+    """只读巡检按磁盘及 PostgreSQL 连接压力分级，不泄露日志内容。"""
+    import recovery_health as health
+
+    point = tmp_path / "2027-01-02"
+    point.mkdir()
+    (point / "verified.json").write_text('{"format":"heijin-recovery-v1","date":"2027-01-02","verified_at":"2027-01-02T03:20:00+08:00","dump":"heijin_erp_pg_20270102_031000.dump"}')
+    for name in ("heijin_erp_pg_20270102_031000.dump", "heijin_erp_pg_20270102_031000.dump.sha256", "files.json"):
+        (point / name).write_text("fixture")
+    now = health.datetime(2027, 1, 3, 3, 30, tzinfo=recovery.TZ)
+    assert health.recovery_age(tmp_path, now) == 1450
+    assert health.pressure(used, 75, 85) == level
+    assert health.pressure(connections, 80, 90) == level
+    logs = 'GET /api/orders?private=value HTTP/1.1" 503\n账户日额合并失败，稍后重试（异常）\nGET /ok HTTP/1.1" 200'
+    assert health.log_counts(logs) == {"http_5xx": 1, "task_errors": 1}
+    (point / "heijin_erp_pg_20270102_031000.dump").unlink()
+    with pytest.raises(ValueError):
+        health.recovery_age(tmp_path, now)
+
+
+def test_recovery_health_missing_observations(recovery, monkeypatch, tmp_path):
+    """恢复点缺失或 Docker 不可用仍保留其他检测结果且返回严重告警。"""
+    import recovery_health as health
+
+    def failed():
+        raise RuntimeError("private-value")
+    monkeypatch.setattr(recovery, "sources", failed)
+    result = health.inspect(tmp_path)
+    assert result["level"] == 2
+    assert set(result["failed"]) == {"backup", "services"}
+    assert "disk_pct" in result and "private-value" not in str(result)
+
+
+def test_recovery_health_keeps_independent_signals(recovery, monkeypatch, tmp_path):
+    """数据库探针超时也要统计后台失败，告警不得回显业务内容。"""
+    import recovery_health as health
+
+    monkeypatch.setattr(recovery, "sources", lambda: [("db", "image"), ("api", "image")])
+    monkeypatch.setattr(health, "recovery_age", lambda root, now: 26 * 60)
+
+    def command(args, **options):
+        assert options["timeout"] == 15
+        if args[1] == "exec":
+            raise subprocess.TimeoutExpired("private-value", 15)
+        assert args == ["docker", "logs", "--since", "5m", "--tail", "5001", "api"]
+        return "资金凭证识别任务暂停 private-value\n" + "ok\n" * 5000
+
+    monkeypatch.setattr(subprocess, "check_output", command)
+    result = health.inspect(tmp_path)
+    assert result["failed"] == ["database"]
+    assert result["task_errors"] == result["logs_truncated"] == 1
+    assert result["level"] == 2 and "private-value" not in str(result)

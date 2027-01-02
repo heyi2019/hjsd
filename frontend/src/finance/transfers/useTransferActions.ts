@@ -30,7 +30,7 @@ export function useTransferActions({ load, write }: TransferActionsDeps) {
     lastNotice.current = null;
     prepareFundsForm("FUNDTRANSFER");
     draft.reset();
-    transferForm.setFieldsValue({ occurred_on: today(), source_pool_id: sourceId, target_pool_id: undefined });
+    transferForm.setFieldsValue({ occurred_on: today(), source_pool_id: sourceId, target_pool_id: undefined, operator_user_ids: undefined });
     setTransferOpen(true);
   };
 

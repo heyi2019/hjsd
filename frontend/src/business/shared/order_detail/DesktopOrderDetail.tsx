@@ -36,7 +36,7 @@ export function DesktopOrderDetail({ summary, orderNo, editing, children }: {
           {editing ? <span className="desktop-order-detail__editing"><EditOutlined /> 编辑中</span> : summary.status}
         </div>
         <div className="desktop-order-detail__proof">
-          {orderNo && <OrderProofFiles inline key={orderNo} orderNo={orderNo} />}
+          {orderNo && <OrderProofFiles inline editing={editing} key={orderNo} orderNo={orderNo} />}
           {!editing && summary.onEdit && <PermissionButton id={summary.editTriggerId} permission="order.update" aria-label="编辑展开订单" icon={<EditOutlined />} onClick={summary.onEdit}>编辑</PermissionButton>}
         </div>
       </header>

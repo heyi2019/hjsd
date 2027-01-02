@@ -45,10 +45,24 @@ beforeEach(() => {
 });
 
 describe("ResponsibleEmployeeSelect：按人匹配用 username，不用角色", () => {
+  it("新建时已知当前员工，首次挂载即可取值，无需再写表单", () => {
+    const write = vi.fn();
+    function CreateForm() {
+      const [form] = Form.useForm();
+      form.setFieldValue = write;
+      return <Form form={form}>
+        <ResponsibleEmployeeSelect initializeOnCreate name="owners" label="操作人" employees={employees} />
+      </Form>;
+    }
+    renderLight(<CreateForm />);
+    expect(screen.getByLabelText("操作人").closest(".ant-select")).toHaveTextContent("小轩");
+    expect(write).not.toHaveBeenCalled();
+  });
+
   it("操作人字段停用时不显示输入或自动提交操作人", async () => {
     const submit = vi.fn();
     renderLight(<FieldConfigContext.Provider value={{ owners: { field_key: "owners", label: "交付操作人", is_active: false } as never }}><Form onFinish={submit}>
-      <ResponsibleEmployeeSelect name="owners" label="交付操作人" employees={employees} /><button type="submit">保存</button>
+      <ResponsibleEmployeeSelect initializeOnCreate name="owners" label="交付操作人" employees={employees} /><button type="submit">保存</button>
     </Form></FieldConfigContext.Provider>);
     await waitFor(() => expect(screen.queryByLabelText("交付操作人")).not.toBeInTheDocument());
     await userEvent.click(screen.getByRole("button", { name: "保存" }));

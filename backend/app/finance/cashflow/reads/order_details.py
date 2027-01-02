@@ -12,6 +12,7 @@ from app.domain.enums import Direction
 from app.domain.foundation import Pool
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.deposit_rebate import RebateRecord
+from app.shared.forms.payment_proof import can_edit_cashflow_proof
 from app.shared.orders.order_access import get_order
 from app.shared.orders.order_amounts import business_cashflow_filter, can_correct_linked_amount, is_initial_order_cost
 from app.shared.orders.rebate_links import rebate_timestamps
@@ -31,13 +32,15 @@ def detail_summary(items: list[dict]) -> dict:
             "total_in": totals[Direction.IN.value], "total_out": totals[Direction.OUT.value]}
 
 
-def detail_outputs(session: Session, rows: list[tuple[Cashflow, RebateRecord | None]]) -> list[dict]:
+def detail_outputs(session: Session, rows: list[tuple[Cashflow, RebateRecord | None]], user: CurrentUser) -> list[dict]:
     pool_ids = {flow.pool_id for flow, _ in rows}
     names = dict(session.execute(select(Pool.id, Pool.name).where(Pool.id.in_(pool_ids))).all()) if pool_ids else {}
     rebate_times = rebate_timestamps(session, [rebate for _, rebate in rows if rebate is not None])
     labels = OperatorDisplay.load(session, ((flow.operator_user_ids, flow.created_by) for flow, _ in rows))
     return [{
         "pool_name": names[flow.pool_id],
+        "can_edit_proof": flow.deleted_at is None and user.has("finance.read") and can_edit_cashflow_proof(
+            user, flow.source_type, flow.ledger_type, flow.category, flow.direction, flow.entry_source),
         "id": flow.id, "pool_id": flow.pool_id, "flow_no": flow.flow_no, "kind": "REBATE" if rebate else "MANUAL" if flow.source_type == "MANUAL" else "OTHER",
         "category": "REVERSAL" if flow.source_type == "REVERSAL" else flow.category,
         "rebate_id": rebate.id if rebate else None,
@@ -60,14 +63,14 @@ def list_details(session: Session, order_id: int, user: CurrentUser, *, scope: L
             Cashflow.order_id == order_id, Cashflow.source_type == "MANUAL",
             Cashflow.entry_source == "ORDER_CASHFLOW", ~reversed_flow,
         ).order_by(Cashflow.id))
-        return detail_outputs(session, [(flow, None) for flow in flows if user.can_see_pool(flow.pool_id)])
+        return detail_outputs(session, [(flow, None) for flow in flows if user.can_see_pool(flow.pool_id)], user)
     order = get_order(session, order_id, user)
     flow_rows = session.execute(select(Cashflow, business_cashflow_filter().label("business_visible"))
                                 .where(Cashflow.order_id == order_id).order_by(Cashflow.id)).all()
     editable = editable_rows_for_order(session, order_id, user, flows=[flow for flow, _ in flow_rows])
     editable_by_id = {flow.id: rebate for flow, rebate in editable}
     rows = [(flow, editable_by_id.get(flow.id)) for flow, visible in flow_rows if visible and user.can_see_pool(flow.pool_id)]
-    result = detail_outputs(session, rows)
+    result = detail_outputs(session, rows, user)
     reversed_nos = {flow.source_id for flow, _ in flow_rows if flow.source_type == "REVERSAL"}
     for row, (flow, _) in zip(result, rows, strict=True):
         row["amount_only"] = (flow.flow_no not in reversed_nos and

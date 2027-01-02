@@ -168,6 +168,10 @@ def _skip_braces(src: str, i: int) -> int:
 _BRACKET_PAIRS = {"(": ")", "[": "]", "{": "}"}
 
 
+# 正则字符类中的引号不属于字符串，不能让一个用例吞掉之后的回调。
+_JS_REGEX = re.compile(r"/(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\[\n])+/[a-z]*")
+
+
 def _skip_balanced(src: str, i: int) -> int:
     """i 指向 `(`/`[`/`{`，返回与之配对的闭括号之后的位置。
 
@@ -186,6 +190,10 @@ def _skip_balanced(src: str, i: int) -> int:
             val, j2 = _read_js_string(src, j)
             j = j2 if val is not None else j + 1
             continue
+        if ch == "/" and not src.startswith(("//", "/*"), j) and src[i:j].rstrip().endswith(("(", ",", "=", ":")):
+            if regex := _JS_REGEX.match(src, j):
+                j = regex.end()
+                continue
         # 字符串已跳过。正则字面量中的转义括号（如 /gradient\(/）不参与调用配对。
         if ch == "\\":
             j += 2
@@ -271,10 +279,10 @@ RAISES_RE = re.compile(
     r'(?:\s*,\s*match\s*=\s*[rf]?["\']([^"\']*)["\'])?'
 )
 ASSERT_HEAD_RE = re.compile(r'^[ \t]*assert[ \t]+(?!=)', re.M)
-EXPECT_RE = re.compile(r'\bexpect\s*\(')
+EXPECT_RE = re.compile(r'\bexpect(?:\.soft)?\s*\(')
 TYPE_EXPECT_RE = re.compile(r'\bexpectTypeOf\s*\(')
 AWAIT_FIND_RE = re.compile(r'\bawait\s+(?:[\w$]+\.)?(?:findBy|findAllBy)\w*\s*\(')
-WEAK_CRITERIA = "正常执行不抛异常（用例无显式断言）"
+WEAK_CRITERIA = "未提取到直接断言（需复核辅助函数和失败条件）"
 
 
 def clean_doc(doc: str | None) -> str:
@@ -749,6 +757,45 @@ def _assert_unique(label: str, values: list) -> None:
     )
 
 
+def _js_code(text: str) -> str:
+    """屏蔽注释及字符串，保留位置，避免把示例代码当成委托调用或断言。"""
+    literals = r"""//[^\n]*|/\*[\s\S]*?\*/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`"""
+    return re.sub(literals, lambda m: " " * len(m[0]), text)
+
+
+def delegated_criteria(path: Path, callback: str) -> str:
+    """仅解析实际 await 的本地函数或具名导入的一层 UI 辅助函数。"""
+    source = path.read_text(encoding="utf-8")
+    imports = re.findall(r"""(?m)^import\s*\{([^{}]+)\}\s*from\s*["'](\.{1,2}/[^"']+)["']""", source)
+    calls = r"(?m)^\s*(?:try\s*\{\s*|const\s+\w+\s*=\s*)?await\s+([a-zA-Z_]\w*)\s*\("
+    for name in re.findall(calls, _js_code(callback)):
+        target, export = source, ""
+        for names, module in imports:
+            if name not in (item.strip() for item in names.split(",")):
+                continue
+            file = (path.parent / (module + ".ts")).resolve()
+            if file.is_relative_to(Path(REPO) / "tests/e2e/support") and file.is_file():
+                target, export = file.read_text(encoding="utf-8"), "export "
+            break
+        definition = re.search(rf"(?m)^{export}(?:async\s+)?function\s+{name}\s*\(", target)
+        if not definition:
+            continue
+        start = _skip_balanced(target, definition.end() - 1)
+        block = target[start:].lstrip()
+        if not block.startswith("{"):
+            continue
+        block = block[:_skip_balanced(block, 0)]
+        if not block.endswith("}"):
+            continue
+        # 引用首个独立断言，不把不同分支的断言数量当成实际执行次数。
+        first = re.search(r"(?m)^\s*(?:await\s+)?(expect(?:\.soft)?\s*\()", _js_code(block))
+        if first:
+            line = block[first.start(1):].splitlines()[0]
+            if criteria := _criteria_from_expect(line):
+                return f"{name} → {criteria}"
+    return ""
+
+
 def _stage(ttype, func, rel, tname, doc, body, primary, related, flow, delegated="") -> dict:
     is_fe = is_frontend_test(rel)
     # 合格标准按「源码语言」分流，不按目录：E2E 同样是 TS/JS，断言写的是 expect(...)。
@@ -757,6 +804,8 @@ def _stage(ttype, func, rel, tname, doc, body, primary, related, flow, delegated
     # 只改合格标准推导；meta_body / 测试方法 / 前置条件 / 输入数据仍按 is_fe 原口径，别一起动。
     is_js = is_fe or ttype == "E2E"
     expected, criteria = extract_criteria(doc, body, frontend=is_js)
+    if is_js and criteria == WEAK_CRITERIA and (Path(REPO) / rel).is_file():
+        criteria = delegated_criteria(Path(REPO) / rel, body) or criteria
     # 测试方法/前置条件/输入数据沿用原口径（前端历来只扫标题、不扫回调体）。
     # 本次只为补「合格标准」，不顺带改写前端这 3 个字段的既有取值。
     meta_body = "" if is_fe else body

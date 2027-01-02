@@ -1,10 +1,10 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
-/** 给复用且关闭时保留内容的弹窗提供每次打开的独立标识。 */
+/** 打开时在子树提交前确定新标识，避免已就绪的人员多选框挂载后又被替换。 */
 export function useOpenVersion(open: boolean) {
-  const [version, setVersion] = useState(0);
-  useEffect(() => {
-    if (open) setVersion((current) => current + 1);
-  }, [open]);
+  const [last, setLast] = useState({ open, version: Number(open) });
+  if (last.open === open) return last.version;
+  const version = last.version + Number(open);
+  setLast({ open, version });
   return version;
 }

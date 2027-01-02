@@ -19,18 +19,24 @@ from .batches import calculate_batch
 from .periods import commission_period_for_day, occupied_dates, payroll_period, period_day
 from .reading import payroll_entry, payroll_overview, period_commissions
 from .schemas import (
-    BatchHistoryOut, BatchIn, BatchPreviewOut, BatchRange,
-    ItemIn, ItemOut, PaymentIn, PaymentOut, PayrollMonthOut, PayrollRowOut, PeriodOut,
-    ProjectEdit, ProjectIn, ProjectOut, SettingsIn, SettingsOut, SettlementIn,
+    BatchIn, BatchOut, BatchPreviewOut, BatchRangeOut, ItemIn, ItemOut, PaymentIn, PaymentOut, PayrollMonthOut, PayrollRowOut, PeriodOut,
+    ProjectEdit, ProjectIn, ProjectOut, SettingsIn, SettingsOut,
 )
-from .writes import add_item, delete_item, pay, save_payday, settle_nonpositive
-from .writes_projects import create_project, update_project
+from .items import add_item, delete_item
+from .disbursement import pay
+from .projects import create_project, save_payday, update_project
 
 router = APIRouter(tags=["工资发放"])
 payroll_read = require_permissions(PERM_PAYROLL_READ)
 payroll_manage = require_permissions(PERM_PAYROLL_READ, PERM_PAYROLL_READ_ALL, PERM_PAYROLL_MANAGE)
 payroll_confirm = require_permissions(PERM_PAYROLL_READ, PERM_PAYROLL_READ_ALL, PERM_PAYROLL_CONFIRM)
 payroll_pay = require_permissions(PERM_PAYROLL_READ, PERM_PAYROLL_READ_ALL, PERM_PAYROLL_PAY)
+
+
+def _prepare_salary_read(db: Session) -> None:
+    # 工资分润候选查询的 LLVM 编译成本高于实际执行。仅本次读取事务生效，
+    # 保留期次锁之后按 READ COMMITTED 读取最新日历的语义。
+    db.connection().exec_driver_sql("SET LOCAL jit = off")
 
 
 @router.get("/payroll/period", response_model=PeriodOut, response_model_exclude_unset=True)
@@ -40,6 +46,7 @@ def get_payroll_period(on: date | None = None, previous: bool = False, include_r
     if not include_resources:
         start, end = payroll_period(db, day, previous=previous)
         return {"start": start.isoformat(), "end": end.isoformat()}
+    _prepare_salary_read(db)
     period = commission_period_for_day(db, day, previous=previous)
     return payroll_entry(db, period, _user)
 
@@ -47,6 +54,7 @@ def get_payroll_period(on: date | None = None, previous: bool = False, include_r
 @router.get("/payroll/periods/{month}", response_model=PayrollMonthOut)
 def get_payroll_month(month: str, summary_only: bool = False,
                       db: Session = Depends(get_db), _user: CurrentUser = payroll_read):
+    _prepare_salary_read(db)
     return payroll_overview(db, month, summary_only=summary_only, viewer=_user)
 
 
@@ -55,6 +63,7 @@ def get_payroll_employee(month: str, employee_id: int, db: Session = Depends(get
                          _user: CurrentUser = payroll_read):
     if employee_id != _user.id and not _user.has(PERM_PAYROLL_READ_ALL):
         raise NotFound("本月工资明细不存在")
+    _prepare_salary_read(db)
     rows = period_commissions(db, month, employee_id=employee_id, viewer=_user)["items"]
     if not rows:
         raise NotFound("本月工资明细不存在")
@@ -142,20 +151,6 @@ def add_payroll_item(month: str, user_id: int, payload: ItemIn,
     return result
 
 
-@router.post("/payroll/periods/{month}/employees/{user_id}/settle", response_model=PayrollRowOut)
-def settle_payroll(month: str, user_id: int, db: Session = Depends(get_db),
-                   user: CurrentUser = payroll_confirm, payload: SettlementIn | None = None):
-    # 旧版单人结算仅允许全工作室只有这一位待结算员工的情形。
-    view = period_commissions(db, month)
-    if date.fromisoformat(view["period_end"]) >= date.today() or any(
-        row["user_id"] != user_id for row in view["items"]
-    ):
-        raise Validation("请按已结束的日期范围统一核算全工作室工资")
-    row = settle_nonpositive(db, month=month, user_id=user_id, actor=user.username,
-                             expected_revision=payload.expected_revision if payload else None)
-    return _with_order_dates(db, row)
-
-
 @router.post("/payroll/periods/{month}/employees/{user_id}/payments", status_code=201, response_model=PaymentOut)
 def pay_salary(month: str, user_id: int, payload: PaymentIn,
                idempotency_key: str = Header(alias="Idempotency-Key"),
@@ -191,17 +186,19 @@ def confirm_salary(month: str, user_id: int, payload: PaymentIn,
     return _visible_payment(db, replay, user) if replay else None
 
 
-@router.get("/payroll/batches", response_model=list[BatchHistoryOut])
+@router.get("/payroll/batches", response_model=list[BatchOut])
 def payroll_batches(db: Session = Depends(get_db), _user: CurrentUser = payroll_read):
     return occupied_dates(db)
 
 
 @router.get("/payroll/batches/preview", response_model=BatchPreviewOut)
 def preview_batch(start: date, end: date, db: Session = Depends(get_db), _user: CurrentUser = payroll_confirm):
+    _prepare_salary_read(db)
     return calculate_batch(db, start, end)
 
 
-@router.post("/payroll/batches", response_model=BatchRange)
+@router.post("/payroll/batches", response_model=BatchRangeOut)
 def confirm_batch(payload: BatchIn, db: Session = Depends(get_db), user: CurrentUser = payroll_confirm):
+    _prepare_salary_read(db)
     result = calculate_batch(db, payload.start, payload.end, actor=user.username, revision=payload.revision)
     return {"start": result["start"], "end": result["end"]}

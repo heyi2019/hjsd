@@ -7,6 +7,7 @@
 """
 from __future__ import annotations
 
+from integration.settings.user_data import create_user as _create_user
 from datetime import date
 
 from fastapi.testclient import TestClient
@@ -19,20 +20,6 @@ from app.domain.foundation import AuditLog
 from app.domain.trade_models.order import Order
 from app.domain.users import User
 
-def _create_user(client: TestClient, *, username: str = "alice", password: str = "password123",
-                 role: str = "VIEWER") -> dict:
-    response = client.post(
-        "/api/users",
-        json={
-            "username": username,
-            "display_name": "测试用户",
-            "password": password,
-            "role": role,
-        },
-        headers={"X-Dev-User": "admin"},
-    )
-    assert response.status_code == 201, response.text
-    return response.json()
 
 def _login(client: TestClient, username: str, password: str) -> str:
     response = client.post(
@@ -127,7 +114,7 @@ def test_finance_action_permissions_apply_to_existing_session(seeded_client: Tes
         ("POST", "reconciliations"), ("POST", "reconciliations/99/resolve"),
         ("GET", "reconciliations/99/calibration-preview"), ("POST", "reconciliations/99/calibrate"),
         ("POST", "reconciliations/99/corrections"), ("POST", "transfers"),
-        ("POST", "payroll/periods/2026-10/employees/99/settle"),
+        ("POST", "payroll/batches"),
         ("POST", "payroll/periods/2026-10/employees/99/payments"),
     ]:
         result = client.request(method, f"/api/{path}", headers=auth, json={})
@@ -189,7 +176,7 @@ def test_finance_action_permissions_apply_to_existing_session(seeded_client: Tes
     assert loss.status_code == 200, loss.text
     configure("payroll.read", "payroll.confirm", "payroll.pay")
     payroll = f"/api/payroll/periods/2026-10-16/employees/{user['id']}"
-    assert client.post(payroll + "/settle", headers=auth).status_code == 403
+    assert client.post("/api/payroll/batches", headers=auth).status_code == 403
     assert client.post(payroll + "/payments", headers=auth, json={}).status_code == 403
 
 
@@ -218,7 +205,6 @@ def test_pool_scope_update_applies_to_existing_session(client: TestClient):
     after = client.get("/api/pools", headers=auth)
     assert after.status_code == 200, after.text
     assert [pool["id"] for pool in after.json()] == [pool_id]
-
 
 
 def test_custom_role_permissions_take_effect_for_assigned_user(client: TestClient):

@@ -92,3 +92,17 @@ def test_zero_payroll_reminder_stops_after_settlement():
     items[0]["status"] = "SETTLED"
     assert not payroll_summary(items, end, payday=20, today=today)["payment_due"]
     assert not payroll_summary([], end, payday=20, today=today)["payment_due"]
+
+def test_reversed_payroll_keeps_signed_paid_and_separate_overpayment():
+    """负数实发增加待发，超发余额不抵减其他员工待发。"""
+    from app.finance.payroll.snapshots import locked_row
+
+    snapshot = {"payable": "900.00", "result": "900.00", "deduction": "0.00"}
+    negative = locked_row(snapshot, Decimal("-25.00"))
+    overpaid = locked_row(snapshot, Decimal("950.00"))
+    assert (negative["paid"], negative["remaining"], negative["status"]) == ("-25.00", "925.00", "UNPAID")
+    assert (overpaid["remaining"], overpaid["overpaid"], overpaid["status"]) == ("0.00", "50.00", "OVERPAID")
+    end = date(2026, 12, 15)
+    today = date(2026, 12, 20)
+    assert payroll_summary([negative, overpaid], end, payday=20, today=today)["remaining"] == Decimal("925.00")
+    assert not payroll_summary([overpaid], end, payday=20, today=today)["payment_due"]

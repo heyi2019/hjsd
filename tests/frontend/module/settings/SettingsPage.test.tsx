@@ -143,9 +143,14 @@ it("AI 配置下可切换 AI 接入和 AI 找号", async () => {
     : path === "/ai-search-configuration" ? { website_url: "" }
     : path === "/business-dictionary" ? { overrides: {}, revision: "v1" } : [] }) as never);
   let refreshed = false;
-  vi.mocked(api.request).mockImplementation(async ({ url }) => ({ data: url?.endsWith("/model-selection")
-    ? { revision: refreshed ? "2" : "1", values: { acquisition: refreshed ? "cloud" : "", artwork: "", description: "", finder: "" }, choices: [{ value: "cloud", label: "OpenAI · test", features: ["acquisition", "artwork", "description", "finder"] }], default_model: "未配置" }
-    : url?.endsWith("/configuration") ? { revision: 0, mode: "CLOUD", providers: { "https://api.openai.com/v1": "OpenAI" }, models: [] } : [] }) as never);
+  let finish!: () => void;
+  let modelList = new Promise<void>(resolve => { finish = resolve; });
+  vi.mocked(api.request).mockImplementation(async ({ url }) => {
+    if (url?.endsWith("/configuration")) await modelList;
+    return { data: url?.endsWith("/model-selection")
+      ? { revision: refreshed ? "2" : "1", values: { acquisition: refreshed ? "cloud" : "", artwork: "", description: "", finder: "" }, choices: [{ value: "cloud", label: "OpenAI · test", features: ["acquisition", "artwork", "description", "finder"] }], default_model: "未配置" }
+      : url?.endsWith("/configuration") ? { revision: 0, mode: "CLOUD", providers: { "https://api.openai.com/v1": "OpenAI" }, models: [] } : [] } as never;
+  });
   renderLight(<SettingsPage />, { user: "admin" });
   await ui.click(screen.getByRole("tab", { name: "配置中心" }));
   expect(await screen.findByRole("heading", { name: "配置中心", level: 2 })).toBeInTheDocument();
@@ -153,6 +158,18 @@ it("AI 配置下可切换 AI 接入和 AI 找号", async () => {
   expect(screen.getByRole("heading", { name: "AI 配置", level: 2 })).toBeInTheDocument();
   expect(await screen.findByLabelText("API Key", {}, { timeout: 10000 })).toBeInTheDocument();
   expect(await screen.findByText("功能模型")).toBeVisible();
+  const loadingModels = screen.getByRole("status", { name: "正在加载模型列表" });
+  expect(loadingModels.querySelector(".ant-skeleton")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "新增模型" })).toBeNull();
+  await act(async () => { finish(); });
+  expect(await screen.findByRole("button", { name: "新增模型" })).toBeEnabled();
+  await ui.click(screen.getByRole("tab", { name: "配置中心" }));
+  modelList = new Promise<void>(resolve => { finish = resolve; });
+  await ui.click(screen.getByRole("tab", { name: "AI 配置" }));
+  expect(await screen.findByRole("status", { name: "上次模型列表" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "新增模型" })).toBeNull();
+  await act(async () => { finish(); });
+  expect(await screen.findByRole("button", { name: "新增模型" })).toBeEnabled();
   for (const name of ["AI获客分析", "AI作图", "AI描述", "AI找号"]) expect(await screen.findByRole("combobox", { name })).toBeDisabled();
   await ui.click(screen.getByRole("button", { name: "编辑功能模型" }));
   await ui.click(screen.getByRole("combobox", { name: "AI描述" }));

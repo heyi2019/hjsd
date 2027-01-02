@@ -10,7 +10,7 @@ from typing import Any
 from app.core.security import CurrentUser
 from sqlalchemy import and_, select
 from sqlalchemy.orm import Session
-from app.domain.enums import InstallmentStatus
+from app.domain.enums import EventType, InstallmentStatus, OrderStatus
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.installment import Installment
 from app.domain.trade_models.order import Order, OrderEvent
@@ -26,6 +26,7 @@ from app.shared.orders.profit_allocation import allocation_block_reason, allocat
 from app.shared.orders.amount_scope import complete_amount_scope
 from app.shared.orders.order_sale import sale_period_candidates, with_latest_posted_sale
 from app.shared.scope import order_scope_filter, team_member_ids
+from .order_dates import indexed_period
 from .._shared import (
     ZERO,
     _month_key,
@@ -49,15 +50,17 @@ class _CommissionResult:
 
 def _commission_query(
     session: Session, *, from_date: date | None, to_date: date | None, order_scope: CurrentUser | None,
-    person_id: int | None, order_id: int | None, require_complete_amounts: bool,
+    person_id: int | None, order_id: int | None, require_complete_amounts: bool, dates_ready: bool | None = None,
 ):
     line = OrderProfitAllocation
     stmt = select(
         Order.id, Order.order_no, Order.order_type, Order.status, Order.profit_rule_id, Order.account_id, Order.trade_date,
     )
-    # 全员查询末尾已经内连接分配表。仅本人查询需要额外限定候选订单，尾差仍按整单算。
+    # 归期查询会物化候选订单。提前排除无分配的订单，尾差仍按整单计算。
     if person_id is not None:
         stmt = stmt.where(Order.id.in_(select(line.order_id).where(line.user_id == person_id)))
+    elif require_complete_amounts:
+        stmt = stmt.where(select(line.id).where(line.order_id == Order.id).exists())
     if order_id is not None:
         stmt = stmt.where(Order.id == order_id)
     # 分润按人员及订单归属授权，独立于整单资金报表。本人通知也沿用此范围。
@@ -68,16 +71,21 @@ def _commission_query(
         if scope is not None:
             stmt = stmt.where(scope)
     # 在候选订单内选定最终售出，避免全员对账再次关联订单表。单笔仍走点查。
-    sale_date = None
-    if order_id is None:
-        if person_id is None:
-            stmt = sale_period_candidates(stmt, from_date, to_date)
-        stmt = with_latest_posted_sale(stmt)
-        sale_date = OrderEvent.occurred_on
-    orders = period_order_query(
-        session, stmt, from_date=from_date, to_date=to_date, user=None,
-        sale_date=allocation_date_expression(sale_date=sale_date),
-    ).subquery()
+    indexed = (indexed_period(session, stmt, from_date=from_date, to_date=to_date, user=None, allocation=True, dates_ready=dates_ready)
+               if require_complete_amounts and order_id is None else None)
+    if indexed is not None:
+        orders = indexed.subquery()
+    else:
+        sale_date = None
+        if order_id is None:
+            if person_id is None:
+                stmt = sale_period_candidates(stmt, from_date, to_date)
+            stmt = with_latest_posted_sale(stmt)
+            sale_date = OrderEvent.occurred_on
+        orders = period_order_query(
+            session, stmt, from_date=from_date, to_date=to_date, user=None,
+            sale_date=allocation_date_expression(sale_date=sale_date),
+        ).subquery()
     # 有效合约每单至多一份。先按订单确定售出日，再关联人员行，避免按人数反复查询事件。
     order = orders.c
     return (
@@ -98,7 +106,7 @@ def _commission_query(
 def _commission_rows_and_bases(
     session: Session, *, from_date: date | None = None, to_date: date | None = None,
     user: CurrentUser | None = None, mine: bool = False, all_people: bool = False, order_id: int | None = None,
-    require_complete_amounts: bool = False, total_only: bool = False,
+    require_complete_amounts: bool = False, total_only: bool = False, dates_ready: bool | None = None,
     performance_weights: dict[AllocationCandidate, dict[int, Decimal]] | None = None,
 ) -> _CommissionResult:
     _validate_date_range(from_date, to_date)
@@ -107,6 +115,7 @@ def _commission_rows_and_bases(
     stmt = _commission_query(
         session, from_date=from_date, to_date=to_date, order_scope=order_scope,
         person_id=user.id if personal_scope else None, order_id=order_id, require_complete_amounts=require_complete_amounts,
+        dates_ready=dates_ready,
     )
     orders: dict[int, AllocationCandidate] = {}
     sale_dates: dict[int, date] = {}
@@ -179,11 +188,26 @@ def _commission_rows_and_bases(
     return _CommissionResult(projected_rows, entry_dates, pending_order_ids, unconfigured_order_ids, sale_dates, trade_dates, cashflows, personal_total)
 
 
+def personal_commission_candidates(user_id: int, from_date: date, to_date: date):
+    """只判断本人有无可能归期的分配，保留所有取消单供正式核算。"""
+    line = OrderProfitAllocation
+    candidates = select(Order.id).join(line, line.order_id == Order.id).where(line.user_id == user_id)
+    # 只需命中一笔。按本人分配的订单查已入账售出，避免反复遍历期间全部售出和取消单。
+    sale = select(OrderEvent.id).where(
+        OrderEvent.order_id == Order.id, OrderEvent.event_type == EventType.SELL.value,
+        OrderEvent.is_posted.is_(True), OrderEvent.occurred_on.between(from_date, to_date),
+    ).correlate(Order).exists()
+    return candidates.where((Order.status == OrderStatus.CANCELLED.value) | sale).exists()
+
+
 def personal_commission_total(
     session: Session, *, user: CurrentUser,
     from_date: date | None = None, to_date: date | None = None,
+    has_candidates: bool = True,
 ) -> Decimal | None:
     """本人收益总额，复用整单分润与尾差口径，不装配报表明细。"""
+    if not has_candidates:
+        return ZERO
     result = _commission_rows_and_bases(session, from_date=from_date, to_date=to_date, user=user, mine=True, total_only=True)
     if result.pending or result.unconfigured:
         return None

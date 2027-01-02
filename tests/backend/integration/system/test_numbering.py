@@ -56,8 +56,14 @@ def test_number_is_not_reused_after_rollback(db):
 
 def test_sequence_preview_matches_allocation_across_padding_boundaries(seeded_db, seeded_client, headers):
     cases = (
+        (SequenceKey.ORDER_HS, "HS", 4, 9999, "HS10000"),
+        (SequenceKey.ORDER_TH, "TH", 4, 9999, "TH10000"),
+        (SequenceKey.ORDER_DG, "DG", 4, 9999, "DG10000"),
+        (SequenceKey.COUNTERPARTY, "CP", 4, 9999, "CP10000"),
+        (SequenceKey.LEAD, "REQ", 4, 9999, "REQ10000"),
+        (SequenceKey.NOTIFICATION, "NTF", 4, 9999, "NTF10000"),
         (SequenceKey.CUSTOMER, "CUS", 4, 9999, "CUS10000"),
-        (SequenceKey.CASHFLOW_OUT, "ZC", 5, 9999, "ZC10000"),
+        (SequenceKey.CASHFLOW_OUT, "ZC", 5, 99999, "ZC100000"),
         (SequenceKey.CASHFLOW_IN, "SR", 5, 99999, "SR100000"),
         (SequenceKey.STOCK_NO, "KU_", 5, 99999, "KU_100000"),
     )
@@ -75,31 +81,19 @@ def test_sequence_preview_matches_allocation_across_padding_boundaries(seeded_db
         assert allocate_number(seeded_db, key) == expected, key
 
 
-def test_notification_number_cap_applies_to_single_and_batch_allocations(seeded_db, seeded_client, headers):
-    db = seeded_db
-    sequence = ensure_sequence(db, SequenceKey.NOTIFICATION, "NTF", 4)
-    sequence.current_value = 9900
+def test_notification_number_expands_for_single_and_batch_allocations(seeded_db, seeded_client, headers):
+    sequence = ensure_sequence(seeded_db, SequenceKey.NOTIFICATION, "NTF", 4)
+    sequence.current_value = 9998
     seeded_db.flush()
+    assert numbering.allocate_numbers(seeded_db, SequenceKey.NOTIFICATION, 3) == [
+        "NTF9999", "NTF10000", "NTF10001",
+    ]
     response = seeded_client.get("/api/sequences", headers=headers)
     assert response.status_code == 200, response.text
     row = next(item for item in response.json() if item["sequence_key"] == "NOTIFICATION")
-    assert row["remaining"] == 99
-    assert row["near_exhaustion"] is True
-
-    sequence.current_value = 9998
-    db.commit()
-    with pytest.raises(Validation, match="通知编号已用尽"):
-        numbering.allocate_numbers(db, SequenceKey.NOTIFICATION, 2)
-    db.refresh(sequence)
-    assert sequence.current_value == 9998
-    assert allocate_number(db, SequenceKey.NOTIFICATION) == "NTF9999"
-    assert _preview(seeded_client, headers, SequenceKey.NOTIFICATION) == "已用尽"
-    with pytest.raises(Validation, match="通知编号已用尽"):
-        allocate_number(db, SequenceKey.NOTIFICATION)
-    with pytest.raises(Validation, match="通知编号已用尽"):
-        numbering.allocate_numbers(db, SequenceKey.NOTIFICATION, 1)
-    ensure_sequence(db, SequenceKey.ORDER_HS, "HS", 4)
-    assert allocate_number(db, SequenceKey.ORDER_HS) == "HS0001"
+    assert "remaining" not in row and "near_exhaustion" not in row
+    assert row["next_number"] == "NTF10002"
+    assert allocate_number(seeded_db, SequenceKey.NOTIFICATION) == row["next_number"]
 
 
 def test_sequence_grows_beyond_32bit_value(db):
@@ -228,3 +222,15 @@ def test_ensure_sequence_raises_when_row_missing_after_insert(db, monkeypatch):
     monkeypatch.setattr(db, "scalar", lambda *a, **k: None)
     with pytest.raises(Validation, match="初始化失败"):
         ensure_sequence(db, SequenceKey.ORDER_HS, "HS", 4)
+
+
+def test_performance_seed_reserves_notification_number(seeded_db):
+    """巡检样本必须占用通知编号，双端登录后同步提醒不与样本重号。"""
+    from scripts.performance_seed import seed_notification
+    from app.domain.notifications import Notification
+
+    seed_notification(seeded_db)
+    seeded_db.flush()
+    number = seeded_db.scalar(select(Notification.notification_no).where(Notification.message == "隔离样本"))
+    assert number
+    assert allocate_number(seeded_db, SequenceKey.NOTIFICATION) != number

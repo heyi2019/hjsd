@@ -221,3 +221,47 @@ def test_monthly_operating_cost_reversals_follow_original_expense(seeded_db):
     assert before["operating_profit"] == after["operating_profit"] == Decimal("0")
     assert before["net_profit"] == Decimal("0.00")
     assert after["net_profit"] == Decimal("0.00")
+
+
+def test_order_report_date_refresh_rebuild_and_detail_fallback(seeded_db):
+    from datetime import timedelta
+    from sqlalchemy import select, text
+    from app.domain.trade_models.order import OrderEvent
+    from app.domain.trade_models.order_report_dates import OrderReportDate
+
+    oid = _bare_order(seeded_db)
+    read = select(OrderReportDate.profit_day, OrderReportDate.allocation_day).where(OrderReportDate.order_id == oid)
+    assert seeded_db.execute(read).one() == (D, D)
+    later = D + timedelta(days=32)
+    seeded_db.execute(OrderEvent.__table__.update().where(
+        OrderEvent.order_id == oid, OrderEvent.event_type == "SELL").values(occurred_on=later))
+    assert seeded_db.execute(read).one() == (later, later)
+    before = monthly_pnl_report(seeded_db, from_date=later, to_date=later)
+    seeded_db.execute(text("ALTER TABLE order_events DISABLE TRIGGER report_date_order_events_update"))
+    seeded_db.execute(text("UPDATE order_report_dates SET profit_day=NULL WHERE order_id=:id"), {"id": oid})
+    assert monthly_pnl_report(seeded_db, from_date=later, to_date=later) == before
+    seeded_db.execute(text("SELECT refresh_order_report_dates(NULL)"))
+    seeded_db.execute(text("ALTER TABLE order_events ENABLE TRIGGER report_date_order_events_update"))
+    assert seeded_db.execute(read).one() == (later, later)
+    assert monthly_pnl_report(seeded_db, from_date=later, to_date=later) == before
+
+
+def test_report_date_mixed_team_sale_uses_only_visible_events(seeded_db):
+    from sqlalchemy import select, text
+    from app.core.security import CurrentUser
+    from app.domain.trade_models.order_report_dates import OrderReportDate
+    from app.domain.users import Team
+    from app.shared.team_scope import bind_team
+    from app.operations.reports.profit import order_profit_detail
+
+    oid = _bare_order(seeded_db)
+    teams = [Team(code=f"dates-{uuid4().hex[:8]}", name="日期验证") for _ in range(2)]
+    seeded_db.add_all(teams)
+    seeded_db.flush()
+    first, second = [team.id for team in teams]
+    seeded_db.execute(text("UPDATE orders SET team_id=:team WHERE id=:id"), {"team": first, "id": oid})
+    seeded_db.execute(text("UPDATE order_events SET team_id=:team WHERE order_id=:id"), {"team": second, "id": oid})
+    assert seeded_db.scalar(select(OrderReportDate.mixed_scope).where(OrderReportDate.order_id == oid))
+    user = CurrentUser.build(id=1, username="admin", roles=["ADMIN"], owner_scope="ALL")
+    bind_team(seeded_db, first, actor=user)
+    assert order_profit_detail(seeded_db, user=user, from_date=D, to_date=D)["items"] == []

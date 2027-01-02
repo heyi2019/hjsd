@@ -7,12 +7,13 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from functools import partial
 
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 from app.core.errors import Validation
 from app.domain.options import OptionSet
 from app.domain.payroll import PayrollPeriodPolicy, PayrollStatement
+from app.domain.trade_models.order import Order
 
 PERIOD_CONFIG_CODE = "BUSINESS_PERIOD"
 DEFAULT_PERIOD_START_DAY = 16
@@ -85,17 +86,46 @@ class PayrollCalendar:
         return start, end
 
 
+FIRST_PAYROLL_KEY = date(2026, 7, 16)
+
+
+def accounting_start(session: Session, start: date) -> date:
+    """保留首期旧键。已确认优先用快照，草稿从最早订单或已核算段的次日开始。"""
+    if start != FIRST_PAYROLL_KEY:
+        return start
+    statement = PayrollStatement
+    snapshot = statement.snapshot
+    locked = session.execute(select(
+        statement.month, snapshot["batch_start"].as_string(), snapshot["period_start"].as_string(),
+        snapshot["batch_end"].as_string(),
+    ).where(statement.locked_at.is_not(None), statement.month <= start).distinct()).all()
+    lower = date.min
+    for key, frozen, old_start, end in locked:
+        if key == start:
+            if frozen:
+                return date.fromisoformat(frozen)
+            return min(start, date.fromisoformat(old_start)) if old_start else start
+        elif end:
+            lower = max(lower, date.fromisoformat(end) + timedelta(days=1))
+        else:
+            lower = start
+    earliest = session.scalar(select(func.min(Order.trade_date)))
+    return min(start, max(lower, earliest or start))
+
+
 def payroll_calendar(session: Session) -> PayrollCalendar:
     """按生效顺序读取一次配置，让发薪与经营报表使用相同的期次边界。"""
     policies = list(session.scalars(select(PayrollPeriodPolicy).order_by(PayrollPeriodPolicy.effective_from)))
     base = partial(period_for_date, initial_start_day=policies[0].start_day if policies else period_start_day(session),
                    changes=[(item.effective_from, item.start_day) for item in policies[1:]])
     # 工作室核算后整批范围不可拆开。其余日期仍按原日历截取尚未覆盖的区间。
-    end_field = PayrollStatement.snapshot["batch_end"].as_string()
-    batches = {start: date.fromisoformat(end) for start, end in session.execute(
-        select(PayrollStatement.month, end_field).where(PayrollStatement.locked_at.is_not(None),
-                                                       end_field.is_not(None)).distinct()
-    )}
+    snapshot = PayrollStatement.snapshot
+    batches = {}
+    for start, end in session.execute(select(
+        PayrollStatement.month, func.coalesce(snapshot["batch_end"].as_string(), snapshot["period_end"].as_string()),
+    ).where(PayrollStatement.locked_at.is_not(None)).distinct()):
+        last = date.fromisoformat(end) if end else base(start)[1]
+        batches[start] = max(batches.get(start, last), last)
     return PayrollCalendar(base, batches)
 
 

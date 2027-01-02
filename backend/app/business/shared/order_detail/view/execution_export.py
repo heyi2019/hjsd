@@ -1,6 +1,9 @@
 """库存导出的订单详情批量预取与逐条失败隔离。"""
 from __future__ import annotations
 
+import logging
+from collections.abc import Callable
+
 from sqlalchemy import select, tuple_
 from sqlalchemy.orm import Session
 
@@ -130,14 +133,26 @@ def load_order_execution_details_for_export(
                     db, order, account, user, preloaded=preloaded,
                 ))
             return results
-    except Exception:
-        # 批量阶段异常只回退到原逐行读取；每行保存点隔离真实 SQL 错误。
-        results = []
-        for order_id in order_ids:
-            try:
-                with db.begin_nested():
-                    detail = load_order_execution_detail(db, order_id, user)
-                results.append(detail)
-            except Exception:
-                results.append(None)
-        return results
+    except Exception as exc:
+        return recover_export_details(db, order_ids, user, load_order_execution_detail, type(exc).__name__)
+
+
+def recover_export_details(
+    db: Session, order_ids: list[int], user: CurrentUser,
+    load: Callable, batch_error: str,
+) -> list[AccountExecutionDetailOut | None]:
+    """逐单保存点隔离异常，不记录原始 SQL、参数或业务标识。"""
+    results = []
+    failures = 0
+    for order_id in order_ids:
+        try:
+            with db.begin_nested():
+                detail = load(db, order_id, user)
+            results.append(detail)
+        except Exception:
+            failures += 1
+            results.append(None)
+    logging.getLogger(__name__).warning(
+        "库存导出逐单回退：批量异常 %s，批次 %d，逐单异常 %d", batch_error, len(order_ids), failures,
+    )
+    return results

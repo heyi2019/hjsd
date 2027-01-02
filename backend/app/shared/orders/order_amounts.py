@@ -39,6 +39,8 @@ from app.domain.enums import (
 )
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order, OrderEvent
+from app.domain.trade_models.cashflow_totals import OrderCashflowTotal
+from app.shared.cashflow_totals import totals_ready
 from app.shared.orders.order_filters import order_id_target
 from app.shared.orders.order_noncash import noncash_totals_by_order, rebate_exists_for_target, recovery_exists_for_target
 from app.shared.orders.rebate_postings import validate_rebate_postings
@@ -184,10 +186,11 @@ def order_profit_flow_by_order(
     order_ids: Iterable[int] | None = None,
     from_date: date | None = None,
     to_date: date | None = None,
+    rebate_totals: dict[int, Decimal] | None = None,
 ) -> dict[int, tuple[Decimal, Decimal]]:
     """按订单汇总非现金收入和支出：`{order_id: (收入, 支出)}`。"""
     ids = _resolved_ids(order_ids)
-    totals = noncash_totals_by_order(session, order_ids=ids, from_date=from_date, to_date=to_date)
+    totals = noncash_totals_by_order(session, order_ids=ids, from_date=from_date, to_date=to_date, rebate_totals=rebate_totals)
     return {key: (value.recovery_income, value.recovery_cost) for key, value in totals.items()}
 
 
@@ -211,9 +214,20 @@ def posted_cashflow_query():
             func.coalesce(func.sum(expense_case), 0).label("expense"),
             func.coalesce(func.sum(account_cost_case), 0),
         )
-        .where(Cashflow.order_id.is_not(None), business_cashflow_filter())
+        .where(Cashflow.order_id.is_not(None), Cashflow.deleted_at.is_(None), business_cashflow_filter())
         .group_by(Cashflow.order_id)
     )
+
+
+def posted_cashflow_source(session, *, whole_orders=True):
+    """流水日期过滤或少量订单直接走明细索引。整单聚合保留原分组键与字段顺序。"""
+    if whole_orders and totals_ready(session):
+        total = OrderCashflowTotal
+        stmt = (select(total.order_id, func.sum(total.income).label("income"),
+                       func.sum(total.expense).label("expense"), func.sum(total.cost))
+                .where(total.entries > 0).group_by(total.order_id))
+        return stmt, total.order_id
+    return posted_cashflow_query(), Cashflow.order_id
 
 
 def cashflow_buckets_by_order(
@@ -222,6 +236,7 @@ def cashflow_buckets_by_order(
     order_ids: Iterable[int] | None = None,
     from_date: date | None = None,
     to_date: date | None = None,
+    rebate_totals: dict[int, Decimal] | None = None,
 ) -> dict[int, tuple[Decimal, Decimal, Decimal]]:
     """按订单汇总三大现金流桶：`{order_id: (所有收入, 所有支出, 其中账号成本)}`。
 
@@ -235,11 +250,13 @@ def cashflow_buckets_by_order(
     ids = _resolved_ids(order_ids)
     if ids is not None and not ids:
         return {}
-    stmt = posted_cashflow_query()
+    stmt, order_column = posted_cashflow_source(
+        session, whole_orders=from_date is None and to_date is None and (ids is None or len(ids) >= 32),
+    )
     if ids is not None:
         # 四处使用同一绑定对象，驱动只需编码一次整批订单编号。
         target = order_id_target(ids)
-        stmt = stmt.where(Cashflow.order_id == target).add_columns(
+        stmt = stmt.where(order_column == target).add_columns(
             rebate_exists_for_target(target).label("has_rebate"),
             recovery_exists_for_target(target).label("has_recovery"),
         )
@@ -256,10 +273,10 @@ def cashflow_buckets_by_order(
             has_rebate, has_recovery = row[4], row[5]
     if not has_recovery:
         if has_rebate:
-            validate_rebate_postings(session, ids, from_date, to_date)
+            validate_rebate_postings(session, ids, from_date, to_date, rebate_totals=rebate_totals)
         return buckets
     for order_id, (noncash_income, recovery_cost) in order_profit_flow_by_order(
-        session, order_ids=ids, from_date=from_date, to_date=to_date,
+        session, order_ids=ids, from_date=from_date, to_date=to_date, rebate_totals=rebate_totals,
     ).items():
         income, expense, cost = buckets.get(order_id, (ZERO, ZERO, ZERO))
         buckets[order_id] = income + noncash_income, expense + recovery_cost, cost + recovery_cost

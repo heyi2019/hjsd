@@ -1,0 +1,17 @@
+button.fund-proof-remove {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: min(100%, var(--proof-tile-size));
+  transform: translate(-65%, -35%);
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  color: white;
+  border: 2px solid var(--color-surface);
+  border-radius: 50%;
+  background: #586578;
+  cursor: pointer;
+}

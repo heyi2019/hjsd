@@ -133,7 +133,7 @@ def sync(now):
     local = managed()
     today = now.date()
     if local and local[-1] == today.isoformat() and len(local) <= 3:
-        return {"status": "current", "day": local[-1]}
+        return {"status": "current", "day": local[-1], "files": checked_folder(ROOT / local[-1], local[-1])}
     result = subprocess.check_output(SSH + [
         f"cd {REMOTE} && find . -mindepth 2 -maxdepth 2 -type f -name verified.json -printf '%h\\n'"],
         stdin=subprocess.DEVNULL, text=True, timeout=45)
@@ -154,12 +154,16 @@ def sync(now):
             stamp.write_text(digest(stage / "verified.json"))
             stamp.replace(receipt(day))
             stage.rename(target)
-    if len(managed()) > 3:
-        checked_folder(target, day)
-        for old in managed()[:-3]:
-            checked_folder(ROOT / old, old)
+    points = managed()
+    if len(points) > 3:
+        # 删除前一次性核验全部受管日期，避免以损坏的副本替换最后可用的旧备份。
+        for point in points:
+            checked_folder(ROOT / point, point)
+        for old in points[:-3]:
             shutil.rmtree(ROOT / old)
             receipt(old).unlink()
+    elif day in local:
+        info["files"] = checked_folder(target, day)
     if date.fromisoformat(day) < today - timedelta(days=int((now.hour, now.minute) < (3, 35))):
         info["status"] = "waiting_for_new_backup"
     return info
@@ -181,7 +185,8 @@ def main():
             if isinstance(exc, ValueError):
                 info["reason"] = str(exc)[:100]
             code = 1
-        info.update(checked_at=datetime.now(TZ).isoformat(), retained=managed())
+        info.update(checked_at=datetime.now(TZ).isoformat(), retained=managed(),
+                    pending=sum(1 for _ in ROOT.glob(".incoming-*")))
         status = ROOT / ".status.tmp"
         status.write_text(json.dumps(info, indent=2) + "\n")
         status.replace(ROOT / ".status.json")

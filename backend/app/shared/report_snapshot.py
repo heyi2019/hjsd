@@ -8,6 +8,11 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 
 
+def has_report_snapshot(db: Session) -> bool:
+    transaction = db.get_transaction()
+    return transaction is not None and db.info.get("report_snapshot_transaction") is transaction
+
+
 def report_snapshot(db: Annotated[Session, Depends(get_db)]) -> None:
     """鉴权及报表各次读取共用同一事务快照，保留导出审计写入。"""
     bind = db.get_bind()
@@ -17,3 +22,4 @@ def report_snapshot(db: Annotated[Session, Depends(get_db)]) -> None:
         # 万单报表的短查询会触发高成本 LLVM 编译。只调整本次新开的报表事务。
         if connection.dialect.name == "postgresql":
             connection.exec_driver_sql("SET LOCAL jit = off")
+            db.info["report_snapshot_transaction"] = db.get_transaction()

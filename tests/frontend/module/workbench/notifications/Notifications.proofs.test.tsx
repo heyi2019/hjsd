@@ -164,15 +164,55 @@ it("消息行只显示阅读状态，双操作在详情选择，已核对记录�
 it("手机预览合并凭证与普通消息最多三条，已读状态及识别时间可见", async () => {
   vi.mocked(proofChecksApi.list).mockResolvedValue({ ...proofPage, items: proofPage.items.map(row =>
     ({ ...row, scanned_at: "2026-12-31T16:41:00" })) });
-  vi.mocked(notificationsApi.list).mockResolvedValue({ next_cursor: null, items: [1, 2, 3].map(id => ({
+  let finish!: (page: Awaited<ReturnType<typeof notificationsApi.list>>) => void;
+  vi.mocked(notificationsApi.list).mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+  renderLight(<Notifications mobile onPartyNavigate={vi.fn()} />, { user: "admin" });
+  expect(await screen.findAllByText(/识别时间 2026-12-31 16:41/)).toHaveLength(2);
+  expect(screen.queryByRole("status", { name: "正在加载消息" })).toBeNull();
+  expect(screen.getByLabelText("正在更新消息")).toBeVisible();
+  finish({ next_cursor: null, items: [1, 2, 3].map(id => ({
     id, title: "提醒", message: "普通通知" + id, entity_type: "other", entity_id: String(id), read_at: "2026-12-31T16:30:00",
   })) });
-  renderLight(<Notifications mobile onPartyNavigate={vi.fn()} />, { user: "admin" });
   expect(await screen.findByText("普通通知1")).toBeVisible();
   expect(await screen.findAllByText(/识别时间 2026-12-31 16:41/)).toHaveLength(2);
   expect(screen.queryByText("普通通知2")).toBeNull();
   expect(screen.getByText("已读")).toBeVisible();
   expect(screen.getAllByText("未读")).toHaveLength(2);
+});
+
+it("工作台待办计数给首屏汇总让行，消息和待办仅由主列表同步提醒", async () => {
+  const original = window.location.href;
+  window.history.replaceState(null, "", "#/workbench");
+  let finish!: () => void;
+  vi.mocked(workbenchApi.summary).mockReturnValueOnce(new Promise(resolve => { finish = () => resolve(workbenchSummary()); }));
+  let synced!: (result: { created: number }) => void;
+  vi.mocked(notificationsApi.syncReminders).mockReturnValueOnce(new Promise(resolve => { synced = resolve; }));
+  vi.mocked(notificationsApi.todoCounts)
+    .mockResolvedValueOnce({ sale: 0, funds: 0, contract: 1 })
+    .mockResolvedValueOnce({ sale: 0, funds: 0, contract: 2 });
+  prepareSummaryEntry();
+  const view = renderLight(<WorkbenchPage />, { user: "admin" });
+  try {
+    expect(notificationsApi.todoCounts).not.toHaveBeenCalled();
+    await act(async () => finish());
+    const button = screen.getByRole("button", { name: "我的待办" });
+    await waitFor(() => expect(button).toHaveTextContent("1"));
+    fireEvent.click(button);
+    const tasks = await screen.findByRole("region", { name: "我的待办" });
+    fireEvent.click(within(tasks).getByRole("tab", { name: "合约 1" }));
+    expect(notificationsApi.list).toHaveBeenCalledWith(expect.objectContaining({ todo_group: "contract" }));
+    expect(notificationsApi.todoCounts).toHaveBeenCalledTimes(1);
+    expect(notificationsApi.syncReminders).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("tab", { name: "售出消息" }));
+    await act(async () => synced({ created: 1 }));
+    await waitFor(() => expect(button).toHaveTextContent("2"));
+    expect(notificationsApi.syncReminders).toHaveBeenCalledTimes(1);
+  } finally {
+    finish();
+    view.unmount();
+    summaryEntry.clear();
+    window.history.replaceState(null, "", original);
+  }
 });
 
 it("工作台冷启动凭证查询复用汇总等待窗口，提前完成即读取，超时放行且撤权取消", async () => {

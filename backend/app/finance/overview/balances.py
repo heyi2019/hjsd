@@ -5,7 +5,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import and_, case, func, literal, or_, select
+from sqlalchemy import String, and_, case, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.errors import NotFound
@@ -14,15 +14,17 @@ from app.core.security import CurrentUser
 from app.domain.enums import CashflowSourceType, Direction
 from app.domain.foundation import Pool
 from app.domain.trade_models.cashflow import Cashflow
+from app.domain.trade_models.account_daily import AccountDailyPart
 from app.shared.orders.order_amounts import business_cashflow_filter
 from app.shared.scope import visible_pool_ids
 
-from .calibrations import covered_amount, latest_calibration_query
+from .calibrations import covered_amount, covered_by_count, latest_calibration_query
 from .deposit_amounts import deposit_totals_query
 
 
 def account_totals_query(pool_ids, *, as_of: date, period_start: date | None = None, include_details: bool = False,
-                         exclude_flow_id: int | None = None):
+                         exclude_flow_id: int | None = None, trend_opening: bool = False,
+                         ledger_columns=(), use_daily=False):
     """期初、期末校准与收支共用有效流水，期间只计累计校准额的变化。"""
     # 先按账户合并两个时点的实盘，避免每笔流水分别联接两份校准记录。
     details = (Pool.code, Pool.name, Pool.status, Pool.is_default, Pool.note) if include_details else ()
@@ -48,39 +50,43 @@ def account_totals_query(pool_ids, *, as_of: date, period_start: date | None = N
         Cashflow.direction,
         (Cashflow.source_type == CashflowSourceType.TRANSFER.value).label("is_transfer"),
     ]
-    if period_start is not None:
-        dimensions.append((Cashflow.occurred_on >= period_start).label("in_period"))
-    # 内联余额汇总中的账户范围，避免物化 CTE 阻止流水并行聚合。
-    aggregation_scope = accounts.subquery() if include_details and pool_ids is None and period_start is not None else scope
-    grouped_query = (
-        select(
-            *dimensions, func.sum(Cashflow.amount).label("amount"),
-            *(covered_amount(aggregation_scope, prefix).label(prefix + "covered") for prefix, _ in cutoffs),
-        ).select_from(aggregation_scope).join(
-            Cashflow, and_(Cashflow.pool_id == aggregation_scope.c.pool_id, *eligible)
-        )
-        .group_by(*dimensions)
-    )
-    if include_details and pool_ids is None and period_start is not None:
-        # 两条分支互斥。没有有效校准时，流水可先按账户并行聚合。
-        calibrated = select(literal(1)).select_from(scope).where(or_(*(
-            scope.c[prefix + "reconciled_on"].is_not(None) for prefix, _ in cutoffs
-        ))).exists()
-        plain = (
+    daily = include_details and period_start is not None
+    # 全账户先并行汇总每日流水，再用少量日额计算实盘覆盖，避免逐笔关联校准。
+    by_day = pool_ids is None and (period_start is not None or trend_opening)
+    if use_daily:
+        if ledger_columns or exclude_flow_id is not None:
+            raise ValueError("独立流水核对与排除单笔必须读取原流水")
+        by_day = True
+        part = AccountDailyPart
+        keys = (part.pool_id, part.direction, part.is_transfer, part.day)
+        query = select(*keys, func.sum(part.amount).label("amount")).where(part.day <= as_of)
+        if pool_ids is not None:
+            query = query.where(part.pool_id.in_(pool_ids))
+        grouped = query.group_by(*keys).having(func.sum(part.entries) > 0).subquery()
+    elif by_day:
+        dimensions.append(Cashflow.occurred_on.label("day"))
+        grouped = select(*dimensions, func.sum(Cashflow.amount).label("amount"), *ledger_columns).where(
+            *eligible,
+        ).group_by(*dimensions).subquery()
+    else:
+        if daily:
+            dimensions.append(case((Cashflow.occurred_on >= period_start, Cashflow.occurred_on)).label("day"))
+        elif period_start is not None:
+            dimensions.append((Cashflow.occurred_on >= period_start).label("in_period"))
+        grouped = (
             select(
-                *dimensions, func.sum(Cashflow.amount).label("amount"),
-                *(literal(None, type_=Cashflow.amount.type).label(prefix + "covered") for prefix, _ in cutoffs),
-            ).where(*eligible, ~calibrated).group_by(*dimensions)
+                *dimensions, func.sum(Cashflow.amount).label("amount"), *ledger_columns,
+                *(covered_amount(scope, prefix).label(prefix + "covered") for prefix, _ in cutoffs),
+            ).select_from(scope).join(Cashflow, and_(Cashflow.pool_id == scope.c.pool_id, *eligible))
+            .group_by(*dimensions).subquery()
         )
-        grouped_query = grouped_query.where(calibrated).union_all(plain)
-    grouped = grouped_query.subquery()
 
     def amount(direction: str, *, transfer: bool = False, period: bool = False):
         conditions = [grouped.c.direction == direction]
         if transfer:
             conditions.append(grouped.c.is_transfer)
         if period:
-            conditions.append(grouped.c.in_period)
+            conditions.append(grouped.c.day >= period_start if daily or by_day else grouped.c.in_period)
         return func.sum(grouped.c.amount).filter(*conditions)
 
     columns = []
@@ -94,24 +100,51 @@ def account_totals_query(pool_ids, *, as_of: date, period_start: date | None = N
                 amount(direction, period=True).label(f"period_{name}"),
                 amount(direction, transfer=True, period=True).label(f"transfer_period_{name}"),
             ))
+    daily_columns = []
+    if daily:
+        daily_columns.append(func.json_agg(func.json_build_array(
+            grouped.c.day, grouped.c.direction, grouped.c.amount.cast(String),
+        )).filter(grouped.c.day >= period_start, ~grouped.c.is_transfer).label("daily"))
     covered = []
     for prefix, _ in cutoffs:
-        value = grouped.c[prefix + "covered"]
+        if by_day:
+            day = scope.c[prefix + "reconciled_on"]
+            ids = scope.c[prefix + "calibration_flow_ids"]
+            value = case((or_(grouped.c.day < day, and_(grouped.c.day == day, ids.is_(None))), grouped.c.amount))
+        else:
+            value = grouped.c[prefix + "covered"]
         signed = case((grouped.c.direction == Direction.IN.value, value), else_=-value)
-        covered.append(func.sum(signed).label(value.key))
-    totals = select(grouped.c.pool_id, *columns, *covered).group_by(grouped.c.pool_id).subquery()
+        covered.append(func.sum(signed).label(prefix + "covered"))
+    # 对账在原始流水上独立计算期初净额、笔数与收支，账户层只合并分组值。
+    ledger = [func.sum(grouped.c[col.key]).label(col.key) for col in ledger_columns]
+    totals_query = select(grouped.c.pool_id, *columns, *daily_columns, *covered, *ledger)
+    if by_day:
+        totals_query = totals_query.select_from(grouped).join(scope, scope.c.pool_id == grouped.c.pool_id)
+    totals = totals_query.group_by(grouped.c.pool_id).subquery()
 
     def adjustment(prefix: str):
-        return func.coalesce(scope.c[prefix + "statement_balance"], 0) - func.coalesce(
-            totals.c[prefix + "covered"], 0,
-        )
+        net = func.coalesce(totals.c[prefix + "covered"], 0)
+        if by_day:
+            # 部分覆盖仅回查实盘当天，保留同日补录及确认计入的划转修复。
+            day = scope.c[prefix + "reconciled_on"]
+            ids = scope.c[prefix + "calibration_flow_ids"]
+            signed = case((Cashflow.direction == Direction.IN.value, Cashflow.amount), else_=-Cashflow.amount)
+            partial = select(func.sum(signed)).where(
+                *eligible, Cashflow.pool_id == scope.c.pool_id, Cashflow.occurred_on == day,
+                covered_by_count(day, ids),
+            ).correlate(scope).scalar_subquery()
+            net += case((ids.is_not(None), func.coalesce(partial, 0)), else_=0)
+        return func.coalesce(scope.c[prefix + "statement_balance"], 0) - net
 
     closing = adjustment("closing_")
     stmt = select(
         scope.c.pool_id, closing.label("adjustment"),
         *(func.coalesce(totals.c[col.key], 0).label(col.key) for col in columns),
         *(scope.c[col.key] for col in details),
+        *(totals.c[col.key] for col in ledger),
     ).outerjoin(totals, scope.c.pool_id == totals.c.pool_id)
+    if daily:
+        stmt = stmt.add_columns(totals.c.daily)
     if period_start is not None:
         opening = adjustment("opening_")
         stmt = stmt.add_columns(opening.label("opening_adjustment"), (closing - opening).label("period_adjustment"))

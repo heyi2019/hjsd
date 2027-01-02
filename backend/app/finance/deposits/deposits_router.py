@@ -39,11 +39,10 @@ from app.finance.deposits.writes import (
     link_deposit_counterparty as finance_link_deposit_counterparty,
 )
 from app.shared.operation_operators import list_operation_operators_bulk
-from app.shared.user_identity import actor_display_names
 
 from app.core.actor import actor_name as _actor
 from app.finance.cashflow.output import cashflow_model_out
-from app.finance.deposits.output import deposit_order_numbers, _deposit_action_histories, _deposit_counterparty_labels, _deposit_customer_numbers, _deposit_out, _deposit_replay_out
+from app.finance.deposits.output import deposit_order_numbers, _deposit_histories_and_creators, _deposit_counterparty_labels, _deposit_customer_numbers, _deposit_out, _deposit_replay_out
 
 router = APIRouter(tags=["商户押金"])
 read_access = require_permissions(PERM_DEPOSIT_READ, PERM_DEPOSIT_READ_STUDIO, require_all=False)
@@ -73,8 +72,7 @@ def page_deposits(
     else:
         items, total = finance_list_deposits(db, pool_id=pool_id, record_id=record_id, user=user, limit=limit, offset=offset)
     operators = list_operation_operators_bulk(db, entity_type="deposit", entity_ids=[item.id for item in items])
-    histories = _deposit_action_histories(db, [item.id for item in items])
-    creators = actor_display_names(db, [item.created_by for item in items if item.created_by])
+    histories, creators = _deposit_histories_and_creators(db, items)
     counterparty_labels = _deposit_counterparty_labels(db, items)
     customer_numbers = _deposit_customer_numbers(db, items, user)
     rows = [

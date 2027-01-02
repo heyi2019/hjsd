@@ -30,8 +30,9 @@ from app.settings.attachments.service import create_attachment
 from .._common import _text
 
 # --------------------------------------------------------------------- 日对账
-def _system_balance_as_of(session: Session, pool_id: int, reconciled_on: date) -> Decimal:
-    totals = account_totals_query([pool_id], as_of=reconciled_on).subquery()
+def _system_balance_as_of(session: Session, pool_id: int, reconciled_on: date, *, use_daily: bool = False) -> Decimal:
+    # 仅只读预览可用日额。登记、校准仍按写事务中的流水核算。
+    totals = account_totals_query([pool_id], as_of=reconciled_on, use_daily=use_daily).subquery()
     value = session.scalar(select(totals.c.income - totals.c.expense + totals.c.adjustment))
     return to_money(value or 0)
 

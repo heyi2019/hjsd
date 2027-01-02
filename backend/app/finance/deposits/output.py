@@ -59,15 +59,19 @@ def _deposit_replay_out(data: dict, db: Session, user: CurrentUser) -> DepositOu
     return response
 
 
-def _deposit_action_histories(db: Session, deposit_ids: list[int]) -> dict[str, list[DepositActionOut]]:
-    if not deposit_ids:
-        return {}
+def _deposit_histories_and_creators(
+    db: Session, items: list[Deposit],
+) -> tuple[dict[str, list[DepositActionOut]], dict[str, str]]:
+    if not items:
+        return {}, {}
     rows = db.scalars(select(Cashflow).where(
         Cashflow.source_type == CashflowSourceType.DEPOSIT.value,
-        Cashflow.source_id.in_([str(deposit_id) for deposit_id in deposit_ids]),
+        Cashflow.source_id.in_([str(item.id) for item in items]),
     ).order_by(Cashflow.id)).all()
     histories: dict[str, list[DepositActionOut]] = {}
-    creators = actor_display_names(db, [flow.created_by for flow in rows if flow.created_by])
+    names = [item.created_by for item in items if item.created_by]
+    names.extend(flow.created_by for flow in rows if flow.created_by)
+    creators = actor_display_names(db, names)
     for flow in rows:
         if flow.direction == "OUT":
             action = "HOLD" if flow.category == "DEPOSIT_HOLD" else "LOSS"
@@ -82,7 +86,7 @@ def _deposit_action_histories(db: Session, deposit_ids: list[int]) -> dict[str, 
             form_extra=flow.form_extra if action == "RETURN" else None,
             amount=flow.amount, operator_user_ids=flow.operator_user_ids or [], operator=creators.get(flow.created_by, flow.created_by),
         ))
-    return histories
+    return histories, creators
 
 
 def _deposit_out(
@@ -99,7 +103,10 @@ def _deposit_out(
             db, entity_type="deposit", entity_id=item.id
         )
     if action_history is None:
-        action_history = _deposit_action_histories(db, [item.id]).get(str(item.id), [])
+        histories, creators = _deposit_histories_and_creators(db, [item])
+        action_history = histories.get(str(item.id), [])
+        if creator_names is None:
+            creator_names = creators
     if creator_names is None:
         creator_names = actor_display_names(db, [item.created_by] if item.created_by else [])
     if counterparty_labels is None:

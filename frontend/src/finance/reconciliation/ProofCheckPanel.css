@@ -52,7 +52,6 @@
   & .proof-check__amounts .ui-money { font-size: var(--fs-headline); }
 }
 .proof-check .ant-table .proof-check__files {
-  --proof-tile-size: 52px;
   max-width: 112px;
   white-space: normal;
 }

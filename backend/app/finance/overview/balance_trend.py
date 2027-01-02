@@ -8,9 +8,11 @@ from app.core.money import ZERO, to_money
 from app.core.security import CurrentUser
 from app.domain.enums import Direction
 from app.domain.trade_models.cashflow import Cashflow
+from app.domain.trade_models.account_daily import AccountDailyPart
 from .balances import account_totals_query
 from .calibrations import covered_by_count, latest_calibration_query
-from app.shared.business_period import business_period, period_start_day
+from app.shared.business_period import business_period
+from app.finance.overview.daily_rollup import daily_settings
 from app.shared.orders.order_amounts import business_cashflow_filter
 from app.shared.scope import visible_pool_ids
 
@@ -38,19 +40,45 @@ def _daily_changes(pool_ids, start: date, cutoff: date):
     ), full=True)).group_by(day, pool, count.statement_balance)
 
 
+def _rolled_changes(pool_ids, start, cutoff):
+    part = AccountDailyPart
+    net = case((part.direction == Direction.IN.value, part.amount), else_=-part.amount)
+    flows = select(part.pool_id, part.day, func.sum(net).label("net")).where(
+        part.pool_id.in_(pool_ids), part.day.between(start, cutoff),
+    ).group_by(part.pool_id, part.day).having(func.sum(part.entries) > 0).subquery()
+    counts = latest_calibration_query(pool_ids, cutoff, daily_since=start).subquery()
+    flow, count = flows.c, counts.c
+    ids = count.calibration_flow_ids
+    signed = case((Cashflow.direction == Direction.IN.value, Cashflow.amount), else_=-Cashflow.amount)
+    partial = select(func.sum(signed)).where(
+        Cashflow.pool_id == count.pool_id, Cashflow.occurred_on == count.reconciled_on,
+        Cashflow.deleted_at.is_(None), business_cashflow_filter(), covered_by_count(count.reconciled_on, ids),
+    ).correlate(counts).scalar_subquery()
+    return select(
+        func.coalesce(flow.day, count.reconciled_on).label("day"),
+        func.coalesce(flow.pool_id, count.pool_id).label("pool_id"), count.statement_balance,
+        func.coalesce(flow.net, 0).label("net"),
+        func.coalesce(case((ids.is_not(None), partial), else_=flow.net), 0).label("covered"),
+    ).select_from(flows.join(counts, and_(
+        flow.pool_id == count.pool_id, flow.day == count.reconciled_on,
+    ), full=True))
+
+
 def balance_trend(session: Session, *, user: CurrentUser) -> dict:
     cutoff = date.today()
-    start, _ = business_period(cutoff, period_start_day(session))
+    first_day, use_daily = daily_settings(session)
+    start, _ = business_period(cutoff, first_day)
     visible = visible_pool_ids(user)
     opening = [] if visible == [] else session.execute(
-        account_totals_query(visible, as_of=start - timedelta(days=1))
+        account_totals_query(visible, as_of=start - timedelta(days=1), trend_opening=True, use_daily=use_daily)
     ).all()
     running = {row.pool_id: row.income - row.expense for row in opening}
     adjustments = {row.pool_id: row.adjustment for row in opening}
     pools = sorted(running)
     changes = {}
     if pools:
-        changes = {(row.day, row.pool_id): row for row in session.execute(_daily_changes(pools, start, cutoff))}
+        statement = _rolled_changes if use_daily else _daily_changes
+        changes = {(row.day, row.pool_id): row for row in session.execute(statement(pools, start, cutoff))}
 
     days = []
     for offset in range((cutoff - start).days + 1):

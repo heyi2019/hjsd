@@ -1,3 +1,5 @@
+import * as overviewPools from "@/finance/overview/useOverviewPools";
+import { today } from "@/shared/lib/format";
 import { setupFinancePage, customReceipt, depositRows, deepDeposits as deposits, modalContent, pickSelect, ui } from "@fixtures/finance/financePageSetup";
 import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
@@ -31,6 +33,44 @@ vi.mock("@/shared/api/transfers.api");
 vi.mock("@/shared/api/studioExpenses.api");
 
 describe("FinancePage：资金写路径深覆盖", () => {
+  it.each([0, 15])("划转按视口滚动条宽度 %i 选择容器，关闭后释放", async (width) => {
+    const host = document.createElement("div");
+    host.id = "funds-dialog-host";
+    document.body.append(host);
+    vi.stubGlobal("CSS", Object.assign(Object.create(window.CSS), { supports: () => true }));
+    const peek = vi.spyOn(orderFormFieldsApi, "peekList").mockReturnValue([]);
+    const renders = vi.spyOn(overviewPools, "useOverviewPools");
+    const measured = new Set<Element>();
+    const readWidth = Object.getOwnPropertyDescriptor(Element.prototype, "scrollWidth")!.get!;
+    const widthRead = vi.spyOn(Element.prototype, "scrollWidth", "get").mockImplementation(function (this: Element) {
+      if (this.matches(".responsible-employee-select .ant-select-selection-search-mirror")) measured.add(this);
+      return readWidth.call(this);
+    });
+    const size = vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(window.innerWidth - width);
+    try {
+      renderLight(<FinancePage />, { user: "admin" });
+      await waitFor(() => expect(orderFormFieldsApi.list).toHaveBeenCalledWith("FUNDTRANSFER", true));
+      const trigger = await screen.findByRole("button", { name: /^划转$/ });
+      await screen.findByRole("button", { name: "从经营主池划转" });
+      renders.mockClear();
+      await ui.click(trigger);
+      const amount = await screen.findByLabelText("划转金额");
+      expect(host.contains(amount)).toBe(width === 0);
+      expect(measured.size).toBe(1);
+      expect(renders).not.toHaveBeenCalled();
+      await ui.keyboard("{Escape}");
+      await waitFor(() => expect(amount).not.toBeInTheDocument());
+      expect(host).toBeEmptyDOMElement();
+    } finally {
+      renders.mockRestore();
+      peek.mockRestore();
+      widthRead.mockRestore();
+      size.mockRestore();
+      vi.unstubAllGlobals();
+      host.remove();
+    }
+  });
+
   it("资金账户划转展示并提交配置的自定义字段", async () => {
     customReceipt("FUNDTRANSFER");
     resolveMockOnce(vi.mocked(transfersApi.create), { transfer_id: "TRF-200" });
@@ -54,7 +94,7 @@ describe("FinancePage：资金写路径深覆盖", () => {
     await ui.type(receipt, "划转凭据");
     await ui.click(within(modal).getByRole("button", { name: /确认划转/ }));
     await waitFor(() => expect(vi.mocked(transfersApi.create)).toHaveBeenCalledWith(
-      expect.objectContaining({ source_pool_id: 1, target_pool_id: 2, amount: "100.00", form_extra: { receipt: "划转凭据" } }), expect.any(String),
+      expect.objectContaining({ source_pool_id: 1, target_pool_id: 2, amount: "100.00", occurred_on: today(), form_extra: { receipt: "划转凭据" } }), expect.any(String),
     ));
   });
 

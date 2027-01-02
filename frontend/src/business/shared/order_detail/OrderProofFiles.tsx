@@ -1,3 +1,5 @@
+import { SavedProofThumbnail } from "@/shared/forms/evidence/SavedProofThumbnail";
+import { SavedProofEditor } from "@/shared/forms/evidence/SavedProofEditor";
 import { EvidencePreview } from "@/shared/forms/evidence/EvidencePreview";
 import { AccountEvidenceVideo } from "@/shared/forms/evidence/AccountEvidenceVideo";
 import { Space } from "antd";
@@ -10,7 +12,7 @@ import { useRequestSession } from "../../../shared/hooks/useLatestRequest";
 import { useSession } from "../../../shared/state/session";
 import { ErrorBanner, PermissionButton } from "../../../shared/ui";
 
-export function OrderProofFiles({ orderNo, inline = false }: { orderNo: string; inline?: boolean }) {
+export function OrderProofFiles({ orderNo, inline = false, editing = false }: { orderNo: string; inline?: boolean; editing?: boolean }) {
   const [files, setFiles] = useState<Awaited<ReturnType<typeof ordersApi.proofFiles>>>();
   const [preview, setPreview] = useState<{ orderNo: string; url: string; video: boolean }>();
   const currentUrl = useRef<string>();
@@ -28,7 +30,7 @@ export function OrderProofFiles({ orderNo, inline = false }: { orderNo: string; 
     if (session.isCurrent(token)) setFiles(result);
   });
   const { can } = useSession();
-  const permission = (["order.create", "order.event.post", "finance.read", "report.read"] as const).find(key => can(key));
+  const permission = (["order.read", "order.create", "order.event.post", "finance.read", "report.read"] as const).find(key => can(key));
   if (!permission) return null;
   const closePreview = () => { releasePreview(); setPreview(undefined); };
   const openFile = (file: NonNullable<typeof files>[number], mode: "image" | "video" | "download") => action.run(async () => {
@@ -50,9 +52,12 @@ export function OrderProofFiles({ orderNo, inline = false }: { orderNo: string; 
     {files?.map(file => {
       const video = /\.(mp4|mov|webm)$/.test(file.file_name);
       return <Fragment key={file.id}>
-        <PermissionButton permission={permission} disabled={action.pending}
-          onClick={() => openFile(file, video ? "video" : "image")}>{video ? "播放" : "预览"}{file.file_name}</PermissionButton>
-        {!video && <PermissionButton permission={permission} disabled={action.pending}
+        <span className="proof-gallery"><span className="proof-gallery__item">
+          <SavedProofThumbnail file={file} label={(video ? "播放" : "预览") + file.file_name} pending={action.pending}
+            onOpen={() => void openFile(file, video ? "video" : "image")} />
+          {editing && (can("order.update") || can("order.event.post")) && <SavedProofEditor file={file} onSaved={() => { void load(); }} />}
+        </span></span>
+        {editing && !video && <PermissionButton permission={permission} disabled={action.pending}
           onClick={() => openFile(file, "download")}>下载{file.file_name}</PermissionButton>}
       </Fragment>;
     })}

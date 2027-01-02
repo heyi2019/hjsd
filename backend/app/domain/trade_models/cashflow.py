@@ -33,12 +33,23 @@ from sqlalchemy import (
     JSON,
     String,
     Text,
+    text,
     UniqueConstraint,
 )
 from sqlalchemy.orm import (
     Mapped,
     mapped_column,
 )
+
+# 普通收支与报表明细补集共用同一谓词。NULL 分类也必须由明细分支处理。
+_ORDINARY = """{prefix}order_id IS NULL AND {prefix}ledger_type='STUDIO' AND {prefix}source_type='MANUAL'
+            AND {prefix}entry_source IS DISTINCT FROM 'PAYROLL'
+            AND {prefix}category NOT IN ('REBATE','DEPOSIT_HOLD','DEPOSIT_RELEASE','DEPOSIT_LOSS','TRANSFER')
+            AND (({prefix}direction='IN' AND {prefix}accounting_attribute='SELF_REVENUE' AND {prefix}category<>'投资款')
+              OR ({prefix}direction='OUT' AND {prefix}accounting_attribute='OPERATING_EXPENSE' AND {prefix}category<>'利润提取'))"""
+ORDINARY_STUDIO_SQL = _ORDINARY.format(prefix="")
+REPORT_SPECIAL_SQL = f"({_ORDINARY.format(prefix='cashflow.')}) IS NOT TRUE"
+
 
 class Cashflow(Base, AuditMixin):
     """现金流：必属池；每笔流水可追溯到来源订单或订单事件。"""
@@ -71,7 +82,12 @@ class Cashflow(Base, AuditMixin):
         Index("ix_cashflow_ledger_type", "ledger_type"),
         Index("ix_cashflow_accounting_attribute", "accounting_attribute"),
         CheckConstraint("amount >= 0", name="amount_nonneg"),
-        Index("ix_cashflow_occurred_on", "occurred_on"),
+        Index("ix_cashflow_day_id", "occurred_on", "id"),
+        Index("ix_cashflow_studio_special", "occurred_on", "id", postgresql_where=text(
+            "ledger_type='STUDIO' AND order_id IS NULL AND deleted_at IS NULL "
+            "AND (entry_source='PAYROLL' OR source_type='REVERSAL')")),
+        Index("ix_cashflow_report_special", "occurred_on", postgresql_where=text(
+            f"deleted_at IS NULL AND ({ORDINARY_STUDIO_SQL}) IS NOT TRUE")),
         CheckConstraint(
             f"source_type IN {CashflowSourceType.values()!r}".replace("[", "(").replace("]", ")"),
             name="cashflow_source_type_valid",

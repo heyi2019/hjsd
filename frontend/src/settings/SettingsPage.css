@@ -258,3 +258,9 @@
     border-radius: var(--radius-control);
   }
 }
+.page-content--desktop .settings-desktop .ant-card.ui-card-heading-gap-14 {
+  --card-body-top: var(--space-px14);
+  &:has(> .ant-card-head .ant-card-extra) {
+    --card-body-top: calc(var(--space-px14) / 2);
+  }
+}

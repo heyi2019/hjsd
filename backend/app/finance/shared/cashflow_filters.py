@@ -18,6 +18,7 @@ from app.core.security import (
 )
 from app.shared.scope import order_scope_filter, visible_pool_ids
 from app.domain.enums import CashflowLedgerType, CashflowSourceType
+from app.shared.payroll_cashflows import payroll_flow_filter, payroll_reversal_filter
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order
 from app.shared.user_identity import actor_names
@@ -43,12 +44,17 @@ class CashflowFilters(TypedDict, total=False):
     user: CurrentUser | None
 
 
-def reversal_exists():
+def reversal_query(flow=Cashflow, *, timestamp=False):
     reversal = aliased(Cashflow)
-    return select(reversal.id).where(
+    return select(reversal.created_at if timestamp else reversal.id).where(
         reversal.source_type == CashflowSourceType.REVERSAL.value,
-        reversal.source_id == Cashflow.flow_no,
-    ).exists()
+        reversal.source_id == flow.flow_no,
+        reversal.team_id.is_not_distinct_from(flow.team_id),
+    )
+
+
+def reversal_exists(flow=Cashflow):
+    return reversal_query(flow).exists()
 
 
 def ledger_total_amount():
@@ -132,7 +138,7 @@ def _apply_cashflow_filters(
         amount = amount_keyword(keyword)
         note_match = func.lower(func.coalesce(Cashflow.note, "")).like(pattern, escape=escape)
         if user is not None and not (user.has(PERM_PAYROLL_READ) and user.has(PERM_PAYROLL_READ_ALL)):
-            note_match = and_(or_(Cashflow.entry_source.is_(None), Cashflow.entry_source != "PAYROLL"), note_match)
+            note_match = and_(~payroll_flow_filter(), ~payroll_reversal_filter(), note_match)
         conditions = [
             func.lower(Cashflow.flow_no).like(pattern, escape=escape),
             func.lower(Cashflow.category).like(pattern, escape=escape),

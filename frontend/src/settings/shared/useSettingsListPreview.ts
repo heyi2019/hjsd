@@ -3,7 +3,7 @@ import { useSettingsResource } from "@/shared/state/useSettingsResource";
 
 type ListKey = "games" | "users" | "roles" | "models" | "branding";
 type PageKey = "audit" | "imports";
-export const SettingsListPreviews = createContext<Map<ListKey | PageKey, unknown> | null>(null);
+export const SettingsListPreviews = createContext<Map<ListKey | PageKey | "artworkModels", unknown> | null>(null);
 
 /** 只保留设置页内上次成功的只读列表。重新挂载仍走完整请求，写操作继续受 loading 保护。 */
 export function useSettingsListPreview<T>(

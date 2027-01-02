@@ -52,6 +52,7 @@ FINANCE_WRITE = "tests/e2e/cross/finance-write-ui.spec.ts"
 TRANSFER = "tests/e2e/finance/transfer-and-installment.spec.ts"
 FINANCE_SPECS = (FINANCE_WRITE, TRANSFER)
 AUTH_SPECS = ("tests/e2e/settings/auth/auth-login.spec.ts", "tests/e2e/settings/auth/role-switch.spec.ts")
+FINANCE_ROLE_SPECS = (*FINANCE_SPECS, AUTH_SPECS[1])
 ORDER_IMPORT = "tests/e2e/settings/order-import.spec.ts"
 SMOKE_SPEC = "tests/e2e/system/smoke.spec.ts"
 IMPORT_SPECS = (ORDER_IMPORT, BUSINESS_WRITE)
@@ -127,6 +128,8 @@ SOURCE_PREFIXES = (
     ("frontend/H5/business/orders/ledger/", ORDER_SPECS),
     ("frontend/H5/business/shared/", ORDER_SPECS),
     ("frontend/H5/customers/", TRADE_SPECS),
+    ("frontend/H5/finance/payroll/", FINANCE_ROLE_SPECS),
+    ("frontend/H5/finance/studio/", FINANCE_ROLE_SPECS),
     ("frontend/H5/finance/", FINANCE_SPECS),
     ("frontend/H5/operations/", TRADE_SPECS),
     ("frontend/H5/settings/auth/", AUTH_SPECS),
@@ -147,6 +150,9 @@ SOURCE_PREFIXES = (
     ("frontend/src/business/shared/rebate/", FINANCE_SPECS),
     ("frontend/src/business/shared/sale/", TRADE_SPECS),
     ("frontend/src/customers/", TRADE_SPECS),
+    ("frontend/src/finance/payroll/", FINANCE_ROLE_SPECS),
+    ("frontend/src/finance/studio/", FINANCE_ROLE_SPECS),
+    ("frontend/src/finance/FinancePage.tsx", FINANCE_ROLE_SPECS),
     ("frontend/src/finance/", FINANCE_SPECS),
     ("frontend/src/operations/", TRADE_SPECS),
     ("frontend/src/settings/SettingsPage", (ORDER_IMPORT, SMOKE_SPEC)),
@@ -168,6 +174,7 @@ SOURCE_PREFIXES = (
     ("frontend/src/workbench/quick-access/", (SMOKE_SPEC, TRANSFER)),
     ("frontend/src/workbench/weibo_publisher/", CORE_SPECS),
     ("backend/app/business/orders/", ORDER_SPECS),
+    ("backend/app/finance/payroll/", FINANCE_ROLE_SPECS),
     ("backend/app/finance/", FINANCE_SPECS),
     ("frontend/H5/settings/", CORE_SPECS),
 )

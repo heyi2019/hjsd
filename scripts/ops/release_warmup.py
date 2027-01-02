@@ -156,7 +156,7 @@ def queue_lock(state):
 class WarmProgress:
     def __init__(self, state, commit, plan):
         self.state, self.commit = state, commit
-        self.parallel = os.environ.get('HEIJIN_WARM_PARALLEL', '1') == '1' and not plan.get('resume')
+        self.parallel = not plan.get('resume') and warm_parallel()
         self.history = state / 'durations.json'
         self.scope = CACHE.digest([self.parallel, plan['mode'], plan.get('backend_special', False),
                                    plan.get('tooling_only', False), plan.get('e2e_mode'),
@@ -488,6 +488,34 @@ def checkout(source, root, commit):
             print('/' + item, file=excludes)
 
 
+def desktop_idle():
+    """只读取最近一次输入距今的时间，不记录输入内容。"""
+    if sys.platform != 'darwin':
+        return False
+    try:
+        data = subprocess.check_output(
+            ['/usr/sbin/ioreg', '-c', 'IOHIDSystem', '-r', '-d', '1'],
+            timeout=2, stderr=subprocess.DEVNULL,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    match = re.search(rb'"HIDIdleTime"\s*=\s*(\d+)', data)
+    return bool(match and int(match[1]) >= 120_000_000_000)
+
+
+def warm_parallel():
+    """在启动测试阶段前决定并发，不调整运行中的子进程。"""
+    if 'HEIJIN_WARM_PARALLEL' in os.environ:
+        return os.environ['HEIJIN_WARM_PARALLEL'] == '1'
+    cores = os.cpu_count() or 1
+    load = os.getloadavg()[0]
+    idle = desktop_idle()
+    parallel = idle and load < cores * 0.75
+    mode = '并行' if parallel else '串行'
+    print(f'1 分钟负载 {load:.2f}，{cores} 核，空闲满两分钟={idle}，测试阶段{mode}', flush=True)
+    return parallel
+
+
 def worker(commit):
     with (STATE / 'worker.lock').open('a') as stream, release.candidate_lock(commit):
         fcntl.flock(stream, fcntl.LOCK_SH)
@@ -560,6 +588,36 @@ def hook_environment():
     return env
 
 
+def codex_idle():
+    """本机所有会话连续一小时无写入才启动预热，只看文件时间。"""
+    sessions = Path(os.environ.get('CODEX_HOME') or Path.home() / '.codex') / 'sessions'
+    try:
+        latest = max(
+            (Path(folder) / name).stat().st_mtime
+            for folder, _, names in os.walk(sessions, onerror=raise_session_error)
+            for name in names if name.endswith('.jsonl')
+        )
+    except (OSError, ValueError):
+        return False
+    return time.time() - latest >= 3600
+
+
+def raise_session_error(error):
+    raise error
+
+
+def wait_for_codex(commit):
+    if not codex_idle():
+        print('等待本机 Codex 连续空闲满 1 小时', flush=True)
+        while True:
+            time.sleep(60)
+            if release.git('rev-parse', 'HEAD') != commit:
+                return
+            if codex_idle():
+                break
+    worker(commit)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('action', choices=['install', 'enqueue', 'run', 'status', 'snapshot'])
@@ -620,7 +678,7 @@ def main():
             subprocess.Popen([sys.executable, '-u', str(ENTRY), 'run', commit], cwd=ROOT, env=env,
                              start_new_session=True, stdin=subprocess.DEVNULL, stdout=stream, stderr=subprocess.STDOUT)
     else:
-        worker(args.args[0] if args.args else commit)
+        wait_for_codex(args.args[0] if args.args else commit)
 
 
 if __name__ == '__main__':

@@ -1,4 +1,5 @@
 import { setupFinancePage, pools, reconciliationRows, ui } from "@fixtures/finance/financePageSetup";
+import * as poolChoices from "@/finance/shared/poolOptions";
 import { Form } from "antd";
 import { useAsyncAction } from "@/shared/hooks/useAsyncAction";
 import { useReconciliationActions } from "@/finance/reconciliation/useReconciliationActions";
@@ -171,9 +172,13 @@ describe("FinancePage：资金对账", () => {
     renderLight(<FinancePage />, { user: "admin" });
     await screen.findByRole("cell", { name: /经营主池/ });
     await ui.click(screen.getByRole("tab", { name: "对账" }));
+    const options = vi.spyOn(poolChoices, "poolOptions");
     await ui.click(await screen.findByRole("button", { name: /新增对账/ }, { timeout: 10_000 }));
     const modal = await screen.findByRole("dialog", { name: "新增资金对账" }, { timeout: 10000 });
     await waitFor(() => expect(within(modal).getByRole("combobox", { name: "资金账户" }).closest(".ant-select")).toHaveTextContent("押金池"));
+    await waitFor(() => expect(modal.querySelector('input[id$="account_label"]')).toHaveValue("押金池"));
+    expect(options).toHaveBeenCalledTimes(1);
+    options.mockRestore();
     expect(modal.querySelector("time")).toHaveTextContent(today());
   });
   it("FE-230：对账失败时显示明确空态并禁用新增", async () => {

@@ -38,12 +38,22 @@ BE_TESTS = REPO / "tests" / "backend"
 @pytest.mark.parametrize(("body", "expected"), [
     ("def test_value(self):\n    self.assertEqual(actual, 3)\n", "断言 self.assertEqual(actual, 3)"),
     ("def test_bad(self):\n    with self.assertRaises(ValueError):\n        parse('bad')\n", "断言 self.assertRaises(ValueError)"),
-    ("def test_text(self):\n    text = 'self.assertEqual(a, b)'\n", "正常执行不抛异常（用例无显式断言）"),
+    ("def test_text(self):\n    text = 'self.assertEqual(a, b)'\n", "未提取到直接断言（需复核辅助函数和失败条件）"),
 ])
 def test_case_library_recognizes_unittest_assertions(body, expected):
     from scripts.gen_test_case_library import extract_criteria
 
     assert extract_criteria(None, body)[1] == expected
+
+
+def test_delegated_assertions_are_flagged_for_review():
+    """委托检查不能误报为只检查不抛异常。"""
+    from scripts.gen_test_case_library import extract_criteria
+
+    _, criteria = extract_criteria(None, "async () => { await verifyWriteCycle(dialog); }", frontend=True)
+    assert criteria == "未提取到直接断言（需复核辅助函数和失败条件）"
+
+
 MANIFEST_PATH = REPO / "tests" / "manifest.json"
 BACKEND = REPO / "backend"
 KINDS = ("unit", "integration")
@@ -632,6 +642,7 @@ def test_case_library_regenerates_only_automated_section(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("body,expected", [
+    ('expect.soft(count).toBe(1); expect.soft(ok).toBeTruthy();', 'expect.soft(count).toBe(1)（共 2 处断言）'),
     ('await screen.findByText("保存成功");', 'findByText("保存成功")'),
     ('expectTypeOf(changePassword).parameter(0).toEqualTypeOf<string>();', 'expectTypeOf(changePassword)'),
 ])
@@ -775,3 +786,78 @@ def test_case_library_does_not_change_timestamp_without_content_changes(tmp_path
     monkeypatch.setattr(generator, "datetime", LaterTime)
     generator._write_md([], {})
     assert path.read_text(encoding="utf-8") == first
+
+
+def test_delegated_criteria_requires_real_helper_assertion(tmp_path):
+    """未调用、注释、字符串、相邻函数及无断言辅助函数均不能消除复核提示。"""
+    from scripts.gen_test_case_library import delegated_criteria
+
+    file = tmp_path / "example.test.ts"
+    file.write_text('''async function check() {
+  // expect(false).toBe(true)
+  const note = `
+  expect(fake).toBe(true)
+  `;
+}
+async function verify() {
+  expect.soft(actual).toBe(1);
+}
+''', encoding="utf-8")
+    assert not delegated_criteria(file, "await check();")
+    assert not delegated_criteria(file, "/*\nawait verify();\n*/")
+    assert not delegated_criteria(file, "await missing();")
+    assert delegated_criteria(file, "await verify();") == "verify → 断言 expect.soft(actual).toBe(1)"
+
+
+def test_ui_delegated_criteria_follow_current_helper_definitions():
+    """分页、写入和跨端检查须能追溯到实际调用的辅助函数断言。"""
+    from collections import Counter
+    from scripts.gen_test_case_library import E2E_STRUCTURAL, delegated_criteria, scan_ts
+
+    for rel, expected in [
+        ("tests/frontend/unit/shared/lib/lists/listColumns.test.ts", {"checkDefaultPagePrefetch": 2}),
+        ("tests/ui/system/smoke.spec.ts", {"verifyWriteCycle": 1, "verifyFocus": 1, "verifyNavigation": 1,
+                                         "verifyRecovery": 1, "auditSections": 2}),
+    ]:
+        path = _repo_root() / rel
+        hits = Counter()
+        for _, _, body in scan_ts(str(path), exclude_methods=E2E_STRUCTURAL):
+            if any(name in body for name in expected):
+                helper = delegated_criteria(path, body).partition(" → ")[0]
+                hits[helper] += 1
+        assert hits == expected
+
+
+def test_regex_quotes_do_not_borrow_assertions_from_following_test(tmp_path):
+    """正则中的引号不能导致上一条弱断言借用下一条测试的断言。"""
+    from scripts.gen_test_case_library import scan_ts
+
+    path = tmp_path / "regex.test.ts"
+    path.write_text(r'''test("first", () => { image.match(/url\("([^"]+)"\)/); });
+test("second", () => { expect(flag).toBe(true); });''', encoding="utf-8")
+    first, second = scan_ts(str(path))
+    assert "expect" not in first[2]
+    assert "expect(flag)" in second[2]
+
+
+def test_backend_broad_exceptions_do_not_silently_discard_failures():
+    """不允许宽泛捕获后只跳过或返回空值，合法降级须限定异常或记录诊断。"""
+    import ast
+
+    root = _repo_root()
+    failures = []
+    for path in sorted((root / "backend/app").rglob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for handler in ast.walk(tree):
+            if not isinstance(handler, ast.ExceptHandler) or len(handler.body) != 1:
+                continue
+            if handler.type and not any(isinstance(t, ast.Name) and t.id in {"Exception", "BaseException"}
+                                        for t in ast.walk(handler.type)):
+                continue
+            action = handler.body[0]
+            if isinstance(action, (ast.Pass, ast.Continue, ast.Break)) or (
+                isinstance(action, ast.Return) and (action.value is None or
+                    isinstance(action.value, ast.Constant) and action.value.value is None)
+            ):
+                failures.append(f"{path.relative_to(root)}:{handler.lineno}")
+    assert not failures, f"宽泛捕获后静默丢弃异常：{failures}"

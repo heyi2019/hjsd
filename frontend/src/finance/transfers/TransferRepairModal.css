@@ -26,7 +26,7 @@
 .transfer-repair-route > div { display: grid; gap: var(--space-1); overflow-wrap: anywhere; }
 .transfer-repair-route > div > span { color: var(--color-text-secondary); }
 .transfer-repair-route > .anticon { color: var(--color-primary); }
-.transfer-repair-proof .proof-gallery { --proof-tile-size: var(--ui-control-height); gap: var(--space-1); }
+.transfer-repair-proof .proof-gallery { gap: var(--space-1); }
 .transfer-repair-form.ant-form { display: grid; gap: var(--space-4); }
 .transfer-repair-form.ant-form > .ant-form-item { margin-bottom: 0; min-width: 0; }
 .transfer-repair-count {

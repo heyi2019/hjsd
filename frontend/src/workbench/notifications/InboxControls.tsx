@@ -12,8 +12,9 @@ export type ManageInbox = {
   run: (action: InboxAction, ids: number[]) => Promise<boolean>;
 };
 
-export function InboxRowControls({ item, children, controls, mobile, preview, batch, toggle }: {
+export function InboxRowControls({ item, children, controls, mobile, preview, batch, toggle, quick }: {
   item: NotificationItem; children: ReactNode; controls: ManageInbox; mobile?: boolean; preview?: boolean;
+  quick?: { label: string; run: () => void };
   batch?: number[]; toggle?: () => void;
 }) {
   const pin = item.is_pinned ? "取消置顶" : "置顶";
@@ -30,6 +31,7 @@ export function InboxRowControls({ item, children, controls, mobile, preview, ba
         <PermissionButton permission="notification.read" type="text" disabled={disabled} onClick={() => run("delete")}>删除</PermissionButton>
       </div>
     </div> : children}
+    {quick && !batch && <LocalActionButton type="link" disabled={disabled} onView={quick.run}>{quick.label}</LocalActionButton>}
     {!mobile && !batch && <Dropdown trigger={["click"]} disabled={disabled} menu={{
       items: [{ key: item.is_pinned ? "unpin" : "pin", label: pin, icon: <PushpinOutlined /> },
         { key: "delete", label: "删除", danger: true, icon: <DeleteOutlined /> }],
@@ -57,7 +59,9 @@ export function useInboxSelection(scope: string, items: NotificationItem[], cont
     <PermissionButton permission="notification.read" type="link" danger disabled={!batch.length || controls.disabled || controls.pending} onClick={() => void submit("delete")}>删除</PermissionButton>
     <LocalActionButton type="text" disabled={controls.pending} onDismiss={() => setSelection(undefined)}>取消</LocalActionButton>
   </div> : null;
-  const trigger = !batch && items.length > 0 ? <PermissionButton permission="notification.read" type="link" className="inbox-batch-trigger"
-    disabled={controls.pending || controls.disabled} onClick={() => setSelection([])}>批量</PermissionButton> : null;
+  const trigger = <span className="inbox-batch-slot">
+    {!batch && items.length > 0 && <PermissionButton permission="notification.read" type="link" className="inbox-batch-trigger"
+      disabled={controls.pending || controls.disabled} onClick={() => setSelection([])}>批量</PermissionButton>}
+  </span>;
   return { batch, toggle, toolbar, trigger };
 }

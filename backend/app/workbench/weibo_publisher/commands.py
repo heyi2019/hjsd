@@ -47,6 +47,16 @@ def command_permission(action: str) -> str:
     raise PermissionDenied("未知铺货操作")
 
 
+def _expire(db, user, row):
+    if row.lease_until is None or row.lease_until >= now_second():
+        return False
+    row.status = "FAILED"
+    row.error = "后台任务中断，请先核对实际结果。"
+    row.lease_until = None
+    _audit(db, user, row, "FINISH")
+    return True
+
+
 def submit(db, user, action, payload, tasks, *, scheduled_slot=None):
     if action == "syncInventory" and not assistant.required():
         raise PermissionDenied("请在连接微博助手的 ERP 中同步库存")
@@ -84,11 +94,9 @@ def submit(db, user, action, payload, tasks, *, scheduled_slot=None):
         WeiboCommand.user_id == user.id, WeiboCommand.status.in_(_ACTIVE),
     ).with_for_update())
     for row in active:
-        if row.lease_until and row.lease_until < now_second():
-            row.status = "FAILED"
-            row.error = "后台任务中断，请先核对实际结果。"
-            _audit(db, user, row, "FINISH")
-        elif row.action == action and row.payload == stored:
+        if _expire(db, user, row):
+            continue
+        if row.action == action and row.payload == stored:
             return output(row)
     row = WeiboCommand(user_id=user.id, action=action, status="QUEUED", payload=stored,
                        lease_until=now_second() + timedelta(hours=1),
@@ -98,9 +106,10 @@ def submit(db, user, action, payload, tasks, *, scheduled_slot=None):
     _audit(db, user, row, "CREATE")
     response = output(row)
     bind = db.get_bind()
-    db.commit()
     key = browser.scoped_key(browser.session_key(user.id, action, stored), user.active_team_id)
+    # 先注册再提交。响应发出或调度事务结束后才执行任务，注册失败可回滚。
     tasks.add_task(run, bind, user, response.id, {k: payload[k] for k in _PRIVATE if k in payload}, key)
+    db.commit()
     return response
 
 
@@ -163,6 +172,8 @@ def _start(bind, key, cid, private, owner=None):
             user = replace(user, active_team_id=row.team_id)
         if not account.is_active or not user.has(PERM_WEIBO_USE) or not user.has(command_permission(row.action)):
             raise PermissionError("铺货权限已变更")
+        if _expire(db, user, row):
+            return None
         row.status = "RUNNING"
         row.attempt += 1
         row.lease_until = now_second() + timedelta(hours=1)

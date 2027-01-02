@@ -74,6 +74,12 @@ def test_cashflow_shared_filter_never_exposes_unauthorized_pool(seeded_db):
     assert seeded_db.scalars(_apply_cashflow_filters(stmt, session=seeded_db, pool_ids=[pool.id], user=user)).all() == []
     allowed = CurrentUser.build(id=1, username="scope-test", roles=["OPERATOR"], owner_scope="SELF", pool_ids=frozenset({pool.id}))
     assert flow in seeded_db.scalars(_apply_cashflow_filters(stmt, session=seeded_db, pool_id=pool.id, user=allowed)).all()
+    for pools, expected in (([], 0), ([pool.id], 10)):
+        viewer = CurrentUser.build(id=1, username="scope-test", roles=["OPERATOR"],
+                                   owner_scope="ALL", pool_ids=frozenset(pools))
+        page = cashflow_page(seeded_db, sort_desc=True, limit=1, offset=0, user=viewer)
+        assert page["income"] == expected
+        assert page["count"] == len(pools)
 
 
 def test_postgresql_cashflow_retains_cents_at_decimal_precision_limit(seeded_db):
@@ -165,6 +171,10 @@ def test_deposit_loss_keeps_ledger_rows_without_duplicate_expense(committed_fina
                             amount=Decimal(amount), note="押金合计验证", created_by="pytest", updated_by="pytest"))
         db.commit()
 
+    # 无关键字的首屏也须计入重分类笔数，翻到空页仍保留整期合计。
+    income, expense, empty = _totals(client, headers, occurred_from=TODAY, occurred_to=TODAY, offset=10)
+    assert (income, expense, empty["count_in"], empty["count_out"], empty["items"]) == (75, 200, 1, 3, [])
+
     for filters, expected in (({}, (4, 75, 200)), ({"direction": "OUT"}, (3, 0, 200)),
                               ({"category": "日用"}, (1, 0, 0))):
         params = {"keyword": "押金合计验证", **filters}
@@ -211,7 +221,7 @@ def test_cashflow_page_uses_one_snapshot_during_correction(committed_finance_cli
         def correct_after_first_read(_conn, _cursor, statement, _params, _context, _many):
             nonlocal committed
             sql = statement.lstrip().lower()
-            if not committed and "cashflow" in sql and sql.startswith(("select", "with")):
+            if not committed and "matched_flows" in sql and sql.startswith(("select", "with")):
                 writer.commit()
                 committed = True
 

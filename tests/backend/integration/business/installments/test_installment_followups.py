@@ -56,6 +56,9 @@ def test_collection_followup_history_promise_and_reminder(seeded_client, seeded_
     assert len(current) == len(notifications()) == 1
     assert current[0]["contract_no"] == contract.inst_no
     assert not current[0]["completed_label"]
+    assert seeded_client.get("/api/notifications/todo-counts", headers=headers).json()["contract"] == 1
+    tasks = seeded_client.get("/api/notifications/inbox?category=todo&todo_group=contract", headers=headers).json()
+    assert tasks["items"][0]["id"] == current[0]["id"]
     for invalid in (str(first.json()["id"]), float(first.json()["id"]), True, 0, -1, 2147483648):
         rejected = save("second-followup", previous_id=invalid, result="未接通",
                         promised_amount=None, promised_on=None, next_at=None)

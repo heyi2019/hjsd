@@ -117,6 +117,8 @@ describe("OrderDetailImageGallery", () => {
     const { rerender } = renderLight(<OrderDetailImageGallery images={[first, second]} altPrefix="图片" editing onChange={onChange} />, { user: "admin" });
     fireEvent.change(screen.getByLabelText("替换图片 2"), { target: { files: [new File(["x"], "new.png", { type: "image/png" })] } });
     fireEvent.click(screen.getByLabelText("删除图片 1"));
+    expect(onChange).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "确认移除" }));
     expect(onChange).toHaveBeenCalledWith([second]);
     rerender(<OrderDetailImageGallery images={[second]} altPrefix="图片" editing onChange={onChange} />);
     await act(async () => readers[0].onload?.(new ProgressEvent("load") as ProgressEvent<FileReader>));
@@ -231,5 +233,6 @@ it("钱包实名凭证可添加录屏、替换为图片和删除，普通账号�
   await user.upload(screen.getByLabelText("替换钱包实名图片 1"), new File(["x"], "图.png", { type: "image/png" }));
   await waitFor(() => expect(change).toHaveBeenLastCalledWith(["data:image/png;base64,eA==", "data:video/quicktime;base64,eQ=="]));
   await user.click(screen.getByLabelText("删除钱包实名图片 1"));
+  await user.click(screen.getByRole("button", { name: "确认移除" }));
   expect(change).toHaveBeenLastCalledWith(["data:video/quicktime;base64,eQ=="]);
 });

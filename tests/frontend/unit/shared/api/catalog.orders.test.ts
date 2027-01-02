@@ -24,29 +24,9 @@ vi.mock("axios", async (importOriginal) => {
       config: { method: String(config.method || "get").toUpperCase() },
     };
   };
+  const { axiosInstance } = await import("@fixtures/shared/api/axiosInstance");
   const create = vi.fn((cfg: any) => {
-    const reqHandlers: any[] = [];
-    const resHandlers: any[] = [];
-    const inst: any = {
-      defaults: { baseURL: cfg?.baseURL, adapter: undefined },
-      interceptors: {
-        request: { use: (fn: any) => reqHandlers.push(fn) },
-        response: { use: (fn: any) => resHandlers.push(fn) },
-      },
-      request: vi.fn(async (config: any) => {
-        let cfg = { ...config, headers: new AxiosHeaders(config.headers) };
-        for (const h of reqHandlers.slice().reverse()) cfg = (await h(cfg)) ?? cfg;
-        let response: any;
-        if (typeof cfg.adapter === "function") {
-          response = await cfg.adapter(cfg);
-        } else {
-          response = await transportRequest(cfg);
-        }
-        let resp = response;
-        for (const h of resHandlers) resp = (await h(resp)) ?? resp;
-        return resp;
-      }),
-    };
+    const inst: any = axiosInstance(AxiosHeaders, cfg, transportRequest);
     // axios 便捷方法：转发到 request
     for (const m of ["get", "post", "put", "patch", "delete"]) {
       inst[m] = (url: string, bodyOrCfg?: any, maybeCfg?: any) => {

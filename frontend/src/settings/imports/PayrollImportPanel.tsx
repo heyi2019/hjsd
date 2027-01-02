@@ -7,6 +7,7 @@ export function PayrollImportPanel() {
     templateHelp="月份、员工和工资项目可在模板中下拉选择。同一员工同一个月份可填写多个项目。"
     api={payrollImportApi} columns={[
       { title: "文件行号", dataIndex: "row" }, { title: "工资月份", dataIndex: "month" },
+      { title: "核算日期", dataIndex: "recognized_on", width: 120 },
       { title: "员工", dataIndex: "employee" }, { title: "工资项目", dataIndex: "project" },
       { title: "金额", dataIndex: "amount" }, { title: "备注", dataIndex: "note" },
     ]} />;

@@ -214,6 +214,8 @@
 /* 顶栏右侧工具区：行内只放紧凑控件，统一 36px 行高（11-12 令牌回退后与 antd 选择器、.nav-item 同高），
    .topbar-action 去掉 .nav-item 的透明底/15px 标签观感，保留幽灵按钮质感而非靠高度区分。 */
 .topbar-actions { align-items: center; }
+/* 仅工作台显示消息按钮，其他中心保留同宽的不可交互位置。 */
+.topbar-actions .inbox-link[aria-hidden] { visibility: hidden; }
 .topbar-action {
   display: inline-flex;
   align-items: center;

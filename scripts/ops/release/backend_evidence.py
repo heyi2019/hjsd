@@ -39,7 +39,10 @@ SYSTEM_READERS = {
 # API 契约读取前端会话和角色标签。三个契约均保留服务端、测试夹具和数据库输入。
 SYSTEM_CONTRACTS = {
     'test_api_contract.py': ('backend/', 'tests/backend/integration/shared/',
-                             'frontend/src/shared/state/session.tsx', 'frontend/src/shared/lib/labels.ts'),
+                             'frontend/src/shared/state/session.tsx', 'frontend/src/shared/lib/labels.ts',
+                             'frontend/src/settings/shared/permissionGroups.ts',
+                             'frontend/src/settings/users/roles/rolePagePermissions.ts',
+                             'frontend/src/settings/users/shared/permissionDependencies.ts'),
     'test_core_contract.py': ('backend/', 'tests/backend/integration/shared/'),
     'test_request_schema_contract.py': ('backend/', 'tests/backend/integration/shared/'),
 }
@@ -150,8 +153,10 @@ def ci_contract(source):
     return ast.dump(tree)
 
 
+CHECKS = 'backend/scripts/checks/'
 MIGRATION_ENV = _store['MIGRATION_ENV']
 PERFORMANCE_SERVER = 'backend/scripts/performance_server.py'
+PERFORMANCE_SEED = 'backend/scripts/performance_seed.py'
 PRIORITY = 'tests/config/case_priority.py'
 SELECTORS = ('tests/config/catalog.py', 'tests/config/change_impact.py')
 
@@ -171,8 +176,12 @@ def runtime_inputs(root, tree, identity):
         if 'scripts/ops/release/warm_scheduler.py' in tree:
             common['scripts/ops/release/warm_scheduler.py'] = tree['scripts/ops/release/warm_scheduler.py']
     # 清单生成和独立性能采集不改变 pytest 的执行。未登记的配置仍是公共输入。
-    for name in (PRIORITY, *SELECTORS, PERFORMANCE_SERVER, MIGRATION_ENV):
+    for name in (PRIORITY, *SELECTORS, PERFORMANCE_SERVER, PERFORMANCE_SEED, MIGRATION_ENV):
         common.pop(name, None)
+    # 静态门禁独立执行。读取门禁源码的测试仍核对导入图和读盘范围。
+    for path in tuple(common):
+        if path.startswith(CHECKS):
+            common.pop(path)
     common.pop('AGENTS.md', None)
     return common
 
@@ -181,9 +190,31 @@ def runtime_digest(root, tree, identity):
     return digest([identity, runtime_inputs(root, tree, identity)])
 
 
-def isolate_migrations(root, tree, identity, neutral, keys, aliases, migration_versions=()):
+def check_history(root, commit, tree):
+    """只重建历史静态检查目录，不能借用旧命令、运行环境或业务源码。"""
+    current = {p: v for p, v in tree.items() if p.startswith(CHECKS)}
+    snapshots = [current] if current else []
+    if not current or not (root / '.git').exists():
+        return snapshots
+    try:
+        changes = subprocess.check_output(
+            ['git', 'log', '--first-parent', '--format=%H', f'-{EvidenceHistory.limit}', commit, '--', CHECKS],
+            cwd=root, text=True, timeout=10, stderr=subprocess.DEVNULL)
+        for sha in changes.splitlines():
+            rows = subprocess.check_output(['git', 'ls-tree', '-rz', sha + '^', '--', CHECKS],
+                                           cwd=root, text=True, timeout=10, stderr=subprocess.DEVNULL)
+            prior = {p: meta for row in rows.split('\0') if row for meta, p in [row.split('\t', 1)]}
+            if prior and prior not in snapshots and all(v.startswith('100644 blob ') for v in prior.values()):
+                snapshots.append(prior)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        pass
+    return snapshots
+
+
+def isolate_migrations(root, tree, identity, neutral, keys, aliases, migration_versions=(), checks=()):
     """只有静态闭包明确的离线单元可省略迁移版本；旧键仍须逐一匹配。"""
-    versions = ('backend/alembic/squashed_versions/', 'backend/alembic/versions/', 'backend/migrations/')
+    versions = ('backend/alembic/squashed_versions/', 'backend/alembic/versions/', 'backend/migrations/',
+                'backend/scripts/maintenance/', 'backend/scripts/checks/')
     common = runtime_inputs(root, tree, identity)
     reduced = {p: value for p, value in common.items() if not p.startswith(versions)}
     mapping = {}
@@ -192,7 +223,9 @@ def isolate_migrations(root, tree, identity, neutral, keys, aliases, migration_v
         old = digest([current, common])
         new = digest([current, reduced, 'offline-unit'])
         mapping[old] = new
-        aliases[new] = {old, *aliases.get(old, ())}
+        previous = {p: v for p, v in common.items() if not p.startswith(versions[:3])}
+        aliases[new] = {old, digest([current, previous, 'offline-unit']), *aliases.get(old, ())}
+        aliases[new].update(digest([current, {**previous, **group}, 'offline-unit']) for group in checks)
         for oid in migration_versions:
             aliases[new].add(digest([current, {**reduced, MIGRATION_ENV: oid}, 'offline-unit']))
     for path, inputs in keys.items():
@@ -222,7 +255,7 @@ def performance_versions(root, tree, commit):
     return sorted(versions)
 
 
-def runtime_aliases(root, tree, commit, identity, neutral, previous=(), *, parent=None, performance=(), migration_versions=()):
+def runtime_aliases(root, tree, commit, identity, neutral, previous=(), *, parent=None, performance=(), migration_versions=(), checks=()):
     """仅重建旧格式的公共输入，命令、环境和每个测试的实际依赖仍须匹配。"""
     common = runtime_inputs(root, tree, identity)
     # 只使用同一棵树中实际存在的一组配置，不拼接不同版本的文件。
@@ -248,6 +281,9 @@ def runtime_aliases(root, tree, commit, identity, neutral, previous=(), *, paren
         current = [identity[0], env, *identity[2:]]
         aliases = {digest([current, {**common, 'AGENTS.md': oid}]) for oid in versions if oid}
         aliases.update(digest([current, {**common, **inputs}]) for inputs in selectors if inputs)
+        aliases.update(digest([current, {**common, **group}]) for group in checks)
+        if PERFORMANCE_SEED in tree:
+            aliases.add(digest([current, {**common, PERFORMANCE_SEED: tree[PERFORMANCE_SEED]}]))
         aliases.update(digest([current, {**common, PERFORMANCE_SERVER: oid}]) for oid in performance)
         aliases.update(digest([current, {**common, MIGRATION_ENV: oid}]) for oid in migration_versions)
         # 选测调度器源码不是业务运行环境。仅回查真实父树，导入或读取它的专项仍核对文件指纹。
@@ -797,7 +833,74 @@ def uses_extended_enum(source, extensions):
     return False
 
 
-def proofs(root, tree, files, identity, neutral=None, reasons=None, *, parent=None, migrations=None, case_migrations=None, sources=None, calendar_cases=None, history=(), performance=(), migration_versions=()):
+def nullable_columns(before, after):
+    """仅识别现有普通模型的无默认值、无约束可空列。其他 AST 必须逐项相同。"""
+    old, new = ast.parse(before), ast.parse(after)
+    classes = {n.name: n for n in old.body if isinstance(n, ast.ClassDef)}
+    columns = set()
+    for cls in new.body:
+        if not isinstance(cls, ast.ClassDef) or cls.name not in classes:
+            continue
+        previous = classes[cls.name]
+        names = {n.target.id for n in previous.body if isinstance(n, ast.AnnAssign)
+                 and isinstance(n.target, ast.Name)}
+        table = next((n.value.value for n in previous.body if isinstance(n, ast.Assign)
+                      and ast.unparse(n.targets[0]) == '__tablename__' and isinstance(n.value, ast.Constant)), None)
+        if not isinstance(table, str) or cls.decorator_list:
+            continue
+        for field in cls.body[:]:
+            if not isinstance(field, ast.AnnAssign) or not isinstance(field.target, ast.Name):
+                continue
+            name = field.target.id
+            if name in names or name.startswith('_') or not isinstance(field.value, ast.Call):
+                continue
+            scalar = {'Mapped[date | None]': 'Date', 'Mapped[int | None]': 'Integer',
+                      'Mapped[datetime | None]': 'DateTime', 'Mapped[bool | None]': 'Boolean'}.get(
+                          ast.unparse(field.annotation))
+            if scalar and ast.unparse(field.value) == f'mapped_column({scalar})':
+                columns.add((cls.name, table, name))
+                cls.body.remove(field)
+    return columns if ast.dump(old) == ast.dump(new) else set()
+
+
+def schema_baseline(root, commit, tree):
+    """查找最近模型变更之前的单棵 Git 树。只给 ORM 建库用例提供旧键候选。"""
+    def git(*args):
+        return subprocess.check_output(['git', *args], cwd=root, timeout=10, stderr=subprocess.DEVNULL)
+    try:
+        rev = git('log', '-1', '--first-parent', '--format=%H', commit, '--', 'backend/app/domain/').decode().strip()
+        if not rev:
+            return None
+        rows = git('ls-tree', '-rz', rev + '^').decode().split('\0')
+        old = {p: meta for row in rows if row for meta, p in [row.split('\t', 1)]}
+        changed = {p for p in tree.keys() | old.keys() if old.get(p) != tree.get(p)}
+        models = {p for p in changed if p.startswith('backend/app/domain/')}
+        if not models or any(p not in tree or p not in old or not p.endswith('.py') or
+                             not tree[p].startswith('100644 blob ') or not old[p].startswith('100644 blob ')
+                             for p in models):
+            return None
+        columns = set()
+        for path in models:
+            additions = nullable_columns(git('cat-file', 'blob', old[path].split()[2]), (root / path).read_bytes())
+            if not additions:
+                return None
+            columns.update(additions)
+        # 删除、包入口和应用启动变化会改变导入解析。新增叶模块仍按实际导入闭包核验。
+        for path in changed:
+            if path.startswith(('tests/backend/', 'backend/')) and (
+                    path not in tree or path.endswith(('/conftest.py', '/__init__.py'))):
+                return None
+            if path.startswith('backend/app/') and (
+                    path.startswith('backend/app/core/')
+                    or path in ('backend/app/main.py', 'backend/app/api.py')
+                    or path not in old and not tree[path].startswith('100644 blob ')):
+                return None
+        return old, changed, models, columns
+    except (OSError, ValueError, IndexError, SyntaxError, subprocess.SubprocessError):
+        return None
+
+
+def proofs(root, tree, files, identity, neutral=None, reasons=None, *, parent=None, migrations=None, case_migrations=None, sources=None, calendar_cases=None, history=(), performance=(), migration_versions=(), checks=(), schema=None):
     full = identity[0] == '后端全量'
     runtime = runtime_digest(root, tree, identity)
     timeless = runtime_digest(root, tree, [identity[0], neutral, *identity[2:]]) if neutral else runtime
@@ -816,7 +919,9 @@ def proofs(root, tree, files, identity, neutral=None, reasons=None, *, parent=No
         server.discard(RUNNER)
 
     # 独立巡检进程不由 pytest 启动。导入、扫描及直接读盘仍由下方依赖闭包校验。
-    server.discard(PERFORMANCE_SERVER)
+    server.difference_update((PERFORMANCE_SERVER, PERFORMANCE_SEED))
+    server = {p for p in server if not p.startswith(CHECKS)}
+    check_inputs = checks or [{p: v for p, v in tree.items() if p.startswith(CHECKS)}]
     legacy_groups = {}
     server_key = digest({p: tree[p] for p in server})
     # 新增普通业务模块或前端源码可回查父树，但只有当前依赖图证明未触达新增文件的用例才迁移。
@@ -1049,6 +1154,57 @@ def proofs(root, tree, files, identity, neutral=None, reasons=None, *, parent=No
 
     enum_aliases = {}
 
+    @lru_cache(None)
+    def schema_runtime(environment):
+        old = schema[0]
+        current = runtime_inputs(root, tree, identity)
+        previous = runtime_inputs(root, old, identity)
+        versions = ('backend/alembic/squashed_versions/', 'backend/alembic/versions/')
+        if any(current.get(p) != previous.get(p) and not p.startswith(versions)
+               for p in current.keys() | previous.keys()):
+            return None
+        return digest([[identity[0], identity[1] if environment == runtime else neutral, *identity[2:]], previous])
+
+    @lru_cache(None)
+    def reads_structure(item):
+        source = (root / item).read_text()
+        return any(token in source for token in (
+            'import alembic', 'from alembic', 'migration_db', 'information_schema', 'pg_catalog', 'get_columns(',
+            'metadata.tables', 'metadata.sorted_tables', 'get_table_names(', 'get_multi_columns(',
+        )) or any(table in source or model in source for model, table, _ in schema[3])
+
+    def add_schema_cases(path, static, extras, seen, environment):
+        old, changed, models, columns = schema
+        if path in changed or path in agent_readers or path.startswith(('tests/backend/unit/system/', 'tests/backend/integration/system/')):
+            return
+        footprint = static | extras
+        if not footprint <= old.keys() or not schema_runtime(environment):
+            return
+        versions = ('backend/alembic/squashed_versions/', 'backend/alembic/versions/')
+        if any(p.startswith(versions) for p in static):
+            return
+        affected = {p for p in changed & footprint if p not in models and not p.startswith(versions)}
+        if any(not delta(p, old[p]) for p in affected):
+            return
+        # 公共 conftest 在每轮按元数据重建空库、重放种子，其源码仍须命中原摘要。
+        consumers = (seen | (extras - fixture_files)) - foundation - {'tests/backend/conftest.py'}
+        if any(reads_structure(p) for p in consumers if p.endswith('.py')):
+            return
+        previous = {'环境或运行配置': schema_runtime(environment),
+                    '引用依赖': digest({p: old[p] for p in static})}
+        if extras:
+            previous['夹具与专项依赖'] = digest({p: old[p] for p in extras})
+        blocked = {word for model, _, field in columns for word in (model, field)}
+        veto = {'table::' + table for _, table, _ in columns}
+        veto.update(name if name.startswith('route::') else p + '::' + name
+                    for p in affected for name in delta(p, old[p])[0] if not name.startswith('!'))
+        # 动态进入但未在静态闭包解析的业务模块也不能漏掉。
+        veto.update('module::' + p for p in changed - affected if p.startswith('backend/app/'))
+        # 先验原始摘要，再展开逐条 API、函数和夹具调用。历史轨迹只可否决命中。
+        def allowed(*, across_days=False):
+            return unaffected_cases(path, affected, prior=old, across_days=across_days, blocked=blocked)
+        case_migrations.setdefault(path, []).append((previous, allowed, veto))
+
     def dependencies(path, used, environment):
         test = Path(path)
         scope = CONTRACTS.get(test.name) if test.parent.as_posix() == 'tests/backend/unit/system/release' else None
@@ -1072,7 +1228,8 @@ def proofs(root, tree, files, identity, neutral=None, reasons=None, *, parent=No
                     if fixture == 'tests/backend/conftest.py':
                         # 公共夹具注册整个 API。使用数据库或客户端时扩大校验，其余只核对夹具及基础环境。
                         selected.add(fixture)
-                        selected.update(foundation)
+                        # 离线单测保留 core 和显式导入。数据库夹具、动态调用及契约仍核验完整模型。
+                        selected.update(p for p in foundation if p.startswith('backend/app/core/') or p == ENUM_MODULE)
                     elif scope:
                         selected.add(fixture)
                     else:
@@ -1097,9 +1254,18 @@ def proofs(root, tree, files, identity, neutral=None, reasons=None, *, parent=No
             pending.extend(refs - seen)
         if seen & agent_sources:
             agent_readers.add(path)
+        if (uses_server or (system and path not in PURE_SYSTEM) or scope or was_dynamic or not path.startswith('tests/backend/unit/')
+                or any(p.startswith('backend/app/domain/') and p != ENUM_MODULE for p in seen)):
+            if 'tests/backend/conftest.py' in selected:
+                selected.update(foundation)
         static = (selected | seen) - {path}
         references = {p: tree[p] for p in static}
         result = {'引用依赖': digest(report_inventory(references) if path in REPORT_INDEPENDENT else references)}
+        if (migrations is not None and 'tests/backend/conftest.py' in static and foundation - static
+                and path.startswith('tests/backend/unit/') and not (scope or uses_server or was_dynamic)):
+            # 旧离线键多记了整个 ORM，按当前源码重建，绝不回退显式引用。
+            legacy_refs = {p: tree[p] for p in static | foundation}
+            migrations.setdefault(path, []).append({'引用依赖': digest(legacy_refs)})
         if history and not (scope or system or was_dynamic):
             case_inputs[path] = {'引用依赖': static, '服务端及数据库夹具': server}
         # 仅回查公共枚举的旧对象。其余输入仍取当前树，数据库、整表遍历与未解析动态调用保留校验。
@@ -1164,6 +1330,8 @@ def proofs(root, tree, files, identity, neutral=None, reasons=None, *, parent=No
                 extra_inputs.update(resources)
                 pending.extend(refs - expanded)
             extra_inputs.update(expanded | fixture_files)
+        if schema and case_migrations is not None and not (system or scope or was_dynamic):
+            add_schema_cases(path, static, extra_inputs, seen, environment)
         if migrations is not None:
             for snapshot, whole, old_server, changed in snapshots:
                 affected = changed.intersection(static) | changed.intersection(extra_inputs)
@@ -1212,7 +1380,7 @@ def proofs(root, tree, files, identity, neutral=None, reasons=None, *, parent=No
             case_inputs[path]['夹具与专项依赖'] = extra_inputs
         if extra_inputs:
             result['夹具与专项依赖'] = digest({p: tree[p] for p in extra_inputs})
-        if (performance or migration_versions) and uses_server and PERFORMANCE_SERVER not in extra_inputs:
+        if uses_server and PERFORMANCE_SERVER not in extra_inputs:
             legacy_groups[path] = extra_inputs
         return result
 
@@ -1298,7 +1466,7 @@ def proofs(root, tree, files, identity, neutral=None, reasons=None, *, parent=No
             return True, None
         return dated, None if '<dynamic>' in reached else reached
 
-    def unaffected_cases(path, affected, *, across_days=False, prior=None):
+    def unaffected_cases(path, affected, *, across_days=False, prior=None, blocked=None):
         # 只在父树的普通函数变更命中本文件时细分。保留模块、类、钩子和夹具入口。
         parsed = ast.parse((root / path).read_bytes())
         entries = {}
@@ -1345,6 +1513,8 @@ def proofs(root, tree, files, identity, neutral=None, reasons=None, *, parent=No
             dated, used = trace(path, shared | {':' + owner}, requests)
             if across_days and dated:
                 continue
+            if blocked and (used is None or blocked.intersection(used)):
+                continue
             if used is not None and all(untouched(item, used, (prior or {}).get(item)) for item in affected):
                 allowed.add(owner)
         return allowed
@@ -1356,9 +1526,15 @@ def proofs(root, tree, files, identity, neutral=None, reasons=None, *, parent=No
         # 显式登记的动态输入独立保留，只重建服务端组。整树动态兜底不能拆。
         if group is not None and ('动态依赖范围' not in inputs or group is server):
             snapshot = {p: prior.get(p, tree[p]) for p in group}
+            if not any(p.startswith(CHECKS) for p in group):
+                for scripts in check_inputs:
+                    if scripts:
+                        yield {**inputs, field: digest({**snapshot, **scripts})}
             if MIGRATION_ENV not in group:
                 for oid in migration_versions:
                     yield {**inputs, field: digest({**snapshot, MIGRATION_ENV: oid})}
+            if PERFORMANCE_SEED in tree and PERFORMANCE_SEED not in group:
+                yield {**inputs, field: digest({**snapshot, PERFORMANCE_SEED: tree[PERFORMANCE_SEED]})}
             for oid in performance:
                 yield {**inputs, field: digest({**snapshot, PERFORMANCE_SERVER: oid})}
 
@@ -1409,7 +1585,7 @@ def proofs(root, tree, files, identity, neutral=None, reasons=None, *, parent=No
             calendar_cases[path] = lambda observed, allowed=None, item=path: independent_nodes(item, observed, allowed)
         if path in agent_readers:
             inputs['协作规范'] = tree.get('AGENTS.md')
-        if (performance or migration_versions) and migrations is not None:
+        if migrations is not None and (performance or migration_versions or check_inputs or PERFORMANCE_SEED in tree):
             for old in legacy_inputs(path, inputs, {}):
                 migrations.setdefault(path, []).append(old)
                 if case_migrations is not None:

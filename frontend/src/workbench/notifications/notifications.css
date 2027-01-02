@@ -246,4 +246,10 @@
   border-radius: var(--radius-sm);
   & .ant-btn { padding-inline: var(--space-1); }
 }
+/* 异步读取期间也为批量入口留位，页签可用宽度不随条数变化。 */
+.notifications--expanded .inbox-batch-slot {
+  display: grid;
+  min-inline-size: var(--sz-40);
+  min-block-size: var(--ui-control-height);
+}
 .notifications--expanded .inbox-batch-trigger { padding-inline: var(--space-1); }

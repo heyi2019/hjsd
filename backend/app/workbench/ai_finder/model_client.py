@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
 import ssl
 import urllib.error
@@ -18,6 +19,7 @@ from app.settings.ai_configuration.model_selection import CODE as AI_CONFIG_CODE
 from app.shared.ai.ai_usage import finder_event
 from app.shared.ai.openai_network import URLS, open_model
 
+logger = logging.getLogger(__name__)
 LLM_MAX_ATTEMPTS = 3
 DEFAULT_MAX_TOKENS = 500
 
@@ -68,6 +70,7 @@ def _load_llm(db: Session) -> tuple[str, str, str] | None:
         try:
             return cipher().decrypt(selected.secret).decode(), selected.model, selected.endpoint
         except Exception:
+            logger.warning("找号模型配置解码失败")
             return None
     row = db.scalar(select(OptionSet).where(OptionSet.code == AI_CONFIG_CODE))
     if row is None or not row.description:
@@ -75,6 +78,7 @@ def _load_llm(db: Session) -> tuple[str, str, str] | None:
     try:
         api_key = cipher().decrypt(row.description.encode()).decode()
     except Exception:
+        logger.warning("找号模型配置解码失败")
         return None
     return api_key, row.label or "deepseek-flash", DEEPSEEK
 
@@ -118,7 +122,11 @@ def call_json(
     if short_review and endpoint == DEEPSEEK and model == "deepseek-flash":
         payload_body["thinking"] = {"type": "disabled"}
     reason = "未获得模型回复"
+    tried = 0
+    invalid_responses = 0
+    validation_errors = 0
     while attempts > 0:
+        tried += 1
         attempts -= 1
         request = urllib.request.Request(
             endpoint + "/chat/completions",
@@ -164,7 +172,8 @@ def call_json(
             if not isinstance(raw, dict):
                 continue
         except Exception:
-            continue  # 网络/格式异常，重试；耗尽后由调用方降级
+            invalid_responses += 1
+            continue
         # 复核纠偏与超时共用一次补试机会。复用同一模型，禁止重放的路线不追加请求。
         if short_review and review_retry and request.full_url not in URLS:
             retry = review_retry(raw)
@@ -177,7 +186,10 @@ def call_json(
         try:
             return validate(raw) if validate else raw
         except Exception:
-            continue
+            validation_errors += 1
+    if tried:
+        logger.warning("找号模型调用失败，尝试 %d 次，解析异常 %d 次，校验异常 %d 次，%s",
+                       tried, invalid_responses, validation_errors, reason)
     if report_failure:
         raise ModelReplyError(reason)
     return None

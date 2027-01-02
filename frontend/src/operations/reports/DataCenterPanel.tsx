@@ -33,7 +33,13 @@ import {
   PermissionButton,
 } from "../../shared/ui";
 
-export function DataCenterPanel({ onNavigate, onOpenStock, onOpenPnl, range }: { onOpenPnl?: () => void; onOpenStock?: () => void; onNavigate?: (key: string, tab?: BusinessCenterEntryTab) => void; range?: ReportRange }) {
+export function DataCenterPanel({ onNavigate, onOpenStock, onOpenPnl, range, preparing = false }: {
+  preparing?: boolean;
+  onOpenPnl?: () => void;
+  onOpenStock?: () => void;
+  onNavigate?: (key: string, tab?: BusinessCenterEntryTab) => void;
+  range?: ReportRange;
+}) {
   const { can } = useSession();
   const [showDeposits, setShowDeposits] = useState(false);
   const canReadDeposits = can("deposit.read") || can("deposit.read.studio");
@@ -46,7 +52,8 @@ export function DataCenterPanel({ onNavigate, onOpenStock, onOpenPnl, range }: {
     [from, to],
     validOverview, true, () => peekReport("dataCenter", reportParams),
   );
-  const loading = summaryReport.loading;
+  // 账期就绪前保持 PC 利润图占位，请求仍由 ReportsActiveContext 控制。
+  const loading = summaryReport.loading || (preparing && !mobile);
   usePanelPreload(summaryReport.data !== null && !loading);
   const loadError = summaryReport.error;
   const reload = useCallback(() => {

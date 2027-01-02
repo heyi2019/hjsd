@@ -1,5 +1,5 @@
 """历史工资批量预检与登记，复用工资写入和审计，不生成发放流水。"""
-from datetime import timedelta
+from datetime import date, timedelta
 from decimal import Decimal
 
 from pydantic import BaseModel
@@ -9,20 +9,16 @@ from sqlalchemy.orm import Session
 from app.core.errors import AppError, Validation
 from app.core.money import ZERO, to_money
 from app.core.security import CurrentUser
-from app.core.write_revision import write_revision
-from app.domain.payroll import PayrollProject, PayrollStatement
+from app.domain.payroll import PayrollProject
 from app.domain.users import User
 from app.finance.shared.importing.history import PreviousImport, check_batch
 from app.shared.audit import record_audit
-from app.shared.business_period import payroll_calendar
 from ..calculation import PAYROLL_START_DATE
 from app.finance.shared.importing.workbook import occurred_on
+from .duplicates import SCOPE, batch_signatures
 from .workbook import read_rows
-from ..periods import period_bounds
-from ..writes import add_item
-
-
-SCOPE = "payroll-imports"
+from ..periods import locked_payroll_calendar, occupied_dates
+from ..items import add_item
 
 
 class PreviousPayroll(PreviousImport):
@@ -33,6 +29,7 @@ class PreviousPayroll(PreviousImport):
 class ImportRow(BaseModel):
     row: int
     month: str
+    recognized_on: date
     employee: str
     project: str
     kind: str
@@ -51,39 +48,56 @@ class ImportPreview(BaseModel):
     duplicate: PreviousPayroll | None = None
 
 
-def references(db: Session):
+def _references(db: Session):
     # 历史工资允许选择离职员工，编号用于消除同名歧义。
     employees = {f"{item.employee_code} · {item.display_name}": item for item in db.scalars(select(User).order_by(User.id))}
     projects = {f"{item.id} · {item.name}": item for item in db.scalars(select(PayrollProject).where(PayrollProject.active.is_(True)).order_by(PayrollProject.id))}
+    calendar = locked_payroll_calendar(db)
+    periods = _month_starts(calendar.base)
+    return periods, employees, projects, calendar, occupied_dates(db, calendar)
+
+
+def _month_starts(bounds):
     periods = {}
     end = PAYROLL_START_DATE - timedelta(days=1)
-    calendar = payroll_calendar(db)
     for _ in range(120):
-        start, last = calendar(end)
+        start, last = bounds(end)
         if last < PAYROLL_START_DATE:
             periods[start.isoformat()[:7]] = start
         end = start - timedelta(days=1)
-    return periods, employees, projects
+    return periods
 
 
-def _signature(entries: list[dict]) -> str:
-    return write_revision(SCOPE, sorted(
-        write_revision(row["month"], row["user_id"], row["project_id"], row["amount"], row["note"])
-        for row in entries
-    ))
+def _closed(day, occupied):
+    return any(row["start"] <= day <= row["end"] for row in occupied)
+
+
+def references(db: Session):
+    """新模板只提供尚未核算的月份，旧模板保留月份解析以提示具体锁定原因。"""
+    periods, employees, projects, _, occupied = _references(db)
+    return {key: day for key, day in periods.items() if not _closed(day, occupied)}, employees, projects
 
 
 def prepare_import(db: Session, user: CurrentUser, content: bytes, *, for_update: bool = False):
-    periods, employees, projects = references(db)
+    periods, employees, projects, calendar, occupied = _references(db)
     result = ImportPreview(rows=[], errors=[])
     entries = []
+    # 旧版按拆段日历解释年月。仅查重时重建旧签名，不更改实际核算日或明确填写的日期。
+    legacy_months = _month_starts(calendar) if calendar.batches else {}
+    legacy_dates = {}
     for number, cells in read_rows(content):
         try:
             value = str(cells[0]).strip()
             day = periods[value] if value in periods else occurred_on(cells[0])
             month = day.isoformat()
-            _, end = period_bounds(db, month)
-            if end > PAYROLL_START_DATE:
+            if value in periods and legacy_months.get(value, day) != day:
+                legacy_dates[number] = legacy_months[value].isoformat()
+            if _closed(day, occupied):
+                raise Validation(f"{month} 所属日期已核算，不可导入")
+            start, last = calendar(day)
+            if start != day:
+                raise Validation("请选择有效的工资月份起始日期")
+            if last >= PAYROLL_START_DATE:
                 raise Validation("只允许导入历史月份，请在工资发放页登记当前月份")
             employee = employees.get(str(cells[1]).strip())
             project = projects.get(str(cells[2]).strip())
@@ -91,23 +105,24 @@ def prepare_import(db: Session, user: CurrentUser, content: bytes, *, for_update
                 raise Validation("员工不存在，请从模板下拉选择")
             if project is None:
                 raise Validation("工资项目不存在或已停用")
-            statement = db.scalar(select(PayrollStatement).where(PayrollStatement.month == day, PayrollStatement.user_id == employee.id))
-            if statement and statement.locked_at:
-                raise Validation("工资已锁定，不可导入")
             try:
                 amount = to_money(cells[3])
                 if amount <= 0 or amount >= Decimal("10000000000000000") or amount != Decimal(str(cells[3])):
                     raise ValueError("金额必须大于零、最多两位小数且不超出允许范围")
             except (ValueError, ArithmeticError) as exc:
                 raise Validation(str(exc)) from exc
-            note = str(cells[4]).strip() if cells[4] is not None else None
-            result.rows.append(ImportRow(row=number, month=month[:7], employee=str(cells[1]).strip(), project=str(cells[2]).strip(), kind=project.kind, amount=amount, note=note))
+            note = (str(cells[4]).strip() or None) if cells[4] is not None else None
+            result.rows.append(ImportRow(row=number, month=month[:7], recognized_on=day,
+                                         employee=str(cells[1]).strip(), project=str(cells[2]).strip(), kind=project.kind, amount=amount, note=note))
             entries.append(dict(row=number, month=month, user_id=employee.id, project_id=project.id, amount=amount, note=note))
         except AppError as exc:
             result.errors.append(ImportIssue(row=number, message=exc.message))
+    signature = None
     if entries and not result.errors:
+        signature, current, legacy = batch_signatures(db, entries, legacy_dates)
         previous = check_batch(db, user, content, scope=SCOPE, entity_type="payroll_import",
-                               signature=_signature(entries), count=len(entries), for_update=for_update)
+                               signature=signature, count=len(entries), for_update=for_update,
+                               aliases=current, legacy_signatures=legacy)
         if previous:
             kinds = {project.id: project.kind for project in projects.values()}
             totals = {"BONUS": ZERO, "DEDUCTION": ZERO}
@@ -115,14 +130,16 @@ def prepare_import(db: Session, user: CurrentUser, content: bytes, *, for_update
                 totals[kinds[entry["project_id"]]] += entry["amount"]
             result.duplicate = PreviousPayroll(**previous.model_dump(), reference=previous.reference,
                                                bonus=totals["BONUS"], deduction=totals["DEDUCTION"])
-    return result, entries
+    return result, entries, signature
 
 
 def write_import(db: Session, user: CurrentUser, content: bytes) -> int:
-    preview, entries = prepare_import(db, user, content, for_update=True)
+    preview, entries, signature = prepare_import(db, user, content, for_update=True)
     if preview.errors:
         first = preview.errors[0]
         raise Validation(f"第 {first.row} 行：{first.message}。整批未导入。")
+    if signature is None:
+        raise Validation("请填写工资明细")
     item_ids = []
     for entry in sorted(entries, key=lambda item: (item["user_id"], item["month"])):
         number = entry.pop("row")
@@ -131,9 +148,9 @@ def write_import(db: Session, user: CurrentUser, content: bytes) -> int:
         except AppError as exc:
             raise Validation(f"第 {number} 行：{exc.message}。整批未导入。") from exc
     record_audit(
-        db, action="PAYROLL_IMPORT", entity_type="payroll_import", entity_id=_signature(entries),
+        db, action="PAYROLL_IMPORT", entity_type="payroll_import", entity_id=signature,
         actor=user.username, reason="已核实为另一批工资，确认再次导入" if preview.duplicate else None,
-        after={"count": len(entries), "item_ids": item_ids,
+        after={"count": len(entries), "item_ids": item_ids, "signature_version": 3,
                "previous_import": preview.duplicate.reference if preview.duplicate else None},
     )
     return len(entries)

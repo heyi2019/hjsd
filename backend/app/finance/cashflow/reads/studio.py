@@ -13,6 +13,7 @@ from app.domain.trade_models.cashflow import Cashflow
 from app.shared.scope import visible_pool_ids
 
 from .page import cashflow_page
+from .studio_rollup import studio_totals
 
 from .studio_scope import effective_studio_category, effective_studio_values, studio_operating_scope
 
@@ -61,11 +62,15 @@ def studio_summary(
     if category is not None:
         effective_category = effective_studio_category() == category
         conditions.append(effective_category if effective_direction else or_(Cashflow.category == category, effective_category))
-    direction, amount = effective_studio_values(include_payroll=False)
+    direction, amount = effective_studio_values()
     if effective_direction is not None:
         conditions.append(direction == effective_direction)
+    totals = studio_totals(
+        session, user=user, conditions=conditions, occurred_from=occurred_from, occurred_to=occurred_to,
+        pool_ids=selected_pool_ids, category=category, effective_direction=effective_direction,
+    )
     return cashflow_page(
-        session, sort_desc=sort_desc, limit=limit, offset=offset, conditions=conditions,
+        session, sort_desc=sort_desc, limit=limit, offset=offset, conditions=conditions, totals=totals,
         sum_direction=direction, sum_amount=amount, pool_ids=selected_pool_ids,
         occurred_from=occurred_from, occurred_to=occurred_to, user=user,
     )

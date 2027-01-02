@@ -16,6 +16,7 @@ test_finance_cashflows_service / test_foundation_pools_service）。
 
 from __future__ import annotations
 
+from integration.business.shared.recovery_orders import post_recovery_order
 from uuid import uuid4
 
 from datetime import date
@@ -37,25 +38,6 @@ def _first_active_pool(session) -> Pool:
     ).first()
 
 
-def _post_hs_recycle(seeded_client, headers, *, game_account: str):
-    """建一张 HS 回收单（携带账号快照），返回 (order_id, account_id)。"""
-    resp = seeded_client.post(
-        "/api/orders",
-        json={"form_extra": {"business_responsible_ids": [1]},
-            "order_type": "HS",
-            "trade_date": TODAY.isoformat(),
-            "account_snapshot": {
-                "game_account": game_account,
-                "game_type": "王者荣耀",
-            },
-        },
-        headers={**headers, "Idempotency-Key": uuid4().hex},
-    )
-    assert resp.status_code == 201, resp.text
-    body = resp.json()
-    return body["id"], body["account_id"]
-
-
 def test_recycle_flow_buy_event_records_cashflow_and_updates_pool_balance(
     seeded_client, headers, seeded_db
 ):
@@ -65,8 +47,8 @@ def test_recycle_flow_buy_event_records_cashflow_and_updates_pool_balance(
     白盒：Cashflow 行落库（OUT/绑定本单/本池）、资金账户余额减少 1000、
     账号 cost_amount 写入 1000、订单详情暴露该流水。
     """
-    order_id, account_id = _post_hs_recycle(
-        seeded_client, headers, game_account="flow-recycle-001"
+    order_id, account_id = post_recovery_order(
+        seeded_client, headers, trade_date=TODAY, game_account="flow-recycle-001"
     )
     pool = _first_active_pool(seeded_db)
     assert pool is not None

@@ -19,6 +19,7 @@ from app.domain.trade_models.cashflow import Cashflow
 from app.finance.cashflow.cashflow_schemas import CashflowListOut, CashflowTotalsOut, StudioComparisonOut, StudioSummaryOut, WithdrawalLimitsOut
 from app.finance.reconciliation.proof_checks import can_check, proof_checks
 from app.finance.attributes import normalize_cashflow_category
+from app.shared.forms.payment_proof import can_edit_cashflow_proof
 from app.shared.team_scope import inherit_team
 from app.shared.scope import visible_pool_ids
 from app.finance.cashflow.output import _cashflow_outputs
@@ -181,6 +182,9 @@ def list_cashflows(
     items = _cashflow_outputs(db, page["items"], user=user)
     for item in items:
         item.proof_issues = issues.get(item.flow_no)
+        if item.proof_files:
+            item.can_edit_proof = can_edit_cashflow_proof(user, item.source_type, item.ledger_type, item.category,
+                                                         item.direction, item.entry_source)
     if flow_no and len(items) == 1:
         attach_transfer_peer(db, items[0], user)
     return CashflowListOut(

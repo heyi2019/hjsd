@@ -15,9 +15,11 @@ import { appMessage } from "../../shared/ui/appFeedback";
 import { LATEST_PREVIEW_SIZE, readInboxPage } from "./inboxEntry";
 
 export function useNotifications({
-  onPendingProfitNotificationsClick, cancelPendingProfitNavigation, onInboxReady, todoOnly = false, mobile = false, warmAllocation = true, active = true, preview = false,
+  onPendingProfitNotificationsClick, cancelPendingProfitNavigation, onInboxReady, todoTab, onInboxChange, todoOnly = false, mobile = false, warmAllocation = true, active = true, preview = false,
 }: {
   todoOnly?: boolean;
+  todoTab?: NotificationCategory;
+  onInboxChange?: (reason: "read" | "write" | "sync") => void;
   onInboxReady?: () => void;
   warmAllocation?: boolean;
   mobile?: boolean;
@@ -42,6 +44,8 @@ export function useNotifications({
   const [notificationLoading, setNotificationLoading] = useState(true);
   const [requestedCategory, setCategory] = useState<NotificationCategory>("latest");
   const { categories, canCheckProof } = notificationCategories(can, mobile, role);
+  const group = todoOnly && (todoTab === "sale" || todoTab === "funds" || todoTab === "contract")
+    && categories.some(entry => entry.key === todoTab) ? todoTab : undefined;
   const category = todoOnly ? "todo" : categories.some(item => item.key === requestedCategory) ? requestedCategory : "latest";
   const [retryItem, setRetryItem] = useState<NotificationItem | null>(null);
   const [reload, setReload] = useState(0);
@@ -49,7 +53,8 @@ export function useNotifications({
     items: NotificationItem[];
     details: Record<number, ProfitNotificationDetail>;
   } | null>(null);
-  const access = JSON.stringify([dataOwnerKey, role, teamIds, ownerScope, Array.from(permissions ?? []).sort(), preview]);
+  // PC 预览直接切换页签时保留最新三条，只读展示到该分类刷新完成。
+  const access = JSON.stringify([dataOwnerKey, role, teamIds, ownerScope, Array.from(permissions ?? []).sort(), mobile && preview, group]);
   const previews = useMemo(() => new Map<NotificationCategory, NonNullable<typeof snapshot>>(), [access]);
   const previousView = useRef({ previews, category, preview });
   const forceFresh = useRef(false);
@@ -68,7 +73,10 @@ export function useNotifications({
   }, [inboxReady, onInboxReady]);
   const scrollRef = useRef<HTMLDivElement>(null);
   const busy = useRef(new Set<number>());
-  const reminderSync = useReminderSync({ active, dataOwnerKey, category, selected, loading: notificationLoading, notificationCount: notifications.length, busy, scrollRef, onRefresh: () => setReload((n) => n + 1) });
+  const reminderSync = useReminderSync({
+    active, dataOwnerKey, category, selected, loading: notificationLoading, notificationCount: notifications.length,
+    busy, scrollRef, onChange: () => onInboxChange?.("sync"), onRefresh: () => setReload(n => n + 1),
+  });
   const pageRead = useRecoverableQuery(active);
   const loadMore = async () => {
     const state = cursor.current;
@@ -78,7 +86,7 @@ export function useNotifications({
     const generation = state.generation;
     setNotificationLoading(true);
     try {
-      const page = await readInboxPage(preview, category, state.next);
+      const page = await readInboxPage(preview, category, state.next, group);
       if (cursor.current.generation !== generation) return;
       if (!page || !Array.isArray(page.items) || !(page.next_cursor === null || (typeof page.next_cursor === "string" && page.next_cursor.length > 0))) {
         throw new Error("消息分页数据不完整");
@@ -115,8 +123,8 @@ export function useNotifications({
     }
   };
   // 展开、收起或切换分类后，上一视图的分润查询不能再触发跳转。
-  useLayoutEffect(() => cancelPendingProfitNavigation, [cancelPendingProfitNavigation, preview, category]);
-  useEffect(() => { setSelected(null); }, [active, category, dataOwnerKey]);
+  useLayoutEffect(() => cancelPendingProfitNavigation, [cancelPendingProfitNavigation, preview, category, group]);
+  useEffect(() => { setSelected(null); }, [active, category, dataOwnerKey, group]);
   useEffect(() => {
     if (!active) return;
     const firstRead = cursor.current.generation === 0;
@@ -142,7 +150,8 @@ export function useNotifications({
       setHasMore(true);
       setNotificationLoading(true);
     }
-    reminderSync.start();
+    // 同屏待办接收主消息的同步结果，切换待办分类只读对应页。
+    if (!todoOnly || !onInboxChange) reminderSync.start();
     cursor.current.loading = false;
     void loadMore();
     return () => { pageRead.invalidate(); cursor.current.generation += 1; };
@@ -196,6 +205,7 @@ export function useNotifications({
       setNotifications(withReadTime(item.id, new Date().toISOString()));
       const reorder = await markNotificationRead(item, category);
       if (cursor.current.generation !== generation) return;
+      onInboxChange?.("read");
       if (category === "latest" && item.hide_after_read) reloadInbox();
       else if (reorder && !item.is_pinned) setNotifications(reorder);
     } catch {

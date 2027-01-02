@@ -267,9 +267,10 @@ export function SignedInShell({ mobile }: { mobile: boolean }) {
               </div>
             </div>
             {!mobile && <TeamSwitcher />}
-            {!mobile && active === "workbench" && !toolTitle && can("notification.read") &&
+            {!mobile && can("notification.read") && (active === "workbench" && !toolTitle ?
               <button className="topbar-action inbox-link" type="button" aria-label="查看我的消息"
-                onClick={() => document.getElementById("workbench-inbox")?.focus()}><BellOutlined /></button>}
+                onClick={() => document.getElementById("workbench-inbox")?.focus()}><BellOutlined /></button>
+              : <span className="topbar-action inbox-link" aria-hidden="true"><BellOutlined /></span>)}
             {/* 用户中心入口：DEV 与生产态都可从顶栏进入（改密码、看角色权限）。
                 以 Modal 弹出挂载 UserCenterPage，不占用侧栏 nav 计数与一级路由。
                 用 .topbar-action 紧凑幽灵按钮（36px，11-12 令牌回退后与分段控件/选择器/.nav-item 同高），
@@ -302,7 +303,7 @@ export function SignedInShell({ mobile }: { mobile: boolean }) {
           {/* 路由化 + keep-alive：
               1) 落点由 URL 决定（深链/刷新/前进后退可用），见 navigateTo。
               2) 访问过的页面持续挂载，仅非激活态 display:none，避免切导航重挂载丢状态（原 key={active} 的副作用）。
-              3) PageSlot 激活时从隐藏态切换为 page-enter，自然触发入场动画。 */}
+              3) PageSlot 激活时从隐藏态切换为 page-enter，原位显示内容。 */}
           {[...visited, active, ...prepared].filter((k, i, a) => a.indexOf(k) === i).map((key) => {
             const isActive = key === active;
             const PageComponent = PAGES[key];

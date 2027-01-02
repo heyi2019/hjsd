@@ -6,6 +6,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/shared/render";
+import { ChartRegion } from "@/shared/ui/charts/ChartRegion";
 import { LocalActionButton } from "@/shared/ui/LocalActionButton";
 import { FixedForm, IdentityLogoutButton, IdentitySubmitButton } from "@/shared/ui/FixedForm";
 import { ListFilterTag } from "@/shared/ui/filters/ListFilterTag";
@@ -388,6 +389,20 @@ describe("DataTable：三态一致（加载 / 空 / 有数据）", () => {
     expect(screen.queryByRole("status", { name: "正在更新数据" })).toBeNull();
   });
 
+  it("配置列宽的桌面分页表从加载到首行保持固定布局，显式滚动仍由调用方控制", () => {
+    const props = { controlledPaging: true as const, page: 1, pageSize: 10, total: 12, onPageChange: vi.fn(),
+      columns: tableColumns.map(column => ({ ...column, width: 160 })), showHeaderWhileLoading: true };
+    const { container, rerender } = render(<DataTable {...props} rows={[]} loading />);
+    const widths = () => [...container.querySelectorAll("col")].map(col => col.style.width);
+    expect(container.querySelector("table")?.style.tableLayout).toBe("fixed");
+    expect(widths()).toEqual(["160px", "160px"]);
+    rerender(<DataTable {...props} rows={tableRows} />);
+    expect(container.querySelector("table")?.style.tableLayout).toBe("fixed");
+    expect(widths()).toEqual(["160px", "160px"]);
+    rerender(<DataTable {...props} rows={tableRows} scroll={{ x: "max-content" }} />);
+    expect(container.querySelector("table")?.style.width).toBe("max-content");
+  });
+
   it("空表禁用滚动并支持默认和自定义文案", () => {
     const { container, rerender } = render(
       <DataTable
@@ -689,4 +704,35 @@ describe("手机台账卡片", () => {
     expect(renderLedgerActions(fields, row)).toBeNull();
     expect(action).not.toHaveBeenCalled();
   });
+});
+
+it("图表首屏不强制测宽，刷新只复用同宽实测高度", () => {
+  let resize!: ResizeObserverCallback;
+  const disconnect = vi.fn();
+  vi.stubGlobal("ResizeObserver", class {
+    constructor(callback: ResizeObserverCallback) { resize = callback; }
+    observe() {}
+    disconnect = disconnect;
+  });
+  const width = vi.spyOn(HTMLElement.prototype, "offsetWidth", "get");
+  try {
+    const panel = (loading: boolean) => <ChartRegion loading={loading} height={199}><div /></ChartRegion>;
+    const { container, rerender, unmount } = render(panel(true));
+    const height = () => (container.firstChild as HTMLElement).style.getPropertyValue("--chart-loading-height");
+    const measure = (inlineSize: number) => resize([{ borderBoxSize: [{ inlineSize, blockSize: 246 }] } as unknown as ResizeObserverEntry], {} as ResizeObserver);
+    expect(height()).toBe("199px");
+    rerender(panel(false));
+    measure(720);
+    rerender(panel(true));
+    measure(720);
+    expect(height()).toBe("246px");
+    measure(390);
+    expect(height()).toBe("199px");
+    expect(width).not.toHaveBeenCalled();
+    unmount();
+    expect(disconnect).toHaveBeenCalledTimes(2);
+  } finally {
+    width.mockRestore();
+    vi.unstubAllGlobals();
+  }
 });

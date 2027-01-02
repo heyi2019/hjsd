@@ -1,5 +1,6 @@
 import { RetainedPanel } from "@/shared/ui/RetainedPanel";
 import "./WorkbenchPage.css";
+import { useWorkbenchInbox } from "./notifications/useWorkbenchInbox";
 import { PendingTasks } from "./overview/PendingTasks";
 /** 工作台：优先动作 + 当前登录用户的轻量关注卡片。
  * 经营中心保留全局经营总览与人员筛选，工作台只展示当前用户自己的订单/收益。 */
@@ -46,6 +47,7 @@ export function WorkbenchPage({ onNavigate, onWorkbenchNavigate, onWorkbenchRead
   const { displayName, username, dataOwnerKey, can, permissionsReady, permissions, teamIds, ownerScope, role } = useSession();
   const mobile = useH5Viewport();
   const { layoutKey, layout, saveLayout } = useWorkbenchLayout(dataOwnerKey, mobile);
+  const inbox = useWorkbenchInbox(active, mobile, !!onWorkbenchNavigate);
   const pendingSession = useRequestSession(`${dataOwnerKey}:${active}`);
   const schedule = useContext(DayScheduleContext);
   const { greeting, night } = useDayPeriod(active, schedule);
@@ -116,9 +118,9 @@ export function WorkbenchPage({ onNavigate, onWorkbenchNavigate, onWorkbenchRead
   const picker = useMemo(() => <BusinessPeriodPicker state={periodState} />, [periodState]);
   const warmShortcuts = canWarm && summary !== null;
   const shortcuts = useMemo(() => (
-    <QuickAccess warmupEnabled={warmShortcuts} hidden={layout.hidden} mobile={mobile}
+    <QuickAccess warmupEnabled={warmShortcuts} layout={layout} hidden={layout.hidden} mobile={mobile}
       onNavigate={onNavigate} onWorkbenchNavigate={onWorkbenchNavigate} onCreated={() => void loadSummary()} />
-  ), [warmShortcuts, layout.hidden, mobile, onNavigate, onWorkbenchNavigate, loadSummary]);
+  ), [warmShortcuts, layout, mobile, onNavigate, onWorkbenchNavigate, loadSummary]);
   const notificationProps = {
     mobile, warmAllocation: canWarm, onPartyNavigate: onWorkbenchNavigate,
     onPendingProfitNotificationsClick: openPendingProfitAllocation,
@@ -126,16 +128,18 @@ export function WorkbenchPage({ onNavigate, onWorkbenchNavigate, onWorkbenchRead
   };
   const renderMessages = () => can("notification.read") && (
     <Notifications
-      {...notificationProps}
+      key={layoutKey + ".messages"} preferenceKey={layoutKey + ".messages"} {...inbox.props(false)} {...notificationProps}
       onInboxReady={inboxReady ? undefined : () => startTransition(() => setInboxReady(true))}
       active={active}
     />
   );
-  const todo = can("notification.read") ? (open: boolean) => <TodoNotifications {...notificationProps} active={active && open} /> : undefined;
+  const todo = can("notification.read") ? (open: boolean) => <TodoNotifications {...inbox.props(true)} {...notificationProps} active={active && open} /> : undefined;
   return (
     <section data-night={night} className={mobile ? "ui-stack workbench-page h5-workbench" : "ui-stack workbench-page"}>
-      <PageHeader description={mobile ? `${calendarDate.format(now)} ${weekday.format(now)}`
-        : inventoryDue ? `有 ${inventoryDue} 个在库账号已超期，请及时关注。` : undefined}
+      <PageHeader description={[mobile ? `${calendarDate.format(now)} ${weekday.format(now)}` : "",
+        inbox.total == null ? "" : inbox.total === 0 ? "当前待办已全部处理" :
+          `有 ${inbox.total} 项待办${inbox.counts?.contract ? `，其中 ${inbox.counts.contract} 项需及时跟进` : ""}`
+      ].filter(Boolean).join(" · ") || undefined}
         title={`${greeting}，${displayName?.trim() || username}`} actions={
         <WorkbenchLayoutEditor key={layoutKey} mobile={mobile} layout={layout} onSave={saveLayout} />
       } />
@@ -145,11 +149,14 @@ export function WorkbenchPage({ onNavigate, onWorkbenchNavigate, onWorkbenchRead
         {mobile && renderMessages()}
         {/* 消息详情只限制后台预热，不能阻塞独立的当期汇总。 */}
         <RetainedPanel active={active} viewOnly>
-        <Card className="glass workbench-overview" extra={!mobile && picker}
+        <Card className="glass workbench-overview ui-list-card--summary ui-card-heading-gap-14" extra={!mobile && picker}
           title={<h3 className="ui-card-heading">{mobile && <SignalFilled aria-hidden />}我的业务总览
             <LocalActionButton type="text" size="small" aria-label="刷新业务总览"
               icon={<ReloadOutlined spin={summaryLoading} />} disabled={summaryLoading || !!periodState.error}
               onView={() => void loadSummary()} />
+            {mobile && summaryLoading && <span className="workbench-summary-status muted" role="status">
+              {preview?.some(value => value != null) ? "上次统计，正在更新…" : "更新中…"}
+            </span>}
           </h3>}>
         {mobile && <H5PeriodFilterBar periodControl={picker} />}
         <ErrorBanner error={periodState.error ? { message: periodState.error } : null} onRetry={periodState.retry} />
@@ -157,14 +164,12 @@ export function WorkbenchPage({ onNavigate, onWorkbenchNavigate, onWorkbenchRead
         {costAlert && <Alert type="warning" showIcon
           message={`当前库存成本 ${money(costAlert.cost)} 元，已超过上限 ${money(costAlert.limit)} 元`} />}
         <BusinessOverview
-          layout={layout}
+          preferenceKey={layoutKey + ".overview"} layout={layout}
           mobile={mobile}
           showEarnings={can("report.read")}
           orderCount={summary?.orders?.total_count ?? null}
           inventoryCount={summary?.inventory?.account_count ?? null}
-          inventoryOverdueCount={summary?.inventory?.overdue_count ?? null}
           installmentCount={summary?.installments?.total_count ?? null}
-          overdueInstallmentCount={summary?.installments?.overdue_count ?? null}
           loading={summaryLoading}
           preview={active && summaryLoading && !error ? preview : undefined}
           personalOrders={summary?.personal_orders ?? null}
@@ -179,17 +184,15 @@ export function WorkbenchPage({ onNavigate, onWorkbenchNavigate, onWorkbenchRead
           onInventoryClick={() => openWorkbenchPath("/business/inventory?filters=all")}
           onOrdersClick={() => openWorkbenchPath(period ? withPeriod("/business/ledger") : "/business/ledger?filters=all")}
           onInstallmentsClick={() => openWorkbenchPath("/business/collections?filters=all")}
-          onOverdueInstallmentsClick={openContractsDue}
-          onInventoryOverdueClick={openInventoryDue}
         />
         </Card>
         </RetainedPanel>
-        {mobile && <PendingTasks todo={todo} mobile inventory={inventoryDue} contracts={contractsDue}
-          metricOrder={orderedMetrics(layout, true, can("report.read")).filter(({ id }) => !layout.hidden.includes(id)).map(({ id }) => id)}
+        {mobile && <PendingTasks key={layoutKey + ".todo"} preferenceKey={layoutKey + ".todo"} total={inbox.total} todo={todo} mobile inventory={inventoryDue} contracts={contractsDue}
+          metricOrder={orderedMetrics(layout, true, can("report.read")).filter(({ id }) => id.includes("overdue") && !layout.hidden.includes(id)).map(({ id }) => id)}
           onInventory={openInventoryDue} onContracts={openContractsDue} />}
         {!mobile && <div className="workbench-inbox" id="workbench-inbox" tabIndex={-1}>
           {renderMessages()}
-          <PendingTasks todo={todo} inventory={inventoryDue} contracts={contractsDue}
+          <PendingTasks key={layoutKey + ".todo"} preferenceKey={layoutKey + ".todo"} total={inbox.total} todo={todo} inventory={inventoryDue} contracts={contractsDue}
             onInventory={openInventoryDue} onContracts={openContractsDue} />
         </div>}
       </div>

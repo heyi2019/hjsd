@@ -4,7 +4,7 @@ from decimal import Decimal
 from hashlib import sha256
 from typing import Literal
 
-from sqlalchemy import String, and_, any_, bindparam, or_, select, update
+from sqlalchemy import String, and_, case, any_, bindparam, or_, select, update
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Session
 
@@ -21,6 +21,7 @@ from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.form_config import OrderFormField
 from app.domain.trade_models.order import Order
 from app.finance.shared.cashflow_filters import _apply_cashflow_filters, reversal_exists
+from app.shared.payroll_cashflows import payroll_flow_filter
 from app.shared.audit import record_audit
 from app.shared.notification_writes import create_notifications
 from app.domain.users import User
@@ -75,7 +76,8 @@ def _candidates(db, user, numbers=None):
         Cashflow.id, Cashflow.created_by, Cashflow.flow_no, Cashflow.pool_id, Pool.name.label("pool_name"),
         Cashflow.ledger_type, Cashflow.occurred_on, Cashflow.amount, Cashflow.direction,
         Cashflow.order_id, Order.order_type, Order.order_no, Order.account_id, Cashflow.created_at,
-        Cashflow.source_type, Cashflow.source_id, Cashflow.entry_source, Cashflow.category,
+        Cashflow.source_type, Cashflow.source_id,
+        case((payroll_flow_filter(), "PAYROLL"), else_=Cashflow.entry_source).label("entry_source"), Cashflow.category,
         Attachment.id.label("file_id"), Attachment.file_name, Attachment.sha256,
     ).select_from(Cashflow).outerjoin(Order, Order.id == Cashflow.order_id).join(
         Pool, Pool.id == Cashflow.pool_id,
@@ -85,7 +87,7 @@ def _candidates(db, user, numbers=None):
         Attachment.deleted_at.is_(None), Attachment.content_type.like("image/%"),
     )).where(Cashflow.source_type != "REVERSAL", ~reversal_exists())
     if not user.has("payroll.read") or not user.has("payroll.read.all"):
-        stmt = stmt.where(Cashflow.entry_source.is_distinct_from("PAYROLL"))
+        stmt = stmt.where(~payroll_flow_filter())
     if not user.has("cashflow.read"):
         stmt = stmt.where(Cashflow.ledger_type == "STUDIO")
     if not user.has("cashflow.read.studio"):

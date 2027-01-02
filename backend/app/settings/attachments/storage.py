@@ -11,12 +11,12 @@ _LOGGER = logging.getLogger(__name__)
 _PENDING_KEY = "attachment_pending_files"
 
 
-def _remove(paths: set[Path]) -> None:
+def remove_uncommitted_files(paths: set[Path]) -> None:
     for path in paths:
         try:
             path.unlink(missing_ok=True)
-        except OSError:
-            _LOGGER.exception("无法清理未提交的附件文件: %s", path)
+        except OSError as exc:
+            _LOGGER.error("未提交附件清理失败（%s，errno=%s）", type(exc).__name__, exc.errno)
 
 
 def track_file(session: Session, path: Path) -> None:
@@ -40,11 +40,11 @@ def track_file(session: Session, path: Path) -> None:
         def rolled_back(db: Session) -> None:
             transaction = current(db)
             if transaction is not None:
-                _remove(pending.pop(transaction, set()))
+                remove_uncommitted_files(pending.pop(transaction, set()))
 
         def ended(_db: Session, transaction: SessionTransaction) -> None:
             # Session.close() ends an uncommitted transaction without after_rollback.
-            _remove(pending.pop(transaction, set()))
+            remove_uncommitted_files(pending.pop(transaction, set()))
 
         event.listen(session, "after_commit", committed)
         event.listen(session, "after_rollback", rolled_back)

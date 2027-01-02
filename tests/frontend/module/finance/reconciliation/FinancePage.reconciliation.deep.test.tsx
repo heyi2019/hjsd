@@ -486,6 +486,8 @@ describe("FinancePage：资金对账深覆盖", () => {
     const modal = await screen.findByRole("dialog", { name: "新增资金对账" }, { timeout: 10_000 });
     await within(modal).findByRole("combobox", { name: "资金账户" }, { timeout: 10_000 });
     await pickSelect(modal, 0, /经营主池/);
+    expect(modal.querySelector(".ant-picker")).toBeNull();
+    expect(modal.querySelector('input[type="hidden"][id$="reconciled_on"]')).toHaveValue(today());
     expect(within(modal).queryByLabelText("对账账户")).toBeNull();
     await ui.type(within(modal).getByLabelText("账面余额"), "800");
     await ui.type(await within(modal).findByLabelText("自定义凭据"), "对账凭据");

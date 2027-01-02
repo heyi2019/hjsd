@@ -352,15 +352,14 @@ def main() -> None:
     pending = [no for no, c in cases.items() if c.get("合格标准", "") == "待确认"]
     if pending:
         L.append(f"- 合格标准「待确认」（业务规则待澄清）：**{len(pending)}** 条，需逐条补确认。")
-    # 合格标准已从真实断言机械推导；完全没有显式断言的用例会落到这里的「弱标准」，
-    # 它反映的是**测试本身薄弱**（只验证不抛异常），不是文档缺失。
+    # 兼容历史用例库。辅助函数内的断言可能未被提取。
     weak = [
         no for no, c in cases.items()
-        if c.get("合格标准", "").startswith("正常执行不抛异常")
+        if c.get("合格标准", "").startswith(("正常执行不抛异常", "未提取到直接断言"))
     ]
     if weak:
-        L.append(f"- 合格标准为「弱标准」（用例无显式断言，仅验证不抛异常）："
-                 f"**{len(weak)}** 条，建议补断言：" + "、".join(weak[:10]) + " …")
+        L.append(f"- 未提取到直接断言的用例共 **{len(weak)}** 条，请复核辅助函数和失败条件。"
+                 + "、".join(weak[:10]) + (" …" if len(weak) > 10 else ""))
     if not (no_exec or fails or skips or pending or weak):
         L.append("- 当前无显著未覆盖/风险项。")
     L.append("")
@@ -424,7 +423,7 @@ def main() -> None:
 
     print(f"[report] 用例定义={len(cases)} 场景={len(scenarios)} 执行次数={counts['executions']} 历史批次={len(run_ids)} 最近 run={last_run}")
     print(f"[report] 覆盖不完整={len(no_exec)} FAIL/ERROR={len(fails)} SKIP={len(skips)} "
-          f"待确认合格标准={len(pending)} 弱断言={len(weak)}")
+          f"待确认合格标准={len(pending)} 待复核断言={len(weak)}")
     print(f"[report] 输出：{out_md}")
     if archived:
         print(f"[report] 旧报告归档 {len(archived)} 份 → {REPORT_ARCHIVE}")

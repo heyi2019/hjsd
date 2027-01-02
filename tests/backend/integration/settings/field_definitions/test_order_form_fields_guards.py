@@ -10,6 +10,7 @@
 """
 from __future__ import annotations
 
+from integration.settings.field_definitions.conditional_fields import seed_conditional_pair as _seed_conditional_pair
 import pytest
 from sqlalchemy import select
 
@@ -77,41 +78,6 @@ def test_runtime_choices_allow_sorting_but_reject_manual_options(seeded_client, 
     invalid = seeded_client.patch(url, headers=headers, json={"options": [{"value": "", "label": "手填值"}]})
     assert invalid.status_code == 422 and "由业务提供" in invalid.text
 
-
-def _seed_dependency(seeded_db, *, code: str = "HS", key: str = "src_pick") -> OrderFormField:
-    row = field_writes.create_order_form_field(
-        seeded_db,
-        order_type_code=code,
-        field_key=key,
-        label="来源选择",
-        actor="admin",
-        field_type="SELECT",
-        options=[{"value": "其他", "label": "其他"}, {"value": "微信", "label": "微信"}],
-    )
-    seeded_db.commit()
-    return row
-
-def _seed_conditional_pair(seeded_db) -> tuple[OrderFormField, OrderFormField]:
-    """建依赖字段 + 条件字段（依赖前者等于「其他」）。"""
-    dep = field_writes.create_order_form_field(
-        seeded_db,
-        order_type_code="HS",
-        field_key="dep_src",
-        label="来源X",
-        actor="admin",
-        field_type="SELECT",
-        options=[{"value": "其他", "label": "其他"}, {"value": "微信", "label": "微信"}],
-    )
-    cond = field_writes.create_order_form_field(
-        seeded_db,
-        order_type_code="HS",
-        field_key="dep_other",
-        label="其他来源X",
-        actor="admin",
-        required_when={"field": "dep_src", "op": "eq", "values": ["其他"]},
-    )
-    seeded_db.commit()
-    return dep, cond
 
 def test_delete_rejected_when_dependent(seeded_db):
     dep, cond = _seed_conditional_pair(seeded_db)
@@ -448,7 +414,6 @@ def test_required_when_rejects_inactive_dependency(seeded_db):
             actor="admin",
             required_when={"field": "dep_inactive", "op": "eq", "values": ["其他"]},
         )
-
 
 
 def test_delete_allowed_when_dependent_inactive(seeded_db):

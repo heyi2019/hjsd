@@ -5,7 +5,6 @@ from sqlalchemy import String, and_, cast, false, func, or_, select
 
 from app.business.installments.collections.followups import active_followups
 from app.business.installments.collections.promises import missed_promises
-from app.business.inventory.stock_scope import inventory_ledger_query
 from app.business.profit_allocation.ledger_status import matching_allocation_orders
 from app.business.profit_allocation.notifications import PROFIT_ALLOCATED, PROFIT_PENDING, PROFIT_REMOVED
 from app.domain.foundation import AuditLog
@@ -37,27 +36,17 @@ def pending_tasks(db, user, base, pending_numbers, present, *, config=None):
         conditions.append(kind == "PROOF_NOTIFY")
     if pending_numbers:
         conditions.append(and_(kind == PROFIT_PENDING, key.in_(pending_numbers)))
-    inventory = false()
-    if INVENTORY_AGING in present and user.has("inventory.read"):
-        accounts = inventory_ledger_query(db, user).with_only_columns(Account.id).where(inventory_source())
-        inventory = and_(kind == INVENTORY_AGING, Notification.entity_type == "account", accounts.exists())
-    # 押金、期次和跟进在可见范围子查询内同时判断未办状态，避免重复关联业务表。
     if DEPOSIT_OUTSTANDING in present:
         conditions.append(kind == DEPOSIT_OUTSTANDING)
-    periods = present.intersection(PERIODS)
-    if periods and user.has("installment.read"):
-        conditions.append(kind.in_(periods))
     if user.has("installment.read") and INSTALLMENT_FOLLOWUP in present:
         conditions.append(kind == INSTALLMENT_FOLLOWUP)
     if user.has("installment.read") and INSTALLMENT_MISSED in present:
         missed = [str(log.id) for log, _, _ in missed_promises(db, user, date.today())]
         conditions.append(and_(kind == INSTALLMENT_MISSED, key.in_(missed)))
-    other_kinds = present - {INVENTORY_AGING}
-    if not conditions and INVENTORY_AGING not in present:
+    if not conditions:
         return select(Notification).where(false())
-    other = and_(visibility_filter(db, user, config=config, category="todo", present=other_kinds, pending_only=True),
-                 or_(false(), *conditions)) if conditions else false()
-    latest = base.where(or_(inventory, other)).with_only_columns(func.max(Notification.id)).group_by(
+    visible = visibility_filter(db, user, config=config, category="todo", present=present, pending_only=True)
+    latest = base.where(visible, or_(*conditions)).with_only_columns(func.max(Notification.id)).group_by(
         Notification.entity_type, key).correlate(None)
     # latest 已包含收件人、权限和待办条件，按主键取回时无需重复展开。
     return select(Notification).where(Notification.id.in_(latest))

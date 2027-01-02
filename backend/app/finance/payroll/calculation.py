@@ -26,7 +26,7 @@ def payroll_summary(items: list[dict], period_end: date, *, payday: int | None, 
     due = (
         payday is not None and today > period_end
         and today >= _first_payday_after(period_end, payday)
-        and any(row["status"] not in {"PAID", "SETTLED"} for row in items)
+        and any(row["status"] not in {"PAID", "SETTLED", "OVERPAID"} for row in items)
     )
     return {**totals, "payday": payday, "is_historical": period_end < PAYROLL_START_DATE, "payment_due": due}
 

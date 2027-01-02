@@ -152,6 +152,11 @@
 @container metrics-three (width < 538px) {
   .desktop-center .ui-stat-row > .ui-stat { grid-column: 1 / -1; }
 }
+.desktop-center .ui-stat:has(.desktop-metric-icon),
+.desktop-ledger .ledger-metrics .ui-stat {
+  min-height: var(--desk-metric-min-height);
+  padding: 15px 20px;
+}
 .desktop-center .ui-stat:has(.desktop-metric-icon) {
   --accent: var(--desk-blue);
   display: flex;
@@ -159,11 +164,9 @@
   align-items: start;
   justify-content: center;
   gap: 6px;
-  min-height: var(--desk-metric-min-height);
   min-width: 0;
   container-type: inline-size;
   position: relative;
-  padding: 15px 20px;
   border: 1px solid var(--desk-line);
   border-radius: var(--desk-card-radius);
   box-shadow: var(--desk-shadow);

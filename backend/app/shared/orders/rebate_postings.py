@@ -2,7 +2,7 @@
 from datetime import date
 from decimal import Decimal
 
-from sqlalchemy import and_, join, select
+from sqlalchemy import and_, join, literal, select
 from sqlalchemy.orm import Session, load_only
 
 from app.core.errors import Validation
@@ -31,6 +31,7 @@ def posted_rebates(session: Session, order_ids: list[int], *, totals_only: bool 
 
 def validate_rebate_postings(
     session: Session, order_ids: list[int] | None, from_date: date | None, to_date: date | None,
+    *, rebate_totals: dict[int, Decimal] | None = None,
 ) -> None:
     """校验返点凭证，不按登记金额补记收入。回指缺失时仍须核对审计和同单其他月份的流水。"""
     # 事件和流水先内连接，再与返点左连接。没有流水的事件不能把同一笔返点扩成多行。
@@ -39,6 +40,7 @@ def validate_rebate_postings(
     ))
     stmt = select(
         RebateRecord.rebate_no, RebateRecord.source_order_id, RebateRecord.amount,
+        active_rebate_filter() if rebate_totals is not None else literal(False),
         OrderEvent.amount, Cashflow.id, Cashflow.amount, Cashflow.direction, Cashflow.category, Cashflow.order_id,
     ).select_from(RebateRecord).outerjoin(posted, and_(
         OrderEvent.order_id == RebateRecord.source_order_id, OrderEvent.source_id == RebateRecord.rebate_no,
@@ -53,14 +55,19 @@ def validate_rebate_postings(
         stmt = stmt.where(RebateRecord.collected_on <= to_date)
     posted_flows: dict[str, int] = {}
     missing: dict[str, tuple[int, Decimal]] = {}
-    for number, order_id, amount, event_amount, flow_id, flow_amount, direction, category, flow_order_id in session.execute(stmt):
+    inactive = set()
+    for number, order_id, amount, active, event_amount, flow_id, flow_amount, direction, category, flow_order_id in session.execute(stmt):
         if flow_id is None:
+            if rebate_totals is not None and not active:
+                inactive.add(number)
             missing[number] = order_id, amount
             continue
         if (number in posted_flows or amount != event_amount or amount != flow_amount
                 or direction != Direction.IN.value or category != "REBATE" or flow_order_id != order_id):
             raise Validation("返点关联异常，无法可靠核算订单利润，请先核对返点事件和流水", details={"rebate_nos": [number]})
         posted_flows[number] = flow_id
+        if active and rebate_totals is not None:
+            rebate_totals[order_id] = rebate_totals.get(order_id, 0) + amount
     if not missing:
         return
     missing_links = {number: order_id for number, (order_id, _) in missing.items()}
@@ -70,6 +77,9 @@ def validate_rebate_postings(
         pair = audited_links.get(rebate_no)
         if pair is not None and (pair[0].amount != amount or pair[1].amount != amount):
             raise Validation("返点关联异常，无法可靠核算订单利润，请先核对返点事件和流水", details={"rebate_nos": [rebate_no]})
+        if pair is not None and rebate_totals is not None and rebate_no not in inactive:
+            oid = missing_links[rebate_no]
+            rebate_totals[oid] = rebate_totals.get(oid, 0) + amount
     unproven = {number: order_id for number, order_id in missing_links.items() if number not in audited_links}
     if unproven:
         invalid_audit_links = set(unproven) & evidence.with_existing_flow

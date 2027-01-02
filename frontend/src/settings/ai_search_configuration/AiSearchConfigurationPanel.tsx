@@ -30,7 +30,7 @@ export function AiSearchConfigurationPanel() {
     () => aiSearchConfigurationApi.save({ website_url: values.website_url.trim() }),
     () => appMessage.success("找号网址已保存"),
   );
-  return <Card className="glass settings-record-card" title={<h3 className="ui-card-heading">AI 找号</h3>} loading={loading && !saved} extra={!editing && <PermissionButton permission="option-set.ai" id={triggerId("search")} disabled={loading || !!error || !saved} onClick={() => setEditing(true)}>编辑</PermissionButton>}>
+  return <Card className="glass settings-record-card ui-list-card--summary" title={<h3 className="ui-card-heading">AI 找号</h3>} loading={loading && !saved} extra={!editing && <PermissionButton permission="option-set.ai" id={triggerId("search")} disabled={loading || !!error || !saved} onClick={() => setEditing(true)}>编辑</PermissionButton>}>
     <Space direction="vertical" size="middle" className="ai-search-configuration__content">
       <ErrorBanner error={error} onRetry={() => void reload()} retrying={loading} />
       <ErrorBanner error={write.error} />

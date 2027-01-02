@@ -14,6 +14,8 @@ function monitor() {
   webVitals.onCLS(update, options);
   webVitals.onINP(update, { ...options, durationThreshold: 16 });
   const tasks = [];
+  const actions = [];
+  window.auditAction = action => actions.push(action);
   const record = entries => {
     for (const { startTime, duration } of entries) tasks.push({ startTime, duration });
   };
@@ -22,7 +24,7 @@ function monitor() {
   if (supported) observer.observe({ type: "longtask", buffered: true });
   window.auditExperience = () => {
     record(observer.takeRecords());
-    return { ...values, timeOrigin: performance.timeOrigin, tasks: supported ? tasks : null };
+    return { ...values, actions, timeOrigin: performance.timeOrigin, tasks: supported ? tasks : null };
   };
 }
 
@@ -53,6 +55,12 @@ export function phaseTasks(sample, samples) {
   const shared = prior?.every((task, i) => task.startTime === sample.tasks[i]?.startTime
     && task.duration === sample.tasks[i]?.duration);
   return sample.tasks.slice(shared ? prior.length : 0).filter(task => task.duration > policy.longTaskMs);
+}
+
+// 仅标注同一文档内相交的操作窗口，不能用前一次点击推断后台任务来源。
+export function taskWindow(sample, task) {
+  const matches = sample.actions?.filter(a => a.start < task.startTime + task.duration && a.end > task.startTime);
+  return matches?.map(a => [a.center, a.label, a.phase].filter(Boolean).join(" / ")).join("、") || "未归属";
 }
 
 // 无点击的局部巡检不要求 INP。

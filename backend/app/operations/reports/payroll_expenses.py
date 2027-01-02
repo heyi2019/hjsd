@@ -1,4 +1,4 @@
-"""人员薪资报表，按经营日展示发放并汇总员工在选定区间的工资。"""
+"""人员薪资报表按工资归属日筛选，保留实际发放日和带符号的扣款。"""
 from app.core.money import ZERO, to_money
 from app.finance.cashflow.reads.studio_reporting import studio_payroll_payments
 

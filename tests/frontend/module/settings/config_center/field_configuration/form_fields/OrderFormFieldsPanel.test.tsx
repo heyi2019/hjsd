@@ -1,6 +1,6 @@
 /** OrderFormFieldsPanel 交互测试：挂载拉取、新增、行内必填开关、停用、删除、预置字段禁用。 */
+import { setupOrderFormFields } from "@fixtures/settings/orderFormFields";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { appMessage as message } from "@/shared/ui/appFeedback";
 import { gameTypesApi } from "@/shared/api/misc.api";
@@ -10,7 +10,6 @@ import type { OrderFormField } from "@/shared/api/types/forms";
 import { optionSet, optionSetList } from "@fixtures/shared/api/api-responses";
 import { clearOptionSetsCache } from "@/shared/lib/options/optionSets";
 import { notifyReferenceDataChanged } from "@/shared/state/referenceDataEvents";
-import { seedOptionSets } from "@fixtures/shared/seeds/optionSetsSeed";
 vi.mock("@/shared/api/cashflows.api");
 vi.mock("@/shared/api/customers.api");
 vi.mock("@/shared/api/installments.api");
@@ -58,23 +57,9 @@ const makeField = (over: Partial<Field> = {}): Field => ({
   ...over,
 });
 
-let ui: ReturnType<typeof userEvent.setup>;
+let ui: ReturnType<typeof setupOrderFormFields>;
 
-beforeEach(() => {
-  ui = userEvent.setup({ pointerEventsCheck: 0 });
-  localStorage.clear();
-  vi.clearAllMocks();
-  clearOptionSetsCache();
-  seedOptionSets();
-  vi.spyOn(message, "success").mockImplementation(() => ({}) as never);
-  vi.spyOn(message, "error").mockImplementation(() => ({}) as never);
-  vi.mocked(orderFormFieldsApi).list.mockResolvedValue([]);
-  vi.mocked(orderFormFieldsApi).scopes = vi.fn().mockResolvedValue([]);
-  vi.mocked(orderFormFieldsApi).listSectionLabels.mockResolvedValue({});
-  vi.mocked(orderFormFieldsApi).saveSectionLabels.mockImplementation(async ({ labels }) => labels);
-  vi.mocked(gameTypesApi.list).mockResolvedValue([]);
-  vi.mocked(optionSetsApi).get = vi.fn().mockResolvedValue(optionSet() as never);
-});
+beforeEach(() => { ui = setupOrderFormFields(); });
 
 describe("OrderFormFieldsPanel", () => {
   it("条件必填显示依赖选项名称，并保留未知值", async () => {

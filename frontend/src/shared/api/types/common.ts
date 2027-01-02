@@ -41,8 +41,6 @@ export interface DocumentSequence {
   next_number: string;
   display_label?: string | null;
   display_prefix?: string | null;
-  remaining?: number | null;
-  near_exhaustion?: boolean;
 }
 
 export interface NotificationItem {

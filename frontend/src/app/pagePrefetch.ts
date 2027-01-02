@@ -316,11 +316,15 @@ export function scheduleNavigationPreviews(
         || (key === "funds" && can("finance.overview.read")));
       // 默认库存页不依赖订单台账、客户或资金模块。分批交接时保留之前已就绪的页面。
       const ready = new Set<string>();
+      // 代码并行加载，后台挂载会触发表单资料请求，给订单首批数据保留读取窗口。
+      const ledgerReady = workbench && keysToRead.includes("ledger") && can("order.read")
+        ? boundedWait(reading, 300) : undefined;
       for (const key of keys) {
         const loaded = key === "business"
           ? Promise.all([warm(pageLoaders.business), InventoryPanel.preload()])
           : prefetchPage(key, can);
-        void loaded.then(() => {
+        const readyToMount = ledgerReady ? Promise.all([loaded, ledgerReady]) : loaded;
+        void readyToMount.then(() => {
           if (!current()) return;
           ready.add(key);
           prepare(keys.filter(item => ready.has(item)));
@@ -355,7 +359,12 @@ export function scheduleNavigationPreviews(
     void Promise.resolve(pendingInboxRead()).then(async () => {
       if (!current()) return;
       if (firstRead) await boundedWait(firstRead, 300);
-      if (current()) await read(later);
+      if (!current()) return;
+      // 手机次选入口不同时启动客户和余额大查询，主动导航与上次常用入口不等待。
+      if (mobile && later.includes("customers") && later.includes("funds")) {
+        await boundedWait(read(["customers"]), 300);
+        if (current()) await read(["funds"]);
+      } else await read(later);
     }).catch(() => undefined);
   });
   return () => {
@@ -406,7 +415,7 @@ export function prefetchAllPages(visible: string[], can: Can, mobile = false): (
     }
     if (index === 0 && canWarmModules(false) && onWorkbench()) {
       void Promise.resolve(pendingInboxRead()).then(() =>
-        warmNavigationLists(visible, can, onWorkbench)).catch(() => undefined);
+        warmNavigationLists(keys, can, onWorkbench)).catch(() => undefined);
     }
     const key = keys[index++];
     void prefetchPage(key, mobile ? can : undefined).then(() => {

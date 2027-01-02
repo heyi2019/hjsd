@@ -60,12 +60,22 @@ def reconciliation_page(session: Session, *, pool_id, user, pending_as_of, limit
     keys = ("matched", "open", "resolved", "calibrated")
     open_check = scope.c.kind == "open"
     bands = [and_(open_check, scope.c.age == index) for index in range(4)]
+    # 先按状态和未处理账龄汇总，重复筛选只落在最多七个小计上。
+    band = case((open_check, scope.c.age))
+    subtotals = (
+        select(scope.c.kind, band.label("age"), func.count().label("quantity"),
+               func.sum(func.abs(scope.c.difference)).filter(open_check).label("amount"))
+        .group_by(scope.c.kind, band).subquery()
+    )
+
+    def subtotal(column, condition):
+        return func.coalesce(func.sum(column).filter(condition), 0)
+
     counts = select(
-        *(func.count().filter(band).label(f"age_count_{index}") for index, band in enumerate(bands)),
-        *(func.coalesce(func.sum(func.abs(scope.c.difference)).filter(band), 0).label(f"age_amount_{index}")
-          for index, band in enumerate(bands)),
-        *(func.count().filter(scope.c.kind == key).label(key) for key in keys),
-        func.coalesce(func.sum(func.abs(scope.c.difference)).filter(scope.c.kind == "open"), 0).label("open_difference"),
+        *(subtotal(subtotals.c.quantity, subtotals.c.age == index).label(f"age_count_{index}") for index in range(4)),
+        *(subtotal(subtotals.c.amount, subtotals.c.age == index).label(f"age_amount_{index}") for index in range(4)),
+        *(subtotal(subtotals.c.quantity, subtotals.c.kind == key).label(key) for key in keys),
+        func.coalesce(func.sum(subtotals.c.amount), 0).label("open_difference"),
     ).subquery()
     page = select(scope.c.id)
     if age is not None:
@@ -78,9 +88,9 @@ def reconciliation_page(session: Session, *, pool_id, user, pending_as_of, limit
                            .select_from(counts.outerjoin(page, true()))
                            .outerjoin(Reconciliation, Reconciliation.id == page.c.id)
                            .order_by(Reconciliation.reconciled_on.desc(), Reconciliation.id.desc())).all()
-    totals = {key: rows[0]._mapping[key] for key in keys}
+    totals = {key: int(rows[0]._mapping[key]) for key in keys}
     summary = rows[0]._mapping
-    aging = [{"age": index, "count": summary[f"age_count_{index}"], "amount": summary[f"age_amount_{index}"]}
+    aging = [{"age": index, "count": int(summary[f"age_count_{index}"]), "amount": summary[f"age_amount_{index}"]}
              for index in range(4)]
     total = aging[age]["count"] if age is not None else totals[state] if state else sum(totals.values())
     return [row[0] for row in rows if row[0] is not None], total, totals, summary["open_difference"], aging

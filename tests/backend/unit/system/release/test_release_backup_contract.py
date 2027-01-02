@@ -40,8 +40,14 @@ SOURCE_SCRIPT = PROJECT_ROOT / "deploy" / "scripts" / "deploy.sh"
 COMPOSE_FILE = PROJECT_ROOT / "deploy" / "docker-compose.yml"
 
 
-@pytest.mark.parametrize(("fail_create", "expect_drop"), [(True, False), (False, True)])
-def test_restore_drill_cleans_up_only_a_database_it_created(tmp_path, fail_create, expect_drop):
+@pytest.mark.parametrize(("scenario", "code"), [
+    ("create", 2), ("restore", 2), ("digest", 2), ("cleanup", 2),
+    ("version", 1), ("orphan", 1), ("duplicate", 1), ("ok", 0),
+])
+def test_restore_drill_cleans_up_only_a_database_it_created(tmp_path, scenario, code):
+    """指定包校验、迁移版本、关联完整性和临时库清理必须全部成功。"""
+    import hashlib
+
     scripts = tmp_path / "deploy" / "scripts"
     scripts.mkdir(parents=True)
     fake_bin = tmp_path / "bin"
@@ -51,7 +57,15 @@ def test_restore_drill_cleans_up_only_a_database_it_created(tmp_path, fail_creat
     docker.write_text(f'''#!/bin/sh
 echo "$*" >> {shlex.quote(str(log))}
 if [ "$1" = ps ]; then echo heijin-db-1; exit 0; fi
-case "$*" in *"CREATE DATABASE"*) exit {1 if fail_create else 0};; *"pg_restore -U"*) exit 1;; esac
+case "$*" in
+  *"CREATE DATABASE"*) exit {int(scenario == "create")} ;;
+  *"DROP DATABASE"*) exit {int(scenario == "cleanup")} ;;
+  *"pg_restore -U"*) exit {int(scenario == "restore")} ;;
+  *"select "*)
+    echo "tables=91 version={'old' if scenario == 'version' else 'latest'} pools=5 sequences=33 作废残留=0 cancel标签=取消"
+    echo "orphan_contracts=0 orphan_periods=0 negative_flows=0 duplicate_stocks=0 duplicate_events=0"
+    echo "orphan_stocks=0 orphan_events=0 orphan_flows={int(scenario == 'orphan')} duplicate_orders=0 duplicate_flows={int(scenario == 'duplicate')}" ;;
+esac
 exit 0
 ''', encoding="utf-8")
     docker.chmod(0o755)
@@ -61,18 +75,28 @@ exit 0
     osascript.chmod(0o755)
     source = (PROJECT_ROOT / "deploy/scripts/restore_drill.sh").read_text(encoding="utf-8")
     source = source.replace("export PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin", f'export PATH="{fake_bin}:/usr/bin:/bin"')
-    source = source.replace('/tmp/restore_drill.err', str(tmp_path / 'restore_drill.err'))
     script = scripts / "restore_drill.sh"
     script.write_text(source, encoding="utf-8")
     dump = tmp_path / "backup.dump"
     dump.write_bytes(b"test")
-    result = subprocess.run(["bash", str(script), str(dump)], capture_output=True, text=True)
-    assert result.returncode != 0
+    sidecar = tmp_path / "backup.dump.sha256"
+    digest = hashlib.sha256(b"other" if scenario == "digest" else dump.read_bytes()).hexdigest()
+    sidecar.write_text(f"{digest}  backup.dump\n", encoding="utf-8")
+    python = fake_bin / "drill-python"
+    python.write_text('#!/bin/sh\nif [ "$1" = -c ]; then echo latest; fi\n', encoding="utf-8")
+    python.chmod(0o755)
+    env = dict(os.environ, ERP_DRILL_PYTHON=str(python), ERP_PG_CONTAINER="heijin-db-1", TMPDIR=str(tmp_path))
+    result = subprocess.run(["bash", str(script), str(dump)], capture_output=True, text=True, env=env)
+    assert result.returncode == code, result.stdout + result.stderr
     commands = log.read_text(encoding="utf-8")
-    assert "CREATE DATABASE" in commands
-    assert ("DROP DATABASE" in commands) is expect_drop
-    assert "ON_ERROR_STOP=1" in commands
-    assert "ERP恢复演练" in notifications.read_text(encoding="utf-8")
+    assert ("CREATE DATABASE" in commands) is (scenario != "digest")
+    assert ("DROP DATABASE" in commands) is (scenario not in {"create", "digest"})
+    assert not list(tmp_path.glob("restore-drill.*"))
+    assert ("全部通过" in result.stdout) is (code == 0)
+    if scenario != "digest":
+        assert "ON_ERROR_STOP=1" in commands
+    if code:
+        assert "ERP恢复演练" in notifications.read_text(encoding="utf-8")
 
 
 @pytest.mark.parametrize("schema_changed", [False, True])

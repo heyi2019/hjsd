@@ -79,13 +79,14 @@ export function PayrollActionModal({
         </>
       )}
     >
+      {action === "item" && !target && <Typography.Paragraph>核算周期 {salary?.accounting_start ?? month} 至 {periodEnd}</Typography.Paragraph>}
       {target && (action === "payment" ? (
         <div className="payroll-payment-summary">
-          <div><strong>{target.user_name}</strong><span>{month} 至 {periodEnd}</span></div>
+          <div><strong>{target.user_name}</strong><span>{salary?.accounting_start ?? month} 至 {periodEnd}</span></div>
           <div><span>待发金额</span><strong>¥ <MoneyText value={target.remaining} /></strong></div>
           {mobile && <span>仅登记发放，不自动转账</span>}
         </div>
-      ) : <Typography.Paragraph>{target.user_name} · {month} 工资</Typography.Paragraph>)}
+      ) : <Typography.Paragraph>{target.user_name} · 核算周期 {salary?.accounting_start ?? month} 至 {periodEnd}</Typography.Paragraph>)}
       <FieldConfigScope scope="FUNDPAYROLL" active={action === "payment"}>
       <BusinessRegistrationSection title="工资信息" h5Icon={actionIcon} h5Submit={
         <CompactActions divider={false} cancelDisabled={write.pending}>
@@ -101,6 +102,9 @@ export function PayrollActionModal({
             : <EmployeeSelectControl employees={activeEmployees} loading={employeesLoading}
                 disabled={!employeesSettled || Boolean(employeeError) || write.pending} />}
         </Form.Item>}
+        <Form.Item name="recognized_on" label="核算日期" rules={[{ required: true }]}>
+          <DateField allowClear={false} disabledDate={day => day.format("YYYY-MM-DD") < (salary?.accounting_start ?? month) || day.format("YYYY-MM-DD") > periodEnd} />
+        </Form.Item>
         <Form.Item name="project_id" label="工资项目" rules={[{ required: true }]}><Select options={projects.filter(item => item.active).map(item => ({ value: item.id, label: `${item.name}（${item.kind === "BONUS" ? "奖金" : "扣款"}）` }))} /></Form.Item>
       </>}
       {action === "payment" && <>

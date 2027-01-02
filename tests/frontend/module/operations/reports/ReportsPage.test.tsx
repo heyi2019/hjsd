@@ -324,10 +324,11 @@ describe("ReportsPage：经营中心报表", () => {
   it("订单利润保留未知业务类型编码", async () => {
     resolveMock(vi.mocked(reportsApi.orderProfit), reportResponse([{
       order_id: 42, order_no: "XX0042", order_type: "FUTURE_TYPE", sale_date: "2026-11-01",
-      status: "COMPLETED", income: "100", cost: "50", rebate: "0", net_profit: "50",
+      status: "COMPLETED", income: "100", cost: "50", rebate: "0", net_profit: "50", personnel_cost: "12", order_net_profit: "38",
     }], { income: "100", cost: "50", rebate: "0", net_profit: "50" }));
     renderLight(<OrderProfit range={{ params: {}, picker: null }} />, { user: "admin" });
     expect(await screen.findByText("FUTURE_TYPE")).toBeInTheDocument();
+    expect(screen.getByText("每单净利润")).toBeInTheDocument();
   });
 
   it("业务级损益保留未知业务模式与类型编码", async () => {
@@ -613,8 +614,8 @@ describe("ReportsPage：经营中心报表", () => {
     await ui.click(screen.getByRole("button", { name: "每日经营明细说明" }));
     const details = await screen.findByRole("tooltip", { name: /每日经营明细/ });
     expect(within(details).getAllByRole("term")).toHaveLength(7);
-    expect(details).toHaveTextContent("核算收入−核算支出");
-    expect(details).toHaveTextContent("不含押金、内部划转和资本收支");
+    expect(details).toHaveTextContent("订单净利润−工作室净收支");
+    expect(details).toHaveTextContent("工作室支出−工作室收入");
     expect(details).toHaveTextContent("点击日期，可查看当天的分润排行榜");
     expect(details).not.toHaveTextContent("入库操作人当前所属团队");
     rerender(daily(2));
@@ -1212,7 +1213,7 @@ describe("ReportsPage：经营中心报表", () => {
     expect(screen.getByRole("button", { name: "近30日趋势说明" })).toBeInTheDocument();
     const help = screen.getByRole("button", { name: "每日经营明细说明" });
     expect(help.closest("h3")).toHaveTextContent("明细");
-    const description = "入库资金占用为当日入库且当前在库订单的累计支出减收入，不含押金收支。出库订单按实际出库日统计，已核算订单按利润核算日统计，未结束的分期暂不计入。新增客户和需求按创建日期统计。经营利润 = 订单利润 + 工作室净额。工作室净额 = 工作室收入 − 工作室支出。净利润 = 核算收入 − 核算支出，排除押金、内部划转和资本收支。点击日期查看当天分润排行榜。";
+    const description = "入库资金占用为当日入库且当前在库订单的累计支出减收入，不含押金收支。出库订单按实际出库日统计，已核算订单按利润核算日统计，未结束的分期暂不计入。新增客户和需求按创建日期统计。经营利润 = 订单利润 − 工作室净收支。工作室净收支 = 工作室支出 − 工作室收入。净利润 = 订单净利润 − 工作室净收支，订单净利润 = 订单利润 − 人员分润。点击日期查看当天分润排行榜。";
     expect(screen.queryByText(description)).not.toBeInTheDocument();
     await ui.hover(help);
     expect(await screen.findByText(description)).toBeVisible();

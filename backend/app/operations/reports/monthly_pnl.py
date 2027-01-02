@@ -5,7 +5,7 @@
 资金走向只有收入 / 支出两种：已入账返点属于收入，未收款坏账不重复计入支出。返点收益列是「其中返点」的展示项，
 已含在订单收入里，不重复加进经营利润；该列仅汇总有有效收入流水的返点记录，
 与利润明细同源。
-经营利润按订单利润加工作室净额汇总，净利润按核算收支计算。
+经营利润与净利润分别用订单利润和订单净利润减去工作室净收支。
 """
 
 from __future__ import annotations
@@ -22,14 +22,15 @@ from sqlalchemy.orm import Session
 from app.business.orders.querying.outbound_time import outbound_time_expression, report_sales
 from app.core.money import to_money_or_zero
 from app.core.security import CurrentUser
-from app.domain.enums import AccountStatus, Direction, OrderStatus
+from app.domain.enums import AccountStatus, OrderStatus
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.order import Order
 from app.finance.cashflow.reads.studio_reporting import studio_totals_by_date
 from app.shared.orders.order_profit_recognition import pending_installment_expression, recognized_profit_date_expression
 from app.shared.scope import visible_pool_ids
 
-from .period_adjustments import period_adjustments
+from .payroll_costs import personnel_costs
+from .period_adjustments import independent_expenses
 from .rebate_totals import active_rebate_totals_by_order
 from .._shared import (
     ZERO,
@@ -134,6 +135,7 @@ def period_pnl(
     cost: dict[str, Decimal] = defaultdict(lambda: ZERO)
 
     # 按利润核算日期选单和归月；订单全部收入、支出和非现金成本与利润明细同源。
+    days = {}
     order_periods: dict[int, str] = {}
     sold_cost = ZERO
     outbound_counts: Counter[str] = Counter()
@@ -151,9 +153,11 @@ def period_pnl(
                 sold_cost += to_money_or_zero(order.cost_amount)
             if order.pending:
                 continue
+        days[order.id] = order.sale_date
         order_periods[order.id] = bucket_key(order.sale_date)
     recognized_counts = Counter(order_periods.values())
-    for order_id, (income, expense, _account_cost) in cashflow_totals_by_order(session, order_ids=order_periods).items():
+    flows = cashflow_totals_by_order(session, order_ids=order_periods)
+    for order_id, (income, expense, _account_cost) in flows.items():
         month = order_periods[order_id]
         revenue[month] += income
         cost[month] += expense
@@ -166,19 +170,12 @@ def period_pnl(
             rebate_income[order_periods[order_id]] += amount
 
     operating: dict[str, Decimal] = defaultdict(lambda: ZERO)
-    recognized_income = revenue.copy()
-    recognized_expense = cost.copy()
-    for order_id, occurred_on, direction, amount, expense in period_adjustments(
-        session, order_ids=order_periods, from_date=from_date, to_date=to_date,
-        pool_ids=visible_pool_ids(user), include_independent=owner_ids is None,
-    ):
-        recognized = recognized_income if direction == Direction.IN.value else recognized_expense
-        if order_id is not None:
-            recognized[order_periods[order_id]] -= amount
-        else:
-            month = bucket_key(occurred_on)
-            recognized[month] += amount
-            operating[month] += expense
+    personnel = defaultdict(lambda: ZERO)
+    for oid, amount in personnel_costs(session, days, flows).items():
+        personnel[order_periods[oid]] += amount
+    if owner_ids is None:
+        for day, amount in independent_expenses(session, from_date, to_date, visible_pool_ids(user)):
+            operating[bucket_key(day)] += amount
 
     studio_income: dict[str, Decimal] = defaultdict(lambda: ZERO)
     studio_totals = {} if owner_ids is not None else studio_totals_by_date(
@@ -194,7 +191,7 @@ def period_pnl(
         operating[month] += expense
 
     # 已核算收支即使相抵为零也保留该期，展示项的零值沿用原报表的 ZERO 格式。
-    months = recognized_income.keys() | recognized_expense.keys()
+    months = set(order_periods.values()) | studio_income.keys() | studio_expense.keys()
     for bucket in (revenue, cost, operating, rebate_income, studio_income):
         for month in list(bucket):
             if bucket[month] == ZERO:
@@ -205,15 +202,17 @@ def period_pnl(
         income = revenue[month]
         month_cost = cost[month]
         order_profit = income - month_cost
-        studio_net = studio_income[month] - studio_expense[month]
+        order_net_profit = order_profit - personnel[month]
+        studio_net = studio_expense[month] - studio_income[month]
         op = operating[month]
         rebate = rebate_income[month]
         items.append(
             {
                 "month": month,
-                "net_profit": recognized_income[month] - recognized_expense[month],
-                "recognized_income": recognized_income[month],
-                "recognized_expense": recognized_expense[month],
+                "net_profit": order_net_profit - studio_net,
+                "order_net_profit": order_net_profit,
+                "recognized_income": income + studio_income[month],
+                "recognized_expense": month_cost + personnel[month] + studio_expense[month],
                 "sales_income": income,
                 "studio_other_income": studio_income[month],
                 "cost": month_cost,
@@ -223,7 +222,7 @@ def period_pnl(
                 "studio_expense": studio_expense[month],
                 "studio_net": studio_net,
                 "order_profit": order_profit,
-                "operating_profit": order_profit + studio_net,
+                "operating_profit": order_profit - studio_net,
             }
         )
     return PeriodPnl(
@@ -233,6 +232,7 @@ def period_pnl(
             "net_profit": _sum_report_field(items, "net_profit"),
             "recognized_income": _sum_report_field(items, "recognized_income"),
             "recognized_expense": _sum_report_field(items, "recognized_expense"),
+            "order_net_profit": _sum_report_field(items, "order_net_profit"),
             "order_profit": _sum_report_field(items, "order_profit"),
             "sales_income": _sum_report_field(items, "sales_income"),
             "studio_other_income": _sum_report_field(items, "studio_other_income"),

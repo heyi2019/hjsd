@@ -20,9 +20,9 @@ function PayrollDetailGroup({ title, icon, mobile, children }: { title: string; 
   </ExpandedDetailSection>;
 }
 
-export function PayrollDetailView({ row, month, mobile, canManage, actionsBlocked, poolName, onRemoveItem }: {
+export function PayrollDetailView({ row, month, accountingStart, periodEnd, mobile, canManage, actionsBlocked, poolName, onRemoveItem }: {
   row: PayrollRow;
-  month: string;
+  month: string; accountingStart: string; periodEnd: string;
   mobile: boolean;
   canManage: boolean;
   actionsBlocked: boolean;
@@ -34,20 +34,21 @@ export function PayrollDetailView({ row, month, mobile, canManage, actionsBlocke
       studio copyLabel={mobile ? undefined : label} />;
   const renderItem = (item: PayrollRow["items"][number]) => {
     const amount = <>{item.kind === "BONUS" ? "+" : "−"}<MoneyText value={item.amount} /></>;
-    const remove = canManage && !row.locked_at && <ConfirmButton dialog permission="payroll.manage" size="small" danger disabled={actionsBlocked} title={`删除${item.name}？`} description="删除后该笔奖金或扣款将从工资中移除。" details={[{ label: "员工", value: row.user_name }, { label: "工资期次", value: month }, { label: item.name, value: <MoneyText value={item.amount} yuan /> }]} okText="确认删除" onConfirm={() => onRemoveItem(item.id)}>删除</ConfirmButton>;
+    const remove = canManage && !row.locked_at && <ConfirmButton dialog permission="payroll.manage" size="small" danger disabled={actionsBlocked} title={`删除${item.name}？`} description="删除后该笔奖金或扣款将从工资中移除。" details={[{ label: "员工", value: row.user_name }, { label: "工资月份", value: month.slice(0, 7) }, { label: item.name, value: <MoneyText value={item.amount} yuan /> }]} okText="确认删除" onConfirm={() => onRemoveItem(item.id)}>删除</ConfirmButton>;
     return mobile ? <H5Actions as="div" key={item.id}>
-      {item.name} {amount}{item.note && <span className="payroll-detail__note"> · {item.note}</span>} {remove}
+      {item.name} {amount} {item.recognized_on && <span>核算日期 {item.recognized_on}</span>}{item.note && <span className="payroll-detail__note"> · {item.note}</span>} {remove}
     </H5Actions> : (
       <div key={item.id} className="payroll-detail__entry">
-        <div>{item.name}{item.note && <small>{item.note}</small>}</div>
+        <div>{item.name}{item.recognized_on && <small>核算日期 {item.recognized_on}</small>}{item.note && <small>{item.note}</small>}</div>
         <strong>{amount}</strong>
         {remove}
       </div>
     );
   };
   return <div className={mobile ? "payroll-history" : "payroll-detail payroll-detail--desktop"}>
+    <div className="payroll-detail__note">核算周期 {accountingStart} 至 {periodEnd}</div>
     {!row.pending_orders.length && !row.orders.length && !row.items.length && !row.payments.length &&
-      <div className="muted">本期暂无工资明细</div>}
+      <div className="muted">本月暂无工资明细</div>}
     {mobile ? row.pending_orders.map(item => <Alert key={item.order_id} type="warning" showIcon message={<>订单 {item.order_no ?? item.order_id} 分润{item.reason}，<a href={`#/business/ledger?allocation_order_id=${item.order_id}`}>前往处理</a>。</>} />) : row.pending_orders.length > 0 && (
       <Alert type="warning" showIcon message={
         <div className="payroll-detail__pending">
@@ -63,7 +64,8 @@ export function PayrollDetailView({ row, month, mobile, canManage, actionsBlocke
     <PayrollDetailGroup title="订单分润" icon={<ApartmentOutlined />} mobile={mobile}>
       {row.orders.map(item => {
         const rule = profitRuleLabel(item.rule, item.direction)
-          + (item.deferred_from ? ` · 补录分润（原期 ${item.deferred_from} 起）` : "");
+          + (item.recognized_on ? ` · 核算日期 ${item.recognized_on}` : "")
+          + (item.deferred_from ? ` · 补录分润（原月份 ${item.deferred_from.slice(0, 7)}）` : "");
         return mobile ? <div key={item.order_id}>订单 {item.order_no} · {rule} <MoneyText value={item.amount} yuan /></div> : (
           <div key={item.order_id} className="payroll-detail__entry">
             <div>订单 {item.order_no && <CopyableValue inline label="订单编号" value={item.order_no} />}<small>{rule}</small></div>

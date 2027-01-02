@@ -79,7 +79,7 @@ def report_for_export(
 def profit_csv_file(session: Session, *, from_date, to_date, user, sort_desc, team_id=None, order_type=None, game=None, channel=None, keyword=None):
     """先校验并生成完整文件，再交给下载响应，避免核算失败时返回半份报表。"""
     render = list_csv_renderer(session, "RPT_ORDER_PROFIT")
-    total = dict.fromkeys(("income", "cost", "rebate", "net_profit"), ZERO)
+    total = dict.fromkeys(("income", "cost", "rebate", "net_profit", "personnel_cost", "order_net_profit"), ZERO)
 
     def batches():
         for batch in profit_export_batches(session, from_date=from_date, to_date=to_date,

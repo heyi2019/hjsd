@@ -48,6 +48,7 @@ export interface MonthlyPnlRow {
   sales_income: string;
   studio_other_income: string;
   studio_expense?: string;
+  order_net_profit?: string;
   studio_net?: string;
   cost: string;
   operating_expense: string;
@@ -71,6 +72,8 @@ export interface DailyPnlRow {
   inbound_occupied: string;
   outbound_order_count: number;
   outbound_profit: string;
+  order_net_profit?: string;
+  studio_net?: string;
   new_customer_count?: number | null;
   new_lead_count?: number | null;
   recognized_income: string;
@@ -148,6 +151,8 @@ export interface DataCenterSummary {
 }
 
 export interface OrderProfitRow {
+  personnel_cost?: string;
+  order_net_profit?: string;
   order_id: number;
   order_no: string;
   order_type: string;

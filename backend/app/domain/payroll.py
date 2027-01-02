@@ -50,6 +50,7 @@ class PayrollItem(Base, AuditMixin):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     statement_id: Mapped[int] = mapped_column(ForeignKey("payroll_statements.id", ondelete="RESTRICT"), nullable=False)
     project_id: Mapped[int] = mapped_column(ForeignKey("payroll_projects.id", ondelete="RESTRICT"), nullable=False)
+    recognized_on: Mapped[date | None] = mapped_column(Date)
     project_name: Mapped[str] = mapped_column(String(100), nullable=False)
     kind: Mapped[str] = mapped_column(String(16), nullable=False)
     amount: Mapped[object] = mapped_column(Amount, nullable=False)

@@ -8,7 +8,7 @@ from openpyxl.worksheet.datavalidation import DataValidation
 from app.finance.shared.importing.workbook import MAX_ROWS, read_template_rows
 
 SHEET = "历史工资"
-HEADERS = ("工资期次起始日期", "员工", "工资项目", "金额", "备注")
+HEADERS = ("工资月份", "员工", "工资项目", "金额", "备注")
 
 
 def template(*, periods: list[str], employees: list[str], projects: list[str]) -> bytes:

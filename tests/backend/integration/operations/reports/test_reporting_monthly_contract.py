@@ -235,6 +235,7 @@ class TestMonthlyPnl:
         assert october["operating_expense"] == Decimal("30.00")
         assert october["operating_profit"] == Decimal("50.00")
         assert october["net_profit"] == Decimal("50.00")
+        assert october["studio_net"] == 10 and october["order_net_profit"] == 60
         assert (october["recognized_income"], october["recognized_expense"]) == (Decimal("180.00"), Decimal("130.00"))
 
         november = _month_item(monthly_pnl_report(seeded_db, from_date=later, to_date=later), "2026-11")
@@ -242,7 +243,8 @@ class TestMonthlyPnl:
         assert november["operating_expense"] == Decimal("-30.00")
         assert november["operating_profit"] == Decimal("10.00")
         assert november["net_profit"] == Decimal("10.00")
-        assert (november["recognized_income"], november["recognized_expense"]) == (Decimal("30.00"), Decimal("20.00"))
+        assert november["studio_net"] == -10
+        assert (november["recognized_income"], november["recognized_expense"]) == (Decimal("-20.00"), Decimal("-30.00"))
 
         for day, month in ((D, october), (later, november)):
             for metric in ("recognized_expense", "studio_other_income", "studio_expense"):
@@ -466,7 +468,7 @@ class TestReports:
         assert month[0]["operating_expense"] == 0
 
 
-def test_period_net_profit_excludes_deposits_and_transfers_and_uses_sale_month(seeded_db, seeded_client, headers, monkeypatch):
+def test_period_net_profit_keeps_order_deposits_and_excludes_unrelated_flows(seeded_db, seeded_client, headers, monkeypatch):
     from app.domain.trade_models.cashflow import Cashflow
     from app.domain.parties import Customer, CustomerLead
     from app.domain.users import User
@@ -497,23 +499,23 @@ def test_period_net_profit_excludes_deposits_and_transfers_and_uses_sale_month(s
     assert order.business_operator_ids[0] == 7
     assert 7 in team_member_ids(seeded_db, team.id)
     report = monthly_pnl_report(seeded_db)
-    assert _month_item(report, '2026-10')['net_profit'] == Decimal('80')
-    assert report['total']['net_profit'] == Decimal('80')
-    assert report['total']['recognized_income'] == Decimal('180')
+    assert _month_item(report, '2026-10')['net_profit'] == Decimal('30')
+    assert report['total']['net_profit'] == Decimal('30')
+    assert report['total']['recognized_income'] == Decimal('170')
     details = seeded_client.get("/api/reports/monthly-details", headers=headers, params={
         "metric": "recognized_income", "from": EARLY, "to": D})
     assert details.status_code == 200, details.text
     payload = details.json()
     assert Decimal(payload["total"]) == report["total"]["recognized_income"]
     assert {row["number"]: Decimal(row["amount"]) for row in payload["items"]} == {
-        order.order_no: Decimal("160"), "test-other": Decimal("20")}
+        order.order_no: Decimal("170")}
 
-    assert report['total']['recognized_expense'] == Decimal('100')
+    assert report['total']['recognized_expense'] == Decimal('140')
     response = seeded_client.get('/api/reports/data-center', params={'from': '2026-10-01', 'to': '2026-10-31'}, headers=headers)
     assert response.status_code == 200, response.text
-    assert Decimal(response.json()['net_profit']) == Decimal('80')
-    assert Decimal(response.json()['recognized_income']) == Decimal('180')
-    assert Decimal(response.json()['recognized_expense']) == Decimal('100')
+    assert Decimal(response.json()['net_profit']) == Decimal('30')
+    assert Decimal(response.json()['recognized_income']) == Decimal('170')
+    assert Decimal(response.json()['recognized_expense']) == Decimal('140')
     def unused_breakdown(*args, **kwargs):
         raise AssertionError("每日经营不单查返点其中项")
 
@@ -525,7 +527,7 @@ def test_period_net_profit_excludes_deposits_and_transfers_and_uses_sale_month(s
     assert (customer_day['new_customer_count'], customer_day['new_lead_count']) == (2, 2)
     row = next(item for item in daily.json()['items'] if item['date'] == D.isoformat())
     assert (row['order_count'], row['recognized_order_count']) == (1, 1)
-    assert (Decimal(row['recognized_income']), Decimal(row['recognized_expense']), Decimal(row['net_profit'])) == (Decimal('180'), Decimal('100'), Decimal('80'))
+    assert (Decimal(row['recognized_income']), Decimal(row['recognized_expense']), Decimal(row['net_profit'])) == (Decimal('170'), Decimal('140'), Decimal('30'))
     seeded_db.get(User, 8).team_ids = []
     seeded_db.flush()
     team_daily = seeded_client.get('/api/reports/daily-pnl', params={'from': '2026-10-01', 'to': '2026-10-31', 'team_id': team.id}, headers=headers)
@@ -533,7 +535,7 @@ def test_period_net_profit_excludes_deposits_and_transfers_and_uses_sale_month(s
     team_customer_day = next(item for item in team_daily.json()['items'] if item['date'] == '2026-10-05')
     assert (team_customer_day['new_customer_count'], team_customer_day['new_lead_count']) == (1, 1)
     team_row = next(item for item in team_daily.json()['items'] if item['date'] == D.isoformat())
-    assert (Decimal(team_row['recognized_income']), Decimal(team_row['recognized_expense']), Decimal(team_row['net_profit'])) == (Decimal('160'), Decimal('100'), Decimal('60'))
+    assert (Decimal(team_row['recognized_income']), Decimal(team_row['recognized_expense']), Decimal(team_row['net_profit'])) == (Decimal('170'), Decimal('140'), Decimal('30'))
     params = {'from': D.isoformat(), 'to': D.isoformat(), 'team_id': team.id}
     detail = seeded_client.get('/api/reports/order-profit', params={**params, 'limit': 10}, headers=headers)
     assert detail.status_code == 200, detail.text
@@ -572,7 +574,7 @@ def test_deleted_studio_expense_is_removed_from_period_net_profit(seeded_db, see
 
 
 
-def test_payroll_expenses_match_profit_for_split_early_and_late_payments(seeded_db, seeded_client, headers):
+def test_payroll_expenses_do_not_change_profit_for_split_payments(seeded_db, seeded_client, headers):
     """分次实发按经营日筛选，扣款与支出合为一笔，未发部分不进入经营损益。"""
     from app.domain.users import User
 
@@ -583,14 +585,28 @@ def test_payroll_expenses_match_profit_for_split_early_and_late_payments(seeded_
     for kind, amount in (("BONUS", "1000"), ("DEDUCTION", "100")):
         project = seeded_client.post("/api/payroll/projects", headers=headers, json={"name": kind, "kind": kind}).json()
         added = seeded_client.post(root + "/items", headers={**headers, "Idempotency-Key": uuid4().hex},
-                                   json={"project_id": project["id"], "amount": amount})
+                                   json={"project_id": project["id"], "recognized_on": "2026-11-19", "amount": amount})
         assert added.status_code == 201, added.text
+    def net(day):
+        response = seeded_client.get("/api/reports/monthly-pnl", headers=headers, params={"from": day, "to": day})
+        return Decimal(response.json()["total"]["net_profit"])
+
+    assert net("2026-11-19") == -900
+    outside = seeded_client.post(root + "/items", headers={**headers, "Idempotency-Key": uuid4().hex},
+                                 json={"project_id": project["id"], "recognized_on": "2026-12-16", "amount": "1"})
+    assert outside.status_code == 422
     ids = []
-    for day, amount in (("2026-11-15", "450"), ("2026-12-16", "225")):
+    dates = {"start": "2026-11-16", "end": "2026-12-15"}
+    preview = seeded_client.get("/api/payroll/batches/preview", params=dates, headers=headers).json()
+    assert seeded_client.post("/api/payroll/batches", headers=headers,
+                              json={**dates, "revision": preview["revision"]}).status_code == 200
+    for day, amount in (("2026-12-16", "450"), ("2026-12-17", "225")):
         paid = seeded_client.post(root + "/payments", headers={**headers, "Idempotency-Key": uuid4().hex},
                                   json={"pool_id": 1, "occurred_on": day, "amount": amount})
         assert paid.status_code == 201, paid.text
         ids.append(paid.json()["id"])
+    assert net("2026-11-19") == -900
+    assert net("2026-11-15") == net("2026-12-16") == 0
     path = "/api/reports/payroll-expenses"
     period = {"from": "2026-11-16", "to": "2026-12-15"}
     response = seeded_client.get(path, headers=headers, params=period)
@@ -598,9 +614,9 @@ def test_payroll_expenses_match_profit_for_split_early_and_late_payments(seeded_
     common = {"employee_id": 1, "employee_name": "测试员工", "period_start": "2026-11-16", "period_end": "2026-12-15"}
     assert response.json() == {
         "items": [
-            {**common, "id": ids[1], "paid_on": "2026-12-16", "recognized_on": "2026-12-15",
+            {**common, "id": ids[1], "paid_on": "2026-12-17", "recognized_on": "2026-12-15",
              "gross": "250.00", "deduction": "25.00", "net": "225.00"},
-            {**common, "id": ids[0], "paid_on": "2026-11-15", "recognized_on": "2026-11-16",
+            {**common, "id": ids[0], "paid_on": "2026-12-16", "recognized_on": "2026-12-15",
              "gross": "500.00", "deduction": "50.00", "net": "450.00"},
         ],
         "people": [{"employee_id": 1, "employee_name": "测试员工",
@@ -608,9 +624,10 @@ def test_payroll_expenses_match_profit_for_split_early_and_late_payments(seeded_
         "total": {"gross": "750.00", "deduction": "75.00", "net": "675.00"},
     }
     pnl = seeded_client.get("/api/reports/monthly-pnl", headers=headers, params=period).json()["total"]
-    assert (pnl["studio_expense"], pnl["studio_other_income"], pnl["operating_profit"]) == ("750.00", "75.00", "-675.00")
+    assert (pnl["studio_expense"], pnl["studio_other_income"], pnl["operating_profit"]) == ("900.00", "0", "-900.00")
+    assert Decimal(pnl["studio_net"]) == 900 and Decimal(pnl["net_profit"]) == -900
     last = seeded_client.get(path, headers=headers, params={"from": "2026-12-15", "to": "2026-12-15"})
-    assert last.json()["items"] == response.json()["items"][:1]
+    assert last.json()["items"] == response.json()["items"]
     assert seeded_client.get(path, headers=headers, params={"from": "2026-12-16"}).json()["items"] == []
     assert seeded_client.get(path, headers=headers, params={"from": "2026-12-16", "to": "2026-12-15"}).status_code == 422
 
@@ -640,7 +657,7 @@ def test_payroll_expenses_keep_refund_only_payment_and_exclude_reversals(seeded_
     row, = response.json()["items"]
     assert row["employee_name"] == "历史姓名" and row["recognized_on"] == "2026-12-01"
     assert response.json()["total"] == {"gross": "0.00", "deduction": "-3.05", "net": "3.05"}
-    assert monthly_pnl_report(seeded_db)["total"]["operating_profit"] == Decimal("-33.05")
+    assert monthly_pnl_report(seeded_db)["total"]["operating_profit"] == Decimal("-30.00")
 
 
 def test_payroll_expenses_require_all_grants_and_limit_visible_pools(seeded_db, seeded_client, monkeypatch):

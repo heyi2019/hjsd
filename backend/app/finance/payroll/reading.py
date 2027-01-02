@@ -13,7 +13,7 @@ from app.domain.users import User
 from .calculation import calculate_payroll, payroll_summary
 from .commission_orders import PeriodShares, shares_by_period
 from .payments import statement_payments
-from .periods import CommissionPeriod, commission_period
+from .periods import CommissionPeriod, accounting_start, commission_period
 from .snapshots import apply_revision, latest_locked_statements, locked_directions, locked_row, prior_carry
 
 
@@ -82,12 +82,19 @@ def draft_for_settlement(session: Session, period: CommissionPeriod, employee_id
 
 def _assemble_period(session: Session, period: CommissionPeriod, current: dict[int, PayrollStatement], *,
                      employee_id: int | None, viewer: CurrentUser | None = None, summary_only: bool = False,
-                     names: dict[int, str] | None = None) -> dict:
+                     names: dict[int, str] | None = None, selected_items: dict | None = None) -> dict:
     """读取与首次锁薪使用相同的核算过程；写入方传入已加行锁的工资单。"""
     start, end = period.start, period.end
     statement = current.get(employee_id) if employee_id is not None else None
     # 个人或单人明细只需已锁工资及其订单方向。全员和发放校验仍须识别未归属分润。
-    if viewer is not None and statement is not None and statement.locked_at:
+    if employee_id is None and any((s.snapshot or {}).get("batch_end") for s in current.values()):
+        # 后补订单和新草稿不能进入已确认全员快照。
+        current = {uid: s for uid, s in current.items() if s.locked_at}
+        shares, prior = PeriodShares(), {}
+    elif selected_items is not None:
+        shares = shares_by_period(session, [start], end, last_locks={})[start]
+        prior = prior_carry(session, start, None)
+    elif viewer is not None and statement is not None and statement.locked_at:
         shares = PeriodShares(directions=locked_directions(session, period, statement.snapshot))
         prior = {}
     else:
@@ -106,7 +113,7 @@ def _assemble_period(session: Session, period: CommissionPeriod, current: dict[i
         ).order_by(PayrollItem.id)):
             items_by_statement[item.statement_id].append(item)
     paid_by_statement, vouchers = statement_payments(session, locked_ids, viewer, summary_only=summary_only)
-    user_ids = set(shares.amounts) | set(shares.pending) | set(current) | {
+    user_ids = set(shares.amounts) | set(shares.pending) | set(current) | set(selected_items or {}) | {
         uid for uid, amount in prior.items() if amount > 0
     }
     if employee_id is not None:
@@ -126,6 +133,8 @@ def _assemble_period(session: Session, period: CommissionPeriod, current: dict[i
             items.append(row)
             continue
         entries = items_by_statement[statement.id] if statement else []
+        if selected_items is not None:
+            entries = selected_items.get(uid, [])
         bonus = sum((item.amount for item in entries if item.kind == "BONUS"), Decimal("0.00"))
         deduction = sum((item.amount for item in entries if item.kind == "DEDUCTION"), Decimal("0.00"))
         carry = prior.get(uid, Decimal("0"))
@@ -140,11 +149,19 @@ def _assemble_period(session: Session, period: CommissionPeriod, current: dict[i
                       "order_ids": [detail["order_id"] for detail in shares.details[uid]],
                       "orders": shares.details[uid],
                       "items": [{"id": entry.id, "name": entry.project_name, "kind": entry.kind,
+                                 "recognized_on": (entry.recognized_on or start).isoformat(),
                                  "amount": str(entry.amount), "note": entry.note} for entry in entries],
                       "pending_orders": shares.pending[uid], "paid": "0.00", "remaining": str(result.payable),
                       "status": "DRAFT", "payments": []})
+    accounting_day = accounting_start(session, start) if current else start
     for item in items:
         apply_revision(period.key, item, shares.directions)
+        # 旧快照的显示日期不参与原锁薪版本计算，也不改写快照。
+        if item.get("locked_at"):
+            item["period_start"] = accounting_day.isoformat()
+            item["period_end"] = (end - timedelta(days=1)).isoformat()
+            if not summary_only:
+                item["items"] = [{"recognized_on": item["period_end"], **entry} for entry in item.get("items", [])]
         if summary_only:
             item["detail_required"] = True
             item["pending_order_count"] = len(item.get("pending_orders", []))
@@ -152,7 +169,8 @@ def _assemble_period(session: Session, period: CommissionPeriod, current: dict[i
                 item.pop(key, None)
     personal = viewer is not None and not viewer.has(PERM_PAYROLL_READ_ALL)
     return {
-        "month": period.key, "period_start": start.isoformat(),
+        "month": period.key, "period_start": start.isoformat(), "accounting_start": accounting_day.isoformat(),
+        "batch_confirmed": any((row.snapshot or {}).get("batch_end") for row in current.values()),
         "period_end": (end - timedelta(days=1)).isoformat(), "items": items,
         "unidentified_pending_orders": [] if personal else shares.unidentified,
     }

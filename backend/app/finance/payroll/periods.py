@@ -4,12 +4,23 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from functools import cached_property
 
-from sqlalchemy import text
+from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 from app.core.errors import Validation
+from app.domain.payroll import PayrollStatement
+from app.domain.trade_models.order import Order
 from app.shared.business_period import PAYROLL_PERIOD_LOCK, payroll_calendar
 from .calculation import PAYROLL_START_DATE
+
+
+def accounting_start(session: Session, start: date) -> date:
+    """首期历史工资覆盖开业至首个结算日，工资单主键保留原期次。"""
+    if start != date(2026, 7, 16):
+        return start
+    first = select(func.min(PayrollStatement.month)).scalar_subquery()
+    earliest = session.scalar(select(func.min(Order.trade_date)).where(first == start))
+    return min(start, earliest) if earliest else start
 
 
 def payroll_period(session: Session, day: date, *, previous: bool = False) -> tuple[date, date]:
@@ -21,13 +32,13 @@ def _bounds(calendar: Callable[[date], tuple[date, date]], day: date, previous: 
     if not previous:
         return start, end
     if start == date.min:
-        raise Validation("上一工资期次超出日期范围，请调整查询日期")
+        raise Validation("上一工资月份超出日期范围，请调整查询日期")
     return calendar(start - timedelta(days=1))
 
 
 @dataclass(frozen=True)
 class CommissionPeriod:
-    """一次事务内校验过的工资期次，end 为不含当日的上界。"""
+    """一次事务内校验过的工资月份，end 为不含当日的上界。"""
     key: str
     start: date
     end: date
@@ -53,7 +64,7 @@ def period_day(key: str) -> date:
     try:
         return date.fromisoformat(key)
     except ValueError as exc:
-        raise Validation("工资期次日期无效") from exc
+        raise Validation("工资月份无效") from exc
 
 
 def _locked_calendar(session: Session) -> Callable[[date], tuple[date, date]]:
@@ -66,7 +77,7 @@ def commission_period_for_day(session: Session, day: date, *, previous: bool) ->
     calendar = _locked_calendar(session)
     start, end = _bounds(calendar, day, previous)
     if end == date.max:
-        raise Validation("工资期次超出日期范围，请调整查询日期")
+        raise Validation("工资月份超出日期范围，请调整查询日期")
     return CommissionPeriod(start.isoformat(), start, end + timedelta(days=1), calendar)
 
 
@@ -75,5 +86,5 @@ def commission_period(session: Session, key: str) -> CommissionPeriod:
     calendar = _locked_calendar(session)
     start, end = calendar(day)
     if start != day:
-        raise Validation("请选择有效的工资期次起始日期")
+        raise Validation("请选择有效的工资月份起始日期")
     return CommissionPeriod(start.isoformat(), start, end + timedelta(days=1), calendar)

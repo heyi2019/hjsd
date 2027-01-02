@@ -627,8 +627,8 @@ test("周期报表双主题验证长金额、负值、缺失、零值、键盘�
       if (width === 1440) {
         await plot.hover({ position:{x:3,y:50} });
         await expect(readout).toContainText("-39,000.00");
-        await report.getByText("工作室净额", { exact:true }).first().click();
-        const zero = report.getByRole("img", { name: "工作室净额趋势" });
+        await report.getByText("工作室净收支", { exact:true }).first().click();
+        const zero = report.getByRole("img", { name: "工作室净收支趋势" });
         await zero.press("End");
         await expect(readout).toContainText("0.00");
         await expect(report).not.toContainText(/NaN|Infinity/);

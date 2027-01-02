@@ -145,7 +145,7 @@ export function DataCenterPanel({ onNavigate, onOpenStock, onOpenPnl, range }: {
       <section className="ui-stack" aria-label="期间经营"
         data-wide-net={mobile && money(summary?.operating_profit).length > 10 ? "" : undefined}>
         <h3><HelpHint label="期间经营" text="期间经营">
-          {mobile ? <H5ReportHint kind="period" /> : "经营利润 = 订单利润 + 工作室收入 − 工作室支出。核算收入和核算支出按各自口径统计。"}
+          {mobile ? <H5ReportHint kind="period" /> : "经营利润 = 订单利润 − 工作室净收支。净利润 = 订单净利润 − 工作室净收支。"}
         </HelpHint></h3>
         {mobile ? <>
           <ProfitAmount className="h5-data-center__net" onClick={openPnl}>
@@ -175,7 +175,7 @@ export function DataCenterPanel({ onNavigate, onOpenStock, onOpenPnl, range }: {
       </section>
 
       {mobile ? <section className="ui-stack" aria-label="经营利润构成">
-        <h3><HelpHint label="经营利润构成" text="经营利润构成">经营利润 = 订单利润 + 工作室净额。工作室净额 = 工作室收入 − 工作室支出。</HelpHint></h3>
+        <h3><HelpHint label="经营利润构成" text="经营利润构成">经营利润 = 订单利润 − 工作室净收支。工作室净收支 = 工作室支出 − 工作室收入。</HelpHint></h3>
         <StatRow items={[
           { label: "订单利润", labelIcon: <IndicatorArt inline kind="orderProfit" />, onClick: actions.订单利润, amount: summary?.account_sale_profit ?? "—" },
           { label: "工作室收入", labelIcon: <FinanceMetricArt inline kind="studioIn" />, onClick: actions.工作室收入, amount: summary?.studio_other_income ?? "—" },

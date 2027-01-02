@@ -29,6 +29,7 @@ export function report(path: string, q: Record<string, string | undefined>, entr
   const profit = (rows: Entry[]) => ({
     income: money(sum(rows, income)), cost: money(sum(rows, cost)), rebate: money(sum(rows, rebateTotal)),
     net_profit: money(sum(rows, income) - sum(rows, cost)),
+    personnel_cost: "0.00", order_net_profit: money(sum(rows, income) - sum(rows, cost)),
   });
   if (path === "reports/order-profit") {
     const rows = sold.filter(e => (!q.keyword || e.no.toLowerCase().includes(q.keyword.trim().toLowerCase())) && (!q.game || (e.game || "未填写") === q.game)
@@ -161,7 +162,7 @@ export function report(path: string, q: Record<string, string | undefined>, entr
     return { order_count: purchases.length, recognized_order_count: rows.length, inbound_order_count: purchases.length,
       inbound_occupied: money(sum(purchases, cost)), outbound_order_count: rows.length, outbound_profit: money(sales - costs),
       recognized_income: money(sales + other), recognized_expense: money(costs + expense), net_profit: net,
-      order_profit: money(sales - costs), sales_income: money(sales), studio_other_income: money(other), studio_expense: money(expense), studio_net: money(other - expense), cost: money(costs), operating_expense: money(expense),
+      order_profit: money(sales - costs), sales_income: money(sales), studio_other_income: money(other), studio_expense: money(expense), order_net_profit: money(sales - costs), studio_net: money(expense - other), cost: money(costs), operating_expense: money(expense),
       rebate_income: money(sum(rows, rebateTotal)), operating_profit: net,
       active_order_count: purchases.filter(e => !e.soldOn || e.pending).length, sold_cost: money(costs),
       in_transit_cost: money(sum(stock, cost) - sum(stock, income)), deposit_held: money(book.totals().deposit),

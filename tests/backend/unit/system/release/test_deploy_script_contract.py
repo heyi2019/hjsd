@@ -193,3 +193,15 @@ def test_finder_release_training_only_after_healthy_forward_deploy(tmp_path, rol
     calls = log.read_text().splitlines()
     modes = [calls[i + 1] for i, arg in enumerate(calls) if arg == "app.workbench.ai_finder.release_training"]
     assert modes == ([] if rollback else ["--check", "--apply"] if health else ["--check"])
+
+
+def test_production_services_bound_container_logs():
+    """所有正式服务都要显式限制单个日志大小和保留数量。"""
+    import re
+
+    text = (PROJECT_ROOT / "deploy/docker-compose.yml").read_text(encoding="utf-8")
+    assert 'driver: json-file' in text and 'max-size: "10m"' in text and 'max-file: "3"' in text
+    services = text.split("\nservices:\n", 1)[1].split("\nvolumes:", 1)[0]
+    blocks = re.split(r"(?m)^  [\w-]+:\s*$", services)[1:]
+    assert len(blocks) >= 4
+    assert all("    logging: *bounded-logs" in block for block in blocks)

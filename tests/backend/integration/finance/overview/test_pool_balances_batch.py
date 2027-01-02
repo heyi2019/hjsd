@@ -729,4 +729,5 @@ def test_daily_worker_logs_failure_backs_off_and_resumes(monkeypatch, caplog):
     assert delays == [30, 10]
     failures = [record for record in caplog.records if "账户日额合并失败" in record.getMessage()]
     assert len(failures) == 1
-    assert failures[0].exc_info and failures[0].exc_info[0] is RuntimeError
+    assert "RuntimeError" in failures[0].getMessage()
+    assert not failures[0].exc_info and "模拟归并中断" not in caplog.text

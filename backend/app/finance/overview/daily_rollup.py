@@ -86,8 +86,8 @@ async def daily_worker(engine, stop: asyncio.Event):
         try:
             moved = await asyncio.to_thread(_run_batch, engine)
             delay = 0.05 if moved == _BATCH else 10
-        except Exception:
-            _log.exception("账户日额合并失败，稍后重试")
+        except Exception as exc:
+            _log.error("账户日额合并失败，稍后重试（%s）", type(exc).__name__)
             delay = 30
         try:
             await asyncio.wait_for(stop.wait(), timeout=delay)

@@ -492,3 +492,27 @@ def test_attachment_close_failure_removes_untracked_file(seeded_db, tmp_path, mo
     with pytest.raises(OSError, match="flush failed"):
         files.store_file(seeded_db, b"receipt")
     assert not list(tmp_path.iterdir())
+
+
+def test_attachment_cleanup_errors_hide_paths_and_preserve_write_error(seeded_db, monkeypatch, tmp_path, caplog):
+    """清理失败保留原写入错误，不把存储路径或业务内容写入日志。"""
+    from app.settings.attachments import storage
+
+    def fail_unlink(path, **kwargs):
+        raise PermissionError(13, "private-sentinel", str(path))
+
+    def fail_track(*args):
+        raise RuntimeError("original-write-error")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(files, "_storage_root", lambda: tmp_path)
+        patch.setattr(files, "track_file", fail_track)
+        patch.setattr(Path, "unlink", fail_unlink)
+        with pytest.raises(RuntimeError, match="original-write-error"):
+            files.store_file(seeded_db, b"private-sentinel")
+        storage.remove_uncommitted_files(set(tmp_path.iterdir()))
+    assert len(caplog.messages) == 2
+    assert all("PermissionError" in message and "13" in message for message in caplog.messages)
+    assert "private-sentinel" not in caplog.text and str(tmp_path) not in caplog.text
+    for path in tmp_path.iterdir():
+        path.unlink()

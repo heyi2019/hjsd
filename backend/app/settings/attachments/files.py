@@ -1,7 +1,6 @@
 """附件文件落盘与安全路径解析。"""
 from __future__ import annotations
 
-import logging
 import tempfile
 from pathlib import Path
 
@@ -10,7 +9,7 @@ from sqlalchemy.orm import Session
 from app.core.errors import NotFound, Validation
 from app.core.settings import get_settings
 from app.domain.attachments import Attachment
-from app.settings.attachments.storage import track_file
+from app.settings.attachments.storage import remove_uncommitted_files, track_file
 
 
 def _storage_root() -> Path:
@@ -38,9 +37,6 @@ def store_file(session: Session, payload: bytes) -> Path:
             output.write(payload)
         track_file(session, path)
     except BaseException:
-        try:
-            path.unlink(missing_ok=True)
-        except OSError:
-            logging.getLogger(__name__).exception("未能清理写入失败的附件 %s", path.name)
+        remove_uncommitted_files({path})
         raise
     return path

@@ -141,7 +141,8 @@ def test_payroll_writes_share_one_calendar_and_keep_employee_revisions(seeded_db
     from app.core.security import CurrentUser
     from app.domain.payroll import PayrollProject
     from app.finance.payroll.reading import payroll_overview
-    from app.finance.payroll.writes import add_item, pay
+    from app.finance.payroll.items import add_item
+    from app.finance.payroll.disbursement import pay
 
     month = "2026-12-16"
     user = CurrentUser.build(id=1, username="admin", roles=["ADMIN"])
@@ -177,7 +178,8 @@ def test_locked_salary_payment_batches_deductions_and_reuses_order_snapshot(seed
     from app.core.security import CurrentUser
     from app.domain.payroll import PayrollProject
     from app.domain.trade_models.cashflow import Cashflow
-    from app.finance.payroll.writes import add_item, pay
+    from app.finance.payroll.items import add_item
+    from app.finance.payroll.disbursement import pay
 
     day = date(2026, 11, 17)
     month = "2026-11-16"
@@ -219,7 +221,8 @@ def test_locked_payroll_payment_counts_historical_refund_only_voucher(seeded_db)
     from app.core.security import CurrentUser
     from app.domain.payroll import PayrollProject, PayrollStatement
     from app.domain.trade_models.cashflow import Cashflow
-    from app.finance.payroll.writes import add_item, pay
+    from app.finance.payroll.items import add_item
+    from app.finance.payroll.disbursement import pay
 
     month = "2026-10-16"
     user = CurrentUser.build(id=1, username="admin", roles=["ADMIN"])

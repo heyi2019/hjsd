@@ -1,8 +1,8 @@
-"""工资项目配置管理。"""
+"""工资项目和发薪日配置。"""
 from sqlalchemy.orm import Session
 
 from app.core.errors import NotFound, Validation
-from app.domain.payroll import PayrollProject
+from app.domain.payroll import PayrollProject, PayrollSettings
 from app.shared.audit import record_audit
 
 
@@ -30,3 +30,16 @@ def update_project(db: Session, *, project_id: int, name: str, active: bool, act
     record_audit(db, action="PAYROLL_PROJECT_UPDATE", entity_type="payroll_project", entity_id=project.id,
                  actor=actor, before=before, after={"name": name, "active": active})
     return project
+
+
+def save_payday(db: Session, *, payday: int, actor: str) -> int:
+    settings = db.get(PayrollSettings, 1, with_for_update=True)
+    before = {"payday": settings.payday} if settings else None
+    if settings is None:
+        settings = PayrollSettings(id=1, payday=payday, created_by=actor, updated_by=actor)
+        db.add(settings)
+    else:
+        settings.payday, settings.updated_by = payday, actor
+    record_audit(db, action="PAYROLL_SETTINGS_UPDATE", entity_type="payroll_settings", entity_id=1,
+                 actor=actor, before=before, after={"payday": payday})
+    return payday

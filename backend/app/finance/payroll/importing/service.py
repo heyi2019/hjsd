@@ -20,7 +20,7 @@ from ..calculation import PAYROLL_START_DATE
 from app.finance.shared.importing.workbook import occurred_on
 from .workbook import read_rows
 from ..periods import locked_payroll_calendar, occupied_dates
-from ..writes import add_item
+from ..items import add_item
 
 
 SCOPE = "payroll-imports"

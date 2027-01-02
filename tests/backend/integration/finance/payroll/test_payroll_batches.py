@@ -100,7 +100,7 @@ def test_confirmed_batch_excludes_late_employee_orders(seeded_db):
     """全员核算后，未入批员工的个人工资与全员列表一致，不将后补订单显示为当期应发。"""
     from app.core.security import CurrentUser
     from app.domain.payroll import PayrollProject
-    from app.finance.payroll.writes import add_item
+    from app.finance.payroll.items import add_item
 
     month = "2026-11-16"
     project = PayrollProject(name="补贴", kind="BONUS", created_by="pytest", updated_by="pytest")
@@ -145,7 +145,7 @@ def test_confirmed_batch_excludes_late_employee_orders(seeded_db):
 def test_batch_gap_keeps_unselected_orders_and_defers_only_closed_dates(seeded_db):
     """跳过的订单留待原日期补算，已核算日期后补的分润即使员工未入批也只顺延一次。"""
     from app.domain.payroll import PayrollProject
-    from app.finance.payroll.writes import add_item
+    from app.finance.payroll.items import add_item
 
     month = "2026-11-16"
     project = PayrollProject(name="奖励", kind="BONUS", created_by="pytest", updated_by="pytest")
@@ -239,7 +239,7 @@ def test_batch_checks_negative_order_share_before_later_bonus(seeded_db):
 
 def test_legacy_settlement_followed_by_batch_defers_late_share_once(seeded_db):
     """后续全员核算不能遮住旧版单人结算，补录分润顺延一次，已抵扣欠款不再结转。"""
-    from app.finance.payroll.writes import settle_nonpositive
+    from app.finance.payroll.settlement import settle_nonpositive
 
     db = seeded_db
     month = "2026-11-16"
@@ -282,7 +282,7 @@ def test_delete_item_rechecks_owner_after_batch_moves_items(v1_engine, monkeypat
     from app.domain.base import Base
     from app.domain.users import User
     from app.finance.cashflow.reads.studio_reporting import _manual_costs
-    from app.finance.payroll import writes
+    from app.finance.payroll import items
 
     schema = "payroll_delete_" + uuid4().hex
     with v1_engine.begin() as conn:
@@ -299,18 +299,18 @@ def test_delete_item_rechecks_owner_after_batch_moves_items(v1_engine, monkeypat
             db.flush()
             ids = [bonus.id, deduction.id]
 
-        original = writes._lock_employee_period
+        original = items.lock_employee_period
 
         def confirm_before_lock(*args, **kwargs):
-            monkeypatch.setattr(writes, "_lock_employee_period", original)
+            monkeypatch.setattr(items, "lock_employee_period", original)
             with factory.begin() as other:
                 _confirm_salary(other, "2026-12-01", date(2026, 12, 5))
             return original(*args, **kwargs)
 
-        monkeypatch.setattr(writes, "_lock_employee_period", confirm_before_lock)
+        monkeypatch.setattr(items, "lock_employee_period", confirm_before_lock)
         for item_id, reason in zip(ids, ("归属已变更", "已统一核算"), strict=True):
             with pytest.raises(Validation, match=reason), factory.begin() as db:
-                writes.delete_item(db, item_id=item_id, actor="pytest")
+                items.delete_item(db, item_id=item_id, actor="pytest")
         with factory() as db:
             row, = period_commissions(db, "2026-12-01")["items"]
             assert Decimal(row["payable"]) == 80

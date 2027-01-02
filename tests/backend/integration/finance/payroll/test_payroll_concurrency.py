@@ -18,7 +18,7 @@ from app.domain.foundation import Pool
 from app.domain.trade_models.order import Order
 from app.domain.users import User
 from app.finance.payroll.reading import period_commissions
-from app.finance.payroll.writes import pay
+from app.finance.payroll.disbursement import pay
 from app.settings.field_definitions.seeds import seed_foundation
 
 pytestmark = pytest.mark.db

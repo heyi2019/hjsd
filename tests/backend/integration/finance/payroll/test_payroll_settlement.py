@@ -257,7 +257,7 @@ def test_previous_payroll_check_batches_periods_and_preserves_carry(seeded_db):
     from app.core.errors import Validation
     from app.domain.payroll import PayrollStatement
     from app.finance.payroll.periods import commission_period
-    from app.finance.payroll.writes import _assert_earlier_statements_settled
+    from app.finance.payroll.settlement import _assert_earlier_statements_settled
 
     period = commission_period(seeded_db, "2027-03-16")
     with count_selects(seeded_db) as queries:
@@ -416,7 +416,7 @@ def test_backfilled_negative_salary_is_consumed_once(seeded_db):
     """补算负工资只抵下一次应发，历史快照、实际流水和原日净利润分别核对。"""
     from app.core.security import CurrentUser
     from app.finance.overview.balances import pool_balance
-    from app.finance.payroll.writes import pay
+    from app.finance.payroll.disbursement import pay
     from app.operations.reports.monthly_pnl import monthly_pnl_report
 
     db = seeded_db
@@ -483,7 +483,7 @@ def test_empty_salary_cannot_reserve_dates_but_balanced_items_can_settle(seeded_
 
 def test_empty_other_employee_draft_allows_single_settlement(seeded_client, seeded_db, headers):
     """同月其他员工的真实零工资仍须统一核算，删光项目后的空单不再阻塞单人结算。"""
-    from app.finance.payroll.writes import add_item
+    from app.finance.payroll.items import add_item
 
     bonus = _dated_salary_item(seeded_db, "BONUS", "2026-11-20", 100)
     deduction = _dated_salary_item(seeded_db, "DEDUCTION", "2026-11-21", 100)
@@ -540,7 +540,7 @@ def test_open_salary_gap_excludes_other_employees_and_closed_days(seeded_db):
     """他人奖金和已核算段之后的奖金都不能冲抵前段负工资。"""
     import pytest
     from app.core.errors import Validation
-    from app.finance.payroll.writes import add_item
+    from app.finance.payroll.items import add_item
 
     db = seeded_db
     middle = _dated_salary_item(db, "BONUS", "2026-12-15", 10)

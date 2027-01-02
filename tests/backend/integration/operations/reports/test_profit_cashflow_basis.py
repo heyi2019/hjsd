@@ -792,7 +792,7 @@ def test_salary_snapshot_survives_sale_before_payroll_start(seeded_db, seeded_cl
     from app.finance.overview.balances import pool_balance
     from app.finance.payroll.batches import calculate_batch
     from app.finance.payroll.reading import period_commissions
-    from app.finance.payroll.writes import pay
+    from app.finance.payroll.disbursement import pay
     from app.operations.reports.daily_pnl import daily_pnl_report
     from app.operations.reports.monthly_details import monthly_details
     from integration.shared.execution_snapshot import event_original

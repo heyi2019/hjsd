@@ -157,7 +157,7 @@ def test_legacy_payroll_import_resave_checks_previous_split_date(seeded_client, 
     from app.core.write_revision import write_revision
     from app.shared.audit import record_audit
     from app.operations.reports.monthly_pnl import monthly_pnl_report
-    from app.finance.payroll.writes import add_item
+    from app.finance.payroll.items import add_item
 
     db = seeded_db
     _dated_salary_item(db, "BONUS", "2026-10-03", 10, "2026-09-16")

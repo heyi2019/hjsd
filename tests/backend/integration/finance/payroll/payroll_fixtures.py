@@ -42,7 +42,7 @@ def _confirm_group(client, headers, start, end):
 
 def _dated_salary_item(db, kind, day, amount, month="2026-11-16"):
     from app.domain.payroll import PayrollProject
-    from app.finance.payroll.writes import add_item
+    from app.finance.payroll.items import add_item
 
     project = PayrollProject(name=kind + day, kind=kind, created_by="pytest", updated_by="pytest")
     db.add(project)

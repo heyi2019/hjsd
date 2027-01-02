@@ -7,7 +7,8 @@ from functools import cached_property
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
-from app.core.errors import Validation
+from app.core.errors import NotFound, Validation
+from app.domain.users import User
 from app.domain.payroll import PayrollStatement
 from app.shared.business_period import (
     PAYROLL_PERIOD_LOCK, PayrollCalendar, accounting_start, payroll_calendar,
@@ -104,3 +105,17 @@ def commission_period(session: Session, key: str) -> CommissionPeriod:
     if start != day:
         raise Validation("请选择有效的工资月份起始日期")
     return CommissionPeriod.from_inclusive(start, end, calendar)
+
+
+def lock_employee_period(db: Session, user_id: int, month: str, *, allow_locked_payment: bool = False) -> CommissionPeriod:
+    period = commission_period(db, month)
+    start = period.start
+    db.execute(text("SELECT pg_advisory_xact_lock(:namespace, :key)"),
+               {"namespace": 197805, "key": user_id})
+    if db.get(User, user_id) is None:
+        raise NotFound("员工不存在")
+    if not allow_locked_payment and db.scalar(select(PayrollStatement.id).where(
+        PayrollStatement.month == start, PayrollStatement.snapshot["batch_end"].as_string().is_not(None),
+    ).limit(1)):
+        raise Validation("所选日期已统一核算，不能修改工资")
+    return period

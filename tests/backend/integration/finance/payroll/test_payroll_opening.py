@@ -10,7 +10,7 @@ def test_first_salary_report_uses_earliest_order(seeded_db):
     """手选完整首期后，按实际起点发放并在报表展示完整范围。"""
     from app.core.security import CurrentUser
     from app.finance.cashflow.reads.studio_reporting import studio_payroll_payments
-    from app.finance.payroll.writes import pay
+    from app.finance.payroll.disbursement import pay
 
     db = seeded_db
     day = date(2026, 6, 10)
@@ -143,7 +143,7 @@ def test_first_salary_debt_stays_with_employee_across_drafts(seeded_db):
     """分段草稿员工可独立查看，其他员工的奖金不能掩盖首期欠款。"""
     import pytest
     from app.core.errors import Validation
-    from app.finance.payroll.writes import add_item
+    from app.finance.payroll.items import add_item
 
     db = seeded_db
     key = _first_salary_studio(db)

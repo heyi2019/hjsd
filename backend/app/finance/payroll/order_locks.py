@@ -1,8 +1,9 @@
 """工资结算时固化订单整单分润及其计算配置。"""
 from collections import defaultdict
+from datetime import date
 from decimal import Decimal
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, load_only
 
 from app.business.profit_allocation.rules.distribution import personnel_distribution
@@ -14,7 +15,7 @@ from app.domain.trade_models.cashflow import OrderProfitAllocation
 from app.domain.trade_models.order import Order
 from app.shared.orders.order_amounts import order_cashflow_profit_by_order
 from app.shared.orders.order_filters import order_id_in
-from app.shared.orders.profit_allocation import allocation_dates
+from app.shared.orders.profit_allocation import allocation_date_expression, allocation_dates
 
 
 def lock_orders(session: Session, order_ids: list[int], *, month, actor: str,
@@ -67,3 +68,10 @@ def lock_orders(session: Session, order_ids: list[int], *, month, actor: str,
         session.add(PayrollOrderLock(order_id=order.id, month=month, snapshot=snapshot,
                                      created_by=actor, updated_by=actor))
     session.flush()
+
+
+def lock_period_orders(db: Session, start: date, end: date) -> None:
+    sale_date = allocation_date_expression()
+    prior_locked = select(PayrollOrderLock.order_id).where(PayrollOrderLock.month < end)
+    list(db.scalars(select(Order.id).where(or_((sale_date >= start) & (sale_date < end), Order.id.in_(prior_locked)))
+                    .order_by(Order.id).with_for_update()))

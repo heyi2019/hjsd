@@ -14,10 +14,9 @@ from app.shared.audit import record_audit
 from app.shared.business_period import FIRST_PAYROLL_KEY
 
 from .calculation import PAYROLL_START_DATE
-from .order_locks import lock_orders
+from .order_locks import lock_orders, lock_period_orders
 from .periods import CommissionPeriod, batch_period
-from .reading import _assemble_period
-from .writes import _lock_month_orders
+from .assembly import assemble_period
 
 
 def _draft_items(db, period: CommissionPeriod):
@@ -103,9 +102,9 @@ def calculate_batch(db, start, end, *, actor=None, revision=None):
     period = batch_period(db, start, end, confirm=bool(actor))
     if actor:
         # 先按订单号锁住可能顺延的往期订单，再复算并校验预览版本。
-        _lock_month_orders(db, min(start, PAYROLL_START_DATE), period.end)
+        lock_period_orders(db, min(start, PAYROLL_START_DATE), period.end)
     by_key, entries, affected = _draft_items(db, period)
-    view = _assemble_period(db, period, {}, employee_id=None, viewer=None, selected_items=entries)
+    view = assemble_period(db, period, {}, employee_id=None, viewer=None, selected_items=entries)
     rows = _validated_rows(view)
     version = write_revision(start, end, rows)
     result = {"start": start, "end": end, "revision": version, "items": rows,

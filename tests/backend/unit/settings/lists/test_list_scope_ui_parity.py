@@ -60,7 +60,7 @@ PANEL_SOURCES: dict[str, str | tuple[str, str]] = {
         "settings/imports/OrderImportPanel.tsx",
         "settings/imports/OrderImportHistory.tsx",
     ),
-    "PAYROLL": "finance/payroll/PayrollPanel.tsx",
+    "PAYROLL": ("finance/payroll/PayrollPanel.tsx", "finance/payroll/payrollColumns.tsx"),
     "WECHAT_CONVERSATIONS": ("customers/wechat/WechatPanel.tsx", "customers/wechat/conversations/WechatConversationColumns.tsx"),
     "WEIBO_PRODUCTS": "workbench/weibo_publisher/products/SharedProducts.tsx",
     "AI_USAGE": "settings/ai_acquisition/WechatAiUsagePanel.tsx",

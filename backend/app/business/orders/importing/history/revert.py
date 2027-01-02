@@ -46,6 +46,9 @@ def _check_external_references(session: Session, created: dict[str, list[int]]) 
     checks = []
     for table in Base.metadata.tables.values():
         for foreign_key in table.foreign_keys:
+            # 核算日期是订单的派生行，撤回订单时由外键级联清理。
+            if table.name == "order_report_dates" and foreign_key.parent.name == "order_id":
+                continue
             target = foreign_key.column.table.name
             if target not in batches or foreign_key.column.name != "id":
                 continue

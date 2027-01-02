@@ -1,3 +1,4 @@
+"""PAYROLL-02 工资汇总与分润读取。"""
 from datetime import date
 from decimal import Decimal
 from uuid import uuid4

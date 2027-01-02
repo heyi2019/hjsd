@@ -1,3 +1,4 @@
+"""PAYROLL-02 期初工资余额。"""
 from datetime import date
 from decimal import Decimal
 from app.business.orders.creation.create import create_order

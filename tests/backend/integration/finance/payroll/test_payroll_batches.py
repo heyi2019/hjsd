@@ -1,3 +1,4 @@
+"""PAYROLL-02 全员批次与补算。"""
 from datetime import date
 from decimal import Decimal
 from uuid import uuid4

@@ -77,7 +77,7 @@ export function AiModelSelection({ version }: { version: number }) {
     });
   }
   if (loading && !data && !error) return <DetailLoading message="正在加载功能模型…" />;
-  return <Card className="glass settings-record-card" title="功能模型"
+  return <Card className="glass settings-record-card ui-list-card--summary" title="功能模型"
     extra={draft ? <Space>
       <PermissionButton permission="artwork.configure" disabled={write.pending}
         onClick={() => { setDraft(undefined); write.clearError(); }}>取消</PermissionButton>

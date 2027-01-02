@@ -17,7 +17,7 @@ export function AppearancePanel() {
     <div className={mobile ? "ui-stack h5-appearance" : "ui-stack"}>
       <h2 className="ui-card-heading">外观</h2>
       <SystemBrandingPanel mobile={mobile} />
-      <Card className="glass settings-record-card" extra={localScope}
+      <Card className="glass settings-record-card ui-list-card--summary" extra={localScope}
         title={<h3 className="ui-card-heading">{mobile && <H5ThemeIcon />}界面主题</h3>}>
         <div className="theme-options-frame" role="radiogroup" aria-label="界面主题">
           <Radio.Group name="appearance-theme" className="theme-options" value={mode} onChange={event => setMode(event.target.value)}>
@@ -30,7 +30,7 @@ export function AppearancePanel() {
           </Radio.Group>
         </div>
       </Card>
-      <Card className="glass settings-record-card" extra={localScope}
+      <Card className="glass settings-record-card ui-list-card--summary" extra={localScope}
         title={<h3 className="ui-card-heading">{mobile && <H5GlassIcon />}玻璃材质透明度</h3>}>
         <GlassControl mobile={mobile} />
       </Card>

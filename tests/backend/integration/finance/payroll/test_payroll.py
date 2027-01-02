@@ -1532,3 +1532,20 @@ def test_payroll_retry_recognizes_existing_compact_period_receipt(seeded_client,
     retry = seeded_client.post(root + "/payments", headers=auth, json=data)
     assert pool_balance(seeded_db, 1)["available"] == balance
     assert confirmation.json() == retry.json() == first.json()
+
+
+def test_payroll_read_jit_is_transaction_local(v1_engine):
+    """工资期间读取仅对当前事务关闭编译，回滚后连接沿用原设置。"""
+    from sqlalchemy.orm import Session
+    from app.core.security import CurrentUser
+    from app.finance.payroll.router import get_payroll_month
+
+    with v1_engine.connect() as connection:
+        original = connection.exec_driver_sql("SHOW jit").scalar_one()
+        connection.rollback()
+        with Session(connection) as db:
+            user = CurrentUser.build(id=1, username="admin", roles=["ADMIN"])
+            get_payroll_month("2026-11-16", summary_only=True, db=db, _user=user)
+            assert connection.exec_driver_sql("SHOW jit").scalar_one() == "off"
+            db.rollback()
+        assert connection.exec_driver_sql("SHOW jit").scalar_one() == original

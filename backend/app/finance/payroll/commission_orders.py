@@ -41,10 +41,14 @@ def _commission_orders(locked_months: list[date], draft_start: date, end: date):
     # 每单最多一份工资锁。本期锁单不再依赖当前售出记录，其他期锁单直接排除。
     lock = PayrollOrderLock
     unlocked = lock.order_id.is_(None)
-    # 只有已售、分期、最终取消可能有分润日期。锁单按快照月份入选，不受订单当前状态影响。
-    eligible = Order.status.in_((OrderStatus.COMPLETED.value, OrderStatus.INSTALLMENT.value,
-                                 OrderStatus.CANCELLED.value))
     sale = latest_posted_sales()
+    # 先选整单最后有效售出，再按草稿范围缩小候选。取消按取消日另算，锁单只认快照期次。
+    start = max(draft_start, PAYROLL_START_DATE)
+    eligible = or_(
+        Order.status == OrderStatus.CANCELLED.value,
+        and_(Order.status.in_((OrderStatus.COMPLETED.value, OrderStatus.INSTALLMENT.value)),
+             sale.c.occurred_on >= start, sale.c.occurred_on < end),
+    )
     dated = (
         select(
             Order.id, Order.order_no, Order.order_type, Order.status, Order.profit_rule_id, Order.account_id,
@@ -74,7 +78,7 @@ def _commission_orders(locked_months: list[date], draft_start: date, end: date):
         .outerjoin(Account, and_(draft, Account.id == order.account_id))
         .outerjoin(line, and_(draft, line.order_id == order.id))
         .where(or_(order.locked_month.is_not(None),
-                   and_(order.sold_on >= max(draft_start, PAYROLL_START_DATE), order.sold_on < end)))
+                   and_(order.sold_on >= start, order.sold_on < end)))
         .order_by(order.id, line.id)
         .execution_options(yield_per=2048)
     )

@@ -628,3 +628,21 @@ def test_workbench_cards_share_one_statement_without_customer_access(seeded_db):
     assert "order_customer_roles" not in queries[-1]
     assert result["personal_customers"] is None
     assert result["orders"]["total_count"] == result["inventory"]["account_count"] == result["installments"]["total_count"] == 0
+
+
+def test_workbench_no_personal_candidates_skips_commission_detail(seeded_db, monkeypatch):
+    """期间无本人候选订单时保持收益零值和非待处理状态，不再读取整单分润。"""
+    from app.core.security import CurrentUser
+    from app.operations.reports import commission
+    from app.workbench.overview.service import workbench_summary
+
+    user = CurrentUser(id=1, username="staff", owner_scope="ALL",
+                       permissions=frozenset({"order.read", "report.read"}))
+
+    def unexpected(*args, **kwargs):
+        raise AssertionError("不应读取整单分润")
+
+    monkeypatch.setattr(commission, "_commission_rows_and_bases", unexpected)
+    result = workbench_summary(seeded_db, user=user, from_date=date(2099, 1, 1), to_date=date(2099, 1, 31))
+    assert str(result["personal_earnings"]) == "0"
+    assert result["personal_earnings_pending"] is False

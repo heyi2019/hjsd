@@ -18,7 +18,7 @@ from app.domain.options import OptionSet
 from app.shared.options.fixed_option_codes import REMINDER_CODE
 from app.shared.reminder_config import parse_reminder_config
 from app.business.orders.querying.query_summaries import workbench_order_counts_query
-from app.operations.reports.commission import personal_commission_total
+from app.operations.reports.commission import personal_commission_candidates, personal_commission_total
 from app.business.inventory.reminders import dashboard_inventory_query, inventory_summary_values
 from app.business.installments.queries.totals import installment_counts_query
 from app.shared.business_period import PERIOD_CONFIG_CODE, business_period, parse_period_start_day
@@ -72,11 +72,15 @@ def workbench_summary(session: Session, *, user: CurrentUser, from_date: date | 
     # 先按各自权限聚合成单行再连接。库存列保持在最前，供库存提醒按原列序读取。
     stocks = inventory_query.subquery() if inventory_query is not None else None
     cards = [card for card in (stocks, contracts, order_counts) if card is not None]
+    has_candidates = True
     if cards:
         stmt = select(cards[0])
         for card in cards[1:]:
             stmt = stmt.add_columns(card).join_from(cards[0], card, true())
+        if can_reports and period_from is not None and period_to is not None:
+            stmt = stmt.add_columns(personal_commission_candidates(user.id, period_from, period_to).label("has_candidates"))
         row = session.execute(stmt).one()
+        has_candidates = row._mapping.get("has_candidates", True)
         if stocks is not None:
             inventory = inventory_summary_values(row, cost_limit)
         if contracts is not None:
@@ -89,7 +93,7 @@ def workbench_summary(session: Session, *, user: CurrentUser, from_date: date | 
     personal_earnings = None
     if can_reports:
         personal_earnings = personal_commission_total(
-            session,
+            session, has_candidates=has_candidates,
             from_date=period_from,
             to_date=period_to,
             user=user,

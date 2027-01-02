@@ -179,11 +179,21 @@ def _commission_rows_and_bases(
     return _CommissionResult(projected_rows, entry_dates, pending_order_ids, unconfigured_order_ids, sale_dates, trade_dates, cashflows, personal_total)
 
 
+def personal_commission_candidates(user_id: int, from_date: date, to_date: date):
+    """只判断本人有无可能归期的分配，保留所有取消单供正式核算。"""
+    line = OrderProfitAllocation
+    candidates = select(Order.id).join(line, line.order_id == Order.id).where(line.user_id == user_id)
+    return sale_period_candidates(candidates, from_date, to_date).exists()
+
+
 def personal_commission_total(
     session: Session, *, user: CurrentUser,
     from_date: date | None = None, to_date: date | None = None,
+    has_candidates: bool = True,
 ) -> Decimal | None:
     """本人收益总额，复用整单分润与尾差口径，不装配报表明细。"""
+    if not has_candidates:
+        return ZERO
     result = _commission_rows_and_bases(session, from_date=from_date, to_date=to_date, user=user, mine=True, total_only=True)
     if result.pending or result.unconfigured:
         return None

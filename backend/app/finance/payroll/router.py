@@ -30,6 +30,12 @@ payroll_confirm = require_permissions(PERM_PAYROLL_READ, PERM_PAYROLL_READ_ALL, 
 payroll_pay = require_permissions(PERM_PAYROLL_READ, PERM_PAYROLL_READ_ALL, PERM_PAYROLL_PAY)
 
 
+def _prepare_salary_read(db: Session) -> None:
+    # 工资分润候选查询的 LLVM 编译成本高于实际执行。仅本次读取事务生效，
+    # 保留期次锁之后按 READ COMMITTED 读取最新日历的语义。
+    db.connection().exec_driver_sql("SET LOCAL jit = off")
+
+
 @router.get("/payroll/period", response_model=PeriodOut, response_model_exclude_unset=True)
 def get_payroll_period(on: date | None = None, previous: bool = False, include_resources: bool = False,
                        db: Session = Depends(get_db), _user: CurrentUser = payroll_read):
@@ -37,6 +43,7 @@ def get_payroll_period(on: date | None = None, previous: bool = False, include_r
     if not include_resources:
         start, end = payroll_period(db, day, previous=previous)
         return {"start": start.isoformat(), "end": end.isoformat()}
+    _prepare_salary_read(db)
     period = commission_period_for_day(db, day, previous=previous)
     return payroll_entry(db, period, _user)
 
@@ -44,6 +51,7 @@ def get_payroll_period(on: date | None = None, previous: bool = False, include_r
 @router.get("/payroll/periods/{month}", response_model=PayrollMonthOut)
 def get_payroll_month(month: str, summary_only: bool = False,
                       db: Session = Depends(get_db), _user: CurrentUser = payroll_read):
+    _prepare_salary_read(db)
     return payroll_overview(db, month, summary_only=summary_only, viewer=_user)
 
 
@@ -52,6 +60,7 @@ def get_payroll_employee(month: str, employee_id: int, db: Session = Depends(get
                          _user: CurrentUser = payroll_read):
     if employee_id != _user.id and not _user.has(PERM_PAYROLL_READ_ALL):
         raise NotFound("本期工资明细不存在")
+    _prepare_salary_read(db)
     rows = period_commissions(db, month, employee_id=employee_id, viewer=_user)["items"]
     if not rows:
         raise NotFound("本期工资明细不存在")

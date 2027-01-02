@@ -15,7 +15,7 @@ from app.domain.users import User
 from .calculation import calculate_payroll, payroll_summary
 from .commission_orders import PeriodShares, shares_by_period
 from .payments import statement_payments
-from .periods import CommissionPeriod, commission_period
+from .periods import CommissionPeriod, commission_period, first_payroll_gaps
 from .snapshots import apply_revision, latest_locked_statements, locked_directions, locked_row, prior_carry
 
 
@@ -110,15 +110,14 @@ def _check_open_wages(session, period, periods, users):
         PayrollItem, PayrollItem.statement_id == PayrollStatement.id
     ).where(PayrollStatement.locked_at.is_(None), PayrollStatement.user_id.in_(users),
             PayrollItem.deleted_at.is_(None), day < period.start)
-    first_start = None
+    gaps = None
+    first_end = period.calendar.base(FIRST_PAYROLL_KEY)[1]
     for uid, recognized, kind, amount in session.execute(drafts):
         key = period.calendar(recognized)[0]
-        # 只归并首期当前连续的未锁日期，不跨越已确认的中间批次。
-        if key <= FIRST_PAYROLL_KEY and FIRST_PAYROLL_KEY not in period.calendar.batches:
-            if first_start is None:
-                first_start = accounting_start(session, FIRST_PAYROLL_KEY)
-            if recognized >= first_start:
-                key = first_start
+        if recognized <= first_end:
+            if gaps is None:
+                gaps = first_payroll_gaps(session, period)
+            key = next((start for start, end in gaps if start <= recognized <= end), key)
         net[key, uid] += amount if kind == "BONUS" else -amount
     for (start, _), amount in sorted(net.items()):
         if amount < 0:
@@ -156,7 +155,7 @@ def _assemble_period(session: Session, period: CommissionPeriod, current: dict[i
                                    last_locks=locks, batch_starts=frozenset(period.calendar.batches))
         shares = periods[start]
         prior = prior_carry(session, start, employee_id, latest=latest)
-    accounting_day = accounting_start(session, start)
+    accounting_day = start if selected_items is not None else accounting_start(session, start)
     locked_ids = [row.id for row in current.values() if row.locked_at]
     if selected_items is not None:
         entries_by_user = selected_items

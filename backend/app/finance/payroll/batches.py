@@ -11,7 +11,7 @@ from app.core.time import now_second
 from app.core.write_revision import check_revision, write_revision
 from app.domain.payroll import PayrollItem, PayrollStatement
 from app.shared.audit import record_audit
-from app.shared.business_period import FIRST_PAYROLL_KEY, accounting_start
+from app.shared.business_period import FIRST_PAYROLL_KEY
 
 from .calculation import PAYROLL_START_DATE
 from .order_locks import lock_orders
@@ -20,7 +20,7 @@ from .reading import _assemble_period
 from .writes import _lock_month_orders
 
 
-def _draft_items(db, period: CommissionPeriod, statement_key: date):
+def _draft_items(db, period: CommissionPeriod):
     start, stop, calendar = period.start, period.end, period.calendar
     end = stop - timedelta(days=1)
     day = func.coalesce(PayrollItem.recognized_on, PayrollStatement.month)
@@ -43,9 +43,9 @@ def _draft_items(db, period: CommissionPeriod, statement_key: date):
         ):
             if start <= recognized <= end:
                 entries[uid].append(item)
-                affected.append((item, uid, statement_key))
-            elif recognized < start and key == FIRST_PAYROLL_KEY:
-                # 中段先核算时，把早段项目留在自己的空档，避免尾段锁住整张首期草稿。
+                affected.append((item, uid, start))
+            elif recognized < start and key == FIRST_PAYROLL_KEY and start <= key <= end:
+                # 只有旧键将被本批覆盖时才迁出早段项目，其他草稿保持原归属。
                 affected.append((item, uid, calendar(recognized)[0]))
             elif recognized >= stop and key <= end:
                 affected.append((item, uid, stop))
@@ -72,7 +72,7 @@ def _carry_targets(db, rows, end):
     ).group_by(PayrollStatement.user_id)).all())
 
 
-def _save_statements(db, start, end, rows, by_key, affected, actor, *, included_from):
+def _save_statements(db, start, end, rows, by_key, affected, actor):
     def statement(key, uid):
         if (key, uid) not in by_key:
             record = PayrollStatement(month=key, user_id=uid, created_by=actor, updated_by=actor)
@@ -90,7 +90,7 @@ def _save_statements(db, start, end, rows, by_key, affected, actor, *, included_
                            "deduction_income_policy": "proportional",
                            "status": "SETTLED" if Decimal(row["payable"]) == ZERO else "UNPAID"}
         if start == FIRST_PAYROLL_KEY:
-            record.snapshot["batch_start"] = included_from.isoformat()
+            record.snapshot["batch_start"] = start.isoformat()
         if row["user_id"] in carry_targets:
             record.snapshot["carry_after"] = carry_targets[row["user_id"]].isoformat()
     db.flush()
@@ -101,14 +101,10 @@ def _save_statements(db, start, end, rows, by_key, affected, actor, *, included_
 
 def calculate_batch(db, start, end, *, actor=None, revision=None):
     period = batch_period(db, start, end, confirm=bool(actor))
-    # 首期按开业日取项目和校验往期，写入与续发仍使用历史月份键。
-    included_from = accounting_start(db, start)
-    if included_from != start:
-        period = CommissionPeriod.from_inclusive(included_from, end, period.calendar)
     if actor:
         # 先按订单号锁住可能顺延的往期订单，再复算并校验预览版本。
         _lock_month_orders(db, min(start, PAYROLL_START_DATE), period.end)
-    by_key, entries, affected = _draft_items(db, period, start)
+    by_key, entries, affected = _draft_items(db, period)
     view = _assemble_period(db, period, {}, employee_id=None, viewer=None, selected_items=entries)
     rows = _validated_rows(view)
     version = write_revision(start, end, rows)
@@ -124,7 +120,7 @@ def calculate_batch(db, start, end, *, actor=None, revision=None):
     lock_orders(db, sorted({oid for row in rows for oid in row["order_ids"]}),
                 month=start, actor=actor, deferred=deferred)
 
-    _save_statements(db, start, end, rows, by_key, affected, actor, included_from=included_from)
+    _save_statements(db, start, end, rows, by_key, affected, actor)
     record_audit(db, action="PAYROLL_SETTLE", entity_type="payroll_statement", actor=actor,
                  entity_id=start.isoformat(), reason="工作室全员核算", after={"start": start.isoformat(), "end": end.isoformat(),
                                                     "users": [row["user_id"] for row in rows],

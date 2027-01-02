@@ -4,12 +4,15 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from functools import cached_property
 
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 from app.core.errors import Validation
 from app.domain.payroll import PayrollStatement
-from app.shared.business_period import PAYROLL_PERIOD_LOCK, PayrollCalendar, accounting_start, payroll_calendar
+from app.domain.trade_models.order import Order
+from app.shared.business_period import (
+    FIRST_PAYROLL_KEY, PAYROLL_PERIOD_LOCK, PayrollCalendar, accounting_start, payroll_calendar,
+)
 from .calculation import PAYROLL_START_DATE
 
 
@@ -19,6 +22,25 @@ def occupied_dates(db, calendar=None):
         PayrollStatement.locked_at.is_not(None)).distinct().order_by(PayrollStatement.month)).all()
     return [{"start": accounting_start(db, key), "end": calendar(key)[1], "key": key}
             for key in starts]
+
+
+def first_payroll_gaps(db: Session, period: "CommissionPeriod") -> list[tuple[date, date]]:
+    """从开业日到首期末，按工作室已锁范围切分连续空档，旧月份边界不截断空档。"""
+    earliest = db.scalar(select(func.min(Order.trade_date)))
+    cursor = min(earliest or FIRST_PAYROLL_KEY, FIRST_PAYROLL_KEY)
+    end = period.calendar.base(FIRST_PAYROLL_KEY)[1]
+    gaps = []
+    for first, last in period.occupied:
+        if first > end:
+            break
+        if cursor < first:
+            gaps.append((cursor, first - timedelta(days=1)))
+        if last >= end:
+            return gaps
+        cursor = max(cursor, last + timedelta(days=1))
+    if cursor <= end:
+        gaps.append((cursor, end))
+    return gaps
 
 
 def batch_period(db: Session, start: date, end: date, *, confirm: bool) -> "CommissionPeriod":
@@ -32,7 +54,9 @@ def batch_period(db: Session, start: date, end: date, *, confirm: bool) -> "Comm
     for period in occupied:
         if period["start"] <= end and start <= period["end"]:
             raise Validation(f'{period["start"]} 至 {period["end"]} 已核算，请选择未核算日期')
-    return CommissionPeriod.from_inclusive(start, end, calendar)
+    # 手选日期是批次的实际边界，即使起点恰好等于首期旧键也不得扩展。
+    bounds = tuple((row["start"], row["end"]) for row in occupied)
+    return CommissionPeriod.from_inclusive(start, end, calendar, occupied=bounds)
 
 
 def payroll_period(session: Session, day: date, *, previous: bool = False) -> tuple[date, date]:
@@ -55,12 +79,13 @@ class CommissionPeriod:
     start: date
     end: date
     calendar: PayrollCalendar
+    occupied: tuple[tuple[date, date], ...] = ()
 
     @classmethod
-    def from_inclusive(cls, start, end, calendar):
+    def from_inclusive(cls, start, end, calendar, *, occupied=()):
         if end == date.max:
             raise Validation("工资月份超出日期范围，请调整查询日期")
-        return cls(start.isoformat(), start, end + timedelta(days=1), calendar)
+        return cls(start.isoformat(), start, end + timedelta(days=1), calendar, occupied)
 
     @cached_property
     def earlier(self) -> list[date]:

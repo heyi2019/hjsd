@@ -37,12 +37,18 @@ def prior_carry(session: Session, start: date, employee_id: int | None = None, *
 
 def locked_row(snapshot: dict, paid: Decimal) -> dict:
     payable = Decimal(snapshot["payable"])
-    remaining = payable - paid
-    status = "SETTLED" if payable == 0 else "PAID" if remaining == 0 else "PARTIAL" if paid else "UNPAID"
+    remaining = max(ZERO, payable - paid)
+    overpaid = max(ZERO, paid - payable)
+    if overpaid:
+        status = "OVERPAID"
+    elif remaining == 0:
+        status = "SETTLED" if payable == 0 else "PAID"
+    else:
+        status = "PARTIAL" if paid > 0 else "UNPAID"
     gross = Decimal(snapshot["result"]) + snapshot_deduction(snapshot)
     saved = {key: value for key, value in snapshot.items()
              if key not in {"carry_after", "adjustment", "deduction_adjustment", "adjustments", "pending_adjustments"}}
-    return {**saved, "gross": str(max(ZERO, gross)), "paid": str(paid), "remaining": str(remaining), "status": status}
+    return {**saved, "gross": str(max(ZERO, gross)), "paid": str(paid), "remaining": str(remaining), "overpaid": str(overpaid), "status": status}
 
 
 def apply_revision(period: str, row: dict, directions: dict[int, str]) -> None:

@@ -104,6 +104,25 @@ describe("工资发放", () => {
     expect(screen.queryByRole("button", { name: /确认结算|奖金\/扣款|新增工资项目|发薪日设置/ })).toBeNull();
   });
 
+  it("工资页接受净实发为负并标出超发工资", async () => {
+    const negative: PayrollRow = {
+      user_id: 1, user_name: "冲销员工", profit: "900", bonus: "0", deduction: "0", carry: "0", gross: "900",
+      result: "900", payable: "900", next_carry: "0", paid: "-25", remaining: "925", status: "UNPAID",
+      locked_at: "2026-11-16", pending_orders: [], items: [], orders: [], payments: [],
+    };
+    const overpaid: PayrollRow = { ...negative, user_id: 2, user_name: "超发员工",
+      paid: "950.00", remaining: "0", overpaid: "50.00", status: "OVERPAID" };
+    vi.mocked(payrollApi.month).mockResolvedValueOnce({ month: "2026-10-16", period_start: "2026-10-16",
+      period_end: "2026-11-15", summary: { ...payrollSummary(negative), paid: "-25" },
+      items: [negative, overpaid], unidentified_pending_orders: [] });
+    vi.mocked(payrollApi.projects).mockResolvedValue([]);
+    vi.mocked(employeesApi.list).mockResolvedValue([]);
+    renderPanel(<PayrollPanel fundsReady pools={[]} reloadFunds={async () => {}} />, { user: "admin" });
+    expect(await screen.findByText("冲销员工")).toBeVisible();
+    expect(screen.getByText("超发 ¥50.00")).toBeVisible();
+    expect(screen.queryByText("工资数据不完整，请重新加载")).not.toBeInTheDocument();
+  });
+
   it("工资统计与发薪提醒使用后端当期结果，汇总损坏时阻止操作", async () => {
     const period = {
       month: "2026-10-16", period_start: "2026-10-16", period_end: "2026-11-15",

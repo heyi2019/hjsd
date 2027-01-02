@@ -10,7 +10,7 @@ import { payrollRowActions } from "./payrollRowActions";
 import type { usePayrollActions } from "./usePayrollActions";
 
 export type PayrollDisplayRow = PayrollRow & { placeholder?: boolean };
-const STATUS: Record<PayrollRow["status"], string> = { DRAFT: "待结算", UNPAID: "待发放", PARTIAL: "部分发放", PAID: "已发放", SETTLED: "无需发放" };
+const STATUS: Record<PayrollRow["status"], string> = { DRAFT: "待结算", UNPAID: "待发放", PARTIAL: "部分发放", PAID: "已发放", SETTLED: "无需发放", OVERPAID: "超发" };
 
 export const DISPLAY_STATUS = { ...STATUS, EMPTY: "未登记", PENDING: "分润待处理" };
 export function displayStatus(row: PayrollDisplayRow) {
@@ -62,6 +62,9 @@ export function payrollColumns({
           onClick={() => setExpanded(keys => keys.includes(id) ? keys.filter(key => key !== id) : [...keys, id])}>
           {label}（{row.pending_order_count ?? row.pending_orders.length} 笔）
         </button>;
+      }
+      if (state === "OVERPAID") {
+        return <StatusTag status={state} color="warning" label={row.overpaid ? `超发 ¥${row.overpaid}` : label} />;
       }
       const color = row.placeholder ? "default" : (row.pending_order_count ?? row.pending_orders.length) ? "warning"
         : value === "PAID" ? "success" : value === "PARTIAL" || value === "UNPAID" ? "processing" : "default";

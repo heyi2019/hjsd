@@ -12,8 +12,8 @@ export type PayrollPayment = { id: number; cashflow_id: number; flow_no: string;
 export type PayrollRow = {
   revision?: string;
   user_id: number; user_name: string; profit: string; bonus: string; deduction: string; carry: string; gross: string;
-  result: string; payable: string; next_carry: string; paid: string; remaining: string;
-  status: "DRAFT" | "UNPAID" | "PARTIAL" | "PAID" | "SETTLED"; locked_at: string | null;
+  result: string; payable: string; next_carry: string; paid: string; remaining: string; overpaid?: string;
+  status: "DRAFT" | "UNPAID" | "PARTIAL" | "PAID" | "SETTLED" | "OVERPAID"; locked_at: string | null;
   pending_orders: PayrollIssue[]; items: PayrollItem[];
   detail_required?: boolean; pending_order_count?: number;
   orders: { recognized_on?: string; order_id: number; order_no: string; amount: string; rule: string; deferred_from?: string; direction?: ProfitRuleDirection | null }[];

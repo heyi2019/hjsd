@@ -351,3 +351,56 @@ def test_split_salary_reminds_only_for_actual_unpaid_batch(seeded_client, seeded
     row, = actual["items"]
     assert row["status"] == "UNPAID" and Decimal(row["remaining"]) == 100
     assert actual["summary"]["payment_due"] is True
+
+
+def test_legacy_stranded_items_follow_first_open_day_without_moving_profit(seeded_db, seeded_client, headers):
+    """历史封存段的未锁奖扣只进紧邻空档，可纠错，确认后原损益日期不变。"""
+    import pytest
+    from sqlalchemy import select
+    from app.core.errors import Validation
+    from app.domain.payroll import PayrollStatement
+    from app.finance.cashflow.reads.studio_reporting import _manual_costs
+    from app.finance.payroll.items import delete_item
+
+    db = seeded_db
+    month = "2026-11-16"
+    _dated_salary_item(db, "BONUS", "2026-11-17", 10)
+    _confirm_salary(db, month, date(2026, 11, 30))
+    old = db.scalar(select(PayrollStatement))
+    old.snapshot = {key: value for key, value in old.snapshot.items() if key != "batch_end"}
+    original = dict(old.snapshot)
+    _dated_salary_item(db, "BONUS", "2026-12-03", 20, "2026-12-01")
+    _confirm_salary(db, "2026-12-01", date(2026, 12, 15))
+    # 模拟旧入口在另一名员工锁薪后留下的草稿，包括没有项目日期的早期数据。
+    bonus = _dated_salary_item(db, "BONUS", "2026-12-20", 90, "2026-12-16")
+    fee = _dated_salary_item(db, "DEDUCTION", "2026-12-21", 15, "2026-12-16")
+    mistake = _dated_salary_item(db, "BONUS", "2026-12-22", 5, "2026-12-16")
+    draft = db.get(PayrollStatement, bonus.statement_id)
+    draft.month, draft.user_id = date.fromisoformat(month), 2
+    bonus.recognized_on, fee.recognized_on, mistake.recognized_on = date(2026, 11, 23), None, date(2026, 11, 24)
+    db.flush()
+    delete_item(db, item_id=mistake.id, actor="pytest")
+    db.flush()
+    costs = _manual_costs(db, None, None)
+    assert costs[date(2026, 11, 23)] == 90 and costs[date(2026, 11, 16)] == -15
+    for uid in (None, 2):
+        row, = period_commissions(db, "2026-12-16", employee_id=uid)["items"]
+        assert row["user_id"] == 2 and Decimal(row["payable"]) == 75
+        assert [item["recognized_on"] for item in row["items"]] == ["2026-11-23", month]
+    with pytest.raises(Validation, match="没有可核算"):
+        calculate_batch(db, date(2026, 12, 17), date(2026, 12, 18))
+    result = _confirm_salary(db, "2026-12-16", date(2026, 12, 16))
+    assert Decimal(result["total"]) == 75
+    db.flush()
+    db.expire_all()
+    locked, = period_commissions(db, "2026-12-16")["items"]
+    response = seeded_client.post("/api/payroll/periods/2026-12-16/employees/2/payments",
+                                  headers={**headers, "Idempotency-Key": uuid4().hex},
+                                  json={"pool_id": 1, "amount": "75", "occurred_on": "2026-12-17",
+                                        "expected_revision": locked["revision"]})
+    assert response.status_code == 201 and response.json()["remaining"] == "0.00"
+    assert old.snapshot == original
+    assert _manual_costs(db, None, None) == costs
+    assert not period_commissions(db, "2026-12-17")["items"]
+    with pytest.raises(Validation, match="锁定|已统一核算"):
+        delete_item(db, item_id=bonus.id, actor="pytest")

@@ -55,9 +55,10 @@ def apply_revision(period: str, row: dict, directions: dict[int, str]) -> None:
                                               if key not in {"payments", "revision", "user_name"}})
 
 
-def locked_directions(session: Session, period: CommissionPeriod, snapshot: dict) -> dict[int, str]:
+def locked_directions(session: Session, period: CommissionPeriod, snapshots) -> dict[int, str]:
     """详情与续发均以锁薪当时的整单利润确定方向，兼容未存方向的旧快照。"""
-    ids = [detail["order_id"] for detail in snapshot.get("orders", [])]
+    ids = {detail["order_id"] for snapshot in snapshots for detail in snapshot.get("orders", [])
+           if not detail.get("direction")}
     if not ids:
         return {}
     lock = PayrollOrderLock
@@ -69,5 +70,5 @@ def locked_directions(session: Session, period: CommissionPeriod, snapshot: dict
 
 def locked_payment_revision(session: Session, period: CommissionPeriod, snapshot: dict, paid: Decimal) -> str:
     row = locked_row(snapshot, paid)
-    apply_revision(period.key, row, locked_directions(session, period, snapshot))
+    apply_revision(period.key, row, locked_directions(session, period, [snapshot]))
     return row["revision"]

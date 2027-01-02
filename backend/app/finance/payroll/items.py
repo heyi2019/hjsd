@@ -22,11 +22,12 @@ def delete_item(db: Session, *, item_id: int, actor: str) -> None:
     statement = db.get(PayrollStatement, item.statement_id)
     if statement is None:
         raise NotFound("工资单不存在")
-    lock_employee_period(db, statement.user_id, statement.month.isoformat())
+    # 历史单人结算可能封存了其他员工的草稿。只允许删除仍未锁定的原项目。
+    lock_employee_period(db, statement.user_id, statement.month.isoformat(), allow_closed_period=True)
     statement = db.get(PayrollStatement, item.statement_id, with_for_update=True, populate_existing=True)
     item = db.get(PayrollItem, item_id, with_for_update=True, populate_existing=True)
     if statement is None or statement.locked_at:
-        raise Validation("工资已锁定，不可更改")
+        raise Validation("所选日期已统一核算，不能修改工资")
     if item is None or item.deleted_at is not None:
         raise NotFound("工资项目明细不存在")
     # 等待核算锁期间，项目可能已从原草稿迁入另一张工资单，旧单的锁定状态不再适用。

@@ -25,7 +25,8 @@ def _draft_items(db, period: CommissionPeriod):
     day = func.coalesce(PayrollItem.recognized_on, PayrollStatement.month)
     # 包含相邻草稿的项目，确认时按日期移动，避免锁住未选日期的奖金。
     # 早期项目可能挂在晚于选区的首期旧键上；拆段时保留未入选项目。
-    first = date.min if start <= FIRST_PAYROLL_KEY else calendar(start)[0]
+    item_start = period.item_start(db, start)
+    first = date.min if item_start <= FIRST_PAYROLL_KEY else min(item_start, calendar(start)[0])
     through = max(end, FIRST_PAYROLL_KEY)
     drafts = db.scalars(select(PayrollStatement).where(
         PayrollStatement.locked_at.is_(None), PayrollStatement.month.between(first, through)
@@ -40,14 +41,14 @@ def _draft_items(db, period: CommissionPeriod):
             .where(PayrollItem.statement_id.in_([s.id for s in drafts]), PayrollItem.deleted_at.is_(None))
             .order_by(PayrollItem.id)
         ):
-            if start <= recognized <= end:
-                entries[uid].append(item)
-                affected.append((item, uid, start))
+            if item_start <= recognized <= end:
+                entries[uid].append((item, recognized))
+                affected.append((item, uid, start, recognized))
             elif recognized < start and key == FIRST_PAYROLL_KEY and start <= key <= end:
                 # 只有旧键将被本批覆盖时才迁出早段项目，其他草稿保持原归属。
-                affected.append((item, uid, calendar(recognized)[0]))
+                affected.append((item, uid, calendar(recognized)[0], recognized))
             elif recognized >= stop and key <= end:
-                affected.append((item, uid, stop))
+                affected.append((item, uid, stop, recognized))
     return by_key, entries, affected
 
 
@@ -79,7 +80,7 @@ def _save_statements(db, start, end, rows, by_key, affected, actor):
             by_key[key, uid] = record
         return by_key[key, uid]
 
-    targets = [(item, statement(key, uid)) for item, uid, key in affected]
+    targets = [(item, statement(key, uid), day) for item, uid, key, day in affected]
     carry_targets = _carry_targets(db, rows, end)
     for row in rows:
         record = statement(start, row["user_id"])
@@ -93,8 +94,11 @@ def _save_statements(db, start, end, rows, by_key, affected, actor):
         if row["user_id"] in carry_targets:
             record.snapshot["carry_after"] = carry_targets[row["user_id"]].isoformat()
     db.flush()
-    for item, target in targets:
+    for item, target, day in targets:
         if item.statement_id != target.id:
+            # 原日期为空时，迁移前固定损益原本使用的工资单起日。
+            if item.recognized_on is None:
+                item.recognized_on = day
             item.statement_id, item.updated_by = target.id, actor
 
 

@@ -25,7 +25,7 @@ def pay(db: Session, *, month: str, user_id: int, pool_id: int, occurred_on: dat
         amount: Decimal, note: str | None, actor: str, user: CurrentUser, expected_revision: str | None = None,
         proof_images: list[str] | None = None) -> dict:
     validate_payment_proof(db, "FUNDPAYROLL", proof_images)
-    period = lock_employee_period(db, user_id, month, allow_locked_payment=True)
+    period = lock_employee_period(db, user_id, month, allow_closed_period=True)
     # 员工锁已串行化同一员工的写入。续发只锁已结算的工资单，不再锁整期业务订单。
     statement = db.scalar(select(PayrollStatement).where(
         PayrollStatement.month == period.start, PayrollStatement.user_id == user_id,
@@ -33,7 +33,7 @@ def pay(db: Session, *, month: str, user_id: int, pool_id: int, occurred_on: dat
     ).with_for_update().execution_options(populate_existing=True))
     if statement is None:
         raise Validation("请先统一核算全工作室工资，再登记发放")
-    if statement.snapshot.get("batch_end") and occurred_on < period.end:
+    if occurred_on < period.end:
         raise Validation("发放日期必须晚于核算结束日期")
     paid, credited = payment_totals(db, statement.id)
     if expected_revision is not None:

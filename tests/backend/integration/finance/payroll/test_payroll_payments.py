@@ -524,3 +524,42 @@ def test_partial_pay_checks_confirmed_salary_revision(seeded_client, seeded_db, 
     assert Decimal(current["remaining"]) == 80
     draft["expected_revision"] = current["revision"]
     assert submit().status_code == 201
+
+
+def test_legacy_payment_revision_and_frozen_end(seeded_client, seeded_db, headers):
+    """旧快照缺失订单方向时列表和明细同版，发放必须晚于快照截止日。"""
+    from sqlalchemy import select
+    from app.domain.payroll import PayrollStatement, PayrollPayment
+
+    db = seeded_db
+    day = date(2026, 11, 23)
+    order = create_order(db, order_type="TH", form_extra={"business_responsible_ids": [1]}, trade_date=day, actor="pytest")
+    for kind, amount in [("BUY", "100"), ("SELL", "200")]:
+        post_event(db, order.id, pool_id=1, event_type=kind, amount=Decimal(amount), occurred_on=day, actor="pytest")
+    set_allocations(db, order.id, items=[{"user_id": 1, "role": "OWNER", "allocation_rate": "60"}], actor="pytest")
+    _confirm_salary(db, "2026-11-16", date(2026, 12, 20))
+    statement = db.scalar(select(PayrollStatement))
+    snapshot = {k: v for k, v in statement.snapshot.items() if k != "batch_end"}
+    snapshot["orders"] = [{k: v for k, v in line.items() if k != "direction"} for line in snapshot["orders"]]
+    statement.snapshot = snapshot
+    db.flush()
+    path = "/api/payroll/periods/2026-11-16"
+    def pay(day, revision):
+        return seeded_client.post(path + "/employees/1/payments", headers={**headers, "Idempotency-Key": uuid4().hex},
+                                  json={"pool_id": 1, "amount": "30", "occurred_on": day, "expected_revision": revision})
+
+    detail = seeded_client.get(path + "/employees/1", headers=headers).json()
+    for invalid in ("2026-11-18", "2026-12-20"):
+        response = pay(invalid, detail["revision"])
+        assert response.status_code == 422 and "晚于核算" in response.text
+    assert db.scalar(select(PayrollPayment.id)) is None
+    for remaining in ("30.00", "0.00"):
+        row, = seeded_client.get(path + "?summary_only=true", headers=headers).json()["items"]
+        detail = seeded_client.get(path + "/employees/1", headers=headers).json()
+        assert row["revision"] == detail["revision"]
+        assert detail["orders"][0]["direction"] == "PROFIT"
+        response = pay("2026-12-21", row["revision"])
+        assert response.status_code == 201 and response.json()["remaining"] == remaining
+        assert pay("2026-12-21", row["revision"]).status_code == 409
+    db.expire_all()
+    assert statement.snapshot == snapshot

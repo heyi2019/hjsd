@@ -16,7 +16,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import Date, and_, cast, or_, select
+from sqlalchemy import Date, and_, case, cast, or_, select
 from sqlalchemy.orm import Session
 
 from app.business.orders.querying.outbound_time import outbound_time_expression, sale_timestamp_expression
@@ -25,6 +25,8 @@ from app.core.security import CurrentUser
 from app.domain.enums import AccountStatus, OrderStatus
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.order import Order, OrderEvent
+from app.domain.trade_models.order_report_dates import OrderReportDate, report_dates_ready
+from app.shared.team_scope import current_team
 from app.finance.cashflow.reads.studio_reporting import studio_totals_by_date
 from app.shared.orders.order_profit_recognition import pending_installment_expression, recognized_profit_date_expression
 from app.shared.orders.order_sale import sale_period_candidates, with_latest_posted_sale
@@ -33,7 +35,6 @@ from app.shared.scope import visible_pool_ids
 from .payroll_costs import personnel_costs
 from .profit_amounts import period_profits
 from .period_adjustments import independent_expenses
-from .rebate_totals import active_rebate_totals_by_order
 from .order_dates import indexed_period
 from .._shared import (
     ZERO,
@@ -113,6 +114,15 @@ def _period_orders(
     start = from_date - timedelta(days=1) if from_date and from_date > date.min else from_date
     candidates = sale_period_candidates(stmt, start, to_date)
     recognized, outbound = _daily_dates[include_sold_cost]
+    if not include_sold_cost and report_dates_ready(session):
+        # 日报的出库时刻仍取最后有效售出事件。利润日可复用已维护的索引，
+        # 取消单和权限混合的历史数据沿用当前可见记录核算。
+        usable = OrderReportDate.order_id == Order.id
+        if current_team(session) is not None:
+            usable = and_(usable, ~OrderReportDate.mixed_scope)
+        candidates = candidates.outerjoin(OrderReportDate, usable)
+        recognized = case((OrderReportDate.order_id.is_not(None), OrderReportDate.profit_day),
+                          else_=recognized).label("sale_date")
     dated = scoped_order_dates(session, with_latest_posted_sale(candidates).add_columns(recognized, outbound), user)
     sold_in_period = and_(*profit_report_filters(dated.c.sale_date, from_date, to_date))
     outbound_in_period = and_(*profit_report_filters(dated.c.outbound_date, from_date, to_date))
@@ -165,7 +175,8 @@ def period_pnl(
         days[order.id] = order.sale_date
         order_periods[order.id] = bucket_key(order.sale_date)
     recognized_counts = Counter(order_periods.values())
-    flows = cashflow_totals_by_order(session, order_ids=order_periods)
+    rebates = {} if include_rebate_breakdown else None
+    flows = cashflow_totals_by_order(session, order_ids=order_periods, rebate_totals=rebates)
     for order_id, (income, expense, _account_cost) in flows.items():
         month = order_periods[order_id]
         revenue[month] += income
@@ -174,8 +185,8 @@ def period_pnl(
     # 返点是收入其中项；单列按订单核算月份汇总，不再次计入经营利润。
     rebate_income: dict[str, Decimal] = defaultdict(lambda: ZERO)
     # 数据中心不展示返点其中项，收入仍按全部有效流水计算。
-    if include_rebate_breakdown:
-        for order_id, amount in active_rebate_totals_by_order(session, order_periods).items():
+    if rebates:
+        for order_id, amount in rebates.items():
             rebate_income[order_periods[order_id]] += amount
 
     operating: dict[str, Decimal] = defaultdict(lambda: ZERO)

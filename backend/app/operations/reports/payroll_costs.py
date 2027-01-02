@@ -9,7 +9,6 @@ from app.business.profit_allocation.rules.matching import rules_for_orders
 from app.business.profit_allocation.terms import AllocationCandidate, AllocationLine
 from app.core.money import ZERO
 from app.domain.payroll import PayrollOrderLock
-from app.domain.trade_models.account import Account
 from app.domain.trade_models.cashflow import OrderProfitAllocation
 from app.domain.trade_models.installment import Installment
 from app.domain.trade_models.order import Order
@@ -37,15 +36,14 @@ def personnel_costs(session, days, cashflows):
     if not ids:
         return costs
     stmt = (select(Order.id, Order.order_no, Order.order_type, Order.status, Order.profit_rule_id,
-                   lock.snapshot["amounts"], Account.inventory_entry_at, Installment.status, *AllocationLine.columns())
+                   lock.snapshot["amounts"], Installment.status, *AllocationLine.columns())
             .select_from(Order).outerjoin(lock, lock.order_id == Order.id)
-            .outerjoin(Account, Account.id == Order.account_id)
             .outerjoin(Installment, and_(Installment.order_id == Order.id, Installment.status != "CANCELLED"))
             .outerjoin(OrderProfitAllocation, and_(lock.order_id.is_(None), OrderProfitAllocation.order_id == Order.id))
             .where(order_id_in(Order.id, ids)).order_by(Order.id, OrderProfitAllocation.id))
-    orders, entries, profits = {}, {}, {}
+    orders, profits = {}, {}
     lines = defaultdict(list)
-    for oid, number, kind, status, rule_id, saved, entered, contract, *line in session.execute(stmt):
+    for oid, number, kind, status, rule_id, saved, contract, *line in session.execute(stmt):
         if saved is not None:
             costs[oid] = sum(map(Decimal, saved.values()), ZERO)
             continue
@@ -55,11 +53,9 @@ def personnel_costs(session, days, cashflows):
             continue
         orders[oid] = AllocationCandidate(oid, number, kind, status, rule_id)
         profits[oid] = profit
-        if entered:
-            entries[oid] = entered.date()
         lines[oid].append(AllocationLine(*line))
     rules = rules_for_orders(session, orders.values(), sale_dates={oid: days[oid] for oid in orders},
-                             entry_dates=entries, profits=profits, lock_snapshots={})
+                             profits=profits, lock_snapshots={})
     for oid, allocations in lines.items():
         rule = rules.get(oid)
         result = personnel_distribution(allocations, profits[oid], rule)

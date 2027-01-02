@@ -128,7 +128,7 @@ def test_data_center_separates_costs_and_combines_profit(seeded_client, seeded_d
         def unexpected_breakdown(*args, **kwargs):
             raise AssertionError("数据中心重复查询返点其中项")
 
-        patch.setattr("app.operations.reports.monthly_pnl.active_rebate_totals_by_order", unexpected_breakdown)
+        patch.setattr("app.shared.orders.rebate_postings.active_rebate_filter", unexpected_breakdown)
         response = seeded_client.get("/api/reports/data-center", headers=headers)
 
     assert response.status_code == 200, response.text

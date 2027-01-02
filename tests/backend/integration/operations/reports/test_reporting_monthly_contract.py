@@ -463,7 +463,7 @@ def test_period_net_profit_keeps_order_deposits_and_excludes_unrelated_flows(see
         raise AssertionError("每日经营不单查返点其中项")
 
     with monkeypatch.context() as patch:
-        patch.setattr("app.operations.reports.monthly_pnl.active_rebate_totals_by_order", unused_breakdown)
+        patch.setattr("app.shared.orders.rebate_postings.active_rebate_filter", unused_breakdown)
         daily = seeded_client.get('/api/reports/daily-pnl', params={'from': '2026-10-01', 'to': '2026-10-31'}, headers=headers)
     assert daily.status_code == 200, daily.text
     customer_day = next(item for item in daily.json()['items'] if item['date'] == '2026-10-05')

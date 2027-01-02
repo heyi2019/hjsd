@@ -513,7 +513,19 @@ def test_monthly_rebate_column_counts_action_model_rebate_like_profit_detail(see
     assert ditem["income"] >= Decimal("250.00")  # 已含在收入大类
 
     # 月度损益「其中返点」列必须与利润明细同源 = 250（改动前这里是 0）
-    monthly = monthly_pnl_report(seeded_db)
+    rebate_reads = []
+    connection = seeded_db.connection()
+
+    def record(_conn, _cursor, sql, _params, _ctx, _many):
+        if sql.lstrip().startswith("SELECT rebate_records."):
+            rebate_reads.append(sql)
+
+    event.listen(connection, "before_cursor_execute", record)
+    try:
+        monthly = monthly_pnl_report(seeded_db)
+    finally:
+        event.remove(connection, "before_cursor_execute", record)
+    assert len(rebate_reads) == 1
     oct_item = next(row for row in monthly["items"] if row["month"] == "2026-10")
     assert oct_item["rebate_income"] == ditem["rebate"] == Decimal("250.00")
     # 其中项只作展示，不重复加回经营利润

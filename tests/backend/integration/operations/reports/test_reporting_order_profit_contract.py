@@ -161,7 +161,7 @@ def test_order_profit_scopes_downstream_reads_to_requested_sale_dates(seeded_db,
         post_event(seeded_db, order.id, pool_id=1, event_type="SELL", amount="160", occurred_on=day, actor="pytest")
     captured_order_ids: list[list[int]] = []
 
-    def capture_cashflow_order_ids(session, *, order_ids=None, from_date=None, to_date=None):
+    def capture_cashflow_order_ids(session, *, order_ids=None, from_date=None, to_date=None, rebate_totals=None):
         captured_order_ids.append(list(order_ids or []))
         return {}
 

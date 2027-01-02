@@ -358,3 +358,53 @@ def test_personnel_coverage_checks_report_dates_once_per_call(seeded_db):
         assert len(checks) == 1
     finally:
         event.remove(connection, "before_cursor_execute", record)
+
+
+def test_order_profit_page_reuses_team_scope_in_report_snapshot(v1_engine):
+    from sqlalchemy import event, select
+    from sqlalchemy.orm import Session
+    from app.domain.foundation import Pool
+    from app.domain.users import Team, User
+    from app.operations.reports.profit import order_profit_detail
+    from app.settings.field_definitions.seeds import seed_foundation
+    from app.shared.report_snapshot import report_snapshot
+
+    with Session(v1_engine) as db:
+        report_snapshot(db)
+        connection = db.connection()
+        with Session(connection, join_transaction_mode="create_savepoint") as setup:
+            seed_foundation(setup, actor="pytest", include_example_data=True)
+            pool_id = setup.scalars(select(Pool.id).order_by(Pool.id).limit(1)).one()
+            for uid in (1, 8, 9):
+                setup.add(User(id=uid, username=f"report-user-{uid}", display_name=f"员工{uid}",
+                               role="ADMIN", password_hash="test", is_active=True))
+            setup.flush()
+            for owner in (9, 8):
+                order = _order(setup)
+                order.form_extra = {"business_responsible_ids": [owner]}
+                setup.flush()
+                for kind in ("BUY", "SELL"):
+                    post_event(setup, order.id, pool_id=pool_id, event_type=kind, amount="100", occurred_on=D, actor="pytest")
+                if owner == 9:
+                    visible_id = order.id
+            team = Team(code="REPORT_SCOPE", name="报表权限测试")
+            setup.add(team)
+            setup.flush()
+            team_id = team.id
+            setup.commit()
+
+        user = CurrentUser.build(id=9, username="operator", roles=["OPERATOR"], owner_scope="TEAM",
+                                 team_ids=frozenset({team_id}), pool_ids=frozenset({pool_id}))
+        statements = []
+        def record(_conn, _cursor, statement, _params, _ctx, _many):
+            statements.append(statement)
+        event.listen(connection, "before_cursor_execute", record)
+        try:
+            result = order_profit_detail(db, user=user, limit=10)
+        finally:
+            event.remove(connection, "before_cursor_execute", record)
+        assert [row["order_id"] for row in result["items"]] == [visible_id]
+        assert sum("SELECT teams.id" in sql for sql in statements) == 1
+        assert sum("SELECT users.id" in sql for sql in statements) == 1
+        assert "SHOW jit" not in statements
+        assert not any(sql.startswith("SELECT rebate_records.") for sql in statements)

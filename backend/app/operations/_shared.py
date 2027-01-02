@@ -12,6 +12,7 @@ from functools import cache
 from typing import Any
 from app.core.errors import Validation
 from app.core.security import CurrentUser
+from app.shared.report_snapshot import has_report_snapshot
 from app.shared.scope import order_scope_filter
 from app.shared.orders.amount_scope import complete_amount_scope
 from sqlalchemy import ColumnElement, Select, case, func, select
@@ -96,6 +97,7 @@ def cashflow_totals_by_order(
     order_ids: Iterable[int] | None = None,
     from_date: date | None = None,
     to_date: date | None = None,
+    rebate_totals: dict[int, Decimal] | None = None,
 ) -> dict[int, tuple[Decimal, Decimal, Decimal]]:
     """按订单汇总资金明细 (所有收入, 所有支出, 其中账号成本)。
 
@@ -110,18 +112,19 @@ def cashflow_totals_by_order(
     """
     # 聚合口径唯一原语在 shared/orders/order_amounts；报表与分润基数从同一 bucket 投影。
     return cashflow_buckets_by_order(
-        session, order_ids=order_ids, from_date=from_date, to_date=to_date
+        session, order_ids=order_ids, from_date=from_date, to_date=to_date, rebate_totals=rebate_totals
     )
 
 
-def period_profit_groups(session: Session, period, *, limit=None, offset=0, sort_desc=True, dated=False):
+def period_profit_groups(session: Session, period, *, limit=None, offset=0, sort_desc=True, dated=False, rebate_totals=None):
     """普通订单直接分组。仅本页和需要核对非现金凭证的订单返回编号。"""
     orders = period.cte("recognized_orders")
     posted, order_column = posted_cashflow_source(session)
     cash = posted.where(order_column.in_(select(orders.c.id))).subquery()
     stmt = select().select_from(orders).outerjoin(cash, cash.c.order_id == orders.c.id)
     special = orders.c.id.in_(noncash_candidate_ids())
-    keys = [orders.c.order_type]
+    needs_adjustment = special.label("needs_adjustment")
+    keys = [orders.c.order_type, needs_adjustment]
     if dated:
         keys.append(orders.c.sale_date.label("recognized_on"))
     if limit is not None:
@@ -144,14 +147,14 @@ def period_profit_groups(session: Session, period, *, limit=None, offset=0, sort
     # 本地 5 千单执行计划中 LLVM 编译占了大半时间。仅对本次聚合跳过编译，
     # 不改变连接池默认值；查询异常时由事务回滚恢复。
     connection = session.connection()
-    jit = connection.exec_driver_sql("SHOW jit").scalar_one()
+    jit = "off" if has_report_snapshot(session) else connection.exec_driver_sql("SHOW jit").scalar_one()
     if jit == "on":
         connection.exec_driver_sql("SET LOCAL jit = off")
     rows = session.execute(stmt).all()
     if jit == "on":
         connection.exec_driver_sql("SET LOCAL jit = on")
-    ids = [row.detail_id for row in rows if row.detail_id is not None]
-    adjustments = order_profit_flow_by_order(session, order_ids=ids) if ids else {}
+    ids = [row.detail_id for row in rows if row.needs_adjustment]
+    adjustments = order_profit_flow_by_order(session, order_ids=ids, rebate_totals=rebate_totals) if ids else {}
     for row in rows:
         extra, recovery = adjustments.get(row.detail_id, (ZERO, ZERO))
         yield row, row.income + extra, row.expense + recovery

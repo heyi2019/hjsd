@@ -5,8 +5,9 @@
 .profile-list .ui-filter-search input:focus { outline: none !important; box-shadow: none !important; }
 .profile-list .ant-table .ant-table-cell { padding: 7px 10px; font-size: var(--fs-subheadline); font-variant-numeric: tabular-nums; }
 .profile-list .ant-table-thead .ant-table-cell { background: color-mix(in srgb,var(--color-primary) 7%,transparent); }
-.profile-identity { display: flex; gap: 10px; align-items: center; line-height: 20px; }
-.profile-identity .profile-number { display: block; font-size: var(--fs-footnote); font-weight: 500; color: var(--color-primary-text); }
+.profile-identity { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; line-height: 20px; }
+.profile-identity > div { min-width: 0; max-width: 100%; }
+.profile-identity .profile-number { display: block; white-space: normal; overflow-wrap: anywhere; font-size: var(--fs-footnote); font-weight: 500; color: var(--color-primary-text); }
 .profile-row-actions { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; vertical-align: middle; }
 .profile-detail, .profile-more {
   font: var(--font-body-s);

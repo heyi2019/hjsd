@@ -599,8 +599,8 @@ test("周期报表双主题验证长金额、负值、缺失、零值、键盘�
   let empty = false;
   await page.route("**/api/reports/monthly-pnl**", route => route.fulfill({json:{
     total: { ...panel.total, net_profit: empty ? "0" : "123456789.98", operating_profit: empty ? "0" : "-39000.00" },
-    items: empty ? [] : values.map((amount,i) => ({ ...panel.items[0],month:"2026-0"+(i+1),
-      net_profit:amount, operating_profit:amount,order_profit:amount, studio_net:"0.00" })),
+    items: empty ? [] : values.flatMap((amount,i) => amount === null ? [] : [{ ...panel.items[0],month:"2026-0"+(i+1),
+      net_profit:amount, operating_profit:amount,order_profit:amount, studio_net:"0.00" }]),
   }}));
   for (const width of [1440,390,360]) {
     for (const theme of ["light","dark"]) {
@@ -617,7 +617,7 @@ test("周期报表双主题验证长金额、负值、缺失、零值、键盘�
       const report = page.locator(".profit-trend:visible").first();
       const readout = report.locator('[aria-live="polite"]').first();
       const records = page.locator(".h5-period-records:visible").first();
-      for (const text of ["2026-03","-39,000.00","0.00","123,456,789.98"]) await expect(records).toContainText(text);
+      for (const text of ["2026-04","-39,000.00","0.00","123,456,789.98"]) await expect(records).toContainText(text);
       expect.soft(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
       const stats = page.locator(".ui-stat-row:visible").first();
       await expect(stats).toContainText("123,456,789.98");

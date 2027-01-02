@@ -26,6 +26,7 @@ from app.shared.orders.profit_allocation import allocation_block_reason, allocat
 from app.shared.orders.amount_scope import complete_amount_scope
 from app.shared.orders.order_sale import sale_period_candidates, with_latest_posted_sale
 from app.shared.scope import order_scope_filter, team_member_ids
+from .order_dates import indexed_period
 from .._shared import (
     ZERO,
     _month_key,
@@ -70,16 +71,21 @@ def _commission_query(
         if scope is not None:
             stmt = stmt.where(scope)
     # 在候选订单内选定最终售出，避免全员对账再次关联订单表。单笔仍走点查。
-    sale_date = None
-    if order_id is None:
-        if person_id is None:
-            stmt = sale_period_candidates(stmt, from_date, to_date)
-        stmt = with_latest_posted_sale(stmt)
-        sale_date = OrderEvent.occurred_on
-    orders = period_order_query(
-        session, stmt, from_date=from_date, to_date=to_date, user=None,
-        sale_date=allocation_date_expression(sale_date=sale_date),
-    ).subquery()
+    indexed = (indexed_period(session, stmt, from_date=from_date, to_date=to_date, user=None, allocation=True)
+               if require_complete_amounts and order_id is None else None)
+    if indexed is not None:
+        orders = indexed.subquery()
+    else:
+        sale_date = None
+        if order_id is None:
+            if person_id is None:
+                stmt = sale_period_candidates(stmt, from_date, to_date)
+            stmt = with_latest_posted_sale(stmt)
+            sale_date = OrderEvent.occurred_on
+        orders = period_order_query(
+            session, stmt, from_date=from_date, to_date=to_date, user=None,
+            sale_date=allocation_date_expression(sale_date=sale_date),
+        ).subquery()
     # 有效合约每单至多一份。先按订单确定售出日，再关联人员行，避免按人数反复查询事件。
     order = orders.c
     return (

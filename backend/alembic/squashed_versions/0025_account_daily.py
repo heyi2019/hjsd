@@ -4,6 +4,7 @@ from sqlalchemy import text
 
 from app.domain.trade_models.account_daily import install_daily
 from app.domain.trade_models.cashflow_totals import install_totals
+from app.domain.trade_models.order_report_dates import install_order_report_dates
 from app.domain.trade_models.check_days import CHECK_READY, CheckDay
 
 revision = "0025"
@@ -49,6 +50,7 @@ def upgrade() -> None:
     if not bind.scalar(text("SELECT " + CHECK_READY)):
         raise RuntimeError("独立对账日结结构不完整")
     install_totals(bind)
+    install_order_report_dates(bind)
 
 
 def _cashflow_page_index():

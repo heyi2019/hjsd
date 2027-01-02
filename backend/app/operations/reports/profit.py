@@ -24,6 +24,7 @@ from app.domain.trade_models.order import Order
 from .payroll_costs import personnel_costs
 from .profit_amounts import order_net_profit
 from .rebate_totals import active_rebate_totals_by_order
+from .order_dates import indexed_period
 from .._shared import (
     ZERO,
     _apply_order_scope,
@@ -49,6 +50,9 @@ def _order_period(session, *, from_date, to_date, user, team_id, order_type, gam
         stmt = stmt.where(Order.order_type == order_type)
     if team_id is not None:
         stmt = stmt.where(Order.has_any_operator(team_member_ids(session, team_id)))
+    indexed = indexed_period(session, stmt, from_date=from_date, to_date=to_date, user=user)
+    if indexed is not None:
+        return indexed
     return period_order_query(session, stmt, from_date=from_date, to_date=to_date, user=user)
 
 

@@ -1424,6 +1424,11 @@ def test_0025_upgrades_original_and_trial_daily_schema(migration_db, patched):
     engine, _, env = migration_db
     with engine.begin() as conn:
         conn.execute(text("UPDATE alembic_version SET version_num='0024'"))
+        if not patched:
+            for source in ("orders", "installments", "stocks", "order_events"):
+                for operation in ("insert", "delete", "update", "truncate"):
+                    conn.execute(text(f"DROP TRIGGER report_date_{source}_{operation} ON {source}"))
+            conn.execute(text("DROP TABLE order_report_dates"))
         for action in ("insert", "delete", "update", "truncate"):
             conn.execute(text(f"DROP TRIGGER check_{action} ON cashflow"))
             if not patched:
@@ -1457,6 +1462,9 @@ def test_0025_upgrades_original_and_trial_daily_schema(migration_db, patched):
         assert result.returncode == 0, result.stderr
         with engine.connect() as conn:
             assert conn.scalar(text("SELECT version_num FROM alembic_version")) == "0025"
+            assert conn.scalar(text("SELECT count(*) FROM pg_trigger WHERE tgname LIKE 'report_date_%' "
+                                    "AND tgrelid IN ('orders'::regclass,'installments'::regclass,"
+                                    "'stocks'::regclass,'order_events'::regclass)")) == 16
             indexes = {idx["name"]: idx["column_names"] for idx in inspect(conn).get_indexes("cashflow")}
             assert indexes["ix_cashflow_day_id"] == ["occurred_on", "id"]
             assert "ix_cashflow_occurred_on" not in indexes

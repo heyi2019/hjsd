@@ -12,6 +12,7 @@ from app.shared.orders.order_sale import sale_period_candidates
 from app.domain.trade_models.order import Order
 from app.domain.trade_models.cashflow import OrderProfitAllocation
 from app.shared.orders.profit_allocation import allocation_block_reasons, allocation_date_expression
+from .order_dates import indexed_period
 from .._shared import _month_key, period_order_query
 from app.shared.scope import team_member_ids
 from .commission import _commission_rows_and_bases
@@ -23,9 +24,13 @@ def _missing_allocations(session, from_date, to_date, user):
         Order.status.in_((OrderStatus.COMPLETED.value, OrderStatus.INSTALLMENT.value, OrderStatus.CANCELLED.value)),
         ~select(OrderProfitAllocation.id).where(OrderProfitAllocation.order_id == Order.id).exists(),
     )
-    stmt = sale_period_candidates(stmt, from_date, to_date)
-    candidates = session.execute(period_order_query(session, stmt, from_date=from_date, to_date=to_date,
-        user=user, sale_date=allocation_date_expression())).all()
+    indexed = indexed_period(session, stmt, from_date=from_date, to_date=to_date, user=user, allocation=True)
+    if indexed is not None:
+        candidates = session.execute(indexed).all()
+    else:
+        stmt = sale_period_candidates(stmt, from_date, to_date)
+        candidates = session.execute(period_order_query(session, stmt, from_date=from_date, to_date=to_date,
+            user=user, sale_date=allocation_date_expression())).all()
     reasons = allocation_block_reasons(session, candidates)
     return [row for row in candidates if reasons[row.id] is None]
 

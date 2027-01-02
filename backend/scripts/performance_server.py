@@ -15,6 +15,43 @@ from app.core.database import get_engine, prepare_startup_connections
 from app.core.settings import get_settings
 
 
+def instrument_checkout(engine, current):
+    """仅巡检进程使用。各阶段耗时必须来自同一次最慢的连接获取。"""
+    active = ContextVar("checkout_spans", default=None)
+    connect = engine.pool.connect
+
+    def timed(operation, name):
+        def measure(*args, **kwargs):
+            spans = active.get()
+            if spans is None:
+                return operation(*args, **kwargs)
+            start = perf_counter()
+            try:
+                return operation(*args, **kwargs)
+            finally:
+                spans[name] += perf_counter() - start
+        return measure
+
+    def timed_connect():
+        stats = current.get()
+        if stats is None:
+            return connect()
+        spans = {"open": 0.0, "ping": 0.0}
+        token = active.set(spans)
+        start = perf_counter()
+        try:
+            return connect()
+        finally:
+            elapsed = perf_counter() - start
+            active.reset(token)
+            if elapsed > stats["checkout"]:
+                stats.update(checkout=elapsed, checkout_spans=spans)
+
+    engine.dialect.connect = timed(engine.dialect.connect, "open")
+    engine.dialect.do_ping = timed(engine.dialect.do_ping, "ping")
+    engine.pool.connect = timed_connect
+
+
 def serve():
     settings = get_settings()
     url = make_url(settings.alembic_url)
@@ -33,18 +70,7 @@ def serve():
     current = ContextVar("request_sql", default=None)
     secret = os.environ.pop("ERP_AUDIT_KEY")
 
-    # 仅在本机只读探针进程计时。连接获取包含排队、建连及存活检查。
-    connect = engine.pool.connect
-
-    def timed_connect():
-        start = perf_counter()
-        try:
-            return connect()
-        finally:
-            if (stats := current.get()) is not None:
-                stats["checkout"] = max(stats["checkout"], perf_counter() - start)
-
-    engine.pool.connect = timed_connect
+    instrument_checkout(engine, current)
 
     @event.listens_for(engine, "before_cursor_execute")
     def start_query(conn, cursor, statement, params, context, many):
@@ -93,6 +119,8 @@ def serve():
             response.headers["x-audit-db-ms"] = f"{stats['total'] * 1000:.2f}"
             response.headers["x-audit-slowest-ms"] = f"{stats['slowest'] * 1000:.2f}"
             response.headers["x-audit-checkout-ms"] = f"{stats['checkout'] * 1000:.2f}"
+            for stage, duration in stats.get("checkout_spans", {}).items():
+                response.headers[f"x-audit-{stage}-ms"] = f"{duration * 1000:.2f}"
             response.headers["x-audit-ms"] = f"{(perf_counter() - start) * 1000:.2f}"
             overlap = gc_total - previous_gc
             response.headers["x-audit-gc-ms"] = f"{overlap * 1000:.2f}"

@@ -103,6 +103,7 @@ export async function sweep(browser, options, mobile, round, rows, samples) {
       record.dbMs = Number(headers["x-audit-db-ms"]);
       record.slowestMs = Number(headers["x-audit-slowest-ms"]);
       for (const [key, header] of [["slowestIndex", "x-audit-slowest-index"],
+        ["openMs", "x-audit-open-ms"], ["pingMs", "x-audit-ping-ms"],
         ["slowestGcMs", "x-audit-slowest-gc-ms"], ["gcMs", "x-audit-gc-ms"]]) {
         if (headers[header]?.trim()) record[key] = Number(headers[header]);
       }

@@ -909,6 +909,8 @@ def test_performance_report_grades_coverage_and_merge():
         assert.doesNotMatch(text,/P50|P95|P99/);
         assert.ok(text.includes('50.00%') && text.includes('/api/a #2'));
         assert.equal(analyze(rows).requests[0].excess,1);
+        Object.assign(request, {checkoutMs:79,openMs:0,pingMs:53});
+        assert.ok(report(rows,null,cfg).includes('同次获取连接中建连 0 ms、探活 53 ms、其他 26.00 ms'));
         rows[0].data = null;
         assert.equal(analyze(rows).pages[0].grade,'缺测');
         const full = mergeReport('标题\\n## 待优化\\n人工记录','全站',true);
@@ -3665,9 +3667,7 @@ def test_worker_reads_latest_deployed_baseline_and_checks_version_only_fork(tmp_
 
 def test_adaptive_warmup_and_daily_load(tmp_path, monkeypatch):
     """高负载预热转串行，巡检等待有上限，显式并发设置优先。"""
-    import fcntl
     import runpy
-    import pytest
     monkeypatch.syspath_prepend(str(_repo.REPO_ROOT / 'scripts/ops'))
     import release_warmup as warm
 
@@ -3703,13 +3703,38 @@ def test_adaptive_warmup_and_daily_load(tmp_path, monkeypatch):
     monkeypatch.setattr(warm, 'desktop_idle', lambda: False)
     assert not warm.warm_parallel()
 
-    def probe(commit):
-        with (tmp_path / 'outputs/performance/.daily.lock').open('a') as lock:
-            with pytest.raises(BlockingIOError):
-                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
-
-    monkeypatch.setattr(warm, 'run_worker', probe)
+    # 预热只持自身的锁，不能阻塞另一项开发任务的巡检。
+    from contextlib import nullcontext
+    monkeypatch.setattr(warm, 'STATE', tmp_path)
+    monkeypatch.setattr(warm.release, 'candidate_lock', lambda commit: nullcontext())
+    def read_head(*args):
+        assert not (tmp_path / 'outputs/performance/.daily.lock').exists()
+        return 'newer'
+    monkeypatch.setattr(warm.release, 'git', read_head)
     warm.worker('sample')
-    with (tmp_path / 'outputs/performance/.daily.lock').open('a') as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+
+def test_performance_checkout_keeps_matching_connection_timings(monkeypatch):
+    """最慢连接获取只保留同次建连与探活时间，重试累计，非请求调用不计入。"""
+    from contextvars import ContextVar
+    from types import SimpleNamespace
+
+    from scripts import performance_server
+
+    current = ContextVar("test_request", default=None)
+    stats = {"checkout": 0.0}
+    dialect = SimpleNamespace(connect=lambda: "ok", do_ping=lambda conn: True)
+    operations = iter([lambda: dialect.do_ping(None), lambda: dialect.connect(),
+                       lambda: (dialect.do_ping(None), dialect.do_ping(None), dialect.connect())])
+    engine = SimpleNamespace(pool=SimpleNamespace(connect=lambda: next(operations)()), dialect=dialect)
+    ticks = iter([0, 1, 5, 6, 10, 11, 12, 13, 14, 15, 18, 20])
+    monkeypatch.setattr(performance_server, "perf_counter", lambda: next(ticks))
+    performance_server.instrument_checkout(engine, current)
+    assert engine.pool.connect()
+    current.set(stats)
+    assert engine.pool.connect() == "ok"
+    assert stats == {"checkout": 6, "checkout_spans": {"open": 4, "ping": 0}}
+    assert engine.pool.connect() == (True, True, "ok")
+    assert stats == {"checkout": 10, "checkout_spans": {"open": 3, "ping": 2}}
+    assert dialect.connect() == "ok"
+    assert stats["checkout_spans"]["open"] == 3

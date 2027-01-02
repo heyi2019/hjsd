@@ -73,6 +73,10 @@ const problem = s => s.failed || s.excess > 0 || s.warnings.length;
 const description = s => {
   const q = s.request;
   const notes = [s.grade, ...s.warnings];
+  if (q?.checkoutMs > policy.sql.checkoutMs && valid(q.openMs) && valid(q.pingMs)) {
+    const other = Math.max(0, q.checkoutMs - q.openMs - q.pingMs);
+    notes.push(`同次获取连接中建连 ${q.openMs} ms、探活 ${q.pingMs} ms、其他 ${other.toFixed(2)} ms`);
+  }
   if (q?.slowestMs > policy.sql.slowestMs && q.slowestIndex && valid(q.slowestGcMs)) {
     notes.push("第 " + q.slowestIndex + " 条 SQL 与全代回收重叠 " + q.slowestGcMs + " ms");
   }

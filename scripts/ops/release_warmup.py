@@ -517,15 +517,6 @@ def warm_parallel():
 
 
 def worker(commit):
-    # 共用日常巡检锁。预热之间仍可交接，等待时不占用候选提交锁。
-    parent = ROOT / 'outputs/performance'
-    parent.mkdir(parents=True, exist_ok=True)
-    with (parent / '.daily.lock').open('a') as lock:
-        fcntl.flock(lock, fcntl.LOCK_SH)
-        run_worker(commit)
-
-
-def run_worker(commit):
     with (STATE / 'worker.lock').open('a') as stream, release.candidate_lock(commit):
         fcntl.flock(stream, fcntl.LOCK_SH)
         if release.git('rev-parse', 'HEAD') != commit or release.git('branch', '--show-current') != 'dev':

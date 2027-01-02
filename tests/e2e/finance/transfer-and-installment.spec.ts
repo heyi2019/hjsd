@@ -1,3 +1,4 @@
+import { expectUnallocatedProfit } from "../support/order-profit";
 import { fillOrderAccount } from "../support/order-account";
 import { uploadDeliveryProof } from "../support/delivery-proof";
 import { submitWithoutReceipt } from "../support/write-confirmation";
@@ -224,7 +225,8 @@ async function verifyRecoveryInstallment(page: Page, request: APIRequestContext)
   await page.getByRole("button", { name: "全部", exact: true }).click();
   const reportRow = page.getByRole("row").filter({ hasText: order.order_no });
   await expect(reportRow).toBeVisible();
-  for (const amount of ["220.00", "100.00", "120.00"]) await expect(reportRow.getByRole("cell", { name: amount, exact: true })).toBeVisible();
+  for (const amount of ["220.00", "100.00"]) await expect(reportRow.getByRole("cell", { name: amount, exact: true })).toBeVisible();
+  await expectUnallocatedProfit(reportRow, "120.00");
 }
 
 test("回收分期部分收款后提前结清，各期实收与利润一致", { tag: "@core" }, async ({ page, request }) => {

@@ -1,3 +1,4 @@
+import { expectProfitColumns, expectUnallocatedProfit } from "../support/order-profit";
 import { fundingAccount } from "../support/funding-account";
 import { fillOrderAccount } from "../support/order-account";
 import { uploadDeliveryProof } from "../support/delivery-proof";
@@ -465,7 +466,7 @@ test("回收分期部分收款后退款回库，再售按实际流水核算", { 
   const report = page.getByRole("row").filter({ hasText: order.order_no });
   await expect(report.getByRole("cell", { name: "350.00", exact: true })).toBeVisible();
   await expect(report.getByRole("cell", { name: "150.00", exact: true })).toBeVisible();
-  await expect(report.getByRole("cell", { name: "200.00", exact: true })).toBeVisible();
+  await expectUnallocatedProfit(report, "200.00");
 
   await page.goto("/#/business/ledger");
   await page.getByRole("searchbox", { name: "搜索订单" }).fill(order.order_no);
@@ -501,9 +502,15 @@ test("回收分期部分收款后退款回库，再售按实际流水核算", { 
   const month = String(allocationView.sale_date).slice(0, 7);
   const monthly = page.getByRole("row").filter({ hasText: month }).first();
   const previousMonth = beforeMonthly.items.find((item: { month: string }) => item.month === month);
-  await expect(monthly).toContainText(money(Number(previousMonth?.sales_income ?? 0) + 350));
-  await expect(monthly).toContainText(money(Number(previousMonth?.cost ?? 0) + 150));
-  await expect(monthly).toContainText(money(Number(previousMonth?.net_profit ?? 0) + 200));
+  const orderNet = 200 * companyRate / 100;
+  await expectProfitColumns(monthly, {
+    订单收入: money(Number(previousMonth?.sales_income ?? 0) + 350),
+    订单支出: money(Number(previousMonth?.cost ?? 0) + 150),
+    订单利润: money(Number(previousMonth?.order_profit ?? 0) + 200),
+    订单净利润: money(Number(previousMonth?.order_net_profit ?? 0) + orderNet),
+    经营利润: money(Number(previousMonth?.operating_profit ?? 0) + 200),
+    当期净利润: money(Number(previousMonth?.net_profit ?? 0) + orderNet),
+  });
   await page.getByRole("tab", { name: "经营概况" }).click();
   const soldCost = page.getByRole("button", { name: /^售出成本/ }).first();
   await expect(soldCost).toContainText(money(Number(beforeDataCenter.sold_cost) + 100));
@@ -587,7 +594,8 @@ test("回收入库登记买号返点后售出，在途成本与利润按流水�
   await page.getByRole("tab", { name: "订单利润" }).click();
   await page.getByRole("button", { name: "全部", exact: true }).click();
   const profit = page.getByRole("row").filter({ hasText: order.order_no });
-  for (const amount of ["20.00", "90.00", "130.00", "220.00"]) await expect(profit.getByRole("cell", { name: amount, exact: true })).toBeVisible();
+  for (const amount of ["20.00", "130.00", "220.00"]) await expect(profit.getByRole("cell", { name: amount, exact: true })).toBeVisible();
+  await expectUnallocatedProfit(profit, "90.00");
 });
 
 test("提号分期自动逾期并延期后收款交付，资金和利润按实收核算", { tag: "@core" }, async ({ page, browser, request, reducedMotion }) => {
@@ -747,5 +755,6 @@ test("提号分期自动逾期并延期后收款交付，资金和利润按实�
   await page.getByRole("button", { name: "全部", exact: true }).click();
   const profit = page.getByRole("row").filter({ hasText: order.order_no });
   await expect(profit.getByRole("cell", { name: "200.00", exact: true })).toBeVisible();
-  await expect(profit.getByRole("cell", { name: "100.00", exact: true })).toHaveCount(2);
+  await expectProfitColumns(profit, { 订单支出: "100.00" });
+  await expectUnallocatedProfit(profit, "100.00");
 });

@@ -2823,6 +2823,23 @@ def test_backend_layers_preserve_dependencies_and_priority(tmp_path):
     before, after = plan('old'), plan('new')
     assert {p for p in before if before[p] == after[p]} == {fast}
     assert plan('new', 'b')[fast] != after[fast]
+    # 维护脚本与 ORM 变化不能污染纯计算用例。显式导入和数据库夹具仍失效。
+    fixture = 'tests/backend/conftest.py'
+    model = 'backend/app/domain/new_model.py'
+    tool = 'backend/scripts/maintenance/fix.py'
+    reader = 'tests/backend/unit/settings/test_script.py'
+    sources = {fast: 'def test_x(): pass', db: 'def test_db(db): pass',
+               reader: 'from scripts.maintenance.fix import repair', fixture: '',
+               model: 'class Model: pass', tool: 'def repair(): pass'}
+    def snapshot(version):
+        tree = {**sources, model: version, tool: version}
+        values = evidence['proofs'](tmp_path, tree, [fast, db, reader], identity, sources=sources)
+        evidence['isolate_migrations'](tmp_path, tree, identity, None, values, {})
+        return values
+    first, second = snapshot('old'), snapshot('new')
+    assert first[fast] == second[fast]
+    assert first[reader]['引用依赖'] != second[reader]['引用依赖']
+    assert first[db]['引用依赖'] != second[db]['引用依赖']
     layers = cases['layer_plan'](after, {fast}, {})
     assert layers == {fast: 'Fast', quick: 'Quick', business: 'Business', db: 'Business', deep: 'Deep'}
     from types import SimpleNamespace
@@ -3184,6 +3201,14 @@ def test_web_runtime_cache_excludes_verified_types_and_development_audit(tmp_pat
                      for rev in ('old', 'new'))
     assert before[a] == after[a]
     assert before[unknown_reader] != after[unknown_reader]
+    for tool in ('backend/alembic/squashed_versions/0025.py', 'backend/scripts/maintenance/fix.py',
+                 'frontend/scripts/testing/performance/observe.mjs', 'scripts/ops/check_operating_rollups.sql'):
+        before, after = (web['frontend_keys']({**unknown_tree, tool: rev}, unknown_graph, 'same')[0]
+                         for rev in ('old', 'new'))
+        assert before[a] == after[a] and before[unknown_reader] != after[unknown_reader]
+        if tool.startswith('frontend/'):
+            assert before[c] != after[c]
+    assert front(**{'unclassified.config': 'new'})[a] != front()[a]
 
 
     specs = ('tests/e2e/system/smoke.spec.ts', 'tests/e2e/settings/order-import.spec.ts')

@@ -561,5 +561,6 @@
   {"order_type_code": "STUDIOEXP", "field_key": "category", "label": "科目", "field_type": "SELECT", "required": true, "section": "FINANCE"},
   {"order_type_code": "STUDIOEXP", "field_key": "amount", "label": "金额", "field_type": "NUMBER", "required": true, "section": "FINANCE"},
   {"order_type_code": "STUDIOEXP", "field_key": "note", "label": "备注", "field_type": "TEXT", "section": "FINANCE"},
-  {"order_type_code": "HS", "field_key": "proof_images", "label": "支付凭证", "field_type": "TEXT", "section": "FINANCE"}
+  {"order_type_code": "HS", "field_key": "proof_images", "label": "支付凭证", "field_type": "TEXT", "section": "FINANCE"},
+  {"order_type_code": "HS", "field_key": "business_proof_images", "label": "业务凭证", "field_type": "TEXT", "section": "EXTRA"}
 ]

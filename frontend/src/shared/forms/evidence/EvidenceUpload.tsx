@@ -1,5 +1,6 @@
 import { EvidenceAdd } from "./EvidenceAdd";
-import { CloseOutlined, EyeOutlined, PlayCircleOutlined } from "@ant-design/icons";
+import { EvidenceRemoveButton } from "./EvidenceRemoveButton";
+import { EyeOutlined, PlayCircleOutlined } from "@ant-design/icons";
 import { HelpHint } from "@/shared/ui/HelpHint";
 import { ConfigProvider, Typography, Upload } from "antd";
 import { useEvidenceFiles, type EvidenceFilesOptions } from "./useEvidenceFiles";
@@ -41,8 +42,7 @@ export function EvidenceUpload(props: EvidenceUploadProps) {
                 : <img src={file.url} alt={"查看" + file.name} />}
               {!mobile && file.url && !isEvidenceVideo(file.url) && <EyeOutlined className="purchase-preview-zoom" aria-hidden />}
             </button>
-            <button type="button" className="fund-proof-remove" disabled={componentDisabled}
-              aria-label={"移除" + file.name} onClick={actions.remove}><CloseOutlined /></button>
+            <EvidenceRemoveButton label={"移除" + file.name} disabled={componentDisabled} onClick={actions.remove} />
           </div>
         )}
         maxCount={maxCount}

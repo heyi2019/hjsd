@@ -126,7 +126,7 @@ export function StudioExpensePanel({ pools, ctrl, periodState: sharedPeriod }: {
       align: "right",
       render: (v: string, row) => <MoneyText value={v} tone={mobile || !isVisible("direction") ? "plain" : row.direction === "IN" ? "income" : "expense"} />,
     },
-    { title: "支付凭证", dataIndex: "proof_files", width: mobile ? undefined : 112, render: (_, row) => !mobile && row.has_proof === false ? "—" :
+    { title: "支付凭证", dataIndex: "proof_files", width: mobile ? undefined : 128, render: (_, row) => !mobile && row.has_proof === false ? "—" :
       <CashflowProof number={row.flow_no} studio files={row.proof_files} /> },
     { title: "来源", dataIndex: "source", render: (v: string | null | undefined, row) => row.entry_source === "PAYROLL" ? `工资发放${row.payroll_month ? ` · ${row.payroll_month} · ${row.payroll_user_name}` : ""}` : v ? (FUND_FLOW_SOURCE_LABEL[v] ?? v) : "—" },
     { title: "建立时间", dataIndex: "occurred_at", width: mobile ? undefined : 158, render: (v: string | null | undefined) => formatDateTimeMinute(v) },

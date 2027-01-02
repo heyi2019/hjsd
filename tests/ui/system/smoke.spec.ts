@@ -2079,23 +2079,24 @@ test("资金明细支付凭证和订单业务凭证在双端可取消、替换�
         }
       };
       await open();
-      const edit = page.getByRole("button",{name:"编辑"+label,exact:true});
-      await edit.first().click();
-      const dialog = page.getByRole("dialog",{name:label+"详情"});
-      await dialog.getByText("删除",{exact:true}).click();
+      const preview = page.getByRole("button", { name: label === "支付凭证" ? "放大查看凭证1" : "预览业务凭证-1.png" }).first();
+      await expect(preview).toBeVisible();
+      const bounds = await preview.boundingBox();
+      expect([bounds?.width, bounds?.height]).toEqual([98, 98]);
+      const edit = page.getByRole("button", { name: "替换" + label, exact: true });
+      const remove = page.getByRole("button", { name: "删除" + label, exact: true });
+      const dialog = page.getByRole("dialog").filter({ has: page.getByText(label + "-1.png", { exact: true }) });
+      await remove.click();
       await dialog.getByRole("button",{name:"取消"}).click();
       expect(writes).toEqual([]);
+      const nextFile = { name: "替换.png", mimeType: "image/png", buffer: png };
+      const chooser = page.waitForEvent("filechooser");
       await edit.first().click();
-      await dialog.getByLabel("选择替换文件").setInputFiles({name:"替换.png",mimeType:"image/png",buffer:png});
+      await (await chooser).setFiles(nextFile);
       await dialog.getByRole("button",{name:"保存替换"}).click();
       await expect(dialog).toBeHidden();
       expect(writes).toEqual(["replace"]);
-      if (label === "支付凭证") {
-        await page.getByRole("button", { name: "删除支付凭证", exact: true }).click();
-      } else {
-        await edit.first().click();
-        await dialog.getByText("删除", { exact: true }).click();
-      }
+      await remove.click();
       await dialog.getByRole("button",{name:"确认删除凭证"}).click();
       await expect(edit).toHaveCount(0);
       expect(writes).toEqual(["replace","delete"]);
@@ -2150,7 +2151,8 @@ test("订单编辑资金明细可补第一张和追加支付凭证", { tag: "@mo
       await dialog.getByLabel("选择支付凭证").setInputFiles({ name: "凭证.png", mimeType: "image/png", buffer: png });
       await dialog.getByRole("button", { name: "保存凭证" }).click();
       await expect(dialog).toBeHidden();
-      await expect(page.getByRole("button", { name: "编辑支付凭证" })).toHaveCount(count);
+      await expect(page.getByRole("button", { name: "编辑支付凭证" })).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "替换支付凭证" })).toHaveCount(count);
       const item = page.locator(".proof-gallery__item").filter({ has: page.getByRole("button", { name: "删除支付凭证" }) }).last();
       const tile = await item.locator(".proof-gallery__open").boundingBox();
       const remove = await item.getByRole("button", { name: "删除支付凭证" }).boundingBox();
@@ -2180,17 +2182,19 @@ test("建单支付凭证上传格和草稿缩略图左右排列，点叉直接�
       await page.getByRole("button", { name: "新建订单" }).click();
       await page.getByRole("menuitem", { name: "新建回收订单" }).click();
     }
-    const field = page.locator(".order-create-modal .fund-proof-field").filter({ hasText: "支付凭证" }).last();
-    await field.locator("input[type=file]").setInputFiles({ name: "付款.png", mimeType: "image/png", buffer: png });
-    const preview = field.locator(".fund-proof-preview");
-    await expect(preview).toBeEnabled();
-    const upload = await field.locator(".ant-upload-select").boundingBox();
-    const tile = await preview.boundingBox();
-    expect([upload!.width, upload!.height, tile!.width, tile!.height]).toEqual([98, 98, 98, 98]);
-    expect(tile!.x).toBeGreaterThanOrEqual(upload!.x + upload!.width);
-    expect(tile!.y).toBe(upload!.y);
-    await field.locator(".fund-proof-remove").click();
-    await expect(preview).toHaveCount(0);
+    for (const label of ["支付凭证", "业务凭证"]) {
+      const field = page.locator(".order-create-modal .fund-proof-field").filter({ hasText: label }).last();
+      await field.locator("input[type=file]").setInputFiles({ name: "付款.png", mimeType: "image/png", buffer: png });
+      const preview = field.locator(".fund-proof-preview");
+      await expect(preview).toBeEnabled();
+      const upload = await field.locator(".ant-upload-select").boundingBox();
+      const tile = await preview.boundingBox();
+      expect([upload!.width, upload!.height, tile!.width, tile!.height]).toEqual([98, 98, 98, 98]);
+      expect(tile!.x).toBeGreaterThanOrEqual(upload!.x + upload!.width);
+      expect(tile!.y).toBe(upload!.y);
+      await field.locator(".fund-proof-remove").click();
+      await expect(preview).toHaveCount(0);
+    }
     await page.goto("about:blank");
   }
 });

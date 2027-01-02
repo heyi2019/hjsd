@@ -312,7 +312,7 @@ export function CashflowTab({ active = true, ctrl, periodState, detailTitle, per
         <MoneyText value={v} /><ProofIssueLink number={row.flow_no} />
       </div> : row.is_reclassification
         ? <span>押金损失 <MoneyText value={v} />（不重复扣款）</span> : <MoneyText value={v} tone={mobile || !isVisible("direction") ? "plain" : row.direction === "IN" ? "income" : "expense"} /> },
-    { title: "支付凭证", dataIndex: "proof_files", width: mobile ? undefined : 112,
+    { title: "支付凭证", dataIndex: "proof_files", width: mobile ? undefined : 128,
       render: (_, row) => row.has_proof === false ? "—" :
         <CashflowProof number={row.flow_no} studio={row.ledger_type === "STUDIO"} files={row.proof_files} editable={row.can_edit_proof === true} onChanged={fetchCashflows} /> },
     { title: "来源", dataIndex: "source", render: (v: string | null | undefined, row) => row.entry_source === "PAYROLL" ? `工资发放${row.payroll_month ? ` · ${row.payroll_month} · ${row.payroll_user_name}` : ""}` : row.source_type === "INSTALLMENT" && row.category === "REFUND" ? "分期退款" : configurableLabel("FUND_FLOW_SOURCE", v, FUND_FLOW_SOURCE_LABEL) },

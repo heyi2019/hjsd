@@ -1,8 +1,8 @@
 import { SavedProofEditor } from "@/shared/forms/evidence/SavedProofEditor";
 import { useImageTapClose } from "@/shared/hooks/useImagePreview";
 import { LocalActionButton } from "@/shared/ui/LocalActionButton";
-import { EyeOutlined, PlayCircleOutlined, ReloadOutlined } from "@ant-design/icons";
-import { Image, Spin } from "antd";
+import { ReloadOutlined } from "@ant-design/icons";
+import { Image } from "antd";
 import { useEffect, useRef, useState } from "react";
 import { FeatureModal } from "../../shared/ui/modals/FeatureModal";
 import { attachmentsApi } from "../../shared/api/attachments.api";
@@ -11,6 +11,8 @@ import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { useRequestSession } from "../../shared/hooks/useLatestRequest";
 import { useSession, type Permission } from "../../shared/state/session";
 import { ErrorBanner } from "../../shared/ui";
+import { SavedProofThumbnail } from "@/shared/forms/evidence/SavedProofThumbnail";
+
 import "./ProofGallery.css";
 
 type ProofFile = Pick<OrderAttachment, "id" | "file_name">;
@@ -90,31 +92,9 @@ function ProofTiles({ files, label = "凭证", editable, onChanged }: Pick<Galle
 function ProofTile({ file, label }: { file: ProofFile; label: string }) {
   const video = /\.(mp4|mov|webm)$/i.test(file.file_name);
   const tile = useRef<HTMLSpanElement>(null);
-  const [thumb, setThumb] = useState<string>();
   const [preview, setPreview] = useState<string>();
   const action = useAsyncAction();
   const session = useRequestSession(file.id);
-  useEffect(() => {
-    if (video || !tile.current) return;
-    const { token, signal } = session.startRead();
-    let url: string | undefined;
-    const load = () => {
-      void attachmentsApi.thumbnail(file.id, signal).then(blob => {
-        if (!session.isCurrent(token)) return;
-        url = URL.createObjectURL(blob);
-        setThumb(url);
-      }).catch(() => { if (session.isCurrent(token)) setThumb(""); });
-    };
-    const observer = typeof IntersectionObserver === "undefined" ? null : new IntersectionObserver(entries => {
-      if (entries.some(entry => entry.isIntersecting)) {
-        observer?.disconnect();
-        load();
-      }
-    }, { rootMargin: "120px" });
-    if (observer) observer.observe(tile.current);
-    else load();
-    return () => { observer?.disconnect(); if (url) URL.revokeObjectURL(url); };
-  }, [file.id, session, video]);
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
   const open = () => action.run(async () => {
     const token = session.current();
@@ -127,14 +107,8 @@ function ProofTile({ file, label }: { file: ProofFile; label: string }) {
     tile.current?.querySelector("button")?.focus({ preventScroll: true });
   };
   const imageRender = useImageTapClose(closeImage);
-  return <span ref={tile} className="proof-gallery__tile">
-    <button type="button" className="proof-gallery__open"
-      aria-label={(video ? "播放" : "放大查看") + label} title={file.file_name}
-      disabled={action.pending} onClick={() => void open()}>
-      {thumb && <img className="proof-gallery__thumb" src={thumb} alt="" />}
-      <span className="proof-gallery__zoom">{action.pending ? <Spin size="small" /> : video
-        ? <PlayCircleOutlined /> : <EyeOutlined />}</span>
-    </button>
+  return <span ref={tile}>
+    <SavedProofThumbnail file={file} label={(video ? "播放" : "放大查看") + label} pending={action.pending} onOpen={() => void open()} />
     {action.error && <ErrorBanner error={action.error} />}
     {preview && (video ? <FeatureModal presentation="notice" title={file.file_name} open footer={null}
       onCancel={() => setPreview(undefined)}><video controls playsInline src={preview} className="proof-gallery__player" /></FeatureModal>

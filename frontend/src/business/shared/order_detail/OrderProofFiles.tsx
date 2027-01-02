@@ -1,3 +1,4 @@
+import { SavedProofThumbnail } from "@/shared/forms/evidence/SavedProofThumbnail";
 import { SavedProofEditor } from "@/shared/forms/evidence/SavedProofEditor";
 import { EvidencePreview } from "@/shared/forms/evidence/EvidencePreview";
 import { AccountEvidenceVideo } from "@/shared/forms/evidence/AccountEvidenceVideo";
@@ -51,11 +52,13 @@ export function OrderProofFiles({ orderNo, inline = false }: { orderNo: string; 
     {files?.map(file => {
       const video = /\.(mp4|mov|webm)$/.test(file.file_name);
       return <Fragment key={file.id}>
-        <PermissionButton permission={permission} disabled={action.pending}
-          onClick={() => openFile(file, video ? "video" : "image")}>{video ? "播放" : "预览"}{file.file_name}</PermissionButton>
+        <span className="proof-gallery"><span className="proof-gallery__item">
+          <SavedProofThumbnail file={file} label={(video ? "播放" : "预览") + file.file_name} pending={action.pending}
+            onOpen={() => void openFile(file, video ? "video" : "image")} />
+          {(can("order.update") || can("order.event.post")) && <SavedProofEditor file={file} onSaved={() => { void load(); }} />}
+        </span></span>
         {!video && <PermissionButton permission={permission} disabled={action.pending}
           onClick={() => openFile(file, "download")}>下载{file.file_name}</PermissionButton>}
-        {(can("order.update") || can("order.event.post")) && <SavedProofEditor file={file} onSaved={() => { void load(); }} />}
       </Fragment>;
     })}
     {preview?.orderNo === orderNo && (preview.video

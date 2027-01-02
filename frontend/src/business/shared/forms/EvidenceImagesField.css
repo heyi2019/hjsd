@@ -20,7 +20,7 @@
   border-top: 1px solid var(--color-border);
   color: var(--color-text-primary);
 
-  & button {
+  & button:where(:not(.fund-proof-remove)) {
     font: inherit;
     border: none;
     background: transparent;
@@ -77,22 +77,6 @@
     overflow: hidden;
     & img { width: 100%; height: 100%; object-fit: contain; display: block; }
   }
-  & .fund-proof-remove {
-    position: absolute;
-    inset: -9px -9px auto auto;
-    width: 30px;
-    height: 30px;
-    display: grid;
-    place-items: center;
-    color: white;
-    font-size: var(--fs-caption-1);
-    & .anticon {
-      background: #586578;
-      border: 2px solid var(--color-surface);
-      border-radius: 50%;
-      padding: 4px;
-    }
-  }
   & .fund-proof-result {
     display: grid;
     gap: var(--space-2);
@@ -132,9 +116,6 @@
     column-gap: normal;
     padding: 0;
     & > .fund-proof-field { grid-column: 1 / -1; }
-    @container (max-width: 759px) {
-      & > .fund-proof-field { grid-column: 1 / -1; }
-    }
   }
   :root .business-registration-form .fund-proof-field:has(.purchase-proof) {
     grid-column: auto;
@@ -149,12 +130,7 @@
     & .fund-proof-heading { flex-wrap: nowrap; justify-content: flex-end; gap: 4px; }
     & .fund-proof-heading strong { font: inherit; }
     & .fund-proof-heading button { margin: 0; width: 22px; height: 22px; }
-    & .fund-proof-upload .ant-upload-list {
-      grid-template-columns: repeat(auto-fill, min(100%, var(--proof-tile-size)));
-      margin: 0;
-      & > .ant-upload-select { grid-area: 1 / 1; }
-      & > :is(.ant-upload-select, .ant-upload-list-item-container) { height: auto !important; aspect-ratio: 1; }
-    }
+    & .fund-proof-upload .ant-upload-list { margin: 0; }
     & .purchase-proof > :is(.fund-proof-result, [role="alert"]) { grid-column: 1 / -1; }
   }
 }

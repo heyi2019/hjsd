@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from integration.operations.reports.report_data import report_order as _order, direct_cost as _direct_cost, pool1_user as _pool1_user
 from integration.shared.deposit_test_data import deposit_counterparty
 
 import csv
@@ -27,10 +28,7 @@ from app.core.errors import Validation
 from app.core.security import CurrentUser
 
 
-
 from app.domain.foundation import Pool
-
-
 
 
 from app.finance.cashflow.writes.create import create_cashflow
@@ -62,19 +60,6 @@ EARLY = date(2026, 9, 15)    # 月初侧样本（用于 from 过滤）
 
 MID_GATE = date(2026, 10, 1)  # 月份闸门
 
-def _order(seeded_db, *, trade_date: date = D, account_id: int | None = None):
-    if account_id is None:
-        account_id = create_account(
-            seeded_db,
-            game_account=f"report-{uuid4().hex[:12]}",
-            business_mode="SELF",
-            inventory_type="RECOVERY",
-            actor="pytest",
-        ).id
-    return create_order(
-        seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS", trade_date=trade_date, actor="pytest",
-        account_id=account_id,
-    )
 
 def _month_item(data: dict, month: str) -> dict:
     matched = [item for item in data["items"] if item["month"] == month]
@@ -88,21 +73,6 @@ def _commission_details(data: dict) -> list[dict]:
         for detail in order["orders"]
     ]
 
-def _direct_cost(seeded_db, order_id: int, amount: str, occurred_on: date) -> None:
-    pool = seeded_db.scalar(select(Pool).where(Pool.code == "pool_01"))
-    assert pool is not None
-    create_cashflow(
-        seeded_db,
-        pool_id=pool.id,
-        occurred_on=occurred_on,
-        direction="OUT",
-        accounting_attribute="SELF_DIRECT_COST",
-        category="OTHER",
-        amount=Decimal(amount),
-        actor="pytest",
-        order_id=order_id,
-        note="订单直接支出",
-    )
 
 def _set_equal_allocations(seeded_db, order) -> None:
     profit = order_amounts(seeded_db, order.id)["PROFIT"]
@@ -116,33 +86,6 @@ def _set_equal_allocations(seeded_db, order) -> None:
 
 from app.finance.rebates.rebate_create import create_rebate  # noqa: E402
 
-
-
-def _pool1_user(seeded_db) -> CurrentUser:
-    """真实 User 行 + 仅授权池 1 的 CurrentUser。"""
-    from app.core.tokens import hash_password
-    from app.domain.users import User
-
-    row = User(
-        username=f"r2scope-{uuid4().hex[:8]}",
-        display_name="月度损益 Scope",
-        password_hash=hash_password("scope-pass-123"),
-        role="OPERATOR",
-        owner_scope="SELF",
-        pool_ids=[1],
-        team_ids=[],
-        is_active=True,
-    )
-    seeded_db.add(row)
-    seeded_db.flush()
-    return CurrentUser(
-        id=row.id,
-        username=row.username,
-        roles=(),
-        permissions=frozenset(),
-        pool_ids=frozenset({1}),
-        owner_scope="SELF",
-    )
 
 def test_monthly_pool_scope_and_date_window_filters(seeded_db):
     """池作用域用户：返点/运营费只认授权池，且发生日窗口外的行被跳过。"""
@@ -571,7 +514,6 @@ def test_deleted_studio_expense_is_removed_from_period_net_profit(seeded_db, see
     after = seeded_client.get('/api/reports/data-center', params=period, headers=headers)
     assert Decimal(after.json()['net_profit']) == Decimal('0')
     assert monthly_pnl_report(seeded_db, from_date=D, to_date=D)['total']['net_profit'] == Decimal('0')
-
 
 
 def test_payroll_expenses_do_not_change_profit_for_split_payments(seeded_db, seeded_client, headers):

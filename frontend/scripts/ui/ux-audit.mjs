@@ -79,21 +79,26 @@ async function navTo(page, p) {
   const context = await browser.newContext({ viewport: { width: VIEWPORTS[0].w, height: VIEWPORTS[0].h } });
   await context.addInitScript(theme => localStorage.setItem("heijin-theme-mode", theme), THEME);
   await context.addInitScript(() => {
-    window.__cls = 0; window.__shifts = [];
+    window.__cls = null;
+    window.__shifts = [];
+    if (!window.PerformanceObserver?.supportedEntryTypes?.includes("layout-shift")) return;
     try {
       new PerformanceObserver((list) => {
         for (const e of list.getEntries()) {
           if (!e.hadRecentInput) { window.__cls += e.value; window.__shifts.push(Math.round(e.value * 10000) / 10000); }
         }
       }).observe({ type: "layout-shift", buffered: true });
-    } catch (e) {}
+      window.__cls = 0;
+    } catch (error) {
+      console.warn("布局偏移采样初始化失败", error);
+    }
   });
 
   const t0 = Date.now();
   const { page: first, bucket: firstBucket } = await bootPage(context);
   const bootMs = Date.now() - t0;
   const enteredApp = await first.evaluate(() => document.querySelectorAll(".nav-item").length > 0 && !document.body.innerText.includes("登录工作台"));
-  const bootCls = await first.evaluate(() => ({ cls: Math.round(window.__cls * 10000) / 10000, shifts: window.__shifts.slice(0, 10) }));
+  const bootCls = await first.evaluate(() => ({ cls: window.__cls == null ? null : Math.round(window.__cls * 10000) / 10000, shifts: window.__shifts.slice(0, 10) }));
   const build = await first.evaluate(()=>document.querySelector('meta[name="erp-ui-build"]')?.content);
   const results = { discovered:[], build, theme: THEME, generatedAt: new Date().toISOString(), base: BASE, devAutoLogin: enteredApp, bootMs, bootCls: bootCls.cls, bootShifts: bootCls.shifts, pages: [] };
   console.error(`[boot] enteredApp=${enteredApp} bootMs=${bootMs} cls=${bootCls.cls}`);
@@ -107,12 +112,12 @@ async function navTo(page, p) {
 
   for (const p of PAGES) {
     const { page, bucket } = await bootPage(context);
-    await page.evaluate(() => { window.__cls = 0; window.__shifts = []; });
+    await page.evaluate(() => { if (window.__cls != null) window.__cls = 0; window.__shifts = []; });
     const tNav = Date.now();
     await navTo(page, p);
     const navMs = Date.now() - tNav;
 
-    const cls = await page.evaluate(() => ({ cls: Math.round(window.__cls * 10000) / 10000, shifts: window.__shifts.slice(0, 8) }));
+    const cls = await page.evaluate(() => ({ cls: window.__cls == null ? null : Math.round(window.__cls * 10000) / 10000, shifts: window.__shifts.slice(0, 8) }));
     const contrast = await page.evaluate(inspectContrast);
     const a11y = await measureAccessibility(page, true);
     const tabs = page.getByRole("tab");
@@ -312,6 +317,10 @@ async function navTo(page, p) {
       console.error("[覆盖不足]", name, summary.missing.join(", "));
       process.exitCode = 1;
     }
+  }
+  if (results.bootCls == null || results.pages.some(page => page.clsNav == null)) {
+    console.error("[覆盖不足] 布局偏移缺测，不能按零位移通过");
+    process.exitCode = 1;
   }
   await browser.close();
   fs.writeFileSync(OUT + "/result.json", JSON.stringify(results, null, 2));

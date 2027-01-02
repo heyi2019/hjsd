@@ -10,6 +10,7 @@
 """
 from __future__ import annotations
 
+from integration.settings.field_definitions.conditional_fields import seed_dependency as _seed_dependency, seed_conditional_pair as _seed_conditional_pair
 import pytest
 from sqlalchemy import select
 
@@ -24,40 +25,6 @@ from app.business.shared.form_config.schemas import OrderFormFieldCreate, OrderF
 # 服务层
 # --------------------------------------------------------------------------- #
 
-def _seed_dependency(seeded_db, *, code: str = "HS", key: str = "src_pick") -> OrderFormField:
-    row = field_writes.create_order_form_field(
-        seeded_db,
-        order_type_code=code,
-        field_key=key,
-        label="来源选择",
-        actor="admin",
-        field_type="SELECT",
-        options=[{"value": "其他", "label": "其他"}, {"value": "微信", "label": "微信"}],
-    )
-    seeded_db.commit()
-    return row
-
-def _seed_conditional_pair(seeded_db) -> tuple[OrderFormField, OrderFormField]:
-    """建依赖字段 + 条件字段（依赖前者等于「其他」）。"""
-    dep = field_writes.create_order_form_field(
-        seeded_db,
-        order_type_code="HS",
-        field_key="dep_src",
-        label="来源X",
-        actor="admin",
-        field_type="SELECT",
-        options=[{"value": "其他", "label": "其他"}, {"value": "微信", "label": "微信"}],
-    )
-    cond = field_writes.create_order_form_field(
-        seeded_db,
-        order_type_code="HS",
-        field_key="dep_other",
-        label="其他来源X",
-        actor="admin",
-        required_when={"field": "dep_src", "op": "eq", "values": ["其他"]},
-    )
-    seeded_db.commit()
-    return dep, cond
 
 def test_router_update_required_and_active(seeded_client, headers):
     created = seeded_client.post(
@@ -614,7 +581,6 @@ def test_router_required_when_roundtrip(seeded_client, headers):
     )
     assert kept.status_code == 200
     assert kept.json()["required_when"] is None
-
 
 
 def test_deactivate_is_idempotent_when_already_inactive(seeded_db):

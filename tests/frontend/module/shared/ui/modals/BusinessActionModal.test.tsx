@@ -12,49 +12,7 @@ import { h5Modal } from "@h5/shared/ui/modals/H5Modal";
 import { useH5ModalSwipe } from "@h5/shared/hooks/useH5ModalSwipe";
 import { DatePicker } from "antd";
 
-// 本文件局部覆盖 rc-motion：尊重传入的 visible（open=false 时弹层真正卸载），
-// 使 antd Select 下拉「打开/关闭」在 jsdom 中可被观测（否则落到全局 motion-stub 的
-// 强制 visible:true，弹层永远残留，无法判定「下拉是否已关」）。
-// 打开的 Modal/下拉仍按 open=true 渲染内容，不影响其余用例。
-vi.mock("rc-motion", async () => {
-  const React = await import("react");
-  const CSSMotion = React.forwardRef<unknown, any>(function CSSMotion(
-    { children, visible, ...rest },
-    ref,
-  ) {
-    const isVisible = visible !== undefined ? Boolean(visible) : true;
-    if (!isVisible) return null;
-    const content =
-      typeof children === "function"
-        ? children({ ...rest, visible: true }, ref)
-        : children;
-    if (React.isValidElement(content) && ref) {
-      return React.cloneElement(content as React.ReactElement<any>, { ref });
-    }
-    return (content ?? null) as React.ReactNode;
-  });
-  const CSSMotionList = React.forwardRef<unknown, any>(function CSSMotionList(props, _ref) {
-    const { keys = [], children, className, style } = props;
-    const parsed = (Array.isArray(keys) ? keys : []).map((k: any) =>
-      k && typeof k === "object" ? k : { key: k },
-    );
-    const items = parsed.map((item: any, index: number) => {
-      const nodeRef = React.createRef<unknown>();
-      const rendered =
-        typeof children === "function"
-          ? children({ ...item, index }, nodeRef)
-          : children;
-      return (
-        <React.Fragment key={item?.key ?? index}>
-          {rendered ?? null}
-        </React.Fragment>
-      );
-    });
-    return <div className={className} style={style}>{items}</div>;
-  });
-  const Provider = ({ children }: { children?: React.ReactNode }) => children ?? null;
-  return { CSSMotion, CSSMotionList, Provider, default: CSSMotion };
-});
+vi.mock("rc-motion", () => import("@fixtures/shared/ui/unmountMotion"));
 
 describe("BusinessActionModal", () => {
   it.each([false, true])("普通弹窗标题仅展示一个业务图标并保留可访问名称，手机模式 %s", (mobile) => {

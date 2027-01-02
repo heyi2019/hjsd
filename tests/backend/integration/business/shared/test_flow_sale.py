@@ -11,6 +11,7 @@ HS 回收单（带账号快照）→ 记 BUY 事件（采购成本）→ 记 SEL
 """
 from __future__ import annotations
 
+from integration.business.shared.recovery_orders import post_recovery_order
 from uuid import uuid4
 
 from datetime import date
@@ -32,21 +33,6 @@ def _first_active_pool(session) -> Pool:
     return session.scalars(select(Pool).where(Pool.status == "ACTIVE")).first()
 
 
-def _post_hs_sell_order(seeded_client, headers, *, game_account: str):
-    resp = seeded_client.post(
-        "/api/orders",
-        json={"form_extra": {"business_responsible_ids": [1]},
-            "order_type": "HS",
-            "trade_date": TODAY.isoformat(),
-            "account_snapshot": {"game_account": game_account, "game_type": "王者荣耀"},
-        },
-        headers={**headers, "Idempotency-Key": uuid4().hex},
-    )
-    assert resp.status_code == 201, resp.text
-    body = resp.json()
-    return body["id"], body["account_id"]
-
-
 def _pool_balance(client, headers, pool_id) -> Decimal:
     return Decimal(
         str(client.get(f"/api/pools/{pool_id}/balance", headers=headers).json()["available"])
@@ -55,8 +41,8 @@ def _pool_balance(client, headers, pool_id) -> Decimal:
 
 def test_flow_b_hs_sell_end_to_end(seeded_client, headers, seeded_db):
     """BIZ-FLOW-SALE-001：HS 售出全链路，库存/订单/资金/报表四处同源一致。"""
-    order_id, account_id = _post_hs_sell_order(
-        seeded_client, headers, game_account="flow-b-001"
+    order_id, account_id = post_recovery_order(
+        seeded_client, headers, trade_date=TODAY, game_account="flow-b-001"
     )
     pool = _first_active_pool(seeded_db)
     baseline = _pool_balance(seeded_client, headers, pool.id)

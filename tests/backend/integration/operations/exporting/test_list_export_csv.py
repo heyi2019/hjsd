@@ -8,6 +8,7 @@
 """
 from __future__ import annotations
 
+from integration.operations.exporting.order_export_data import seed_select_field as _seed_select_field, seed_order as _seed_order
 import csv
 import io
 import json
@@ -20,8 +21,6 @@ from sqlalchemy import event as sqlalchemy_event, select
 
 from app.domain.enums import AuditAction
 from app.domain.foundation import AuditLog
-from app.domain.trade_models.order import Order
-from app.domain.trade_models.form_config import OrderFormField
 from app.settings.lists.export import build_list_csv
 from app.settings.lists.export_values import detail_json
 from app.business.orders.exporting.fields import (
@@ -54,65 +53,6 @@ def test_delivery_export_translates_stable_dictionary_codes():
     assert fields["detail_buy_delivery_platform"] == "其他（某平台）"
     assert fields["detail_buy_delivery_type"] == "包赔"
     assert fields["detail_buy_delivery_compensation"] == "首保"
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-def _seed_select_field(db, *, field_key: str = "trade_role") -> OrderFormField:
-    row = OrderFormField(
-        order_type_code="CUSTOMER",
-        field_key=field_key,
-        label="交易角色",
-        field_type="SELECT",
-        options=[{"value": "BUYER", "label": "买家"}, {"value": "SELLER", "label": "卖家"}],
-        flow_direction=None,
-        required=False,
-        required_when=None,
-        is_active=True,
-        sort_order=0,
-        locked=False,
-        is_custom=True,
-        section="EXTRA",
-        created_by="tester",
-        updated_by="tester",
-    )
-    db.add(row)
-    db.flush()
-    return row
-
-
-def _seed_order(
-    db,
-    *,
-    order_no: str = "HS9901",
-    form_extra: dict | None = None,
-    order_type: str = "HS",
-) -> Order:
-    order = Order(
-        order_no=order_no,
-        order_type=order_type,
-        trade_date=date(2026, 1, 1),
-        form_extra=form_extra,
-        created_by="tester",
-        updated_by="tester",
-    )
-    db.add(order)
-    db.flush()
-    return order
 
 
 def _headers(text: str) -> list[str]:
@@ -283,8 +223,6 @@ def test_orders_export_keeps_single_row_header(seeded_client, headers, seeded_db
     assert body.splitlines()[1].startswith("明细")  # 第二行即数据
 
 
-
-
 def test_order_detail_export_does_not_include_account_password():
     fields = _order_detail_export_fields(
         {"account_snapshot": {"game_password": "secret-password"}},
@@ -293,8 +231,6 @@ def test_order_detail_export_does_not_include_account_password():
 
     assert "detail_account_password" not in fields
     assert "secret-password" not in str(fields)
-
-
 
 
 def test_orders_export_respects_hidden_column(seeded_client, headers, seeded_db):
@@ -341,12 +277,6 @@ def test_orders_export_includes_custom_column_with_translated_value(
     assert "BUYER" not in body.replace("trade_role", "")  # 原码不出现（除字段键外）
 
 
-
-
-
-
-
-
 def test_order_detail_export_can_skip_json_present_on_separate_sheets():
     detail = {"events": [{"event_no": "EV1"}], "cashflows": [{"flow_no": "SR1"}],
               "rebates": [{"rebate_no": "RB1"}], "note": "备注"}
@@ -355,10 +285,6 @@ def test_order_detail_export_can_skip_json_present_on_separate_sheets():
     assert all(csv_fields[key] for key in ("detail_events", "detail_cashflows", "detail_rebates"))
     assert not {"detail_events", "detail_cashflows", "detail_rebates"} & xlsx_fields.keys()
     assert xlsx_fields["detail_order_note"] == "备注"
-
-
-
-
 
 
 def test_event_platform_follows_unlist_scope():
@@ -381,15 +307,6 @@ def test_event_platform_follows_unlist_scope():
 
     # 平台下架但没填寄售平台时记「-」，不留空
     assert _event_platform(canceled_platform, {"form_extra": {}}) == "-"
-
-
-
-
-
-
-
-
-
 
 
 def test_export_writes_list_export_audit(seeded_client, headers, seeded_db):
@@ -450,11 +367,6 @@ def test_order_list_and_exports_forward_the_same_filters(seeded_client, headers,
     assert seen[0] == seen[1] == seen[2]
     assert seen[0]["inventory_operator_ids"] == [1, 2]
     assert seen[0]["sale_operator_ids"] == [2, 3]
-
-
-
-
-
 
 
 @pytest.mark.parametrize("business_date", ["2026-01-02", "2026-01-01 12:30:00", "2026-01-01T00:00:00"])

@@ -90,50 +90,7 @@ vi.mock("@/business/shared/order-create/CreateBusinessModal", () => ({
     ) : null,
 }));
 
-// 本文件局部覆盖 rc-motion：尊重传入的 visible（open=false 时弹层真正卸载），
-// 使受控 Dropdown「选中后收起」在 jsdom 中可被观测（否则会落到全局 motion-stub 的
-// 强制 visible:true，弹层永远残留、aria-expanded 恒为 null，无法判定收起）。
-// 注意：打开的 Modal/下拉仍按 open=true 渲染内容，不影响其余用例。
-vi.mock("rc-motion", async () => {
-  const React = await import("react");
-  const CSSMotion = React.forwardRef<unknown, any>(function CSSMotion(
-    { children, visible, ...rest },
-    ref,
-  ) {
-    const isVisible = visible !== undefined ? Boolean(visible) : true;
-    if (!isVisible) return null;
-    const content =
-      typeof children === "function"
-        ? children({ ...rest, visible: true }, ref)
-        : children;
-    if (React.isValidElement(content) && ref) {
-      return React.cloneElement(content as React.ReactElement<any>, { ref });
-    }
-    return (content ?? null) as React.ReactNode;
-  });
-  const CSSMotionList = React.forwardRef<unknown, any>(function CSSMotionList(props, _ref) {
-    const { keys = [], children, className, style } = props;
-    const parsed = (Array.isArray(keys) ? keys : []).map((k: any) =>
-      k && typeof k === "object" ? k : { key: k },
-    );
-    const items = parsed.map((item: any, index: number) => {
-      const nodeRef = React.createRef<unknown>();
-      const rendered =
-        typeof children === "function"
-          ? children({ ...item, index }, nodeRef)
-          : children;
-      return (
-        <React.Fragment key={item?.key ?? index}>
-          {rendered ?? null}
-        </React.Fragment>
-      );
-    });
-    return <div className={className} style={style}>{items}</div>;
-  });
-  const Provider = ({ children }: { children?: React.ReactNode }) => children ?? null;
-  return { CSSMotion, CSSMotionList, Provider, default: CSSMotion };
-});
-
+vi.mock("rc-motion", () => import("@fixtures/shared/ui/unmountMotion"));
 
 describe("OrdersPage：操作与筛选分支", () => {
   it("手机从订单列表分别打开买家、卖家和同行档案", async () => {

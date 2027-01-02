@@ -7,6 +7,7 @@
 """
 from __future__ import annotations
 
+from integration.settings.user_data import create_user as _create_user
 from fastapi.testclient import TestClient
 import pytest
 from sqlalchemy import select
@@ -20,20 +21,6 @@ from app.domain.enums import AuditAction
 from app.domain.foundation import AuditLog
 from app.domain.users import User
 
-def _create_user(client: TestClient, *, username: str = "alice", password: str = "password123",
-                 role: str = "VIEWER") -> dict:
-    response = client.post(
-        "/api/users",
-        json={
-            "username": username,
-            "display_name": "测试用户",
-            "password": password,
-            "role": role,
-        },
-        headers={"X-Dev-User": "admin"},
-    )
-    assert response.status_code == 201, response.text
-    return response.json()
 
 def _login(client: TestClient, username: str, password: str) -> str:
     response = client.post(

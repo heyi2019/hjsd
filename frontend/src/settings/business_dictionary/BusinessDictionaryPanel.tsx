@@ -67,7 +67,7 @@ function DictionaryPanel({ active }: { active: boolean }) {
   return <>
     {mobile ? <H5BusinessDictionary intro={loadError ? undefined : text?.intro} custom={documentState?.overrides.intro != null} edit={edit}>
       {content}
-    </H5BusinessDictionary> : <Card className="glass business-dictionary settings-record-card"
+    </H5BusinessDictionary> : <Card className="glass business-dictionary settings-record-card ui-list-card--summary"
       title={<h2 className="ui-card-heading">业务分类口径</h2>} extra={edit}>{content}</Card>}
     {editing && can("dictionary.update") && <BusinessDictionaryEditor initial={editing} close={() => setEditing(undefined)}
       update={next => {

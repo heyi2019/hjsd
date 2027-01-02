@@ -864,3 +864,77 @@ def test_weibo_queue_registration_failure_rolls_back(seeded_db, monkeypatch):
     retry = BackgroundTasks()
     commands.submit(*args, retry, scheduled_slot=slot)
     assert len(retry.tasks) == 1
+
+
+@pytest.mark.parametrize("failure", [False, True])
+def test_collection_does_not_replace_new_timer(monkeypatch, failure):
+    """旧采集提交完成或失败均不能覆盖期间修改的新计划。"""
+    import asyncio
+    from app.workbench.weibo_publisher import schedule
+
+    monkeypatch.setattr(schedule, "_timers", {})
+    old = {"enabled": True, "times": ["09:00"]}
+    new = {"enabled": True, "times": ["12:00"]}
+
+    async def check():
+        await schedule.update(1, old, 2)
+        entered = asyncio.Event()
+        resume = asyncio.Event()
+
+        async def submit(*args):
+            entered.set()
+            await resume.wait()
+            if failure:
+                raise RuntimeError("提交失败")
+            return BackgroundTasks()
+
+        monkeypatch.setattr(asyncio, "to_thread", submit)
+        pending = asyncio.create_task(schedule._collect(1, old, "slot", 2, schedule._timers[2, 1]))
+        await entered.wait()
+        await schedule.update(1, new, 2)
+        timer = schedule._timers[2, 1]
+        resume.set()
+        await pending
+        assert schedule._timers[2, 1] is timer and not timer.cancelled()
+
+    asyncio.run(check())
+
+
+def test_expired_queued_command_cannot_start(seeded_db, calls):
+    """模拟中断后的迟到执行，已过期的排队任务不得启动。"""
+    import asyncio
+    from datetime import timedelta
+    from app.core.security import DEV_USERS
+    from app.domain.weibo import WeiboCommand
+    from app.workbench.weibo_publisher import commands
+
+    tasks = BackgroundTasks()
+    created = commands.submit(seeded_db, DEV_USERS["admin"], "collect", {}, tasks)
+    row = seeded_db.get(WeiboCommand, created.id)
+    row.lease_until = commands.now_second() - timedelta(seconds=1)
+    seeded_db.commit()
+    asyncio.run(tasks())
+    seeded_db.refresh(row)
+    assert row.status == "FAILED" and row.attempt == 0 and row.lease_until is None
+    assert not calls
+
+
+def test_collection_restore_and_shutdown_release_timers(monkeypatch):
+    """重启恢复同账号不同工作室计划，停用和关闭释放各自计时器。"""
+    import asyncio
+    from app.workbench.weibo_publisher import schedule
+
+    plan = {"enabled": True, "times": ["09:00"]}
+    monkeypatch.setattr(schedule, "_plans", lambda: [(1, plan, 2), (1, plan, 3)])
+    monkeypatch.setattr(schedule, "_timers", {})
+    monkeypatch.setattr(schedule, "_running", set())
+
+    async def check():
+        await schedule.restore()
+        first, second = schedule._timers[2, 1], schedule._timers[3, 1]
+        await schedule.update(1, None, 2)
+        assert first.cancelled() and not second.cancelled()
+        await schedule.shutdown()
+        assert second.cancelled() and not schedule._timers and not schedule._running
+
+    asyncio.run(check())

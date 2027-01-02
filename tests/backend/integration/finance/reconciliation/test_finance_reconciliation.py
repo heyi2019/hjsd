@@ -439,6 +439,8 @@ def test_account_check_prior_adjustment_and_broken_transfer(seeded_db, seeded_cl
     assert rows[source.id]["opening"] == "55.00" and rows[source.id]["matched"]
     assert rows[source.id]["transfer_out"] == rows[target.id]["transfer_in"] == "5.00"
     assert rows[source.id]["system_balance"] == "50.00"
+    assert rows[source.id]["flow_count"] == rows[target.id]["flow_count"] == 1
+    assert rows[source.id]["outflow"] == rows[target.id]["inflow"] == "0.00"
     limited = CurrentUser.build(id=99999, username="restricted", roles=["VIEWER"], pool_ids=frozenset({source.id}))
     visible = seeded_client.get("/api/reconciliations/internal-check",
                                 headers={"Authorization": f"Bearer {build_access_token(limited)}"})

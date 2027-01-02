@@ -20,7 +20,6 @@ def internal_check(session: Session, user: CurrentUser) -> InternalCheck:
     today = date.today()
     start, end = business_period(today, period_start_day(session))
     visible = visible_pool_ids(user)
-    totals = account_totals_query(visible, as_of=today, period_start=start).subquery()
     transfer = Cashflow.source_type == CashflowSourceType.TRANSFER.value
     valid = (Cashflow.deleted_at.is_(None), business_cashflow_filter())
     # 核对另一侧时允许跨权限范围，仅输出可见侧的异常流水号。
@@ -53,26 +52,24 @@ def internal_check(session: Session, user: CurrentUser) -> InternalCheck:
     incoming = Cashflow.direction == Direction.IN.value
     current = Cashflow.occurred_on >= start
     signed = case((incoming, Cashflow.amount), else_=-Cashflow.amount)
-    ledger = select(
-        Cashflow.pool_id,
+    ledger = (
         func.sum(signed).filter(~current).label("prior"),
         func.count().filter(current).label("flow_count"),
         func.sum(Cashflow.amount).filter(current, ~transfer, incoming).label("inflow"),
         func.sum(Cashflow.amount).filter(current, ~transfer, ~incoming).label("outflow"),
         func.sum(Cashflow.amount).filter(current, transfer, incoming).label("received"),
         func.sum(Cashflow.amount).filter(current, transfer, ~incoming).label("sent"),
-    ).where(
-        *valid, Cashflow.occurred_on <= today,
     )
-    if visible is not None:
-        ledger = ledger.where(Cashflow.pool_id.in_(visible))
-    ledger = ledger.group_by(Cashflow.pool_id).subquery()
+    totals = account_totals_query(
+        visible, as_of=today, period_start=start, ledger_columns=ledger,
+    ).subquery()
     query = select(
-        Pool.id, Pool.name, ledger, invalid.c.invalid, totals.c.opening_adjustment, totals.c.period_adjustment,
+        Pool.id, Pool.name, *(totals.c[col.key] for col in ledger), invalid.c.invalid,
+        totals.c.opening_adjustment, totals.c.period_adjustment,
         (totals.c.income - totals.c.expense + totals.c.adjustment).label("balance"),
     ).select_from(Pool).join(totals, totals.c.pool_id == Pool.id).outerjoin(
-        ledger, ledger.c.pool_id == Pool.id
-    ).outerjoin(invalid, invalid.c.pool_id == Pool.id).order_by(Pool.id)
+        invalid, invalid.c.pool_id == Pool.id,
+    ).order_by(Pool.id)
     items = []
     for row in session.execute(query):
         opening = to_money((row.prior or 0) + (row.opening_adjustment or 0))

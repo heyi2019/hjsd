@@ -493,6 +493,43 @@ it("库存模块就绪后不等待客户和订单台账，客户就绪时保留�
   }
 });
 
+it("H5 工作台次选资金预取等客户完成，最多等待 300ms，离开后不发请求", async () => {
+  const { scheduleNavigationPreviews } = await import("@/app/pagePrefetch");
+  await import("@/app/navigationPreview");
+  const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+  const key = "erp.h5.last-center";
+  const previous = sessionStorage.getItem(key);
+  sessionStorage.removeItem(key);
+  vi.useFakeTimers();
+  try {
+    for (const mode of ["leave", "finish", "timeout"]) {
+      let finish!: () => void;
+      vi.mocked(customersApi.page).mockReturnValueOnce(new Promise(resolve => {
+        finish = () => resolve(pageResponse([]));
+      }));
+      vi.mocked(poolsApi.overview).mockClear();
+      const cancel = scheduleNavigationPreviews(["customers", "funds"], () => true, true, true);
+      try {
+        await vi.advanceTimersByTimeAsync(700);
+        await vi.dynamicImportSettled();
+        expect(poolsApi.overview).not.toHaveBeenCalled();
+        if (mode === "leave") cancel?.();
+        if (mode !== "timeout") finish();
+        await vi.advanceTimersByTimeAsync(mode === "timeout" ? 300 : 1);
+        await vi.dynamicImportSettled();
+        expect(poolsApi.overview).toHaveBeenCalledTimes(mode === "leave" ? 0 : 1);
+      } finally {
+        cancel?.();
+        finish();
+      }
+    }
+  } finally {
+    if (previous !== null) sessionStorage.setItem(key, previous);
+    vi.useRealTimers();
+    hidden.mockRestore();
+  }
+});
+
 it("H5 工作台稍作停留只补读一次常用入口，默认只补库存，离开立即取消", async () => {
   const { scheduleNavigationPreviews, rememberMobileCenter } = await import("@/app/pagePrefetch");
   await import("@/app/navigationPreview");

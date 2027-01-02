@@ -355,7 +355,12 @@ export function scheduleNavigationPreviews(
     void Promise.resolve(pendingInboxRead()).then(async () => {
       if (!current()) return;
       if (firstRead) await boundedWait(firstRead, 300);
-      if (current()) await read(later);
+      if (!current()) return;
+      // 手机次选入口不同时启动客户和余额大查询，主动导航与上次常用入口不等待。
+      if (mobile && later.includes("customers") && later.includes("funds")) {
+        await boundedWait(read(["customers"]), 300);
+        if (current()) await read(["funds"]);
+      } else await read(later);
     }).catch(() => undefined);
   });
   return () => {

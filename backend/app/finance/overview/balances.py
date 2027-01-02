@@ -22,7 +22,8 @@ from .deposit_amounts import deposit_totals_query
 
 
 def account_totals_query(pool_ids, *, as_of: date, period_start: date | None = None, include_details: bool = False,
-                         exclude_flow_id: int | None = None, trend_opening: bool = False):
+                         exclude_flow_id: int | None = None, trend_opening: bool = False,
+                         ledger_columns=()):
     """期初、期末校准与收支共用有效流水，期间只计累计校准额的变化。"""
     # 先按账户合并两个时点的实盘，避免每笔流水分别联接两份校准记录。
     details = (Pool.code, Pool.name, Pool.status, Pool.is_default, Pool.note) if include_details else ()
@@ -53,7 +54,7 @@ def account_totals_query(pool_ids, *, as_of: date, period_start: date | None = N
     by_day = pool_ids is None and (period_start is not None or trend_opening)
     if by_day:
         dimensions.append(Cashflow.occurred_on.label("day"))
-        grouped = select(*dimensions, func.sum(Cashflow.amount).label("amount")).where(
+        grouped = select(*dimensions, func.sum(Cashflow.amount).label("amount"), *ledger_columns).where(
             *eligible,
         ).group_by(*dimensions).subquery()
     else:
@@ -63,7 +64,7 @@ def account_totals_query(pool_ids, *, as_of: date, period_start: date | None = N
             dimensions.append((Cashflow.occurred_on >= period_start).label("in_period"))
         grouped = (
             select(
-                *dimensions, func.sum(Cashflow.amount).label("amount"),
+                *dimensions, func.sum(Cashflow.amount).label("amount"), *ledger_columns,
                 *(covered_amount(scope, prefix).label(prefix + "covered") for prefix, _ in cutoffs),
             ).select_from(scope).join(Cashflow, and_(Cashflow.pool_id == scope.c.pool_id, *eligible))
             .group_by(*dimensions).subquery()
@@ -103,7 +104,9 @@ def account_totals_query(pool_ids, *, as_of: date, period_start: date | None = N
             value = grouped.c[prefix + "covered"]
         signed = case((grouped.c.direction == Direction.IN.value, value), else_=-value)
         covered.append(func.sum(signed).label(prefix + "covered"))
-    totals_query = select(grouped.c.pool_id, *columns, *daily_columns, *covered)
+    # 对账在原始流水上独立计算期初净额、笔数与收支，账户层只合并分组值。
+    ledger = [func.sum(grouped.c[col.key]).label(col.key) for col in ledger_columns]
+    totals_query = select(grouped.c.pool_id, *columns, *daily_columns, *covered, *ledger)
     if by_day:
         totals_query = totals_query.select_from(grouped).join(scope, scope.c.pool_id == grouped.c.pool_id)
     totals = totals_query.group_by(grouped.c.pool_id).subquery()
@@ -127,6 +130,7 @@ def account_totals_query(pool_ids, *, as_of: date, period_start: date | None = N
         scope.c.pool_id, closing.label("adjustment"),
         *(func.coalesce(totals.c[col.key], 0).label(col.key) for col in columns),
         *(scope.c[col.key] for col in details),
+        *(totals.c[col.key] for col in ledger),
     ).outerjoin(totals, scope.c.pool_id == totals.c.pool_id)
     if daily:
         stmt = stmt.add_columns(totals.c.daily)

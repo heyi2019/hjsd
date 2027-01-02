@@ -78,11 +78,6 @@ class CommissionPeriod:
         return starts
 
 
-def period_bounds(session: Session, key: str) -> tuple[date, date]:
-    period = commission_period(session, key)
-    return period.start, period.end
-
-
 def period_day(key: str) -> date:
     try:
         return date.fromisoformat(key)
@@ -90,21 +85,21 @@ def period_day(key: str) -> date:
         raise Validation("工资月份无效") from exc
 
 
-def _locked_calendar(session: Session) -> PayrollCalendar:
+def locked_payroll_calendar(session: Session) -> PayrollCalendar:
     session.execute(text("SELECT pg_advisory_xact_lock_shared(:key)"), {"key": PAYROLL_PERIOD_LOCK})
     return payroll_calendar(session)
 
 
 def commission_period_for_day(session: Session, day: date, *, previous: bool) -> CommissionPeriod:
     """先取得期次配置共享锁，选期和工资计算共用同一份日历。"""
-    calendar = _locked_calendar(session)
+    calendar = locked_payroll_calendar(session)
     start, end = _bounds(calendar, day, previous)
     return CommissionPeriod.from_inclusive(start, end, calendar)
 
 
 def commission_period(session: Session, key: str) -> CommissionPeriod:
     day = period_day(key)
-    calendar = _locked_calendar(session)
+    calendar = locked_payroll_calendar(session)
     start, end = calendar(day)
     if start != day:
         raise Validation("请选择有效的工资月份起始日期")

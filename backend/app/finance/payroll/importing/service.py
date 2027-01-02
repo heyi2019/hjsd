@@ -10,15 +10,14 @@ from app.core.errors import AppError, Validation
 from app.core.money import ZERO, to_money
 from app.core.security import CurrentUser
 from app.core.write_revision import write_revision
-from app.domain.payroll import PayrollProject, PayrollStatement
+from app.domain.payroll import PayrollProject
 from app.domain.users import User
 from app.finance.shared.importing.history import PreviousImport, check_batch
 from app.shared.audit import record_audit
-from app.shared.business_period import payroll_calendar
 from ..calculation import PAYROLL_START_DATE
 from app.finance.shared.importing.workbook import occurred_on
 from .workbook import read_rows
-from ..periods import period_bounds
+from ..periods import locked_payroll_calendar, occupied_dates
 from ..writes import add_item
 
 
@@ -51,19 +50,30 @@ class ImportPreview(BaseModel):
     duplicate: PreviousPayroll | None = None
 
 
-def references(db: Session):
+def _references(db: Session):
     # 历史工资允许选择离职员工，编号用于消除同名歧义。
     employees = {f"{item.employee_code} · {item.display_name}": item for item in db.scalars(select(User).order_by(User.id))}
     projects = {f"{item.id} · {item.name}": item for item in db.scalars(select(PayrollProject).where(PayrollProject.active.is_(True)).order_by(PayrollProject.id))}
     periods = {}
     end = PAYROLL_START_DATE - timedelta(days=1)
-    calendar = payroll_calendar(db)
+    # 月份键只按原日历解析。分段产生的新起点不能覆盖旧键，否则另存同一表会改变防重签名。
+    calendar = locked_payroll_calendar(db)
     for _ in range(120):
-        start, last = calendar(end)
+        start, last = calendar.base(end)
         if last < PAYROLL_START_DATE:
             periods[start.isoformat()[:7]] = start
         end = start - timedelta(days=1)
-    return periods, employees, projects
+    return periods, employees, projects, calendar, occupied_dates(db, calendar)
+
+
+def _closed(day, occupied):
+    return any(row["start"] <= day <= row["end"] for row in occupied)
+
+
+def references(db: Session):
+    """新模板只提供尚未核算的月份，旧模板保留月份解析以提示具体锁定原因。"""
+    periods, employees, projects, _, occupied = _references(db)
+    return {key: day for key, day in periods.items() if not _closed(day, occupied)}, employees, projects
 
 
 def _signature(entries: list[dict]) -> str:
@@ -74,7 +84,7 @@ def _signature(entries: list[dict]) -> str:
 
 
 def prepare_import(db: Session, user: CurrentUser, content: bytes, *, for_update: bool = False):
-    periods, employees, projects = references(db)
+    periods, employees, projects, calendar, occupied = _references(db)
     result = ImportPreview(rows=[], errors=[])
     entries = []
     for number, cells in read_rows(content):
@@ -82,8 +92,12 @@ def prepare_import(db: Session, user: CurrentUser, content: bytes, *, for_update
             value = str(cells[0]).strip()
             day = periods[value] if value in periods else occurred_on(cells[0])
             month = day.isoformat()
-            _, end = period_bounds(db, month)
-            if end > PAYROLL_START_DATE:
+            if _closed(day, occupied):
+                raise Validation(f"{month} 所属日期已核算，不可导入")
+            start, last = calendar(day)
+            if start != day:
+                raise Validation("请选择有效的工资月份起始日期")
+            if last >= PAYROLL_START_DATE:
                 raise Validation("只允许导入历史月份，请在工资发放页登记当前月份")
             employee = employees.get(str(cells[1]).strip())
             project = projects.get(str(cells[2]).strip())
@@ -91,9 +105,6 @@ def prepare_import(db: Session, user: CurrentUser, content: bytes, *, for_update
                 raise Validation("员工不存在，请从模板下拉选择")
             if project is None:
                 raise Validation("工资项目不存在或已停用")
-            statement = db.scalar(select(PayrollStatement).where(PayrollStatement.month == day, PayrollStatement.user_id == employee.id))
-            if statement and statement.locked_at:
-                raise Validation("工资已锁定，不可导入")
             try:
                 amount = to_money(cells[3])
                 if amount <= 0 or amount >= Decimal("10000000000000000") or amount != Decimal(str(cells[3])):

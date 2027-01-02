@@ -2377,3 +2377,67 @@ def test_open_salary_gap_excludes_other_employees_and_closed_days(seeded_db):
     _dated_salary_item(db, "BONUS", "2026-12-22", 100, "2026-12-16")
     with pytest.raises(Validation, match="负工资"):
         calculate_batch(db, date(2026, 12, 21), date(2026, 12, 25))
+
+
+def test_historical_salary_month_stays_stable_after_split_and_resave(seeded_client, seeded_db, headers):
+    """历史工资跨段后另存原表仍识别重复，奖金不移日、不重复扣减每日净利润。"""
+    from io import BytesIO
+    from openpyxl import load_workbook
+    from app.operations.reports.monthly_pnl import monthly_pnl_report
+
+    files = _historical_import_file(seeded_client, headers, [("2026-10", "100")])
+
+    def execute():
+        return seeded_client.post("/api/payroll-imports/execute", files=files,
+                                  headers={**headers, "Idempotency-Key": uuid4().hex})
+
+    assert execute().status_code == 200
+    _dated_salary_item(seeded_db, "BONUS", "2026-10-03", 10, "2026-09-16")
+    _confirm_salary(seeded_db, "2026-09-25", date(2026, 10, 5))
+    seeded_db.flush()
+    book = load_workbook(BytesIO(files["file"][1]))
+    book.properties.title = "历史工资另存"
+    output = BytesIO()
+    book.save(output)
+    files = {"file": ("另存.xlsx", output.getvalue())}
+    preview = seeded_client.post("/api/payroll-imports/preview", files=files, headers=headers).json()
+    assert not preview["errors"] and preview["duplicate"]
+    assert execute().status_code == 409
+
+    book["历史工资"]["D2"] = 80
+    output = BytesIO()
+    book.save(output)
+    files = {"file": ("补登.xlsx", output.getvalue())}
+    assert execute().status_code == 200
+    daily = {row["month"]: row["net_profit"] for row in monthly_pnl_report(seeded_db, group_by_day=True)["items"]}
+    assert daily["2026-10-16"] == -180
+    assert daily.get("2026-10-06", 0) == 0
+
+
+def test_historical_import_checks_closed_dates_for_employee_outside_batch(seeded_client, seeded_db, headers):
+    """历史工资预检和写入按工作室锁定范围拦截未参批员工，整批拒绝不落账。"""
+    from io import BytesIO
+    from openpyxl import load_workbook
+    from sqlalchemy import func, select
+    from app.domain.payroll import PayrollItem
+
+    files = _historical_import_file(seeded_client, headers, [("2026-09", 10), ("2026-10", 100)])
+    book = load_workbook(BytesIO(files["file"][1]))
+    book["历史工资"]["B3"] = book["下拉选项"]["B2"].value
+    output = BytesIO()
+    book.save(output)
+    files = {"file": ("历史.xlsx", output.getvalue())}
+    _dated_salary_item(seeded_db, "BONUS", "2026-10-17", 50, "2026-10-16")
+    _confirm_salary(seeded_db, "2026-10-16", date(2026, 10, 20))
+    seeded_db.flush()
+    template = seeded_client.get("/api/payroll-imports/template", headers=headers)
+    options = load_workbook(BytesIO(template.content))["下拉选项"]
+    months = {cell.value for cell in options["A"]}
+    assert "2026-09" in months and "2026-10" not in months
+    preview = seeded_client.post("/api/payroll-imports/preview", files=files, headers=headers).json()
+    issue, = preview["errors"]
+    assert issue["row"] == 3 and "已核算" in issue["message"]
+    result = seeded_client.post("/api/payroll-imports/execute", files=files,
+                                headers={**headers, "Idempotency-Key": uuid4().hex})
+    assert result.status_code == 422 and issue["message"] in result.json()["message"]
+    assert seeded_db.scalar(select(func.count(PayrollItem.id))) == 1

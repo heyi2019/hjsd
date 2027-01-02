@@ -40,4 +40,4 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    raise RuntimeError("回退工资日期迁移须恢复升级前备份")
+    raise RuntimeError("回退工资日期迁移须还原迁移前备份")

@@ -2007,3 +2007,76 @@ def test_first_salary_middle_then_tail_keeps_early_gap(seeded_db):
                                (key, date(2026, 8, 15), 50),
                                ("2026-06-10", date(2026, 6, 19), 30)]:
         assert Decimal(_confirm_salary(db, start, end)["total"]) == amount
+
+
+def test_first_salary_split_details_match_batch_across_drafts(seeded_db):
+    """首期拆段后，按核算日跨草稿汇总，全员摘要、个人明细和统一核算一致。"""
+    from app.finance.payroll.reading import payroll_overview
+
+    db = seeded_db
+    key = _first_salary_studio(db)
+    _dated_salary_item(db, "BONUS", "2026-06-18", 50, key)
+    _dated_salary_item(db, "BONUS", "2026-08-01", 100, key)
+    _confirm_salary(db, "2026-06-10", date(2026, 6, 30))
+    _dated_salary_item(db, "BONUS", "2026-07-03", 10, "2026-07-01")
+    summary = payroll_overview(db, key, summary_only=True)
+    assert Decimal(summary["summary"]["payable"]) == 110
+    for employee in (None, 1):
+        row, = period_commissions(db, key, employee_id=employee)["items"]
+        assert Decimal(row["payable"]) == 110
+        assert row["period_start"] == "2026-07-01"
+        assert {entry["recognized_on"] for entry in row["items"]} == {"2026-07-03", "2026-08-01"}
+    assert Decimal(_confirm_salary(db, key, date(2026, 8, 15))["total"]) == 110
+    assert Decimal(period_commissions(db, key)["items"][0]["payable"]) == 110
+
+
+def test_positive_first_salary_does_not_block_later_batch(seeded_db):
+    """首期跨月扣款和奖金合计为正时，允许先核算后期，不重复扣款。"""
+    db = seeded_db
+    key = _first_salary_studio(db)
+    _dated_salary_item(db, "DEDUCTION", "2026-06-18", 30, key)
+    _dated_salary_item(db, "BONUS", "2026-08-01", 100, key)
+    _dated_salary_item(db, "BONUS", "2026-08-20", 80, "2026-08-16")
+    assert Decimal(calculate_batch(db, date(2026, 6, 10), date(2026, 8, 15))["total"]) == 70
+    assert Decimal(_confirm_salary(db, "2026-08-16", date(2026, 9, 15))["total"]) == 80
+    assert Decimal(_confirm_salary(db, key, date(2026, 8, 15))["total"]) == 70
+
+
+def test_first_salary_debt_does_not_cross_closed_gap(seeded_db):
+    """已锁中段隔开的早段负工资不能用尾段奖金抵消。"""
+    import pytest
+    from app.core.errors import Validation
+
+    db = seeded_db
+    key = _first_salary_studio(db)
+    _dated_salary_item(db, "BONUS", "2026-06-25", 40, key)
+    _dated_salary_item(db, "BONUS", "2026-08-01", 100, key)
+    _confirm_salary(db, "2026-06-20", date(2026, 6, 30))
+    _dated_salary_item(db, "DEDUCTION", "2026-06-18", 30, "2026-06-16")
+    _dated_salary_item(db, "BONUS", "2026-08-20", 80, "2026-08-16")
+    with pytest.raises(Validation, match="负工资"):
+        calculate_batch(db, date(2026, 8, 16), date(2026, 9, 15))
+
+
+def test_first_salary_debt_stays_with_employee_across_drafts(seeded_db):
+    """分段草稿员工可独立查看，其他员工的奖金不能掩盖首期欠款。"""
+    import pytest
+    from app.core.errors import Validation
+    from app.finance.payroll.writes import add_item
+
+    db = seeded_db
+    key = _first_salary_studio(db)
+    _dated_salary_item(db, "BONUS", "2026-06-18", 50, key)
+    bonus = _dated_salary_item(db, "BONUS", "2026-08-01", 100, key)
+    _confirm_salary(db, "2026-06-10", date(2026, 6, 30))
+    _dated_salary_item(db, "DEDUCTION", "2026-07-03", 130, "2026-07-01")
+    add_item(db, month="2026-07-01", user_id=2, project_id=bonus.project_id, amount=Decimal(80),
+             recognized_on=date(2026, 7, 4), note=None, actor="pytest")
+    row, = period_commissions(db, key, employee_id=2)["items"]
+    assert (row["user_id"], Decimal(row["payable"])) == (2, 80)
+    _dated_salary_item(db, "BONUS", "2026-08-20", 80, "2026-08-16")
+    with pytest.raises(Validation, match="负工资"):
+        calculate_batch(db, date(2026, 8, 16), date(2026, 9, 15))
+    rows = _confirm_salary(db, key, date(2026, 8, 15))["items"]
+    assert {r["user_id"]: Decimal(r["result"]) for r in rows} == {1: -30, 2: 80}
+    assert Decimal(_confirm_salary(db, "2026-08-16", date(2026, 9, 15))["total"]) == 50

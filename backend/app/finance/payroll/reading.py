@@ -7,7 +7,7 @@ from sqlalchemy import and_, func, select, true
 from sqlalchemy.orm import Session
 
 from app.core.errors import Validation
-from app.shared.business_period import accounting_start
+from app.shared.business_period import FIRST_PAYROLL_KEY, accounting_start
 from app.core.security import PERM_PAYROLL_READ_ALL, CurrentUser
 from app.domain.payroll import PayrollItem, PayrollProject, PayrollSettings, PayrollStatement
 from app.domain.users import User
@@ -79,7 +79,22 @@ def draft_for_settlement(session: Session, period: CommissionPeriod, employee_id
                          statement: PayrollStatement | None) -> dict:
     """工资单已由发放或结算方加锁，保留未归属分润校验，不重复读取工资单。"""
     current = {employee_id: statement} if statement is not None else {}
-    return _assemble_period(session, period, current, employee_id=employee_id)
+    return _assemble_period(session, period, current, employee_id=employee_id, single_settlement=True)
+
+
+def _early_draft_items(session, start, end, employee_id):
+    """首期拆段后，同一核算区间可能包括旧键和分段键下的项目。"""
+    day = func.coalesce(PayrollItem.recognized_on, PayrollStatement.month)
+    query = select(PayrollStatement.user_id, PayrollItem).join(
+        PayrollItem, PayrollItem.statement_id == PayrollStatement.id
+    ).where(PayrollStatement.locked_at.is_(None), PayrollItem.deleted_at.is_(None),
+            day >= start, day < end).order_by(PayrollItem.id)
+    if employee_id is not None:
+        query = query.where(PayrollStatement.user_id == employee_id)
+    entries = defaultdict(list)
+    for uid, item in session.execute(query):
+        entries[uid].append(item)
+    return entries
 
 
 def _check_open_wages(session, period, periods, users):
@@ -95,8 +110,16 @@ def _check_open_wages(session, period, periods, users):
         PayrollItem, PayrollItem.statement_id == PayrollStatement.id
     ).where(PayrollStatement.locked_at.is_(None), PayrollStatement.user_id.in_(users),
             PayrollItem.deleted_at.is_(None), day < period.start)
+    first_start = None
     for uid, recognized, kind, amount in session.execute(drafts):
-        net[period.calendar(recognized)[0], uid] += amount if kind == "BONUS" else -amount
+        key = period.calendar(recognized)[0]
+        # 只归并首期当前连续的未锁日期，不跨越已确认的中间批次。
+        if key <= FIRST_PAYROLL_KEY and FIRST_PAYROLL_KEY not in period.calendar.batches:
+            if first_start is None:
+                first_start = accounting_start(session, FIRST_PAYROLL_KEY)
+            if recognized >= first_start:
+                key = first_start
+        net[key, uid] += amount if kind == "BONUS" else -amount
     for (start, _), amount in sorted(net.items()):
         if amount < 0:
             raise Validation(f"请先核算 {start.isoformat()} 起的往期负工资，再办理后期工资")
@@ -104,7 +127,8 @@ def _check_open_wages(session, period, periods, users):
 
 def _assemble_period(session: Session, period: CommissionPeriod, current: dict[int, PayrollStatement], *,
                      employee_id: int | None, viewer: CurrentUser | None = None, summary_only: bool = False,
-                     names: dict[int, str] | None = None, selected_items: dict | None = None) -> dict:
+                     names: dict[int, str] | None = None, selected_items: dict | None = None,
+                     single_settlement: bool = False) -> dict:
     """读取与首次锁薪使用相同的核算过程；写入方传入已加行锁的工资单。"""
     start, end = period.start, period.end
     statement = current.get(employee_id) if employee_id is not None else None
@@ -132,16 +156,27 @@ def _assemble_period(session: Session, period: CommissionPeriod, current: dict[i
                                    last_locks=locks, batch_starts=frozenset(period.calendar.batches))
         shares = periods[start]
         prior = prior_carry(session, start, employee_id, latest=latest)
-    items_by_statement = defaultdict(list)
-    draft_ids = [row.id for row in current.values() if not row.locked_at]
+    accounting_day = accounting_start(session, start)
     locked_ids = [row.id for row in current.values() if row.locked_at]
-    if draft_ids:
-        for item in session.scalars(select(PayrollItem).where(
-            PayrollItem.statement_id.in_(draft_ids), PayrollItem.deleted_at.is_(None),
-        ).order_by(PayrollItem.id)):
-            items_by_statement[item.statement_id].append(item)
+    if selected_items is not None:
+        entries_by_user = selected_items
+    elif start <= FIRST_PAYROLL_KEY and not batch_confirmed:
+        entries_by_user = _early_draft_items(session, accounting_day, end, employee_id)
+        if single_settlement and any(
+            statement is None or item.statement_id != statement.id
+            for entries in entries_by_user.values() for item in entries
+        ):
+            raise Validation("项目跨工资单，请按核算日期统一核算全工作室工资")
+    else:
+        entries_by_user = defaultdict(list)
+        owners = {row.id: uid for uid, row in current.items() if not row.locked_at}
+        if owners:
+            for item in session.scalars(select(PayrollItem).where(
+                PayrollItem.statement_id.in_(list(owners)), PayrollItem.deleted_at.is_(None),
+            ).order_by(PayrollItem.id)):
+                entries_by_user[owners[item.statement_id]].append(item)
     paid_by_statement, vouchers = statement_payments(session, locked_ids, viewer, summary_only=summary_only)
-    user_ids = set(shares.amounts) | set(shares.pending) | set(current) | set(selected_items or {}) | {
+    user_ids = set(shares.amounts) | set(shares.pending) | set(current) | set(entries_by_user) | {
         uid for uid, amount in prior.items() if amount > 0
     }
     if selected_items is not None and user_ids:
@@ -162,9 +197,7 @@ def _assemble_period(session: Session, period: CommissionPeriod, current: dict[i
             row["payments"] = vouchers[statement.id]
             items.append(row)
             continue
-        entries = items_by_statement[statement.id] if statement else []
-        if selected_items is not None:
-            entries = selected_items.get(uid, [])
+        entries = entries_by_user.get(uid, [])
         bonus = sum((item.amount for item in entries if item.kind == "BONUS"), Decimal("0.00"))
         deduction = sum((item.amount for item in entries if item.kind == "DEDUCTION"), Decimal("0.00"))
         carry = prior.get(uid, Decimal("0"))
@@ -172,7 +205,7 @@ def _assemble_period(session: Session, period: CommissionPeriod, current: dict[i
         result = calculate_payroll(profit=profit, bonus=bonus, deduction=deduction,
                                    carry=carry)
         items.append({"user_id": uid, "user_name": name,
-                      "period_start": start.isoformat(), "period_end": (end - timedelta(days=1)).isoformat(),
+                      "period_start": accounting_day.isoformat(), "period_end": (end - timedelta(days=1)).isoformat(),
                       "profit": str(profit), "bonus": str(bonus), "deduction": str(deduction),
                       "carry": str(carry), "gross": str(max(Decimal("0.00"), result.result + deduction)), "payable": str(result.payable), "result": str(result.result),
                       "next_carry": str(result.next_carry), "locked_at": None,
@@ -183,7 +216,6 @@ def _assemble_period(session: Session, period: CommissionPeriod, current: dict[i
                                  "amount": str(entry.amount), "note": entry.note} for entry in entries],
                       "pending_orders": shares.pending[uid], "paid": "0.00", "remaining": str(result.payable),
                       "status": "DRAFT", "payments": []})
-    accounting_day = accounting_start(session, start)
     for item in items:
         apply_revision(period.key, item, shares.directions)
         # 旧快照的显示日期不参与原锁薪版本计算，也不改写快照。

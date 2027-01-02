@@ -35,7 +35,7 @@ def test_perf_probe_continues_sampling_after_missing_table(seeded_db, monkeypatc
     assert ids["present"] == "42"
 
 
-EXPECTED_HEAD = "0024"
+EXPECTED_HEAD = "0025"
 
 
 def test_wechat_option_snapshot_matches_actual_migration(migration_db):
@@ -455,6 +455,7 @@ def test_active_migration_chain_is_single_current_baseline():
         "0016_game_catalog.py", "0017_form_input_rules.py", "0018_profit_rule_directions.py",
         "0019_weibo_products.py", "0020_weibo_and_team_profiles.py", "0021_payment_proof_fields.py",
         "0022_remove_expense_proof.py", "0023_customer_lead_followup.py", "0024_order_operators.py",
+        "0025_payroll_dates.py",
     ]
 
 
@@ -1344,6 +1345,7 @@ def test_0024_governance_repair_is_scoped_and_repeatable(migration_db):
 
     engine, _, _ = migration_db
     with engine.begin() as conn:
+        conn.execute(text("UPDATE alembic_version SET version_num='0024'"))
         _legacy_0024_products(conn)
         conn.execute(text("""INSERT INTO order_form_fields(order_type_code,field_key,label,is_custom,created_by,updated_by)
             VALUES ('REBATE','rate','比例',false,'test','test'), ('REBATE','extra','自定义',true,'test','test')"""))
@@ -1375,6 +1377,7 @@ def test_0024_governance_repair_conflicts_roll_back(migration_db, case, reason):
 
     engine, _, _ = migration_db
     with engine.begin() as conn:
+        conn.execute(text("UPDATE alembic_version SET version_num='0024'"))
         _legacy_0024_products(conn, orphan=case == "team")
         conn.execute(text("""INSERT INTO option_sets(code,label,options,created_by,updated_by)
                              VALUES ('REPORT_NAME','报表',CAST(:options AS json),'test','test')"""),
@@ -1406,6 +1409,7 @@ def test_0024_index_drift_rolls_back(migration_db):
 
     engine, _, _ = migration_db
     with engine.begin() as conn:
+        conn.execute(text("UPDATE alembic_version SET version_num='0024'"))
         conn.execute(text("CREATE INDEX ix_orders_account_id ON orders(account_id)"))
         conn.execute(text("CREATE INDEX ix_balance_snapshots_pool_date ON balance_snapshots(snapshot_on,pool_id)"))
     with pytest.raises(RuntimeError, match="ix_balance_snapshots_pool_date 索引定义异常"):

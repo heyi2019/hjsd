@@ -1898,6 +1898,11 @@ def test_batch_checks_negative_order_share_before_later_bonus(seeded_db):
     set_allocations(db, order.id, items=[
         {"user_id": 1, "role": "OWNER", "allocation_rate": "50"},
     ], actor="pytest")
+    _dated_salary_item(db, "BONUS", "2026-12-22", 80, "2026-12-16")
+    with pytest.raises(Validation, match="负工资"):
+        calculate_batch(db, date(2026, 12, 21), date(2026, 12, 25))
+    _dated_salary_item(db, "BONUS", "2026-12-17", 120, "2026-12-16")
+    assert Decimal(_confirm_salary(db, "2026-12-21", date(2026, 12, 25))["total"]) == 80
     _dated_salary_item(db, "BONUS", "2026-12-03", 100)
     with pytest.raises(Validation, match="负工资"):
         calculate_batch(db, date(2026, 12, 1), date(2026, 12, 5))
@@ -2335,3 +2340,40 @@ def test_split_salary_reminds_only_for_actual_unpaid_batch(seeded_client, seeded
     row, = actual["items"]
     assert row["status"] == "UNPAID" and Decimal(row["remaining"]) == 100
     assert actual["summary"]["payment_due"] is True
+
+
+def test_open_salary_gap_nets_across_months_without_moving_profit(seeded_db):
+    """连续空档内跨月奖扣合计为正，允许先算后期，补算不改变每日净利润。"""
+    from app.operations.reports.monthly_pnl import monthly_pnl_report
+
+    db = seeded_db
+    _dated_salary_item(db, "DEDUCTION", "2026-12-14", 30)
+    _dated_salary_item(db, "BONUS", "2026-12-16", 50, "2026-12-16")
+    _dated_salary_item(db, "BONUS", "2026-12-22", 100, "2026-12-16")
+
+    def profits():
+        return {row["month"]: row["net_profit"] for row in monthly_pnl_report(db, group_by_day=True)["items"]}
+
+    expected = profits()
+    assert [expected[f"2026-12-{day}"] for day in (14, 16, 22)] == [30, -50, -100]
+    assert Decimal(_confirm_salary(db, "2026-12-21", date(2026, 12, 25))["total"]) == 100
+    assert Decimal(_confirm_salary(db, "2026-12-14", date(2026, 12, 20))["total"]) == 20
+    assert profits() == expected
+
+
+def test_open_salary_gap_excludes_other_employees_and_closed_days(seeded_db):
+    """他人奖金和已核算段之后的奖金都不能冲抵前段负工资。"""
+    import pytest
+    from app.core.errors import Validation
+    from app.finance.payroll.writes import add_item
+
+    db = seeded_db
+    middle = _dated_salary_item(db, "BONUS", "2026-12-15", 10)
+    _confirm_salary(db, "2026-12-15", date(2026, 12, 15))
+    _dated_salary_item(db, "DEDUCTION", "2026-12-14", 30)
+    add_item(db, month="2026-11-16", user_id=2, project_id=middle.project_id, amount=Decimal(50),
+             recognized_on=date(2026, 12, 14), note=None, actor="pytest")
+    _dated_salary_item(db, "BONUS", "2026-12-16", 50, "2026-12-16")
+    _dated_salary_item(db, "BONUS", "2026-12-22", 100, "2026-12-16")
+    with pytest.raises(Validation, match="负工资"):
+        calculate_batch(db, date(2026, 12, 21), date(2026, 12, 25))

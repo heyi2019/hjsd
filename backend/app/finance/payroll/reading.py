@@ -1,4 +1,5 @@
 """按期次和员工组装工资草稿、锁定明细与摘要。"""
+from bisect import bisect_left
 from collections import defaultdict
 from datetime import date, timedelta
 from decimal import Decimal
@@ -15,7 +16,7 @@ from app.domain.users import User
 from .calculation import calculate_payroll, payroll_summary
 from .commission_orders import PeriodShares, shares_by_period
 from .payments import statement_payments
-from .periods import CommissionPeriod, commission_period, first_payroll_gaps
+from .periods import CommissionPeriod, commission_period
 from .snapshots import apply_revision, latest_locked_statements, locked_directions, locked_row, prior_carry
 
 
@@ -99,29 +100,31 @@ def _early_draft_items(session, start, end, employee_id):
 
 def _check_open_wages(session, period, periods, users):
     """按未核算区间合并分润和项目，同一张草稿中本次及以后的项目不抵往期扣款。"""
+    # 分润已按工资日历切段，奖扣按实际日期登记。仅已核算区间能隔开同一员工的往期金额。
+    closed_ends = sorted(end for _, end in period.occupied if end < period.start)
     net = defaultdict(Decimal)
+    earliest = {}
+
+    def add(day, uid, amount):
+        key = (bisect_left(closed_ends, day), uid)
+        net[key] += amount
+        earliest[key] = min(earliest.get(key, day), day)
+
     for start, shares in periods.items():
         if start < period.start:
             for uid, amount in shares.amounts.items():
                 if uid in users:
-                    net[start, uid] += amount
+                    add(start, uid, amount)
     day = func.coalesce(PayrollItem.recognized_on, PayrollStatement.month)
     drafts = select(PayrollStatement.user_id, day, PayrollItem.kind, PayrollItem.amount).join(
         PayrollItem, PayrollItem.statement_id == PayrollStatement.id
     ).where(PayrollStatement.locked_at.is_(None), PayrollStatement.user_id.in_(users),
             PayrollItem.deleted_at.is_(None), day < period.start)
-    gaps = None
-    first_end = period.calendar.base(FIRST_PAYROLL_KEY)[1]
     for uid, recognized, kind, amount in session.execute(drafts):
-        key = period.calendar(recognized)[0]
-        if recognized <= first_end:
-            if gaps is None:
-                gaps = first_payroll_gaps(session, period)
-            key = next((start for start, end in gaps if start <= recognized <= end), key)
-        net[key, uid] += amount if kind == "BONUS" else -amount
-    for (start, _), amount in sorted(net.items()):
+        add(recognized, uid, amount if kind == "BONUS" else -amount)
+    for key, amount in sorted(net.items()):
         if amount < 0:
-            raise Validation(f"请先核算 {start.isoformat()} 起的往期负工资，再办理后期工资")
+            raise Validation(f"请先核算 {earliest[key].isoformat()} 起的往期负工资，再办理后期工资")
 
 
 def _assemble_period(session: Session, period: CommissionPeriod, current: dict[int, PayrollStatement], *,

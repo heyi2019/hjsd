@@ -77,6 +77,21 @@ class PayrollSummaryOut(BaseModel):
     payment_due: bool
 
 
+class BatchRangeOut(BaseModel):
+    start: date
+    end: date
+
+
+class BatchOut(BatchRangeOut):
+    key: date
+
+
+class BatchPreviewOut(BatchRangeOut):
+    revision: str
+    items: list[PayrollRowOut]
+    total: str
+
+
 class BatchIn(BaseModel):
     start: date
     end: date

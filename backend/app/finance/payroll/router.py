@@ -19,7 +19,7 @@ from .batches import calculate_batch, occupied_dates
 from .periods import commission_period_for_day, payroll_period, period_day
 from .reading import payroll_entry, payroll_overview, period_commissions
 from .schemas import (
-    BatchIn, ItemIn, ItemOut, PaymentIn, PaymentOut, PayrollMonthOut, PayrollRowOut, PeriodOut,
+    BatchIn, BatchOut, BatchPreviewOut, BatchRangeOut, ItemIn, ItemOut, PaymentIn, PaymentOut, PayrollMonthOut, PayrollRowOut, PeriodOut,
     ProjectEdit, ProjectIn, ProjectOut, SettingsIn, SettingsOut, SettlementIn,
 )
 from .writes import add_item, delete_item, pay, save_payday, settle_nonpositive
@@ -204,18 +204,18 @@ def confirm_salary(month: str, user_id: int, payload: PaymentIn,
     return _visible_payment(db, replay, user) if replay else None
 
 
-@router.get("/payroll/batches")
+@router.get("/payroll/batches", response_model=list[BatchOut])
 def payroll_batches(db: Session = Depends(get_db), _user: CurrentUser = payroll_read):
     return occupied_dates(db)
 
 
-@router.get("/payroll/batches/preview")
+@router.get("/payroll/batches/preview", response_model=BatchPreviewOut)
 def preview_batch(start: date, end: date, db: Session = Depends(get_db), _user: CurrentUser = payroll_confirm):
     _prepare_salary_read(db)
     return calculate_batch(db, start, end)
 
 
-@router.post("/payroll/batches")
+@router.post("/payroll/batches", response_model=BatchRangeOut)
 def confirm_batch(payload: BatchIn, db: Session = Depends(get_db), user: CurrentUser = payroll_confirm):
     _prepare_salary_read(db)
     result = calculate_batch(db, payload.start, payload.end, actor=user.username, revision=payload.revision)

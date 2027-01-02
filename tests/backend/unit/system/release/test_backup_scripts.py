@@ -596,3 +596,58 @@ def test_restore_check_rejects_incomplete_point_and_stops_container(recovery, tm
     with pytest.raises(expected, match="attachment" if fault == "missing_attachment" else None):
         recovery.restore_check("postgres:16-alpine", dump, {})
     assert stopped == ["isolated"]
+
+
+@pytest.mark.parametrize("used,connections,level", [(74, 79, 0), (75, 80, 1), (85, 90, 2)])
+def test_recovery_health_thresholds(recovery, tmp_path, used, connections, level):
+    """只读巡检按磁盘及 PostgreSQL 连接压力分级，不泄露日志内容。"""
+    import recovery_health as health
+
+    point = tmp_path / "2027-01-02"
+    point.mkdir()
+    (point / "verified.json").write_text('{"format":"heijin-recovery-v1","date":"2027-01-02","verified_at":"2027-01-02T03:20:00+08:00","dump":"heijin_erp_pg_20270102_031000.dump"}')
+    for name in ("heijin_erp_pg_20270102_031000.dump", "heijin_erp_pg_20270102_031000.dump.sha256", "files.json"):
+        (point / name).write_text("fixture")
+    now = health.datetime(2027, 1, 3, 3, 30, tzinfo=recovery.TZ)
+    assert health.recovery_age(tmp_path, now) == 1450
+    assert health.pressure(used, 75, 85) == level
+    assert health.pressure(connections, 80, 90) == level
+    logs = 'GET /api/orders?private=value HTTP/1.1" 503\n账户日额合并失败，稍后重试（异常）\nGET /ok HTTP/1.1" 200'
+    assert health.log_counts(logs) == {"http_5xx": 1, "task_errors": 1}
+    (point / "heijin_erp_pg_20270102_031000.dump").unlink()
+    with pytest.raises(ValueError):
+        health.recovery_age(tmp_path, now)
+
+
+def test_recovery_health_missing_observations(recovery, monkeypatch, tmp_path):
+    """恢复点缺失或 Docker 不可用仍保留其他检测结果且返回严重告警。"""
+    import recovery_health as health
+
+    def failed():
+        raise RuntimeError("private-value")
+    monkeypatch.setattr(recovery, "sources", failed)
+    result = health.inspect(tmp_path)
+    assert result["level"] == 2
+    assert set(result["failed"]) == {"backup", "services"}
+    assert "disk_pct" in result and "private-value" not in str(result)
+
+
+def test_recovery_health_keeps_independent_signals(recovery, monkeypatch, tmp_path):
+    """数据库探针超时也要统计后台失败，告警不得回显业务内容。"""
+    import recovery_health as health
+
+    monkeypatch.setattr(recovery, "sources", lambda: [("db", "image"), ("api", "image")])
+    monkeypatch.setattr(health, "recovery_age", lambda root, now: 26 * 60)
+
+    def command(args, **options):
+        assert options["timeout"] == 15
+        if args[1] == "exec":
+            raise subprocess.TimeoutExpired("private-value", 15)
+        assert args == ["docker", "logs", "--since", "5m", "--tail", "5001", "api"]
+        return "资金凭证识别任务暂停 private-value\n" + "ok\n" * 5000
+
+    monkeypatch.setattr(subprocess, "check_output", command)
+    result = health.inspect(tmp_path)
+    assert result["failed"] == ["database"]
+    assert result["task_errors"] == result["logs_truncated"] == 1
+    assert result["level"] == 2 and "private-value" not in str(result)

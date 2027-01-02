@@ -19,6 +19,7 @@ from sqlalchemy.orm import configure_mappers
 
 from app.api import create_app
 from app.core.database import get_engine, prepare_startup_connections
+from app.finance.overview.daily_rollup import daily_worker
 from app.finance.reconciliation.proof_scan import start_proof_worker
 from app.workbench.artwork.cloud import start_worker
 from app.workbench.weibo_publisher import schedule, sessions
@@ -53,11 +54,15 @@ async def _workers():
     stop = start_worker()
     stop_proofs = start_proof_worker()
     await schedule.restore()
+    stop_daily = asyncio.Event()
+    daily = asyncio.create_task(daily_worker(get_engine(), stop_daily))
     try:
         yield
     finally:
         stop.set()
         stop_proofs.set()
+        stop_daily.set()
+        await daily
         await schedule.shutdown()
         await sessions.shutdown()
 

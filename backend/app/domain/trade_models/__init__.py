@@ -1,5 +1,5 @@
 """订单领域模型注册；具体模型从所属模块导入。"""
 
-from . import account, cashflow, deposit_rebate, form_config, installment, order, profit_rule
+from . import account, account_daily, cashflow, deposit_rebate, form_config, installment, order, profit_rule
 
-__all__ = ["account", "cashflow", "deposit_rebate", "form_config", "installment", "order", "profit_rule"]
+__all__ = ["account", "account_daily", "cashflow", "deposit_rebate", "form_config", "installment", "order", "profit_rule"]

@@ -318,6 +318,15 @@ def upgrade() -> None:
         WHERE order_type_code='ALLOCATION' AND field_key='business_responsible_ids'
     """)
 
+    _install_daily()
+
+
+def _install_daily():
+    from app.domain import users  # noqa: F401  独立补修也须注册 teams 外键目标
+    from app.domain.trade_models.account_daily import install_daily
+
+    install_daily(op.get_bind())
+
 
 def downgrade() -> None:
     raise RuntimeError("恢复订单归属及已清理表和字段须还原迁移前备份")

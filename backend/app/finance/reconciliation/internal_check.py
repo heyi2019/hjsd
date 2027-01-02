@@ -12,13 +12,15 @@ from app.domain.trade_models.cashflow import Cashflow
 from app.finance.overview.balances import account_totals_query
 from app.shared.scope import visible_pool_ids
 from app.finance.reconciliation.reconciliation_schemas import AccountCheck, InternalCheck
-from app.shared.business_period import business_period, period_start_day
+from app.shared.business_period import business_period
+from app.finance.overview.daily_rollup import daily_settings
 from app.shared.orders.order_amounts import business_cashflow_filter
 
 
 def internal_check(session: Session, user: CurrentUser) -> InternalCheck:
     today = date.today()
-    start, end = business_period(today, period_start_day(session))
+    first_day, use_daily = daily_settings(session)
+    start, end = business_period(today, first_day)
     visible = visible_pool_ids(user)
     transfer = Cashflow.source_type == CashflowSourceType.TRANSFER.value
     valid = (Cashflow.deleted_at.is_(None), business_cashflow_filter())
@@ -61,15 +63,24 @@ def internal_check(session: Session, user: CurrentUser) -> InternalCheck:
         func.sum(Cashflow.amount).filter(current, transfer, ~incoming).label("sent"),
     )
     totals = account_totals_query(
-        visible, as_of=today, period_start=start, ledger_columns=ledger,
+        visible, as_of=today, period_start=start, ledger_columns=() if use_daily else ledger, use_daily=use_daily,
     ).subquery()
+    raw = totals
+    if use_daily:
+        # 独立核算原流水，同一快照内与派生余额比较。
+        check = select(Cashflow.pool_id, *ledger).where(*valid, Cashflow.occurred_on <= today)
+        if visible is not None:
+            check = check.where(Cashflow.pool_id.in_(visible))
+        raw = check.group_by(Cashflow.pool_id).subquery()
     query = select(
-        Pool.id, Pool.name, *(totals.c[col.key] for col in ledger), invalid.c.invalid,
+        Pool.id, Pool.name, *(raw.c[col.key] for col in ledger), invalid.c.invalid,
         totals.c.opening_adjustment, totals.c.period_adjustment,
         (totals.c.income - totals.c.expense + totals.c.adjustment).label("balance"),
     ).select_from(Pool).join(totals, totals.c.pool_id == Pool.id).outerjoin(
         invalid, invalid.c.pool_id == Pool.id,
     ).order_by(Pool.id)
+    if use_daily:
+        query = query.outerjoin(raw, raw.c.pool_id == Pool.id)
     items = []
     for row in session.execute(query):
         opening = to_money((row.prior or 0) + (row.opening_adjustment or 0))

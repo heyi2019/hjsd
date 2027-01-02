@@ -12,16 +12,17 @@ from app.core.security import CurrentUser
 from app.domain.enums import ReconciliationStatus
 from app.domain.trade_models.cashflow import Reconciliation
 from app.shared.scope import order_scope_filter, visible_pool_ids
-from app.shared.business_period import business_period, period_start_day
+from app.shared.business_period import business_period
+from app.finance.overview.daily_rollup import daily_settings
 
 from .balances import account_totals_query, pool_balance_from_row
 from .deposit_amounts import deposit_totals_query
 from .occupied_orders import occupied_totals
 
 
-def _overview_statement(permitted_pools, cutoff: date, start: date, stock_ids, order_scope):
+def _overview_statement(permitted_pools, cutoff: date, start: date, stock_ids, order_scope, use_daily):
     flows = account_totals_query(
-        permitted_pools, as_of=cutoff, period_start=start, include_details=True,
+        permitted_pools, as_of=cutoff, period_start=start, include_details=True, use_daily=use_daily,
     ).cte("pool_flows")
     pool_ids = select(flows.c.pool_id)
     deposits = deposit_totals_query(permitted_pools, as_of=cutoff).cte("pool_deposits")
@@ -56,22 +57,23 @@ def _overview_statement(permitted_pools, cutoff: date, start: date, stock_ids, o
 
 
 @lru_cache(maxsize=8)
-def _unrestricted_overview_statement(cutoff: date, start: date):
+def _unrestricted_overview_statement(cutoff: date, start: date, use_daily: bool):
     # 仅复用无权限参数的 SQL 表达式，每个请求都在自己的事务内重新读取。
-    return _overview_statement(None, cutoff, start, all_in_stock_order_ids_query(), None)
+    return _overview_statement(None, cutoff, start, all_in_stock_order_ids_query(), None, use_daily)
 
 
 def finance_overview_summary(session: Session, *, user: CurrentUser) -> dict:
     """按用户范围在一个语句快照中汇总可见资金账户和在库成本。"""
     permitted_pools = visible_pool_ids(user)
     cutoff = date.today()
-    start, end = business_period(cutoff, period_start_day(session))
+    first_day, use_daily = daily_settings(session)
+    start, end = business_period(cutoff, first_day)
     if permitted_pools is None and (user.is_admin or user.owner_scope == "ALL"):
-        stmt = _unrestricted_overview_statement(cutoff, start)
+        stmt = _unrestricted_overview_statement(cutoff, start, use_daily)
     else:
         stmt = _overview_statement(
             permitted_pools, cutoff, start, in_stock_order_ids_query(session, user=user),
-            order_scope_filter(user, session),
+            order_scope_filter(user, session), use_daily,
         )
     rows = session.execute(stmt).all()
     items = []

@@ -14,6 +14,7 @@ from app.core.security import CurrentUser
 from app.domain.enums import CashflowSourceType, Direction
 from app.domain.foundation import Pool
 from app.domain.trade_models.cashflow import Cashflow
+from app.domain.trade_models.account_daily import AccountDailyPart
 from app.shared.orders.order_amounts import business_cashflow_filter
 from app.shared.scope import visible_pool_ids
 
@@ -23,7 +24,7 @@ from .deposit_amounts import deposit_totals_query
 
 def account_totals_query(pool_ids, *, as_of: date, period_start: date | None = None, include_details: bool = False,
                          exclude_flow_id: int | None = None, trend_opening: bool = False,
-                         ledger_columns=()):
+                         ledger_columns=(), use_daily=False):
     """期初、期末校准与收支共用有效流水，期间只计累计校准额的变化。"""
     # 先按账户合并两个时点的实盘，避免每笔流水分别联接两份校准记录。
     details = (Pool.code, Pool.name, Pool.status, Pool.is_default, Pool.note) if include_details else ()
@@ -52,7 +53,17 @@ def account_totals_query(pool_ids, *, as_of: date, period_start: date | None = N
     daily = include_details and period_start is not None
     # 全账户先并行汇总每日流水，再用少量日额计算实盘覆盖，避免逐笔关联校准。
     by_day = pool_ids is None and (period_start is not None or trend_opening)
-    if by_day:
+    if use_daily:
+        if ledger_columns or exclude_flow_id is not None:
+            raise ValueError("独立流水核对与排除单笔必须读取原流水")
+        by_day = True
+        part = AccountDailyPart
+        keys = (part.pool_id, part.direction, part.is_transfer, part.day)
+        query = select(*keys, func.sum(part.amount).label("amount")).where(part.day <= as_of)
+        if pool_ids is not None:
+            query = query.where(part.pool_id.in_(pool_ids))
+        grouped = query.group_by(*keys).having(func.sum(part.entries) > 0).subquery()
+    elif by_day:
         dimensions.append(Cashflow.occurred_on.label("day"))
         grouped = select(*dimensions, func.sum(Cashflow.amount).label("amount"), *ledger_columns).where(
             *eligible,

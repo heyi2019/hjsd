@@ -655,3 +655,42 @@ def test_installment_occupied_tracks_cash_invested_per_order(seeded_client, seed
     first.status = "ACTIVE"
     stock.status = "WAITING"
     assert summary()["installment_occupied"] == "0.00"
+
+
+def test_daily_parts_follow_corrections_rollback_and_rebuild(seeded_db):
+    """待合并、分批合并、回滚及重建均与原流水相同，未部署时回退。"""
+    from app.domain.trade_models.account_daily import rebuild_daily
+    from app.finance.overview.daily_rollup import daily_settings, merge_daily_parts
+
+    connection = seeded_db.connection()
+
+    def compare():
+        seeded_db.flush()
+        assert daily_settings(seeded_db)[1]
+        raw, daily = [
+            seeded_db.execute(account_totals_query(
+                [1, 2], as_of=TODAY, period_start=TODAY, use_daily=enabled,
+            )).all() for enabled in (False, True)
+        ]
+        assert raw == daily
+
+    flow = _flow(seeded_db, 1, direction="IN", amount="31.21", note="汇总回归")
+    compare()
+    with connection.begin_nested() as transaction:
+        assert merge_daily_parts(connection, 1) == 1
+        compare()
+        transaction.rollback()
+    assert merge_daily_parts(connection) > 0
+    flow.amount = Decimal("3.27")
+    compare()
+    flow.occurred_on -= timedelta(days=1)
+    flow.pool_id = 2
+    compare()
+    while merge_daily_parts(connection, 1):
+        compare()
+    seeded_db.delete(flow)
+    compare()
+    connection.exec_driver_sql("ALTER TABLE cashflow DISABLE TRIGGER daily_delete")
+    assert not daily_settings(seeded_db)[1]
+    rebuild_daily(connection)
+    compare()

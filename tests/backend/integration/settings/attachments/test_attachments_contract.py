@@ -124,6 +124,45 @@ def test_order_attachment_can_be_uploaded_listed_downloaded_and_deleted(
     assert listed_after_delete.json()["total"] == 0
 
 
+@pytest.mark.parametrize("kind", ["order", "cashflow"])
+def test_saved_proof_replacement_is_atomic_and_keeps_audit(seeded_client, seeded_db, headers, kind):
+    from io import BytesIO
+    from PIL import Image
+    from app.finance.cashflow.writes.create import create_cashflow
+    from decimal import Decimal
+
+    if kind == "order":
+        number = create_order(seeded_db, form_extra={"business_responsible_ids": [1]}, order_type="HS",
+                              trade_date=date(2026, 10, 17), actor="pytest").order_no
+        stem = "业务凭证-1"
+    else:
+        number = create_cashflow(seeded_db, pool_id=1, occurred_on=date(2026, 10, 17), direction="OUT",
+                                 ledger_type="BUSINESS", category="OTHER", amount=Decimal("10"), actor="pytest").flow_no
+        stem = "支付凭证-1"
+    seeded_db.commit()
+    data = BytesIO()
+    Image.new("RGB", (4, 4)).save(data, format="PNG")
+    content = base64.b64encode(data.getvalue()).decode()
+    params = {"entity_type": kind, "entity_id": number}
+    original = seeded_client.post("/api/attachments", json={**params, "file_name": stem + ".png",
+        "content_type": "image/png", "content_base64": content}, headers=headers).json()
+    seeded_db.commit()
+    url = f"/api/attachments/{original['id']}/proof"
+    assert seeded_client.get(url, headers=headers).json()["can_edit"]
+    assert seeded_client.put(url, json={"content_base64": "invalid"}, headers=headers).status_code == 422
+    assert seeded_client.get(url, headers=headers).status_code == 200
+    response = seeded_client.put(url, json={"content_base64": content}, headers=headers)
+    assert response.status_code == 200, response.text
+    replacement = response.json()
+    assert replacement["id"] != original["id"] and replacement["file_name"] == stem + ".png"
+    assert seeded_client.put(url, json={"content_base64": content}, headers=headers).status_code == 404
+    assert seeded_client.delete(f"/api/attachments/{replacement['id']}", headers=headers).status_code == 200
+    assert seeded_client.get("/api/attachments", params=params, headers=headers).json()["items"] == []
+    deleted = seeded_db.scalars(select(AuditLog).where(AuditLog.action == "ATTACHMENT_DELETE",
+                                AuditLog.entity_type == kind, AuditLog.entity_id == number))
+    assert {entry.after_json["attachment_id"] for entry in deleted} == {original["id"], replacement["id"]}
+
+
 def test_attachment_requires_existing_entity_and_read_permission(seeded_client, headers):
     missing = seeded_client.post(
         "/api/attachments",

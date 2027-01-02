@@ -56,6 +56,7 @@ class CashflowOut(BaseModel):
     source_id: str | None = None
     is_reversed: bool
     proof_issues: list[str] | None = None
+    can_edit_proof: bool = False
     has_proof: bool | None = None
     proof_files: list[CashflowProof] | None = None
     is_reclassification: bool = False

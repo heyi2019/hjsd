@@ -80,6 +80,13 @@ def test_create_cashflow_writes_proofs_to_flow(seeded_db, seeded_client):
     result = page(viewer, include_proof_files=True)
     assert result["total"] == 1 and Decimal(result["total_out"]) == Decimal("12.50")
     assert result["items"][0]["proof_files"] == [{"id": item.id, "file_name": item.file_name} for item in proofs]
+    assert result["items"][0]["can_edit_proof"] is True
+    readonly = replace(viewer, permissions=frozenset({"cashflow.read", "finance.read"}))
+    assert page(readonly, include_proof_files=True)["items"][0]["can_edit_proof"] is False
+    path = f"/api/attachments/{proofs[0].id}/proof"
+    assert seeded_client.get(path).json()["can_edit"] is False
+    assert seeded_client.put(path, json={"content_base64": _png_data_url("red")}).status_code == 403
+    assert seeded_client.delete(path.removesuffix("/proof")).status_code == 403
     assert page(viewer, include_proof_hint=True)["items"][0]["has_proof"] is True
     assert page(viewer)["items"][0]["proof_files"] is None
     restricted = replace(viewer, permissions=frozenset({"cashflow.read"}))

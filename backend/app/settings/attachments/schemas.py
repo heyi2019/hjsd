@@ -39,6 +39,14 @@ class AttachmentListOut(BaseModel):
     total: int
 
 
+class ProofReplacement(RequestModel):
+    content_base64: str = Field(min_length=1)
+
+
+class SavedProofOut(AttachmentOut):
+    can_edit: bool
+
+
 class ProofOcrIn(RequestModel):
     image: str = Field(min_length=1, description="凭证图片 data URL")
 

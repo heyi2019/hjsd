@@ -37,6 +37,11 @@ export const attachmentsApi = {
     }
     queue.push({ id, current: captureApiSession(), resolve, reject });
   }),
+  savedProof: (id: number) => api.get<AttachmentFile & { can_edit: boolean }>(`/attachments/${id}/proof`,
+    { bypassCache: true } as CacheAwareRequestConfig).then(r => r.data),
+  replaceProof: (id: number, content_base64: string) =>
+    api.put<AttachmentFile>(`/attachments/${id}/proof`, { content_base64 }).then(r => r.data),
+  deleteProof: (id: number) => api.delete(`/attachments/${id}`),
   thumbnail: (id: number, signal: AbortSignal) =>
     api.get<Blob>(`/attachments/${id}/thumbnail`, {
       responseType: "blob", bypassCache: true, signal,

@@ -6,7 +6,7 @@ from fastapi.responses import FileResponse
 from starlette.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session
 
-from app.settings.attachments import deletion, files, ocr, reads, schemas, service, validation
+from app.settings.attachments import deletion, files, ocr, proof_edits, reads, schemas, service, validation
 from app.core.database import get_db
 from app.core.errors import Validation
 from app.core.security import CurrentUser
@@ -129,6 +129,19 @@ def download_attachment(
         media_type=item.content_type,
         filename=item.file_name,
     )
+
+
+@router.get("/attachments/{attachment_id}/proof", response_model=schemas.SavedProofOut)
+def saved_proof(attachment_id: int, db: Session = Depends(get_db), user: CurrentUser = Depends(get_current_user)):
+    item = reads.get_attachment(db, attachment_id, user)
+    return schemas.SavedProofOut(**schemas.AttachmentOut.model_validate(item).model_dump(),
+                                 can_edit=proof_edits.editable(db, item, user))
+
+
+@router.put("/attachments/{attachment_id}/proof", response_model=schemas.AttachmentOut)
+def replace_proof(attachment_id: int, payload: schemas.ProofReplacement,
+                  db: Session = Depends(get_db), user: CurrentUser = Depends(get_current_user)):
+    return schemas.AttachmentOut.model_validate(proof_edits.replace(db, attachment_id, payload.content_base64, user))
 
 
 @router.delete("/attachments/{attachment_id}", response_model=schemas.AttachmentOut)

@@ -2038,3 +2038,71 @@ test("吸底操作栏按自然间距验收并保留实际命中位置", {tag:"@m
   await page.locator("footer").evaluate(el => el.style.marginTop = "12px");
   expect(await spacing()).toContainEqual(expect.objectContaining({rule:"stack-spacing"}));
 });
+
+test("资金明细支付凭证和订单业务凭证在双端可取消、替换和确认删除", {tag:"@mock-ui"}, async ({page}) => {
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aGhgAAAAASUVORK5CYII=", "base64");
+  for (const width of [1366,390]) {
+    await page.setViewportSize({width,height:844});
+    for (const label of ["支付凭证","业务凭证"]) {
+      let files = [{id:701,file_name:label+"-1.png"}];
+      let editable = true;
+      const writes: string[] = [];
+      await page.route("**/api/**",async route => {
+        const request = route.request();
+        const path = new URL(request.url()).pathname.slice(5);
+        if (path === "cashflows") return route.fulfill({json:{total:1,total_in:"0",total_out:"12",count_in:0,count_out:1,
+          items:[{id:11,flow_no:"ZC00011",order_no:"HS0009",order_id:11,pool_id:1,ledger_type:"BUSINESS",direction:"OUT",
+            category:"BUY",source_type:"ORDER_EVENT",amount:"12",occurred_on:"2026-12-01",proof_files:files,has_proof:!!files.length,can_edit_proof:editable}]}});
+        if (path === "finance/overview/occupied-orders") return route.fulfill({json:{items:[{order_id:11,order_no:"HS0009",amount:"12"}],total_amount:"12"}});
+        if (path === "attachments") return route.fulfill({json:{items:files,total:files.length}});
+        if (path === "attachments/proofs") return route.fulfill({json:{items:[],total:0}});
+        if (path.endsWith("/thumbnail")) return route.fulfill({contentType:"image/png",body:png});
+        if (/^attachments\/70[12]\/proof$/.test(path)) {
+          if (request.method()==="GET") return route.fulfill({json:{...files[0],can_edit:editable}});
+          expect(request.postDataJSON().content_base64).toContain("data:image/png;base64,");
+          writes.push("replace"); files=[{id:702,file_name:label+"-1.png"}];
+          return route.fulfill({json:files[0]});
+        }
+        if (path==="attachments/702" && request.method()==="DELETE") {
+          writes.push("delete"); files=[]; return route.fulfill({json:{}});
+        }
+        return route.fallback();
+      });
+      const open = async () => {
+        await page.goto("/#/funds?tab="+(label==="支付凭证"?"cashflows":"overview"));
+        if (label==="业务凭证") {
+          const occupation = width===390 ? page.locator(".h5-funds-capital .ui-stat--interactive").filter({hasText:"在途成本"})
+            : page.getByRole("button",{name:"查看在途成本明细"});
+          await occupation.click();
+          await page.locator(".funds-order-link:visible").first().click();
+          await page.getByRole("button",{name:"查看业务凭证"}).first().click();
+        }
+      };
+      await open();
+      const edit = page.getByRole("button",{name:"编辑"+label,exact:true});
+      await edit.first().click();
+      const dialog = page.getByRole("dialog",{name:label+"详情"});
+      await dialog.getByText("删除",{exact:true}).click();
+      await dialog.getByRole("button",{name:"取消"}).click();
+      expect(writes).toEqual([]);
+      await edit.first().click();
+      await dialog.getByLabel("选择替换文件").setInputFiles({name:"替换.png",mimeType:"image/png",buffer:png});
+      await dialog.getByRole("button",{name:"保存替换"}).click();
+      await expect(dialog).toBeHidden();
+      expect(writes).toEqual(["replace"]);
+      await edit.first().click();
+      await dialog.getByText("删除",{exact:true}).click();
+      await dialog.getByRole("button",{name:"确认删除凭证"}).click();
+      await expect(edit).toHaveCount(0);
+      expect(writes).toEqual(["replace","delete"]);
+      if (label==="支付凭证") {
+        editable=false;files=[{id:701,file_name:label+"-1.png"}];
+        await page.reload();
+        await expect(page.getByRole("button",{name:"放大查看凭证1"})).toBeVisible();
+        await expect(edit).toHaveCount(0);
+      }
+      await page.goto("about:blank");
+      await page.unroute("**/api/**");
+    }
+  }
+});

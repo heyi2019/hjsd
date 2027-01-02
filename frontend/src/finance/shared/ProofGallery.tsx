@@ -1,3 +1,4 @@
+import { SavedProofEditor } from "@/shared/forms/evidence/SavedProofEditor";
 import { useImageTapClose } from "@/shared/hooks/useImagePreview";
 import { LocalActionButton } from "@/shared/ui/LocalActionButton";
 import { EyeOutlined, PlayCircleOutlined, ReloadOutlined } from "@ant-design/icons";
@@ -20,35 +21,39 @@ type GalleryProps = {
   entityId: string;
   permission: Permission;
   label?: string;
+  editable?: boolean;
+  onChanged?: () => void;
 };
 
 /** 只按真实流水号取附件。订单收支也允许拥有订单资金明细权限的用户查看。 */
-export function CashflowProof({ number, studio, order, files, label }: {
+export function CashflowProof({ number, studio, order, files, label, editable, onChanged }: {
   number?: string | null;
   studio?: boolean;
   order?: boolean;
   files?: ProofFile[] | null;
   label?: string;
+  editable?: boolean;
+  onChanged?: () => void;
 }) {
   const { can } = useSession();
   if (!number) return <>—</>;
   const permission = studio ? "cashflow.read.studio" : order && can("finance.detail.read") ? "finance.detail.read" : "cashflow.read";
   // 缺少全量查看权限时忽略预载文件，由服务端逐个筛出本人可回看的凭证。
   if (!can("finance.read") || !can(permission)) {
-    return <ProofList key={number} entityType="cashflow" entityId={number} label={label} />;
+    return <ProofList key={number} entityType="cashflow" entityId={number} label={label} editable={false} />;
   }
-  return <ProofGallery entityType="cashflow" entityId={number} permission={permission} files={files} label={label} />;
+  return <ProofGallery entityType="cashflow" entityId={number} permission={permission} files={files} label={label} editable={editable} onChanged={onChanged} />;
 }
 
 export function ProofGallery(props: GalleryProps) {
   const { can } = useSession();
   if (!can(props.permission)) return null;
   if (props.entityType === "cashflow" && props.files?.length === 0) return <>—</>;
-  if (props.files) return <ProofTiles files={props.files} label={props.label} />;
+  if (props.files) return <ProofTiles files={props.files} label={props.label} editable={props.editable} onChanged={props.onChanged} />;
   return <ProofList key={props.entityType + ":" + props.entityId} {...props} />;
 }
 
-function ProofList({ entityType, entityId, label = "凭证" }: Pick<GalleryProps, "entityType" | "entityId" | "label">) {
+function ProofList({ entityType, entityId, editable, onChanged, label = "凭证" }: Pick<GalleryProps, "entityType" | "entityId" | "label" | "editable" | "onChanged">) {
   const [files, setFiles] = useState<OrderAttachment[]>([]);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -62,13 +67,23 @@ function ProofList({ entityType, entityId, label = "凭证" }: Pick<GalleryProps
   if (failed) return <LocalActionButton type="link" size="small" icon={<ReloadOutlined />}
     onRetry={event => { event.stopPropagation(); setFailed(false); setAttempt(value => value + 1); }}>重试</LocalActionButton>;
   if (!files.length && entityType === "cashflow") return <>—</>;
-  return <ProofTiles files={files} label={label} />;
+  return <ProofTiles files={files} label={label} editable={editable} onChanged={onChanged} />;
 }
 
-function ProofTiles({ files, label = "凭证" }: { files: ProofFile[]; label?: string }) {
-  if (!files.length) return null;
+function ProofTiles({ files, label = "凭证", editable, onChanged }: Pick<GalleryProps, "label" | "editable" | "onChanged"> & { files: ProofFile[] }) {
+  const [updates, setUpdates] = useState<Map<number, ProofFile | null>>(() => new Map());
+  if (!files.some(file => !updates.has(file.id) || updates.get(file.id))) return <>—</>;
   return <span className="proof-gallery" onClick={event => event.stopPropagation()}>
-    {files.map((file, index) => <ProofTile key={file.id} file={file} label={label + (index + 1)} />)}
+    {files.map((original, index) => {
+      const file = updates.has(original.id) ? updates.get(original.id) : original;
+      return file && <span key={original.id}>
+        <ProofTile key={file.id} file={file} label={label + (index + 1)} />
+        {editable === true && <SavedProofEditor key={"edit-" + file.id} file={file} onSaved={next => {
+          setUpdates(previous => new Map(previous).set(original.id, next));
+          onChanged?.();
+        }} />}
+      </span>;
+    })}
   </span>;
 }
 

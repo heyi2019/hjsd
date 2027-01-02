@@ -14,6 +14,7 @@ import { DateField, BusinessRegistrationModal, BusinessRegistrationSection, Inli
 import { useOpenVersion } from "../../shared/hooks/useOpenVersion";
 import { useEmployeeOptions } from "../../shared/hooks/useEmployeeOptions";
 import { ResponsibleEmployeeSelect } from "../../shared/forms/ResponsibleEmployeeSelect";
+import { CashflowProof } from "../shared/ProofGallery";
 import { FundEvidenceField } from "../../business/shared/forms/EvidenceImagesField";
 import { EmployeeDirectoryError } from "../shared/EmployeeDirectoryError";
 import type { useStudioActions } from "./useStudioActions";
@@ -44,7 +45,7 @@ export function StudioRegisterModal({ pools, expenseItems, incomeItems, actions,
   const { labels } = useOrderFormSectionLabels(registerOpen ? "STUDIOEXP" : undefined);
   const customFieldCount = countCustomFields(fieldConfig.config);
   const operatorField = <ResponsibleEmployeeSelect key={registerVersion} name="operator_user_ids" label="操作人" employees={activeEmployees} />;
-  const proofField = !editTarget && <FundEvidenceField title="支付凭证" amountField="amount" useFormLabel />;
+  const proofField = editTarget ? <CashflowProof key={editTarget.flow_no} number={editTarget.flow_no} studio editable /> : <FundEvidenceField title="支付凭证" amountField="amount" useFormLabel />;
   const separateOperator = Boolean(capital && customFieldCount);
   const submitButton = (
     <PermissionButton permission={editTarget ? "studio.update" : capital === "投资款" ? "studio.invest" : capital === "利润提取" ? "studio.withdraw" : "studio.create"} type="primary" htmlType="submit" form={formId}

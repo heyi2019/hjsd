@@ -118,7 +118,7 @@ export function useCashflowResources(active: boolean, periodState: PeriodState, 
   };
   // 请求键按参数序列化，预取与明细页必须以同一顺序拼接列表选项。
   const listOptions = {
-    sort_desc: cashflowSortDesc, include_proof_issues: true, include_proof_files: mobile ? undefined : true,
+    sort_desc: cashflowSortDesc, include_proof_issues: true, include_proof_files: true,
   };
   // 普通页签保留当前筛选和页码，总览下钻按目标的首屏查询。
   const pageParams = {

@@ -183,7 +183,7 @@ describe("FinancePage：资金总览", () => {
     expect(cashflowsApi.list).toHaveBeenCalledTimes(2);
     expect(vi.mocked(cashflowsApi.list).mock.calls[1][0]).toMatchObject({
       offset: 0, pool_id: undefined, balance_flows: undefined,
-      include_proof_files: platform === "PC" ? true : undefined,
+      include_proof_files: true,
     });
     await ui.click(screen.getByRole("tab", { name: "总览" }));
     expect(await account()).toBe(overviewButton);

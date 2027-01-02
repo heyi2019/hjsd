@@ -47,7 +47,7 @@ export function h5CashflowLayout(columns: ColumnsType<Cashflow>) {
   const visible = new Set(fields.map(columnKey));
   const hasDirection = visible.has("direction");
   const title = visible.has("category") ? "category" : "direction";
-  const summary = summaryFields(fields, [title, "amount", "pool_name", "order_no", "occurred_on"]);
+  const summary = summaryFields(fields, [title, "amount", "pool_name", "order_no", "occurred_on", "proof_files"]);
   if (!summary.length && fields.length) summary.push(fields[0]);
 
   const withCopy = (field: ColumnType<Cashflow>): ColumnType<Cashflow> => {

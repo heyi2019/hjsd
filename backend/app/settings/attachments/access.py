@@ -9,18 +9,15 @@ from sqlalchemy.orm import Session
 from app.core.errors import NotFound, PermissionDenied, Validation
 from app.core.schemas import MAX_DATABASE_ID
 from app.core.security import (
-    PERM_DEPOSIT_LOSS, PERM_DEPOSIT_POST, PERM_DEPOSIT_RELEASE, PERM_DEPOSIT_UPDATE,
-    PERM_FINANCE_ORDER_EVENT_POST, PERM_FINANCE_READ,
-    PERM_PAYROLL_PAY, PERM_PAYROLL_READ, PERM_PAYROLL_READ_ALL, PERM_STUDIO_CREATE, PERM_STUDIO_UPDATE,
-    PERM_ORDER_CREATE, PERM_ORDER_EVENT_POST, PERM_ORDER_UPDATE, PERM_REPORT_READ,
-    PERM_ORDER_TYPE_MANAGE, PERM_TRANSFER_POST, CurrentUser,
-    PERM_RECONCILIATION_READ, PERM_RECONCILIATION_CREATE, PERM_RECONCILIATION_CALIBRATE,
-    STUDIO_CAPITAL, PERM_INSTALLMENT_PAY, PERM_INSTALLMENT_SETTLE, PERM_INSTALLMENT_CANCEL,
+    PERM_FINANCE_READ, PERM_ORDER_CREATE, PERM_ORDER_EVENT_POST, PERM_ORDER_UPDATE, PERM_REPORT_READ,
+    PERM_ORDER_TYPE_MANAGE, CurrentUser, PERM_RECONCILIATION_READ, PERM_RECONCILIATION_CREATE,
+    PERM_RECONCILIATION_CALIBRATE, PERM_INSTALLMENT_PAY, PERM_INSTALLMENT_SETTLE, PERM_INSTALLMENT_CANCEL,
 )
 from app.domain.foundation import GameCatalogEntry
 from app.domain.trade_models.cashflow import Cashflow, Reconciliation
 from app.domain.trade_models.installment import Installment
 from app.domain.trade_models.order import Order, OrderEvent
+from app.shared.forms.payment_proof import can_edit_cashflow_proof
 from app.shared.scope import order_scope_filter
 from app.shared.games.game_knowledge import CATALOG_IMAGE
 
@@ -104,23 +101,7 @@ def load_target(session: Session, entity_type: str, entity_id: str) -> Attachmen
 def _can_write_cashflow_attachment(user: CurrentUser, flow: Cashflow | None) -> bool:
     if flow is None or flow.deleted_at is not None:
         return False
-    if flow.source_type == "TRANSFER":
-        return user.has(PERM_TRANSFER_POST)
-    if flow.source_type == "DEPOSIT":
-        suffix = ".studio" if flow.ledger_type == "STUDIO" else ""
-        if flow.category == "DEPOSIT_HOLD":
-            return user.has_any((PERM_DEPOSIT_POST + suffix, PERM_DEPOSIT_UPDATE + suffix))
-        if flow.direction == "IN":
-            return user.has(PERM_DEPOSIT_RELEASE + suffix)
-        return user.has(PERM_DEPOSIT_LOSS + suffix)
-    if flow.entry_source == "PAYROLL":
-        return all(user.has(code) for code in (PERM_PAYROLL_READ, PERM_PAYROLL_READ_ALL, PERM_PAYROLL_PAY))
-    if flow.ledger_type == "STUDIO" and flow.source_type == "MANUAL":
-        capital = STUDIO_CAPITAL.get(flow.category)
-        if capital:
-            return user.has(capital[1])
-        return user.has_any((PERM_STUDIO_CREATE, PERM_STUDIO_UPDATE))
-    return user.has(PERM_FINANCE_ORDER_EVENT_POST)
+    return can_edit_cashflow_proof(user, flow.source_type, flow.ledger_type, flow.category, flow.direction, flow.entry_source)
 
 
 def assert_permission(user: CurrentUser, target: AttachmentTarget, *, write: bool) -> None:

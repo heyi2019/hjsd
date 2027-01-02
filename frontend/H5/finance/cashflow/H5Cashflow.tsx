@@ -1,6 +1,6 @@
 import { FinanceMetricArt } from "@/shared/ui/statistics/FinanceMetricArt";
 import type { ColumnType, ColumnsType } from "antd/es/table";
-import type { ReactNode } from "react";
+import { memo, type ReactNode } from "react";
 import type { Cashflow } from "@/shared/api/types/finance";
 import { columnKey } from "@/shared/lib/lists/listColumns";
 import { CopyableValue } from "@/shared/ui/CopyableValue";
@@ -34,12 +34,12 @@ function shortDate(date: string) {
   return <time dateTime={date}>{prefix}{Number(month)}月{Number(day)}日</time>;
 }
 
-function signedAmount(amount: string, direction?: string) {
+const SignedAmount = memo(function SignedAmount({ amount, direction }: { amount: string; direction?: string }) {
   if (!amount) return <MoneyText value={amount} />;
   const tone = direction === "IN" ? "income" : direction === "OUT" ? "expense" : "plain";
   const sign = tone === "income" ? "+" : tone === "expense" ? "-" : "";
   return <span className={`ui-money--${tone}`}>{sign}¥<MoneyText value={amount} tone={tone} /></span>;
-}
+});
 
 /** 从后台已过滤的列生成两行摘要，订单号在摘要可跳转，在详情可复制。 */
 export function h5CashflowLayout(columns: ColumnsType<Cashflow>) {
@@ -69,7 +69,7 @@ export function h5CashflowLayout(columns: ColumnsType<Cashflow>) {
     switch (columnKey(field)) {
       case "amount":
         return { ...field, render: (value: string, row, index) => row.is_reclassification && field.render
-          ? field.render(value, row, index) : <>{signedAmount(value, hasDirection ? row.direction : undefined)}
+          ? field.render(value, row, index) : <><SignedAmount amount={value} direction={hasDirection ? row.direction : undefined} />
             {!!row.proof_issues?.length && <ProofIssueLink number={row.flow_no} />}</> };
       case "flow_no":
         return withCopy(field);

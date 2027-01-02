@@ -214,27 +214,25 @@ export async function sweep(browser, options, mobile, round, rows, samples) {
     // 只读取导航标签，避免误点业务内容中的编辑页签。
     const navigation = id === "workbench" ? page.getByRole("tablist").last()
       : page.locator(".page-slot.page-enter .ui-center-tabs:visible").first().getByRole("tablist").first();
-    // H5 消息页签在窄容器只显示前两个字，定位和报告均使用完整的无障碍名称。
-    const namesOf = locator => locator.getByRole("tab").evaluateAll((tabs, compactInbox) =>
-      tabs.filter(t => t.offsetHeight).map(t => {
-        const label = compactInbox && t.querySelector("span[aria-label]")?.getAttribute("aria-label");
-        return (label || t.innerText).trim();
-      }).filter(Boolean), mobile && id === "workbench");
+    // 手机消息页签使用短名称，点击按界面名称，选测和报告沿用完整场景名。
+    const scenarioName = name => mobile && id === "workbench" && !name.endsWith("消息") ? name + "消息" : name;
+    const namesOf = locator => locator.getByRole("tab").evaluateAll(tabs =>
+      tabs.filter(t => t.offsetHeight).map(t => t.innerText.trim()).filter(Boolean));
     const top = await namesOf(navigation);
     if (!top.length) throw Error("页签缺失");
-    checkLabels(top);
-    const selected = top.filter(wanted);
+    checkLabels(top.map(scenarioName));
+    const selected = top.filter(name => wanted(scenarioName(name)));
     if (!selected.length) throw Error("选测页签缺失");
     const seen = new Set();
     async function select(name) {
       const target = tab(name);
       if (await target.getAttribute("aria-selected") === "true") {
-        seen.add(name);
+        seen.add(scenarioName(name));
         return;
       }
-      await measure(center, name, seen.has(name) ? "回访" : "首访", () => open(target),
+      await measure(center, scenarioName(name), seen.has(scenarioName(name)) ? "回访" : "首访", () => open(target),
         async () => (await target.getAttribute("aria-selected")) === "true");
-      seen.add(name);
+      seen.add(scenarioName(name));
     }
     for (let pass = 0; pass < 2; pass++) {
       // 单页回访需要先离开当前页签。只操作一个相邻入口，不计入目标样本。

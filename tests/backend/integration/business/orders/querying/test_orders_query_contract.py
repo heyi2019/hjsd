@@ -118,6 +118,7 @@ class TestGetAndListOrders:
         expected = [newer, consigned, older, returned, unshipped, platform_only]
         rows = seeded_client.get("/api/orders", headers=headers, params={"sort_desc": True, "limit": 2}).json()
         assert [row["id"] for row in rows["items"]] == [item.id for item in expected[:2]]
+        assert rows["total"] == len(expected)
         assert rows["items"][0]["outbound_at"] == "2026-10-05T09:15:00"
         assert rows["items"][1]["outbound_at"] == "2026-10-04T12:30:00"
         next_page = seeded_client.get("/api/orders", headers=headers, params={"sort_desc": True, "limit": 10, "offset": 2}).json()

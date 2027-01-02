@@ -34,6 +34,13 @@ def _outbound_key():
     return outbound_time_expression().label("ledger_outbound")
 
 
+@cache
+def _bulk_outbound_key():
+    # 仅复用无请求参数的排序表达式，工作室和可见范围仍在执行时应用。
+    sales = report_sales()
+    return sales, outbound_time_expression(sale_time=sales.c.sold_at).label("ledger_outbound")
+
+
 def _outbound_ordering(desc, outbound, entry, order_id):
     return (
         (outbound.desc() if desc else outbound.asc()).nullslast(),
@@ -123,8 +130,7 @@ def list_orders(
         inventory_operator_ids, sale_operator_ids, business_mode, game_type, account_status, mine,
     )) and (user is None or user.is_admin or user.owner_scope == "ALL")
     if bulk:
-        sales = report_sales()
-        outbound = outbound_time_expression(sale_time=sales.c.sold_at).label("ledger_outbound")
+        sales, outbound = _bulk_outbound_key()
         page = stmt.outerjoin(sales, sales.c.order_id == Order.id).order_by(
             *_outbound_ordering(sort_desc, outbound, Account.inventory_entry_at, Order.id)
         )
@@ -141,6 +147,11 @@ def list_orders(
             _outbound_ordering(sort_desc, keys.c.ledger_outbound, keys.c.inventory_entry_at, keys.c.id)
         )
         page = select(Order).join(keys, keys.c.id == Order.id).order_by(*ordering)
+    if bulk and not offset and limit and summary is None:
+        # 首屏总数与列表共用一次往返。独立计数不关联外层订单，不重复出库排序。
+        count = stmt.with_only_columns(func.count(Order.id), maintain_column_froms=True).correlate(None)
+        rows = session.execute(page.add_columns(count.scalar_subquery())).unique().all()
+        return OrderPage([row[0] for row in rows], rows[0][1] if rows else 0, allocations, summary)
     orders = list(session.scalars(page).unique().all())
     # 非空短页已到末尾。越界空页无法从 offset 推算真实总数。
     if summary is not None:

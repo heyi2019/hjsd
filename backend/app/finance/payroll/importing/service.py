@@ -9,21 +9,16 @@ from sqlalchemy.orm import Session
 from app.core.errors import AppError, Validation
 from app.core.money import ZERO, to_money
 from app.core.security import CurrentUser
-from app.core.write_revision import write_revision
-from app.domain.foundation import AuditLog
-from app.domain.payroll import PayrollItem, PayrollProject, PayrollStatement
+from app.domain.payroll import PayrollProject
 from app.domain.users import User
 from app.finance.shared.importing.history import PreviousImport, check_batch
 from app.shared.audit import record_audit
-from app.shared.team_scope import current_team
 from ..calculation import PAYROLL_START_DATE
 from app.finance.shared.importing.workbook import occurred_on
+from .duplicates import SCOPE, batch_signatures
 from .workbook import read_rows
 from ..periods import locked_payroll_calendar, occupied_dates
 from ..items import add_item
-
-
-SCOPE = "payroll-imports"
 
 
 class PreviousPayroll(PreviousImport):
@@ -83,62 +78,6 @@ def references(db: Session):
     return {key: day for key, day in periods.items() if not _closed(day, occupied)}, employees, projects
 
 
-def _signature(entries: list[dict]) -> str:
-    return write_revision(SCOPE, sorted(
-        write_revision(row["month"], row["user_id"], row["project_id"], row["amount"], row["note"])
-        for row in entries
-    ))
-
-
-def _batch_signatures(db: Session, entries: list[dict], legacy_dates: dict) -> tuple[set[str], set[str]]:
-    current = set()
-    legacy = set()
-    variants = [(entries, current)]
-    if legacy_dates:
-        variants.append(([{**row, "month": legacy_dates.get(row["row"], row["month"])}
-                          for row in entries], legacy))
-    blanks = sum(row["note"] is None for row in entries)
-    for rows, signatures in variants:
-        signatures.add(_signature(rows))
-        if blanks:
-            signatures.add(_signature([{**row, "note": row["note"] or ""} for row in rows]))
-    if blanks < 2:
-        return current, legacy
-
-    # 旧批次可能混用空串和 NULL。按审计明细还原，避免枚举 2 的行数次方种组合。
-    days = {date.fromisoformat(row["month"]) for rows, _ in variants for row in rows}
-    candidates = db.execute(
-        select(PayrollItem.id, PayrollItem.recognized_on, PayrollStatement.user_id,
-               PayrollItem.project_id, PayrollItem.amount, PayrollItem.note)
-        .join(PayrollStatement, PayrollStatement.id == PayrollItem.statement_id)
-        .where(PayrollItem.recognized_on.in_(days),
-               PayrollItem.project_id.in_({row["project_id"] for row in entries}),
-               PayrollStatement.user_id.in_({row["user_id"] for row in entries}))
-    )
-    items = {item.id: dict(month=item.recognized_on.isoformat(), user_id=item.user_id,
-                           project_id=item.project_id, amount=item.amount, note=item.note)
-             for item in candidates}
-    if not any(item["note"] == "" for item in items.values()):
-        return current, legacy
-    version = AuditLog.after_json["signature_version"].as_integer()
-    batches = db.execute(select(AuditLog.entity_id, AuditLog.after_json["item_ids"]).where(
-        AuditLog.team_id == current_team(db), AuditLog.entity_type == "payroll_import",
-        AuditLog.after_json["count"].as_integer() == len(entries),
-        version.is_(None) | (version == 2),
-    ))
-    for original, keys in batches:
-        rows = [items[key] for key in (keys or []) if key in items]
-        if len(rows) != len(entries) or not any(row["note"] == "" for row in rows):
-            continue
-        if _signature(rows) != original:
-            continue
-        normalized = _signature([{**row, "note": row["note"] or None} for row in rows])
-        for _, signatures in variants:
-            if normalized in signatures:
-                signatures.add(original)
-    return current, legacy
-
-
 def prepare_import(db: Session, user: CurrentUser, content: bytes, *, for_update: bool = False):
     periods, employees, projects, calendar, occupied = _references(db)
     result = ImportPreview(rows=[], errors=[])
@@ -178,10 +117,11 @@ def prepare_import(db: Session, user: CurrentUser, content: bytes, *, for_update
             entries.append(dict(row=number, month=month, user_id=employee.id, project_id=project.id, amount=amount, note=note))
         except AppError as exc:
             result.errors.append(ImportIssue(row=number, message=exc.message))
+    signature = None
     if entries and not result.errors:
-        current, legacy = _batch_signatures(db, entries, legacy_dates)
+        signature, current, legacy = batch_signatures(db, entries, legacy_dates)
         previous = check_batch(db, user, content, scope=SCOPE, entity_type="payroll_import",
-                               signature=_signature(entries), count=len(entries), for_update=for_update,
+                               signature=signature, count=len(entries), for_update=for_update,
                                aliases=current, legacy_signatures=legacy)
         if previous:
             kinds = {project.id: project.kind for project in projects.values()}
@@ -190,14 +130,16 @@ def prepare_import(db: Session, user: CurrentUser, content: bytes, *, for_update
                 totals[kinds[entry["project_id"]]] += entry["amount"]
             result.duplicate = PreviousPayroll(**previous.model_dump(), reference=previous.reference,
                                                bonus=totals["BONUS"], deduction=totals["DEDUCTION"])
-    return result, entries
+    return result, entries, signature
 
 
 def write_import(db: Session, user: CurrentUser, content: bytes) -> int:
-    preview, entries = prepare_import(db, user, content, for_update=True)
+    preview, entries, signature = prepare_import(db, user, content, for_update=True)
     if preview.errors:
         first = preview.errors[0]
         raise Validation(f"第 {first.row} 行：{first.message}。整批未导入。")
+    if signature is None:
+        raise Validation("请填写工资明细")
     item_ids = []
     for entry in sorted(entries, key=lambda item: (item["user_id"], item["month"])):
         number = entry.pop("row")
@@ -206,7 +148,7 @@ def write_import(db: Session, user: CurrentUser, content: bytes) -> int:
         except AppError as exc:
             raise Validation(f"第 {number} 行：{exc.message}。整批未导入。") from exc
     record_audit(
-        db, action="PAYROLL_IMPORT", entity_type="payroll_import", entity_id=_signature(entries),
+        db, action="PAYROLL_IMPORT", entity_type="payroll_import", entity_id=signature,
         actor=user.username, reason="已核实为另一批工资，确认再次导入" if preview.duplicate else None,
         after={"count": len(entries), "item_ids": item_ids, "signature_version": 3,
                "previous_import": preview.duplicate.reference if preview.duplicate else None},

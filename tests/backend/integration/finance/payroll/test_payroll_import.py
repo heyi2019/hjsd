@@ -153,7 +153,7 @@ def test_legacy_payroll_import_resave_checks_previous_split_date(seeded_client, 
     """旧版按拆段起日登记的整批工资，另存重排后仍需确认，防止重复扣减净利润。"""
     from io import BytesIO
     from openpyxl import load_workbook
-    from app.finance.payroll.importing.service import SCOPE
+    from app.finance.payroll.importing.duplicates import SCOPE
     from app.core.write_revision import write_revision
     from app.shared.audit import record_audit
     from app.operations.reports.monthly_pnl import monthly_pnl_report

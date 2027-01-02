@@ -8,7 +8,8 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.security import CurrentUser, PERM_ORDER_CREATE, PERM_ORDER_IMPORT, PERM_PAYROLL_READ, PERM_PAYROLL_READ_ALL, PERM_PAYROLL_MANAGE
 from app.finance.shared.importing.requests import ImportReceipt, execute_once, read_upload
-from .service import SCOPE, ImportPreview, prepare_import, references, write_import
+from .duplicates import SCOPE
+from .service import ImportPreview, prepare_import, references, write_import
 from .workbook import template
 from app.settings.auth.session import require_permissions
 

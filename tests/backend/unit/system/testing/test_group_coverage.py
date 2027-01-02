@@ -1314,3 +1314,24 @@ def test_selection_script_changes_reuse_business_tests_only_without_business_edi
     plan = coverage(paths)
     assert plan and not plan["web"] and "tests/backend/unit/system/testing" in plan["tests"]
     assert coverage(paths + ["backend/app/finance/reconciliation/queries.py"]) is None
+
+
+@pytest.mark.parametrize("source, expected", [
+    ("backend/app/business/orders/event_processing/events.py",
+     {"test_cashflow_write_concurrency.py", "test_reporting_consistency.py"}),
+    ("backend/app/finance/cashflow/writes/create.py",
+     {"test_cashflow_write_concurrency.py", "test_reporting_consistency.py", "test_cashflow_totals.py"}),
+    ("backend/app/finance/payroll/reading.py", {"test_reporting_consistency.py"}),
+    ("deploy/scripts/local/pull_recovery_points.py", {"test_backup_scripts.py"}),
+    ("deploy/scripts/host/recovery-points/recovery_points.py", {"test_backup_scripts.py"}),
+    ("backend/app/workbench/ai_finder/model_client.py", {"test_ai_finder_evaluation.py"}),
+    ("tests/e2e/support/ui-runtime.ts", {"test_manifest_parity.py"}),
+    ("frontend/src/unrelated.ts", set()),
+])
+def test_reliability_selection_adds_registered_cases_once(monkeypatch, capsys, source, expected):
+    """跨域关联按影响补回，不扩大无关界面变更。"""
+    selected = rr.reliability_tests([source, source])
+    assert {Path(path).name for path in selected} == expected
+    assert set(selected) <= set(rr.all_paths())
+    result = _list_changed_tests(monkeypatch, capsys, [source])
+    assert all(result.count(path) == 1 for path in selected)

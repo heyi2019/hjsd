@@ -239,3 +239,36 @@ def test_approved_finder_feedback_used_for_search_but_excluded_from_evaluation(c
     assert "专项参考答案" in business and "被纠正的结果" not in business
     assert "专项参考答案" not in evaluation and "专项参考答案" not in suggestion
     assert all("猴哥 → 孙悟空" in prompt for prompt in (business, evaluation, suggestion))
+
+
+def test_finder_failed_config_and_retries_log_only_safe_diagnostics(monkeypatch, caplog):
+    """配置异常和重试耗尽均记录一次，不暴露输入和上游异常原文。"""
+    from types import SimpleNamespace
+    from app.workbench.ai_finder import model_client as client
+
+    def fail(*args, **kwargs):
+        raise RuntimeError("private-sentinel")
+
+    monkeypatch.setattr(client, "resolve", lambda *_: SimpleNamespace(secret=b"private-sentinel"))
+    monkeypatch.setattr(client, "cipher", fail)
+    assert client._load_llm(None) is None
+    assert caplog.messages == ["找号模型配置解码失败"]
+    caplog.clear()
+    monkeypatch.setattr(client, "_load_llm", lambda _: ("private-sentinel", "model", client.DEEPSEEK))
+    monkeypatch.setattr(client, "current_team", lambda _: 1)
+    monkeypatch.setattr(client, "open_model", fail)
+    monkeypatch.setattr(client, "finder_event", lambda *a, **kw: None)
+    assert client.call_json(None, "private-sentinel", "private-sentinel", attempts=2) is None
+    assert caplog.messages == ["找号模型调用失败，尝试 2 次，解析异常 0 次，校验异常 0 次，模型请求异常"]
+    assert "private-sentinel" not in caplog.text
+
+    caplog.clear()
+    response = MagicMock()
+    response.__enter__.return_value.read.side_effect = [
+        b'{"choices":[{"message":{"content":"private-sentinel"}}]}',
+        b'{"choices":[{"message":{"content":"{}"}}]}',
+    ]
+    monkeypatch.setattr(client, "open_model", lambda *args, **kwargs: response)
+    assert client.call_json(None, "test", "test", attempts=2, validate=fail) is None
+    assert caplog.messages == ["找号模型调用失败，尝试 2 次，解析异常 1 次，校验异常 1 次，回复格式异常"]
+    assert "private-sentinel" not in caplog.text

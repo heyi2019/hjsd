@@ -724,3 +724,46 @@ def test_profit_pages_and_batched_export_keep_all_totals(seeded_db, monkeypatch)
     with output:
         assert output.read() == expected.encode("utf-8")
     assert meta["row_count"] == 3
+
+
+def test_raw_flows_match_balances_profit_deposit_and_commission_after_backfill(seeded_db):
+    """按原始流水独立核对同日补录前后的余额、押金、利润、分润及工资应付。"""
+    from sqlalchemy import select
+    from integration.shared.deposit_test_data import deposit_counterparty
+    from app.domain.trade_models.cashflow import Cashflow
+    from app.finance.deposits.reads import deposit_held_query
+    from app.finance.deposits.writes import create_deposit
+    from app.finance.overview.balances import account_totals_query
+    from app.finance.payroll.reading import period_commissions
+    from app.shared.orders.order_amounts import order_cashflow_profit
+
+    db = seeded_db
+    day = date(2026, 11, 16)
+    oid = create_order(db, order_type="TH", form_extra={"business_responsible_ids": [1]},
+                       trade_date=day, actor="pytest").id
+    for kind, amount in [("BUY", "100"), ("SELL", "150")]:
+        events.post_event(db, oid, pool_id=1, event_type=kind, amount=Decimal(amount),
+                          occurred_on=day, actor="pytest")
+    set_allocations(db, oid, items=[{"user_id": 1, "role": "OWNER", "allocation_rate": "60"}], actor="pytest")
+    create_deposit(db, pool_id=1, amount="12", paid_on=day, actor="pytest", counterparty_id=deposit_counterparty(db))
+
+    def signed(flow):
+        assert flow.direction in ("IN", "OUT")
+        return flow.amount if flow.direction == "IN" else -flow.amount
+
+    for expected in (50, 60):
+        if expected == 60:
+            create_cashflow(db, pool_id=1, order_id=oid, occurred_on=day, direction="IN",
+                            category="OTHER", amount=Decimal("10"), actor="pytest")
+        db.flush()
+        flows = list(db.scalars(select(Cashflow).where(Cashflow.pool_id == 1)))
+        profit = sum(signed(f) for f in flows if f.order_id == oid)
+        assert order_cashflow_profit(db, oid) == profit == expected
+        assert db.scalar(deposit_held_query(1)) == -sum(signed(f) for f in flows if f.order_id is None) == 12
+        row = db.execute(account_totals_query([1], as_of=day, period_start=day)).one()
+        assert row.income - row.expense + row.adjustment == sum(map(signed, flows)) == profit - 12
+        employee, = period_commissions(db, day.isoformat())["items"]
+        report, = order_profit_detail(db, from_date=day, to_date=day)["items"]
+        assert Decimal(employee["payable"]) == Decimal(employee["orders"][0]["amount"]) == profit * Decimal(".60")
+        assert report["personnel_cost"] == Decimal(employee["payable"])
+        assert report["order_net_profit"] == profit * Decimal(".40")

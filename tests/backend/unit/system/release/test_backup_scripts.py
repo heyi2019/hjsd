@@ -562,3 +562,37 @@ def test_mac_interrupted_download_retries_with_bounded_status(mac_pull, tmp_path
     assert current["retained"] == [day] and current["pending"] == 1
     assert (prior / "keep").read_bytes() == b"retain"
     assert not (tmp_path / ".status.tmp").exists()
+
+
+@pytest.mark.parametrize("fault", ["truncated", "interrupted", "missing_attachment"])
+def test_restore_check_rejects_incomplete_point_and_stops_container(recovery, tmp_path, monkeypatch, fault):
+    """损坏、恢复中断和附件缺失必须向上抛出，且清理本次恢复容器。"""
+    dump = tmp_path / "sample.dump"
+    dump.write_bytes(b"PGDMP")
+    stopped = []
+
+    def command(*args, **kwargs):
+        if args[1] == "run":
+            assert "--network=none" in args and "--tmpfs" in args and "--rm" in args
+            return "isolated"
+        if args[1] == "stop":
+            stopped.append(args[-1])
+            return ""
+        if "pg_restore" in args:
+            assert "--single-transaction" in args and "--exit-on-error" in args
+            assert kwargs["stdin"].read() == b"PGDMP"
+            if fault == "truncated":
+                raise subprocess.CalledProcessError(1, "pg_restore")
+            if fault == "interrupted":
+                raise KeyboardInterrupt()
+            return ""
+        assert "psql" in args
+        return "0025" if "alembic_version" in args[-1] else '["attachment","receipt",5,"abc"]'
+
+    monkeypatch.setattr(recovery, "command", command)
+    monkeypatch.setattr(recovery.subprocess, "run", lambda *a, **kw: subprocess.CompletedProcess(a, 0))
+    expected = {"truncated": subprocess.CalledProcessError, "interrupted": KeyboardInterrupt,
+                "missing_attachment": ValueError}[fault]
+    with pytest.raises(expected, match="attachment" if fault == "missing_attachment" else None):
+        recovery.restore_check("postgres:16-alpine", dump, {})
+    assert stopped == ["isolated"]

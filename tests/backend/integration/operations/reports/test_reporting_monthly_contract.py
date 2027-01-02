@@ -626,15 +626,14 @@ def test_payroll_expenses_require_all_grants_and_limit_visible_pools(seeded_db, 
     assert row["period_start"] is None and row["period_end"] is None
     assert row["recognized_on"] == row["paid_on"] == D.isoformat()
     assert visible["total"]["net"] == "123.45"
-    # 无工资单关联的历史冲销沿用发生日，在选区内保留独立负数行。
+    # 未关联工资单的冲销也按原凭证归期。原笔所在日与冲销所在日均不再单列。
     reverse_cashflow(seeded_db, flow.id, reversed_on=date(2026, 11, 1), actor="pytest", reason="历史冲销")
     reversed_report = read(grants, {1}).json()
-    assert [(r["recognized_on"], r["net"]) for r in reversed_report["items"]] == [
-        ("2026-11-01", "-123.45"), ("2026-10-04", "123.45"),
-    ]
+    assert reversed_report["items"] == reversed_report["people"] == []
     assert Decimal(reversed_report["total"]["net"]) == 0
-    reversal, = seeded_client.get(path, params={"from": "2026-11-01"}).json()["items"]
-    assert reversal["gross"] == "-123.45"
+    for params in ({"to": D.isoformat()}, {"from": "2026-11-01"}):
+        assert seeded_client.get(path, params=params).json()["items"] == []
+
 
 
 def test_payroll_expenses_separate_namesakes_and_workspaces(seeded_db, seeded_client, headers):
@@ -820,4 +819,18 @@ def test_payroll_refund_without_source_matches_vouchers(seeded_db, seeded_client
         assert paid[statement.id] == Decimal("60")
     ledger = seeded_client.get("/api/cashflows", headers=headers).json()["items"]
     assert {row["payroll_user_name"] for row in ledger if row["entry_source"] == "PAYROLL"} == {"历史员工"}
+    _, vouchers = statement_payments(seeded_db, [statement.id], None, summary_only=False)
+    assert [v["amount"] for v in vouchers[statement.id] if v["voided_at"]] == ["40.00"]
+    orphan = create_cashflow(seeded_db, pool_id=1, occurred_on=date(2026, 12, 23), direction="OUT",
+                            ledger_type="STUDIO", category="工资", amount="13", entry_source="PAYROLL",
+                            payroll_generated=True, actor="pytest")
+    reverse_cashflow(seeded_db, orphan.id, reversed_on=date(2027, 1, 2), actor="pytest", reason="历史冲销")
+    for params in ({}, {"from": "2026-12-23", "to": "2026-12-23"}):
+        rows = seeded_client.get(path, headers=headers, params=params).json()["items"]
+        assert all(row["employee_id"] is not None for row in rows)
+    from app.core.tokens import build_access_token
+    auditor = CurrentUser.build(id=3, username="finance", roles=["FINANCE"], owner_scope="ALL", pool_ids=frozenset({1}))
+    audit = seeded_client.get("/api/audit-logs", headers={"Authorization": f"Bearer {build_access_token(auditor)}"})
+    assert audit.status_code == 200
+    assert all(row["entity_type"] != "cashflow" for row in audit.json()["items"])
     assert monthly_pnl_report(seeded_db)["total"]["net_profit"] == 0

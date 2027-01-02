@@ -20,7 +20,8 @@ from app.shared.reminder_config import read_reminder_config
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.form_config import OrderFormField
 from app.domain.trade_models.order import Order
-from app.finance.shared.cashflow_filters import _apply_cashflow_filters, payroll_flow_filter, reversal_exists
+from app.finance.shared.cashflow_filters import _apply_cashflow_filters, reversal_exists
+from app.shared.payroll_cashflows import payroll_flow_filter
 from app.shared.audit import record_audit
 from app.shared.notification_writes import create_notifications
 from app.domain.users import User

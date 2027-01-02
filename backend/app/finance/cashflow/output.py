@@ -10,7 +10,7 @@ from app.domain.enums import CashflowSourceType
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order
 from app.domain.payroll import PayrollStatement
-from app.finance.shared.cashflow_filters import payroll_flow_links
+from app.shared.payroll_cashflows import payroll_flow_links
 from app.domain.users import User
 from app.core.security import PERM_PAYROLL_READ, PERM_PAYROLL_READ_ALL, CurrentUser
 from app.finance.cashflow.cashflow_schemas import CashflowOut

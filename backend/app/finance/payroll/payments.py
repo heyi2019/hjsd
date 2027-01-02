@@ -9,7 +9,7 @@ from app.core.money import ZERO
 from app.core.security import PERM_FINANCE_READ, CurrentUser
 from app.domain.payroll import PayrollPayment
 from app.domain.trade_models.cashflow import Cashflow
-from app.finance.shared.cashflow_filters import reversal_exists
+from app.finance.shared.cashflow_filters import reversal_exists, reversal_query
 
 
 def _payment_vouchers(flow: Cashflow, deduction: Cashflow | None) -> dict:
@@ -65,7 +65,15 @@ def statement_payments(session: Session, locked_ids: list[int], viewer: CurrentU
 
     deduction_flow = aliased(Cashflow)
     effective_paid, _ = _effective_payment_amounts(deduction_flow)
-    for payment, flow, deduction, net in session.execute(select(PayrollPayment, Cashflow, deduction_flow, effective_paid).options(
+    main_reversed_at = reversal_query(timestamp=True).limit(1).scalar_subquery()
+    deduction_reversed_at = reversal_query(deduction_flow, timestamp=True).limit(1).scalar_subquery()
+    reversed_at = case(
+        (PayrollPayment.deduction_cashflow_id.is_(None), main_reversed_at),
+        (deduction_reversed_at.is_not(None), main_reversed_at),
+    )
+    for payment, flow, deduction, net, reversed_on in session.execute(select(
+        PayrollPayment, Cashflow, deduction_flow, effective_paid, reversed_at,
+    ).options(
         load_only(deduction_flow.id, deduction_flow.pool_id, deduction_flow.flow_no, deduction_flow.amount, deduction_flow.direction),
         load_only(Cashflow.id, Cashflow.flow_no, Cashflow.pool_id, Cashflow.occurred_on, Cashflow.note, Cashflow.amount, Cashflow.category, Cashflow.direction),
     ).join(
@@ -79,12 +87,13 @@ def statement_payments(session: Session, locked_ids: list[int], viewer: CurrentU
             and (deduction is None or viewer.can_see_pool(deduction.pool_id))
         ):
             continue
+        voided_at = payment.voided_at or reversed_on
         vouchers[payment.statement_id].append({
             "id": payment.id, "cashflow_id": flow.id, "flow_no": flow.flow_no, "pool_id": flow.pool_id,
             "occurred_on": flow.occurred_on.isoformat(), "amount": str(payment.amount),
             **_payment_vouchers(flow, deduction),
             "operator": payment.created_by, "note": flow.note,
-            "voided_at": payment.voided_at.isoformat() if payment.voided_at else None,
+            "voided_at": voided_at.isoformat() if voided_at else None,
         })
     return paid, vouchers
 

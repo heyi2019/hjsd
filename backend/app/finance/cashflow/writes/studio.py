@@ -16,7 +16,7 @@ from app.core.security import CurrentUser
 from app.core.time import now_second
 from app.domain.enums import AuditAction, CashflowLedgerType, CashflowSourceType, Direction
 from app.domain.trade_models.cashflow import Cashflow
-from app.finance.shared.cashflow_filters import payroll_flow_filter
+from app.shared.payroll_cashflows import payroll_flow_filter
 from app.finance.attributes import MANUAL_EXCLUDED_CATEGORIES, STUDIO_EXPENSE_ATTRIBUTE, STUDIO_INCOME_ATTRIBUTE
 from app.settings.field_definitions.pools import assert_pool_usable
 from app.shared.forms.form_field_rules import merge_form_extra_for_edit, validate_form_extra

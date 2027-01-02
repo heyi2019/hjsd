@@ -7,7 +7,7 @@ from sqlalchemy.orm import aliased
 
 from app.domain.enums import AccountingAttribute, CashflowLedgerType, CashflowSourceType, Direction
 from app.domain.trade_models.cashflow import Cashflow
-from app.finance.shared.cashflow_filters import payroll_flow_filter
+from app.shared.payroll_cashflows import payroll_flow_filter
 from app.finance.attributes import STUDIO_CAPITAL, MANUAL_EXCLUDED_CATEGORIES, STUDIO_EXPENSE_ATTRIBUTE, STUDIO_INCOME_ATTRIBUTE
 
 

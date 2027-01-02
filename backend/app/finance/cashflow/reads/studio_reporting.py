@@ -19,7 +19,8 @@ from app.shared.scope import visible_pool_ids
 from app.domain.users import User
 from app.shared.business_period import FIRST_PAYROLL_KEY, accounting_start, payroll_calendar
 
-from app.finance.shared.cashflow_filters import _apply_cashflow_filters, payroll_flow_links
+from app.finance.shared.cashflow_filters import _apply_cashflow_filters
+from app.shared.payroll_cashflows import payroll_flow_links
 
 from .studio_scope import capital_category_filter, effective_studio_values, studio_operating_scope, studio_scope
 
@@ -73,7 +74,7 @@ def _operating_rows(session, occurred_from, occurred_to, user, detail_direction=
     payroll = payroll_flow_links()
     direction, amount = effective_studio_values()
     period = PayrollStatement.month
-    actual = Cashflow.occurred_on
+    actual = func.coalesce(original.occurred_on, Cashflow.occurred_on) if payroll_only else Cashflow.occurred_on
     paid = case((period.is_not(None), func.coalesce(original.occurred_on, actual)), else_=actual)
     if payroll_only:
         # 旧凭证未关联发放单时，逐笔按实际日期展示，负数流水 ID 与发放 ID 分开。
@@ -84,7 +85,7 @@ def _operating_rows(session, occurred_from, occurred_to, user, detail_direction=
         direction = case((refund, Direction.IN.value), else_=direction)
         amount = case((refund, -amount), else_=amount)
         stmt = select(paid.label("paid_on"), period.label("period_start"),
-                      func.coalesce(payroll.c.payment_id, -Cashflow.id).label("payment_id"),
+                      func.coalesce(payroll.c.payment_id, -func.coalesce(original.id, Cashflow.id)).label("payment_id"),
                       PayrollStatement.user_id.label("employee_id"), name.label("employee_name"),
                       direction.label("direction"), amount.label("amount")).where(
             or_(payroll.c.payment_id.is_not(None), func.coalesce(original.entry_source, Cashflow.entry_source) == "PAYROLL"),

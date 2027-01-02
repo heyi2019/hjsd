@@ -1,3 +1,4 @@
+import { expectUnallocatedProfit } from "../support/order-profit";
 import { installUiMock } from "../support/ui-mock";
 
 import { fillOrderAccount } from "../support/order-account";
@@ -248,7 +249,5 @@ test("提号建单选择已有合作方，回执丢失后重试只扣一次款",
   await page.getByRole("tab", { name: "业务分析" }).click();
   await page.getByRole("tab", { name: "订单利润" }).click();
   await expect(profitRow).toBeVisible();
-  await expect(profitRow).toContainText("360.00");
-  await expect(profitRow.getByRole("cell", { name: "160.00", exact: true })).toBeVisible();
-  await expect(profitRow.getByRole("cell", { name: "200.00", exact: true })).toBeVisible();
+  await expectUnallocatedProfit(profitRow, { income: "360.00", cost: "160.00", profit: "200.00" });
 });

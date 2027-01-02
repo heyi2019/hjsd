@@ -1,3 +1,4 @@
+import { expectUnallocatedProfit } from "../support/order-profit";
 import { fundingAccount } from "../support/funding-account";
 import { fillOrderAccount } from "../support/order-account";
 import { uploadDeliveryProof } from "../support/delivery-proof";
@@ -463,9 +464,7 @@ test("回收分期部分收款后退款回库，再售按实际流水核算", { 
   await page.getByRole("tab", { name: "业务分析" }).click();
   await page.getByRole("tab", { name: "订单利润" }).click();
   const report = page.getByRole("row").filter({ hasText: order.order_no });
-  await expect(report.getByRole("cell", { name: "350.00", exact: true })).toBeVisible();
-  await expect(report.getByRole("cell", { name: "150.00", exact: true })).toBeVisible();
-  await expect(report.getByRole("cell", { name: "200.00", exact: true })).toBeVisible();
+  await expectUnallocatedProfit(report, { income: "350.00", cost: "150.00", profit: "200.00" });
 
   await page.goto("/#/business/ledger");
   await page.getByRole("searchbox", { name: "搜索订单" }).fill(order.order_no);
@@ -587,7 +586,7 @@ test("回收入库登记买号返点后售出，在途成本与利润按流水�
   await page.getByRole("tab", { name: "订单利润" }).click();
   await page.getByRole("button", { name: "全部", exact: true }).click();
   const profit = page.getByRole("row").filter({ hasText: order.order_no });
-  for (const amount of ["20.00", "90.00", "130.00", "220.00"]) await expect(profit.getByRole("cell", { name: amount, exact: true })).toBeVisible();
+  await expectUnallocatedProfit(profit, { income: "220.00", cost: "130.00", profit: "90.00", rebate: "20.00" });
 });
 
 test("提号分期自动逾期并延期后收款交付，资金和利润按实收核算", { tag: "@core" }, async ({ page, browser, request, reducedMotion }) => {
@@ -746,6 +745,5 @@ test("提号分期自动逾期并延期后收款交付，资金和利润按实�
   await page.getByRole("tab", { name: "订单利润" }).click();
   await page.getByRole("button", { name: "全部", exact: true }).click();
   const profit = page.getByRole("row").filter({ hasText: order.order_no });
-  await expect(profit.getByRole("cell", { name: "200.00", exact: true })).toBeVisible();
-  await expect(profit.getByRole("cell", { name: "100.00", exact: true })).toHaveCount(2);
+  await expectUnallocatedProfit(profit, { income: "200.00", cost: "100.00", profit: "100.00" });
 });

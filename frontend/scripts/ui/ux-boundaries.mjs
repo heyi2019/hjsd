@@ -432,7 +432,7 @@ export function inspectBoundaries(standard) {
   coverage.statColumns = coverage.statLast = coverage.statValue = coverage.statOrder = 0;
   if (!mobile) {
     const card = standard.desktopStat;
-    for (const row of allVisible(".desktop-center .ui-stat-row:has(.desktop-metric-icon)")) {
+    for (const row of allVisible(".desktop-center .ui-stat-row:has(.desktop-metric-icon), .desktop-ledger .ledger-metrics")) {
       const items = [...row.children].filter(el => flow(el) && el.matches(".ui-stat"));
       const style = getComputedStyle(row);
       const width = row.getBoundingClientRect().width - ["paddingLeft","paddingRight","borderLeftWidth","borderRightWidth"]

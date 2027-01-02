@@ -38,8 +38,6 @@
   grid-template-columns: minmax(0, max-content) minmax(var(--sz-40), 1fr);
   grid-template-rows: auto auto;
   align-content: center;
-  min-height: clamp(106px, 10.2cqi, 128px);
-  padding: var(--space-px14) clamp(var(--space-px14), 1.6cqi, var(--space-5));
   gap: var(--layout-icon-gap);
   border-radius: var(--desk-card-radius);
   border-color: var(--desk-line);
@@ -53,6 +51,7 @@
   justify-self: end;
   width: min(100%, 7.8cqi, 104px);
   height: auto;
+  max-height: 78px;
   pointer-events: none;
 }
 .ledger-metrics .ui-stat__label {

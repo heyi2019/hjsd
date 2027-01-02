@@ -1064,6 +1064,10 @@ test("插画卡按实际行宽分列，独立移动卡拦截微小金额", {tag:
     await page.locator(".ui-stat-row").evaluate((el,n) => el.style.gridTemplateColumns = "repeat("+(n-1)+",1fr)",n);
     expect.soft((await measureBoundaries(page)).violations).toContainEqual(expect.objectContaining({rule:"stat-columns"}));
   }
+  await page.setContent('<div class="desktop-ledger"><div class="ui-stat-row ledger-metrics"><div class="ui-stat" style="min-height:110px;border-radius:16px;padding:14px"></div></div></div>');
+  expect((await measureBoundaries(page)).violations).toContainEqual(expect.objectContaining({rule:"render-padding"}));
+  await page.locator(".ui-stat").evaluate(el => el.style.padding = "15px 20px");
+  expect((await measureBoundaries(page)).violations).toEqual([]);
   await page.setViewportSize({width:390,height:844});
   await page.setContent('<div class="ui-stat-row"><div class="ui-stat" style="min-height:78px;padding:8px;border-radius:12px"><svg data-kind="cost" width="30" height="30"></svg><div class="ui-stat__label">成本</div><div class="ui-stat__value" style="font-size:9px">2000</div></div></div>');
   expect((await measureBoundaries(page)).violations).toContainEqual(expect.objectContaining({rule:"stat-value"}));

@@ -13,6 +13,10 @@ import { FundsActionModal } from "../shared/FundsActionModal";
 import { distinguishPools } from "../shared/poolOptions";
 import { FundEvidenceField } from "../../business/shared/forms/EvidenceImagesField";
 
+function excludePool(options: { value: number; label: string; disabled: boolean }[], other?: number) {
+  return other == null ? options : options.map(option => option.value === other ? { ...option, disabled: true } : option);
+}
+
 export function TransferModal({ ctrl }: { ctrl: Pick<FinancePageController["transfer"], "transferOpen" | "closeTransfer" | "transferForm" | "submitTransfer" | "write" | "pools" | "employees" | "employeesReady" | "employeeError" | "reloadEmployees" | "fundsReady" | "balances"> }) {
   const mobile = useH5Viewport();
   const { transferOpen, closeTransfer, transferForm, submitTransfer, write, pools, employees } = ctrl;
@@ -20,13 +24,17 @@ export function TransferModal({ ctrl }: { ctrl: Pick<FinancePageController["tran
   const source = Form.useWatch<number>("source_pool_id", transferForm);
   const target = Form.useWatch<number>("target_pool_id", transferForm);
   const amount = Form.useWatch<string>("amount", transferForm);
-  const ordered = mobile ? rows : [...rows].sort((a, b) => Number(b.status === "ACTIVE") - Number(a.status === "ACTIVE"));
-  const choices = (other?: number) => ordered.map(pool => ({
-    value: pool.id, label: !mobile && pool.status !== "ACTIVE" ? `${pool.name}（已停用）` : pool.name, disabled: pool.status !== "ACTIVE" || pool.id === other,
-  }));
+  const options = useMemo(() => {
+    const ordered = mobile ? rows : [...rows].sort((a, b) => Number(b.status === "ACTIVE") - Number(a.status === "ACTIVE"));
+    return ordered.map(pool => ({
+      value: pool.id, label: !mobile && pool.status !== "ACTIVE" ? `${pool.name}（已停用）` : pool.name, disabled: pool.status !== "ACTIVE",
+    }));
+  }, [rows, mobile]);
+  const sourceOptions = useMemo(() => excludePool(options, target), [options, target]);
+  const targetOptions = useMemo(() => excludePool(options, source), [options, source]);
   const search = mobile ? {} : { showSearch: true, optionFilterProp: "label" };
-  const sourceField = <CfgItem name="source_pool_id" fixedLabel="转出资金账户" rules={[{ required: true }]}><Select {...search} placeholder="选择转出账户" options={choices(target)} /></CfgItem>;
-  const targetField = <CfgItem name="target_pool_id" fixedLabel="转入资金账户" rules={[{ required: true }]}><Select {...search} placeholder="选择转入账户" options={choices(source)} /></CfgItem>;
+  const sourceField = <CfgItem name="source_pool_id" fixedLabel="转出资金账户" rules={[{ required: true }]}><Select {...search} placeholder="选择转出账户" options={sourceOptions} /></CfgItem>;
+  const targetField = <CfgItem name="target_pool_id" fixedLabel="转入资金账户" rules={[{ required: true }]}><Select {...search} placeholder="选择转入账户" options={targetOptions} /></CfgItem>;
   const canSwap = source !== target && [source, target].every(id => rows.some(pool => pool.id === id && pool.status === "ACTIVE"));
   const noteField = <CfgItem name="note" label="说明">
     <Input placeholder={mobile ? "填写划转说明" : "填写划转用途或备注"} />

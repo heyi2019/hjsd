@@ -938,3 +938,28 @@ def test_check_days_refresh_correction_and_independent_drift(seeded_db):
     check("0", 0)
     assert refresh_check_days(db.connection()) > 0
     check("0", 0)
+
+
+def test_internal_check_large_backlog_matches_refreshed_days(seeded_db):
+    """按可见账户和日期去重，集中更正时独立聚合与刷新后的金额、笔数一致。"""
+    from app.finance.reconciliation.check_days import large_backlog, refresh_check_days
+    from app.finance.reconciliation.internal_check import internal_check
+
+    db = seeded_db
+    pool = finance_pool(db, "pool_01")
+    user = CurrentUser.build(id=1, username="viewer", roles=["VIEWER"], pool_ids=frozenset({pool.id}))
+    today = date.today()
+    while refresh_check_days(db.connection()):
+        pass
+    for i in range(10):
+        db.add(Cashflow(pool_id=pool.id, flow_no=f"BATCH_{i}", occurred_on=today - timedelta(days=max(i-1, 0)),
+                        amount=Decimal("0.17"), category="OTHER", direction="IN", created_by="test", updated_by="test"))
+        db.flush()
+        assert large_backlog(db, [pool.id], today) == (i == 9)
+    assert not large_backlog(db, [], today)
+    before = internal_check(db, user)
+    assert len(before.items) == 1
+    assert before.items[0].matched and before.items[0].calculated_balance == Decimal("1.70")
+    assert refresh_check_days(db.connection())
+    assert not large_backlog(db, [pool.id], today)
+    assert internal_check(db, user) == before

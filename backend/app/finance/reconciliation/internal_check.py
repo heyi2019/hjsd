@@ -14,7 +14,7 @@ from app.shared.scope import visible_pool_ids
 from app.finance.reconciliation.reconciliation_schemas import AccountCheck, InternalCheck
 from app.shared.business_period import business_period
 from app.finance.overview.daily_rollup import daily_settings
-from .check_days import check_totals
+from .check_days import check_totals, large_backlog
 from app.shared.orders.order_amounts import business_cashflow_filter
 
 
@@ -68,7 +68,14 @@ def internal_check(session: Session, user: CurrentUser) -> InternalCheck:
     ).subquery()
     raw = totals
     if use_daily:
-        raw = check_totals(visible, start, today)
+        if large_backlog(session, visible, today):
+            # 大批导入时只扫一次流水，仍独立于余额侧日额。
+            check = select(Cashflow.pool_id, *ledger).where(*valid, Cashflow.occurred_on <= today)
+            if visible is not None:
+                check = check.where(Cashflow.pool_id.in_(visible))
+            raw = check.group_by(Cashflow.pool_id).subquery()
+        else:
+            raw = check_totals(visible, start, today)
     query = select(
         Pool.id, Pool.name, *(raw.c[col.key] for col in ledger), invalid.c.invalid,
         totals.c.opening_adjustment, totals.c.period_adjustment,

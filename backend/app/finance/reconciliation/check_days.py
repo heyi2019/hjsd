@@ -29,10 +29,24 @@ def refresh_check_days(connection, limit=2048):
     return len(rows)
 
 
-def check_totals(visible, start, today):
+def _day_scope(visible, today):
     scope = [CheckDay.day <= today]
     if visible is not None:
         scope.append(CheckDay.pool_id.in_(visible))
+    return scope
+
+
+def large_backlog(session, visible, today):
+    # 500 万流水密集样本中，8 个日期的索引回查接近一次顺序聚合。
+    # 只按可见账户和日期去重，同日重复补录不放大范围。
+    dates = select(CheckDay.pool_id, CheckDay.day).where(
+        *_day_scope(visible, today), CheckDay.entries.is_(None),
+    ).distinct().offset(8)
+    return session.scalar(select(dates.exists()))
+
+
+def check_totals(visible, start, today):
+    scope = _day_scope(visible, today)
     keys = (CheckDay.pool_id, CheckDay.day)
     dirty = select(*keys).where(*scope, CheckDay.entries.is_(None)).distinct().cte("dirty_days")
     stable = select(

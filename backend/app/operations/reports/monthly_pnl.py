@@ -96,8 +96,10 @@ def _period_orders(
     stmt = stmt.where(Order.status.in_((OrderStatus.COMPLETED.value, OrderStatus.INSTALLMENT.value,
                                         OrderStatus.CANCELLED.value)))
     if not group_by_day:
+        # 先排除期间内没有售出的订单；取消单保留到核算日判断，跨期再售仍取最后有效事件。
+        candidates = sale_period_candidates(stmt, from_date, to_date)
         return session.execute(period_order_query(
-            session, stmt, from_date=from_date, to_date=to_date, user=user,
+            session, candidates, from_date=from_date, to_date=to_date, user=user,
             include_unfinished_installments=include_sold_cost,
         ))
 

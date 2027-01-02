@@ -10,6 +10,7 @@ DECLARE
     dirty_days bigint;
     pending_parts bigint;
     enabled_triggers integer;
+    invalid_pairs bigint;
 BEGIN
     SELECT count(*) INTO enabled_triggers FROM pg_trigger
     WHERE tgrelid = 'cashflow'::regclass AND tgenabled IN ('O','A')
@@ -57,6 +58,25 @@ BEGIN
         daily_errors, check_errors, dirty_days, pending_parts, enabled_triggers;
     IF daily_errors <> 0 OR check_errors <> 0 OR enabled_triggers <> 8 THEN
         RAISE EXCEPTION '流水汇总不一致或触发器缺失，请核查原流水和安装状态';
+    END IF;
+    -- 汇总和原始流水可能同时缺一侧。按工作室和原编号独立核对，不输出单号或金额。
+    SELECT count(*) INTO invalid_pairs FROM (
+        SELECT team_id, source_id
+        FROM cashflow
+        WHERE source_type = 'TRANSFER'
+        GROUP BY team_id, source_id
+        HAVING bool_or(deleted_at IS NULL) AND (
+            source_id IS NULL OR source_id ~ '^$|^[[:space:]]|[[:space:]]$'
+            OR count(*) <> 2 OR count(deleted_at) <> 0
+            OR count(DISTINCT pool_id) <> 2
+            OR count(*) FILTER (WHERE direction = 'IN') <> 1
+            OR count(*) FILTER (WHERE direction = 'OUT') <> 1
+            OR min(amount) <> max(amount) OR min(occurred_on) <> max(occurred_on)
+        )
+    ) AS violations;
+    RAISE NOTICE 'invalid_transfer_groups=%', invalid_pairs;
+    IF invalid_pairs <> 0 THEN
+        RAISE EXCEPTION '划转配对异常，请通过内部对账核查原始流水';
     END IF;
     IF dirty_days > 0 THEN
         RAISE WARNING '失效日期由业务查询直接回查流水，待后台刷新后须再次核验';

@@ -694,3 +694,39 @@ def test_daily_parts_follow_corrections_rollback_and_rebuild(seeded_db):
     assert not daily_settings(seeded_db)[1]
     rebuild_daily(connection)
     compare()
+
+
+def test_daily_worker_logs_failure_backs_off_and_resumes(monkeypatch, caplog):
+    """归并异常必须可追踪，退避后继续消费，停机信号不再触发下一批。"""
+    import asyncio
+    from types import SimpleNamespace
+
+    from app.finance.overview import daily_rollup
+
+    stop = asyncio.Event()
+    attempts = []
+    delays = []
+    engine = object()
+
+    def batch(target):
+        attempts.append(target)
+        if len(attempts) == 1:
+            raise RuntimeError("模拟归并中断")
+        stop.set()
+        return 0
+
+    async def wait_for(signal, timeout):
+        delays.append(timeout)
+        if not stop.is_set():
+            signal.close()
+            raise TimeoutError
+        await signal
+
+    monkeypatch.setattr(daily_rollup, "_run_batch", batch)
+    monkeypatch.setattr(daily_rollup, "asyncio", SimpleNamespace(to_thread=asyncio.to_thread, wait_for=wait_for))
+    asyncio.run(daily_rollup.daily_worker(engine, stop))
+    assert attempts == [engine, engine]
+    assert delays == [30, 10]
+    failures = [record for record in caplog.records if "账户日额合并失败" in record.getMessage()]
+    assert len(failures) == 1
+    assert failures[0].exc_info and failures[0].exc_info[0] is RuntimeError

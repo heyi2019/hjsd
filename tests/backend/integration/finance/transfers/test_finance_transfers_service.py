@@ -623,3 +623,44 @@ def test_repair_transfer_never_trims_into_another_transfer(seeded_client, seeded
     assert [pool_balance(seeded_db, pool.id)["available"] for pool in (source, target)] == before
     detail = seeded_client.get("/api/cashflows", params={"flow_no": padded.flow_no}, headers=headers).json()["items"][0]
     assert detail["transfer_pair_state"] == "ambiguous" and detail["transfer_peer"] is None
+
+
+@pytest.mark.parametrize("defect", ["missing", "amount", "date", "pool", "direction", "deleted", "blank"])
+def test_rollup_audit_rejects_broken_transfer_pair(seeded_db, defect):
+    """即使触发器已同步汇总，原始划转本身有误仍须报错。"""
+    from datetime import timedelta
+
+    from sqlalchemy.exc import DBAPIError
+
+    from _repo import REPO_ROOT
+    from app.core.time import now_second
+
+    script = (REPO_ROOT / "scripts/ops/check_cashflow_rollups.sql").read_text(encoding="utf-8")
+    # 只运行仓库中的检查体，沿用用例事务，避免脚本外层 ROLLBACK 清掉测试夹具。
+    audit = text(script[script.index("DO $audit$"):script.index("ROLLBACK;")])
+    a, b = _pools(seeded_db)
+    result = transfer_create.create_transfer(
+        seeded_db, source_pool_id=a.id, target_pool_id=b.id,
+        occurred_on=date.today(), amount=Decimal("50"), actor="pytest",
+    )
+    source, target = result["cashflows"]
+    seeded_db.flush()
+    seeded_db.execute(audit)
+    if defect == "missing":
+        seeded_db.delete(target)
+    elif defect == "amount":
+        target.amount += Decimal("0.01")
+    elif defect == "date":
+        target.occurred_on -= timedelta(days=1)
+    elif defect == "pool":
+        target.pool_id = source.pool_id
+    elif defect == "direction":
+        target.direction = source.direction
+    elif defect == "deleted":
+        target.deleted_at = now_second()
+    else:
+        source.source_id = target.source_id = " "
+    seeded_db.flush()
+    with pytest.raises(DBAPIError, match="划转配对异常"):
+        with seeded_db.begin_nested():
+            seeded_db.execute(audit)

@@ -274,7 +274,7 @@ ASSERT_HEAD_RE = re.compile(r'^[ \t]*assert[ \t]+(?!=)', re.M)
 EXPECT_RE = re.compile(r'\bexpect\s*\(')
 TYPE_EXPECT_RE = re.compile(r'\bexpectTypeOf\s*\(')
 AWAIT_FIND_RE = re.compile(r'\bawait\s+(?:[\w$]+\.)?(?:findBy|findAllBy)\w*\s*\(')
-WEAK_CRITERIA = "正常执行不抛异常（用例无显式断言）"
+WEAK_CRITERIA = "未提取到直接断言（需复核辅助函数和失败条件）"
 
 
 def clean_doc(doc: str | None) -> str:

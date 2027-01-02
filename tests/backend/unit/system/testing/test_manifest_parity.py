@@ -38,12 +38,22 @@ BE_TESTS = REPO / "tests" / "backend"
 @pytest.mark.parametrize(("body", "expected"), [
     ("def test_value(self):\n    self.assertEqual(actual, 3)\n", "断言 self.assertEqual(actual, 3)"),
     ("def test_bad(self):\n    with self.assertRaises(ValueError):\n        parse('bad')\n", "断言 self.assertRaises(ValueError)"),
-    ("def test_text(self):\n    text = 'self.assertEqual(a, b)'\n", "正常执行不抛异常（用例无显式断言）"),
+    ("def test_text(self):\n    text = 'self.assertEqual(a, b)'\n", "未提取到直接断言（需复核辅助函数和失败条件）"),
 ])
 def test_case_library_recognizes_unittest_assertions(body, expected):
     from scripts.gen_test_case_library import extract_criteria
 
     assert extract_criteria(None, body)[1] == expected
+
+
+def test_delegated_assertions_are_flagged_for_review():
+    """委托检查不能误报为只检查不抛异常。"""
+    from scripts.gen_test_case_library import extract_criteria
+
+    _, criteria = extract_criteria(None, "async () => { await verifyWriteCycle(dialog); }", frontend=True)
+    assert criteria == "未提取到直接断言（需复核辅助函数和失败条件）"
+
+
 MANIFEST_PATH = REPO / "tests" / "manifest.json"
 BACKEND = REPO / "backend"
 KINDS = ("unit", "integration")

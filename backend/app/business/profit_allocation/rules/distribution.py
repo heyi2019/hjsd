@@ -1,11 +1,12 @@
 """按订单适用的规则计算分润。盈亏切换和编辑规则共用人员权重及分币逻辑。"""
 from collections.abc import Sequence
 from decimal import Decimal
+from typing import NamedTuple
 
 from app.domain.trade_models.cashflow import OrderProfitAllocation
 
 from ..calculation import calculate_distribution, distribute_by_weight
-from ..terms import AllocationRow, MatchedRule, allocatable_profit_for
+from ..terms import AllocationRow, MatchedRule, allocatable_profit_for, company_rate_for_order
 
 
 def original_company_rate(rows: Sequence[AllocationRow], fallback: Decimal) -> Decimal:
@@ -45,6 +46,28 @@ def distribution_for_rule(
                 return rows, amounts, rates, True
             rows = projected
     return calculate_distribution(rows, profit, company_rate)
+
+
+class PersonnelDistribution(NamedTuple):
+    rows: Sequence[AllocationRow]
+    company_rate: Decimal | None
+    amounts: dict[int, Decimal]
+    rates: dict[int, Decimal]
+    pending: bool
+    by_user: dict[int, Decimal]
+
+
+def personnel_distribution(rows: Sequence[AllocationRow], profit: Decimal,
+                           rule: MatchedRule | None) -> PersonnelDistribution:
+    """工资预览、锁薪和损益共用同一次逐行分币结果。待调整订单不计人员金额。"""
+    rate = company_rate_for_order(profit, rule=rule, allocations=rows)
+    rows, amounts, rates, pending = distribution_for_rule(rows, profit, rate, rule)
+    by_user = {}
+    if rate is not None and not pending:
+        for row in rows:
+            if row.user_id is not None:
+                by_user[row.user_id] = by_user.get(row.user_id, Decimal("0.00")) + amounts[row.id]
+    return PersonnelDistribution(rows, rate, amounts, rates, pending, by_user)
 
 
 def rescale_staff_shares(

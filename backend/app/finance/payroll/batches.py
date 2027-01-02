@@ -1,9 +1,9 @@
 """工作室工资按日期统一核算。确认只冻结分润和项目，不创建资金流水。"""
 from collections import defaultdict
-from datetime import date, timedelta
+from datetime import timedelta
 from decimal import Decimal
 
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select
 
 from app.core.errors import Validation
 from app.core.money import ZERO
@@ -11,36 +11,16 @@ from app.core.time import now_second
 from app.core.write_revision import check_revision, write_revision
 from app.domain.payroll import PayrollItem, PayrollStatement
 from app.shared.audit import record_audit
-from app.shared.business_period import PAYROLL_PERIOD_LOCK, payroll_calendar
 
 from .order_locks import lock_orders
-from .periods import CommissionPeriod, accounting_start
+from .periods import CommissionPeriod, batch_period
 from .reading import _assemble_period
 from .writes import _lock_month_orders
 
 
-def occupied_dates(db, calendar=None):
-    calendar = calendar or payroll_calendar(db)
-    starts = db.scalars(select(PayrollStatement.month).where(
-        PayrollStatement.locked_at.is_not(None)).distinct().order_by(PayrollStatement.month)).all()
-    return [{"start": accounting_start(db, key) if i == 0 else key, "end": calendar(key)[1], "key": key}
-            for i, key in enumerate(starts)]
-
-
-def calculate_batch(db, start, end, *, actor=None, revision=None):
-    if end < start or end >= date.today():
-        raise Validation("核算日期只能选择昨天及以前，结束日期不能早于开始日期")
-    if actor:
-        # 项目登记与工资写入均先取同一把共享锁，独占期间重新核对覆盖范围和预览版本。
-        db.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": PAYROLL_PERIOD_LOCK})
-    calendar = payroll_calendar(db)
-    occupied = occupied_dates(db, calendar)
-    for period in occupied:
-        if period["start"] <= end and start <= period["end"]:
-            raise Validation(f'{period["start"]} 至 {period["end"]} 已核算，请选择未核算日期')
-    stop = end + timedelta(days=1)
-    if actor:
-        _lock_month_orders(db, start, stop)
+def _draft_items(db, period: CommissionPeriod):
+    start, stop, calendar = period.start, period.end, period.calendar
+    end = stop - timedelta(days=1)
     day = func.coalesce(PayrollItem.recognized_on, PayrollStatement.month)
     # 包含相邻草稿的项目，确认时按日期移动，避免锁住未选日期的奖金。
     drafts = db.scalars(select(PayrollStatement).where(
@@ -59,8 +39,10 @@ def calculate_batch(db, start, end, *, actor=None, revision=None):
             if start <= recognized <= end:
                 entries[uid].append(item)
             affected.append((item, uid, recognized))
-    period = CommissionPeriod(start.isoformat(), start, stop, calendar)
-    view = _assemble_period(db, period, {}, employee_id=None, viewer=None, selected_items=entries)
+    return by_key, entries, affected
+
+
+def _validated_rows(db, view, end):
     rows = view["items"]
     if view["unidentified_pending_orders"] or any(row["pending_orders"] for row in rows):
         raise Validation("所选范围内仍有未配置或待调整的分润，请先处理")
@@ -72,16 +54,11 @@ def calculate_batch(db, start, end, *, actor=None, revision=None):
         PayrollStatement.locked_at.is_not(None),
     ).limit(1)):
         raise Validation("后续工资已核算，请先核对负工资结转")
-    version = write_revision(start, end, rows)
-    result = {"start": start, "end": end, "revision": version, "items": rows,
-              "total": str(sum((Decimal(row["payable"]) for row in rows), ZERO))}
-    if not actor:
-        return result
-    if not revision:
-        raise Validation("请先预览工资")
-    check_revision(revision, version, "核算范围或工资")
-    lock_orders(db, sorted({oid for row in rows for oid in row["order_ids"]}), month=start, actor=actor)
+    return rows
 
+
+def _save_statements(db, start, end, rows, by_key, affected, actor):
+    stop = end + timedelta(days=1)
     def statement(key, uid):
         if (key, uid) not in by_key:
             record = PayrollStatement(month=key, user_id=uid, created_by=actor, updated_by=actor)
@@ -102,6 +79,26 @@ def calculate_batch(db, start, end, *, actor=None, revision=None):
     for item, target in targets:
         if item.statement_id != target.id:
             item.statement_id, item.updated_by = target.id, actor
+
+
+def calculate_batch(db, start, end, *, actor=None, revision=None):
+    period = batch_period(db, start, end, confirm=bool(actor))
+    if actor:
+        _lock_month_orders(db, start, period.end)
+    by_key, entries, affected = _draft_items(db, period)
+    view = _assemble_period(db, period, {}, employee_id=None, viewer=None, selected_items=entries)
+    rows = _validated_rows(db, view, end)
+    version = write_revision(start, end, rows)
+    result = {"start": start, "end": end, "revision": version, "items": rows,
+              "total": str(sum((Decimal(row["payable"]) for row in rows), ZERO))}
+    if not actor:
+        return result
+    if not revision:
+        raise Validation("请先预览工资")
+    check_revision(revision, version, "核算范围或工资")
+    lock_orders(db, sorted({oid for row in rows for oid in row["order_ids"]}), month=start, actor=actor)
+
+    _save_statements(db, start, end, rows, by_key, affected, actor)
     record_audit(db, action="PAYROLL_SETTLE", entity_type="payroll_statement", actor=actor,
                  entity_id=start.isoformat(), reason="工作室全员核算", after={"start": start.isoformat(), "end": end.isoformat(),
                                                     "users": [row["user_id"] for row in rows],

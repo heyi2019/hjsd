@@ -31,6 +31,7 @@ from app.shared.orders.order_sale import sale_period_candidates, with_latest_pos
 from app.shared.scope import visible_pool_ids
 
 from .payroll_costs import personnel_costs
+from .profit_amounts import period_profits
 from .period_adjustments import independent_expenses
 from .rebate_totals import active_rebate_totals_by_order
 from .._shared import (
@@ -202,16 +203,12 @@ def period_pnl(
     for month in sorted(months):
         income = revenue[month]
         month_cost = cost[month]
-        order_profit = income - month_cost
-        order_net_profit = order_profit - personnel[month]
-        studio_net = studio_expense[month] - studio_income[month]
         op = operating[month]
         rebate = rebate_income[month]
         items.append(
             {
                 "month": month,
-                "net_profit": order_net_profit - studio_net,
-                "order_net_profit": order_net_profit,
+                **period_profits(income - month_cost, personnel[month], studio_income[month], studio_expense[month]),
                 "recognized_income": income + studio_income[month],
                 "recognized_expense": month_cost + personnel[month] + studio_expense[month],
                 "sales_income": income,
@@ -221,9 +218,6 @@ def period_pnl(
                 # 返点收入已计入 sales_income，此处只作其中项展示，不重复加回利润。
                 "rebate_income": rebate,
                 "studio_expense": studio_expense[month],
-                "studio_net": studio_net,
-                "order_profit": order_profit,
-                "operating_profit": order_profit - studio_net,
             }
         )
     return PeriodPnl(

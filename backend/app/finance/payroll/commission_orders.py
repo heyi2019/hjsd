@@ -9,9 +9,9 @@ from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.orm import Session, load_only
 
 from app.business.profit_allocation.candidates import allocation_candidates_by_order
-from app.business.profit_allocation.rules.distribution import distribution_for_rule
+from app.business.profit_allocation.rules.distribution import personnel_distribution
 from app.business.profit_allocation.rules.matching import rules_for_orders
-from app.business.profit_allocation.terms import AllocationCandidate, AllocationLine, company_rate_for_order
+from app.business.profit_allocation.terms import AllocationCandidate, AllocationLine
 from app.core.money import ZERO
 from app.domain.enums import InstallmentStatus, OrderStatus
 from app.domain.payroll import PayrollOrderLock, PayrollStatement
@@ -169,14 +169,13 @@ def shares_by_period(session: Session, starts: list[date], end: date, *, last_on
         if original in periods and oid in profits:
             periods[original].directions[oid] = "LOSS" if profit < 0 else "PROFIT"
         rule = rules.get(oid)
-        rate = company_rate_for_order(profit, rule=rule, allocations=configured)
-        _, distribution, _, needs_adjustment = distribution_for_rule(configured, profit, rate, rule)
-        if not configured or rate is None or needs_adjustment:
+        result = personnel_distribution(configured, profit, rule)
+        if not configured or result.company_rate is None or result.pending:
             if original not in periods or (profit_start and sale_dates[oid] < profit_start):
                 continue
             people = {row.user_id for row in configured if row.user_id is not None}
-            reason = "待调整" if needs_adjustment else "未配置"
-            issues.append((order, reason, people, not configured or rate is None))
+            reason = "待调整" if result.pending else "未配置"
+            issues.append((order, reason, people, not configured or result.company_rate is None))
             continue
         target = destinations[oid]
         if target not in periods:
@@ -188,11 +187,7 @@ def shares_by_period(session: Session, starts: list[date], end: date, *, last_on
                 periods[original].directions.pop(oid, None)
             shares.directions[oid] = "LOSS" if profit < 0 else "PROFIT"
             extra["deferred_from"] = original.isoformat()
-        by_person = defaultdict(lambda: ZERO)
-        for row in configured:
-            if row.user_id is not None:
-                by_person[row.user_id] += distribution[row.id]
-        for uid, value in by_person.items():
+        for uid, value in result.by_user.items():
             shares.amounts[uid] += value
             shares.details[uid].append({"order_id": oid, "order_no": order.order_no,
                                         "amount": str(value), "rule": rule.rule_type, **extra})

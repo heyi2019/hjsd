@@ -9,14 +9,14 @@ from app.core.database import get_db
 from app.core.errors import Conflict, ErrorCode, NotFound, Validation
 from app.core.security import PERM_PAYROLL_READ_ALL, PERM_PAYROLL_CONFIRM, PERM_PAYROLL_MANAGE, PERM_PAYROLL_PAY, PERM_PAYROLL_READ, CurrentUser
 from app.domain.foundation import IdempotencyRecord
-from app.domain.payroll import PayrollItem, PayrollPayment, PayrollProject, PayrollSettings, PayrollStatement
+from app.domain.payroll import PayrollItem, PayrollPayment, PayrollProject, PayrollSettings
 from app.domain.trade_models.cashflow import Cashflow
 from app.settings.auth.session import require_permissions
 from app.shared.orders.profit_allocation import allocation_dates
 from app.shared.idempotency import confirmed_response, complete_idempotency, reserve_idempotency
 
-from .batches import calculate_batch, occupied_dates
-from .periods import commission_period_for_day, payroll_period, period_day
+from .batches import calculate_batch
+from .periods import commission_period_for_day, occupied_dates, payroll_period, period_day
 from .reading import payroll_entry, payroll_overview, period_commissions
 from .schemas import (
     BatchIn, BatchOut, BatchPreviewOut, BatchRangeOut, ItemIn, ItemOut, PaymentIn, PaymentOut, PayrollMonthOut, PayrollRowOut, PeriodOut,
@@ -173,11 +173,6 @@ def pay_salary(month: str, user_id: int, payload: PaymentIn,
                                          key=idempotency_key, payload=payload)
     if replay is not None:
         return _visible_payment(db, replay, user)
-    locked = db.scalar(select(PayrollStatement.id).where(
-        PayrollStatement.month == period_day(month), PayrollStatement.user_id == user_id,
-        PayrollStatement.locked_at.is_not(None)))
-    if locked is None:
-        raise Validation("请先统一核算全工作室工资，再登记发放")
     result = PaymentOut(**pay(db, month=month, user_id=user_id, **payload.model_dump(),
                               actor=user.username, user=user))
     complete_idempotency(record, result)

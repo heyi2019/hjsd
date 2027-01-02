@@ -336,3 +336,25 @@ def test_report_reads_use_one_transaction_snapshot(app, v1_engine):
     finally:
         app.dependency_overrides.pop(get_db)
         app.dependency_overrides.pop(get_current_user)
+
+
+def test_personnel_coverage_checks_report_dates_once_per_call(seeded_db):
+    from sqlalchemy import event
+    from app.core.security import DEV_USERS
+    from app.operations.reports.personnel_performance import personnel_performance, performance_orders
+
+    checks = []
+    def record(_conn, _cursor, statement, _params, _context, _many):
+        if "to_regclass('order_report_dates')" in statement:
+            checks.append(statement)
+
+    connection = seeded_db.connection()
+    event.listen(connection, "before_cursor_execute", record)
+    try:
+        personnel_performance(seeded_db, True, None, None, DEV_USERS["admin"], coverage={})
+        assert len(checks) == 1
+        checks.clear()
+        performance_orders(seeded_db, "unconfigured", None, None, DEV_USERS["admin"], team_id=None, user_id=None)
+        assert len(checks) == 1
+    finally:
+        event.remove(connection, "before_cursor_execute", record)

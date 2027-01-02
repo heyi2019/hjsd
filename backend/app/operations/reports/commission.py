@@ -50,7 +50,7 @@ class _CommissionResult:
 
 def _commission_query(
     session: Session, *, from_date: date | None, to_date: date | None, order_scope: CurrentUser | None,
-    person_id: int | None, order_id: int | None, require_complete_amounts: bool,
+    person_id: int | None, order_id: int | None, require_complete_amounts: bool, dates_ready: bool | None = None,
 ):
     line = OrderProfitAllocation
     stmt = select(
@@ -71,7 +71,7 @@ def _commission_query(
         if scope is not None:
             stmt = stmt.where(scope)
     # 在候选订单内选定最终售出，避免全员对账再次关联订单表。单笔仍走点查。
-    indexed = (indexed_period(session, stmt, from_date=from_date, to_date=to_date, user=None, allocation=True)
+    indexed = (indexed_period(session, stmt, from_date=from_date, to_date=to_date, user=None, allocation=True, dates_ready=dates_ready)
                if require_complete_amounts and order_id is None else None)
     if indexed is not None:
         orders = indexed.subquery()
@@ -106,7 +106,7 @@ def _commission_query(
 def _commission_rows_and_bases(
     session: Session, *, from_date: date | None = None, to_date: date | None = None,
     user: CurrentUser | None = None, mine: bool = False, all_people: bool = False, order_id: int | None = None,
-    require_complete_amounts: bool = False, total_only: bool = False,
+    require_complete_amounts: bool = False, total_only: bool = False, dates_ready: bool | None = None,
     performance_weights: dict[AllocationCandidate, dict[int, Decimal]] | None = None,
 ) -> _CommissionResult:
     _validate_date_range(from_date, to_date)
@@ -115,6 +115,7 @@ def _commission_rows_and_bases(
     stmt = _commission_query(
         session, from_date=from_date, to_date=to_date, order_scope=order_scope,
         person_id=user.id if personal_scope else None, order_id=order_id, require_complete_amounts=require_complete_amounts,
+        dates_ready=dates_ready,
     )
     orders: dict[int, AllocationCandidate] = {}
     sale_dates: dict[int, date] = {}

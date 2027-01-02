@@ -9,8 +9,10 @@ from app.shared.team_scope import current_team
 from .._shared import _apply_order_scope, period_order_query, profit_report_filters
 
 
-def indexed_period(session, stmt, *, from_date, to_date, user, allocation=False):
-    if not report_dates_ready(session):
+def indexed_period(session, stmt, *, from_date, to_date, user, allocation=False, dates_ready=None):
+    if dates_ready is None:
+        dates_ready = report_dates_ready(session)
+    if not dates_ready:
         return None
     day = OrderReportDate.allocation_day if allocation else OrderReportDate.profit_day
     scoped = _apply_order_scope(stmt, user, session)
@@ -20,7 +22,7 @@ def indexed_period(session, stmt, *, from_date, to_date, user, allocation=False)
         cached = cached.where(~OrderReportDate.mixed_scope)
         mixed = select(OrderReportDate.order_id).where(OrderReportDate.mixed_scope)
         fallback = fallback | Order.id.in_(mixed)
-    direct = period_order_query(session, sale_period_candidates(stmt.where(fallback), from_date, to_date),
-                                from_date=from_date, to_date=to_date, user=user,
+    direct = period_order_query(session, sale_period_candidates(scoped.where(fallback), from_date, to_date),
+                                from_date=from_date, to_date=to_date, user=None,
                                 sale_date=allocation_date_expression() if allocation else None)
     return cached.where(*profit_report_filters(day, from_date, to_date)).union_all(direct)
